@@ -1599,8 +1599,8 @@ struct TasksView: View {
         }
     }
 
-    /// Group by: an icon pill (30 high, like the filter pills), on while it groups. Its menu is the
-    /// ⋯'s Group By: the same choices, the same pick.
+    /// Group by: "Group by" or what it groups by ("By date") and a ▾, 30 high like the filter pills,
+    /// on while it groups. Its menu is the ⋯'s Group By: the same choices, the same pick.
     func groupPill(_ pill: GroupPill, swatch: Swatch) -> some View {
         let key = groupingKey
         return Menu {
@@ -1608,11 +1608,14 @@ struct TasksView: View {
                 ForEach(pill.choices, id: \.self) { Text($0.label).tag($0) }
             }
         } label: {
-            Image(systemName: ListMenu.Item.groupBy.symbol).font(.system(size: 14, weight: .semibold))
-                .padding(.horizontal, 10).frame(height: 30)
-                .foregroundStyle(pill.on ? swatch.onFilterOn : swatch.fgSecondary)
-                .background(pill.on ? swatch.filterOn : swatch.bgSunken, in: Capsule())
-                .contentShape(Capsule())
+            HStack(spacing: 5) {
+                Text(pill.title).font(.footnote.weight(.semibold))
+                Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
+            }
+            .padding(.horizontal, 12).frame(height: 30)
+            .foregroundStyle(pill.on ? swatch.onFilterOn : swatch.fgSecondary)
+            .background(pill.on ? swatch.filterOn : swatch.bgSunken, in: Capsule())
+            .contentShape(Capsule())
         }
         .fixedSize()
         .accessibilityLabel(pill.accessibilityLabel)

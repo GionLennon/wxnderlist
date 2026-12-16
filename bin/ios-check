@@ -888,12 +888,12 @@ def list_menu():
                                                                   "-", "Copy as Text", "Share as Text…"], f"the Inbox's ⋯ menu: {r['list_menu']}")
     expect(r["pill_row"] and r["row_lines"] == ["Call Sam", "Fence #home", "Milk #shop"], f"tags: a pill row, not grouped: {r['pill_row']} {r['row_lines']}")
     # With the row, the Group by pill at its end: quiet while nothing's grouped, its menu the ⋯'s Group By.
-    expect(r["group_pill"] == {"label": "Group by", "on": False, "choices": ["None ✓"] + LIST_CHOICES[1:]}, f"the Group by pill: {r['group_pill']}")
+    expect(r["group_pill"] == {"title": "Group by", "label": "Group by", "on": False, "choices": ["None ✓"] + LIST_CHOICES[1:]}, f"the Group by pill: {r['group_pill']}")
     # Grouping from the menu (what its Group By writes) sections the rows, ticked in the submenu.
     r = launch("list-menu-group-tag", route="list:Inbox", actions="group:Inbox=tag; wait:500; route:list:Inbox; wait:300", email=email)
     expect(r["list_menu"][:8] == group_items(LIST_CHOICES, "Tag"), f"Group By after Tag: {r['list_menu']}")
     expect(r["row_lines"] == ["# #home", "Fence #home", "# #shop", "Milk #shop", "# No tag", "Call Sam"], f"by tag: {r['row_lines']}")
-    expect(r["group_pill"]["label"] == "Grouped by tag" and r["group_pill"]["on"] and "Tag ✓" in r["group_pill"]["choices"], f"the pill, grouped: {r['group_pill']}")
+    expect(r["group_pill"]["title"] == "By tag" and r["group_pill"]["label"] == "Grouped by tag" and r["group_pill"]["on"] and "Tag ✓" in r["group_pill"]["choices"], f"the pill, grouped: {r['group_pill']}")
     # By date added: all made today, under Today, in their order (the sections are WxCore's, fixtures/grouping.json).
     r = launch("list-menu-group-added", route="list:Inbox", actions="group:Inbox=added; wait:500; route:list:Inbox; wait:300", email=email)
     expect(r["list_menu"][:8] == group_items(LIST_CHOICES, "Date added"), f"Group By after Date added: {r['list_menu']}")
