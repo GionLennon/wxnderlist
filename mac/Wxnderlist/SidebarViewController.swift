@@ -109,6 +109,9 @@ final class SidebarNode: Hashable {
 final class SidebarOutlineView: NSOutlineView {
     override func frameOfOutlineCell(atRow row: Int) -> NSRect { .zero }
 
+    /// No system outline around the right-clicked row: the row draws its own ring (SidebarRowView).
+    @objc(drawContextMenuHighlightForRow:) func drawContextMenuHighlight(forRow row: Int) {}
+
     /// To-dos dragged from a list draw themselves (DragLook: the list morphs them into cards).
     /// Restyled here, AppKit draws them from sidebar cells and a row apart.
     override func updateDraggingItemsForDrag(_ sender: NSDraggingInfo?) {
@@ -366,7 +369,11 @@ final class SidebarViewController: NSViewController, NSTextFieldDelegate, NSOutl
             if node.id == renaming?.id { continue }
             cell.configure(node, palette: palette, current: node.selection != nil && node.selection == model.selection,
                            hideCount: node.isFolder && expanded.contains(node.id), canAdd: canAddList(to: node))
-            (outline.rowView(atRow: i, makeIfNecessary: false) as? SidebarRowView)?.tint = palette.navSelected
+            if let rowView = outline.rowView(atRow: i, makeIfNecessary: false) as? SidebarRowView {
+                rowView.tint = palette.navSelected
+                rowView.ring = palette.borderSelected
+                rowView.menuTarget = node.id == menuRingID
+            }
         }
     }
 
@@ -425,6 +432,8 @@ final class SidebarViewController: NSViewController, NSTextFieldDelegate, NSOutl
     func outlineView(_ outlineView: NSOutlineView, rowViewForItem item: Any) -> NSTableRowView? {
         let row = SidebarRowView()
         row.tint = model.palette.navSelected
+        row.ring = model.palette.borderSelected
+        row.menuTarget = (item as? SidebarNode)?.id == menuRingID
         return row
     }
 
@@ -682,6 +691,16 @@ final class SidebarViewController: NSViewController, NSTextFieldDelegate, NSOutl
     /// The row being named in place (session state): its id and the name it started with.
     /// What's typed renames that row's list or folder, by id, whatever the cell shows by then.
     var renaming: NameEdit?
+    /// The row whose right-click menu is open (SidebarNode.id), ringed until the menu closes.
+    var menuRingID: String? {
+        didSet {
+            guard menuRingID != oldValue else { return }
+            for i in 0..<outline.numberOfRows {
+                guard let node = outline.item(atRow: i) as? SidebarNode else { continue }
+                (outline.rowView(atRow: i, makeIfNecessary: false) as? SidebarRowView)?.menuTarget = node.id == menuRingID
+            }
+        }
+    }
 
     @objc func selectionMoved() {
         reload()
@@ -887,10 +906,26 @@ final class SidebarCell: NSTableCellView, ThemeDrawn {
 /// The current list: a rounded tint (the design draws no system highlight).
 final class SidebarRowView: NSTableRowView {
     var tint: NSColor = .clear { didSet { needsDisplay = true } }
+    /// Right-clicked: its menu is open and acts on this row.
+    var menuTarget = false { didSet { if menuTarget != oldValue { needsDisplay = true } } }
+    var ring: NSColor = .clear { didSet { needsDisplay = true } }
+
+    /// The design: the theme's nav tint, radius 8, 34 high with 2 between rows, 10 in from the sidebar's edges.
+    var pill: NSRect { bounds.insetBy(dx: 10, dy: 1) }
+
     override func drawSelection(in dirtyRect: NSRect) {
         tint.setFill()
-        // The design: the theme's nav tint, radius 8, 34 high with 2 between rows, 10 in from the sidebar's edges.
-        NSBezierPath(roundedRect: bounds.insetBy(dx: 10, dy: 1), xRadius: 8, yRadius: 8).fill()
+        NSBezierPath(roundedRect: pill, xRadius: 8, yRadius: 8).fill()
+    }
+
+    /// The right-clicked row's ring, as a to-do's (TaskRowView) and the add field's while you type in it.
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        guard menuTarget else { return }
+        let path = NSBezierPath(roundedRect: pill.insetBy(dx: 1, dy: 1), xRadius: 7, yRadius: 7)
+        path.lineWidth = 2
+        ring.setStroke()
+        path.stroke()
     }
     override var selectionHighlightStyle: NSTableView.SelectionHighlightStyle { get { .regular } set {} }
     override var isEmphasized: Bool { get { false } set {} }

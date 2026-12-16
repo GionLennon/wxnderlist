@@ -1489,6 +1489,9 @@ extension TaskListViewController.Row {
 final class TaskTableView: NSTableView {
     weak var model: AppModel?
 
+    /// No system outline around the right-clicked row: the row the menu acts on draws its own ring.
+    @objc(drawContextMenuHighlightForRow:) func drawContextMenuHighlight(forRow row: Int) {}
+
     /// The drag from here moved: its to-dos take the look of the place under the pointer (DragLook).
     override func draggingSession(_ session: NSDraggingSession, movedTo screenPoint: NSPoint) {
         // NSTableView declares it but may not implement it: calling one that isn't there raises,
@@ -1619,14 +1622,14 @@ final class TaskRowView: NSTableRowView {
         path.fill()
     }
 
-    /// The right-clicked row's ring (AppKit's own is drawn under the card, so hidden):
-    /// the theme's colour around the card, over everything in the row.
+    /// The right-clicked row's ring, as the add field's while you type in it (FieldWell):
+    /// 2 points of the selected border colour inside the card's edge.
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
         guard menuTarget else { return }
         let path = NSBezierPath(roundedRect: card.insetBy(dx: 1, dy: 1), xRadius: LinkRowMark.cardRadius - 1, yRadius: LinkRowMark.cardRadius - 1)
         path.lineWidth = 2
-        palette.buttons.setStroke()
+        palette.borderSelected.setStroke()
         path.stroke()
     }
 
