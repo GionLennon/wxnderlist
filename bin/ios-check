@@ -1239,6 +1239,9 @@ def share_sheet():
     where = sql(f"select l.title from tasks t join lists l on l.id = t.list_id where t.id = '{item_id}'")
     expect(where == "Trip", f"shared to Trip, landed in {where!r}")
     # The extension itself is installed and registered with the system.
+    # A widget showing a smart list opens it.
+    r = launch("widget-smart", route="home", actions="open-url:wxnderlist://smart/starred; wait:300")
+    expect(r["open_list"] == "Starred", f"wxnderlist://smart/starred opened {r['open_list']!r}")
     plugins = quiet_simctl("spawn", SIM, "pluginkit", "-m", "-i", BUNDLE + ".share")
     expect(BUNDLE + ".share" in plugins, "the share extension isn't registered")
 

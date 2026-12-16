@@ -1352,6 +1352,9 @@ def check_task_links():
         r, _ = launch(name, f"add:Eggs; add:Milk; wait:1500; search:Eggs; wait:400; openURL:{link}; wait:1000")
         expect(r["selection"] == "Inbox" and r["selected"] == ["Milk"] and r["detail_open"], f"{link}: showing {r['selection']!r}, selected {r['selected']}, detail open {r['detail_open']}")
     # One that isn't in this account says so in the toast, and changes nothing.
+    # A widget showing a smart list opens it.
+    r, _ = launch("open-smart", "wait:500; openURL:wxnderlist://smart/starred; wait:500")
+    expect(r["selection"] == "Starred", f"wxnderlist://smart/starred opened {r['selection']!r}")
     r, _ = launch("open-link-missing", "add:Milk; wait:1500; openURL:wx://task/0193a5b2-7c1d-7e2f-8a3b-4c5d6e7f8091; wait:1500")
     expect(r["toast"] == "That to-do isn't in this account" and r["selected"] == [], f"a missing to-do: toast {r['toast']!r}, selected {r['selected']}")
 
