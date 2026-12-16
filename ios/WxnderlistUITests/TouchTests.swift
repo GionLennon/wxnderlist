@@ -371,6 +371,19 @@ final class TouchTests: XCTestCase {
                   "\(name) didn't go to the top of Today:\n\(app.debugDescription)")
     }
 
+    /// The ⋯ menu's Group By lies over the add field: a tap on it there opens its choices.
+    @MainActor func testGroupByOpensOverTheAddField() {
+        let app = launch()
+        app.buttons["list-menu"].firstMatch.tap()
+        let group = app.buttons["Group By"].firstMatch
+        XCTAssert(group.waitForExistence(timeout: 5), "no Group By in the ⋯:\n\(app.debugDescription)")
+        let capsule = element(app, "addCapsule").frame, over = group.frame.intersection(capsule)
+        XCTAssert(over.height > 10, "Group By (\(group.frame)) isn't over the field (\(capsule)): this test shows nothing")
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: over.midX - app.frame.minX, dy: over.midY - app.frame.minY)).tap()
+        XCTAssert(app.buttons["Person"].firstMatch.waitForExistence(timeout: 5), "its choices didn't open:\n\(app.debugDescription)")
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "the add field took the tap")
+    }
+
     /// Grouped by tag: a to-do held and dragged onto another section's row joins that section
     /// (its tag changes); dropped among No tag's, the tag goes.
     @MainActor func testDraggingToAnotherGroup() {

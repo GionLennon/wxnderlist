@@ -1387,8 +1387,8 @@ struct TasksView: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
             .frame(minHeight: D.navControl)
-            // Glass, like the search field and every other button and input.
-            .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: D.navControl / 2, style: .continuous))
+            // Glass as on a to-do, never `.interactive()`: that takes taps through the ⋯ menu where it lies over the field.
+            .navGlass(RoundedRectangle(cornerRadius: D.navControl / 2, style: .continuous), swatch: swatch)
             // The capsule, for touch tests that measure it: an element its glass's size behind it (a
             // container's frame is its children's, the field's 22, not the capsule's 48).
             .background { Color.clear.accessibilityElement().accessibilityIdentifier("addCapsule").accessibilityHidden(false) }
@@ -1830,7 +1830,7 @@ struct TasksView: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(session.swatch.fgPrimary)
                 .frame(width: 32, height: 32)
-                .glassEffect(.regular.interactive(), in: Circle())
+                .navGlass(Circle(), swatch: session.swatch)
         }
         .accessibilityLabel("More choices")
         .accessibilityIdentifier("chip:more")
