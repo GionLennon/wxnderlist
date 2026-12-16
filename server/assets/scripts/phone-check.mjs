@@ -246,8 +246,32 @@ try {
   const seen = `(() => { const c = document.querySelector(".wx-comment:last-child").getBoundingClientRect(), s = document.querySelector("#detail-scroll").getBoundingClientRect(); return c.top >= s.top && c.bottom <= s.bottom + 1 })()`
   for (const h of [380, 700]) {
     await page.size(393, h)
-    check(`the last comment stays in view, ${h} tall`, await until(`innerHeight === ${h} && ${seen}`, 5000))
+    check(`the last comment stays in view, ${h} tall`, await until(`innerHeight === ${h} && ${seen}`))
   }
+  // A scroll event can come after the page changed height and before the page has looked at its new size.
+  for (const [from, to] of [[380, 700], [700, 380]]) {
+    await page.size(393, from)
+    await until(`innerHeight === ${from} && ${seen}`)
+    const stays = await page.run(`new Promise(done => {
+      const card = document.querySelector("#detail-card"), s = document.querySelector("#detail-scroll")
+      requestAnimationFrame(() => {
+        card.style.height = card.offsetHeight + ${to - from} + "px"
+        s.dispatchEvent(new Event("scroll"))
+        // It's right within a frame or two; without the page's help it never is.
+        const end = Date.now() + 10_000
+        const look = () => {
+          const ok = ${seen}
+          if (!ok && Date.now() < end) return requestAnimationFrame(look)
+          card.style.height = ""
+          requestAnimationFrame(() => requestAnimationFrame(() => done(ok)))
+        }
+        requestAnimationFrame(() => requestAnimationFrame(look))
+      })
+    })`)
+    check(`the last comment stays in view when a scroll comes with the new height, ${from} to ${to}`, stays === true, stays)
+  }
+  await page.size(393, 700)
+  await until(`innerHeight === 700 && ${seen}`)
   await opens("a comment's ⋯", ".wx-comment:last-child .wx-page-more", ".wx-comment:last-child .wx-page-menu")
 
   // Every main screen, on phones from the smallest to a large one, and an iPad's window at half.

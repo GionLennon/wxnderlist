@@ -249,7 +249,9 @@ export const DetailCard = {
     // keyboard comes or goes): what's above them grows with it, and would push them out of view.
     this.onScroll = () => {
       const s = this.scroller()
-      this.atEnd = s.scrollTop > 0 && s.scrollHeight - s.clientHeight - s.scrollTop < 24
+      // While the height is new, where it is says nothing about whether it was at the end: the
+      // resize, right after, needs the answer from before.
+      if (s.clientHeight === this.settled) this.atEnd = s.scrollTop > 0 && s.scrollHeight - s.clientHeight - s.scrollTop < 24
       this.check()
     }
     this.listen = () => {
@@ -257,6 +259,9 @@ export const DetailCard = {
       if (s === this.scrolling) return
       this.scrolling?.removeEventListener("scroll", this.onScroll)
       s?.addEventListener("scroll", this.onScroll, {passive: true})
+      // Its own height changes without the card's too (the message field grows).
+      if (this.scrolling) this.resize.unobserve(this.scrolling)
+      if (s) this.resize.observe(s)
       this.scrolling = s
     }
     this.el.addEventListener("click", e => {
@@ -284,6 +289,7 @@ export const DetailCard = {
       this.measure()
       this.sheets()
       if (atEnd && s && this.el.querySelector("#detail-comments")) { s.scrollTop = s.scrollHeight; this.check() }
+      this.settled = s?.clientHeight
     })
     this.resize.observe(this.el)
     this.listen()
