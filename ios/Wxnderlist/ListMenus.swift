@@ -218,3 +218,29 @@ struct LeaveListPrompt: ViewModifier {
         }
     }
 }
+
+/// The filter pills' sideways scroller: its trailing 28 points fade out while there are more
+/// pills past the edge (where the Group by pill sits). Whether it fades comes from the scroll
+/// view's own geometry, not from the list's data.
+struct FadingPillScroller<Content: View>: View {
+    @ViewBuilder let content: Content
+    @State private var more = false
+
+    static var fadeWidth: CGFloat { 28 }
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) { content }
+            .onScrollGeometryChange(for: Bool.self) { g in
+                g.contentSize.width - g.contentOffset.x - g.containerSize.width > 0.5
+            } action: { _, now in more = now }
+            .mask {
+                HStack(spacing: 0) {
+                    Rectangle()
+                    LinearGradient(colors: [.black, more ? .clear : .black], startPoint: .leading, endPoint: .trailing)
+                        .frame(width: Self.fadeWidth)
+                }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityValue(more ? "more" : "")
+    }
+}

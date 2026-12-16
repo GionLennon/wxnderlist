@@ -106,7 +106,11 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
     let filterBar = NSStackView()
     /// The pills scroll sideways when there are more than fit.
     let filterScroll = SidewaysScrollView()
-    /// The filter pills run to the field's end.
+    /// Group by: a pill pinned at the right end of the pills' row (WxCore GroupPill), there only
+    /// with the row. Its menu is the ⋯'s Group By.
+    let groupPill = PillButton()
+    /// The filter pills run under the Group by pill when it's there, to the field's end otherwise.
+    lazy var filterToGroup = filterScroll.trailingAnchor.constraint(equalTo: groupPill.leadingAnchor, constant: -8)
     lazy var filterToWell = filterScroll.trailingAnchor.constraint(equalTo: addWell.trailingAnchor)
     /// The filter bar's height: the pills' when there's something to filter, 0 otherwise (always in the layout).
     lazy var filterHeight = filterScroll.heightAnchor.constraint(equalToConstant: 0)
@@ -295,7 +299,14 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
         chipBar.spacing = 6
         chipBar.setAccessibilityIdentifier("add-chips")
         chipBar.isHidden = true
-        for v in [background, titleLabel, addWell, addIcon, addField, micButton, chipBar, scroll, shareButton, menuButton, people, filterBar, filterScroll] {
+        groupPill.isHidden = true
+        // A toggle, like the filter pills: on (to VoiceOver too) while the view is grouped.
+        groupPill.setButtonType(.toggle)
+        groupPill.target = self
+        groupPill.action = #selector(showGroupMenu(_:))
+        groupPill.setAccessibilityIdentifier("group-by")
+        groupPill.toolTip = String(localized: "Group by")
+        for v in [background, titleLabel, addWell, addIcon, addField, micButton, chipBar, scroll, shareButton, menuButton, people, filterBar, filterScroll, groupPill] {
             v.translatesAutoresizingMaskIntoConstraints = false
         }
         let root = NSView()
@@ -312,6 +323,7 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
         root.addSubview(scroll)
         filterScroll.documentView = filterBar
         root.addSubview(filterScroll)
+        root.addSubview(groupPill)
         linkCard.translatesAutoresizingMaskIntoConstraints = false
         linkCard.isHidden = true
         root.addSubview(linkCard)
@@ -362,6 +374,8 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
             filterScroll.leadingAnchor.constraint(equalTo: addWell.leadingAnchor),
             filterToWell,
             filterHeight,
+            groupPill.trailingAnchor.constraint(equalTo: addWell.trailingAnchor),
+            groupPill.centerYAnchor.constraint(equalTo: filterScroll.centerYAnchor),
             filterBar.leadingAnchor.constraint(equalTo: filterScroll.contentView.leadingAnchor),
             filterBar.topAnchor.constraint(equalTo: filterScroll.contentView.topAnchor),
             filterBar.heightAnchor.constraint(equalTo: filterScroll.contentView.heightAnchor),
@@ -427,7 +441,11 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
         filterScroll.isHidden = filterBar.isHidden
         filterHeight.constant = pillRow ? PillButton.height : 0
         filterTop.constant = pillRow ? 10 : 0
-        filterToWell.isActive = true
+        // With the row, Group by pinned at its end; the pills scroll under it, fading out before it.
+        drawGroupPill(pillRow: pillRow)
+        filterToWell.isActive = false
+        filterToGroup.isActive = !groupPill.isHidden
+        filterToWell.isActive = groupPill.isHidden
         if case .search = model.selection { addField.isHidden = true } else { addField.isHidden = pendingInvitation != nil }
         background.theme = model.palette.appearance.theme
         background.dark = model.palette.dark
@@ -688,11 +706,7 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
         }
         switch item {
         case .groupBy:
-            let sub = NSMenu(title: menuItem.title)
-            for choice in model.groupingChoices {
-                sub.addItem(pick(String(localized: String.LocalizationValue(choice.label)), #selector(pickGrouping(_:)), choice.rawValue, on: choice == model.grouping))
-            }
-            menuItem.submenu = sub
+            menuItem.submenu = groupingMenu(title: menuItem.title)
         case .sortBy:
             let sub = NSMenu(title: menuItem.title)
             let checked = ListMenu.checkedSort(currentSort, inbox: isInbox)
@@ -731,6 +745,70 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
             history.close()
         }
         return listMenu()
+    }
+
+    /// The Group by pill (WxCore GroupPill): "Group by", or what it groups by ("By date") and on
+    /// (a selected filter pill's colours) while it groups. Only with the pill row.
+    func drawGroupPill(pillRow: Bool) {
+        let key = model.groupingKey
+        guard let key, pendingInvitation == nil,
+              let pill = GroupPill.make(pillRow: pillRow, smart: model.groupingSmart, chosen: model.groupings[key]) else {
+            groupPill.isHidden = true
+            return
+        }
+        let palette = model.palette
+        let ink = pill.on ? palette.onFilterOn : palette.fgSecondary
+        let signature = "\(pill.applied.rawValue)|\(palette.signature)"
+        if groupPill.identifier?.rawValue != signature {
+            groupPill.identifier = .init(signature)
+            groupPill.fill = pill.on ? palette.filterOn : palette.bgSunken
+            // The words, then the system's chevron.down (a menu) at the words' size, small scale, as the iPhone's pill has.
+            let title = NSMutableAttributedString(string: String(localized: String.LocalizationValue(pill.title)) + " ", attributes: [
+                .foregroundColor: ink, .font: palette.font(PillButton.fontSize, .semibold)])
+            let chevron = NSTextAttachment()
+            chevron.image = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)?
+                .withSymbolConfiguration(.init(pointSize: PillButton.fontSize, weight: .semibold, scale: .small).applying(.init(paletteColors: [ink])))
+            title.append(NSAttributedString(attachment: chevron))
+            groupPill.attributedTitle = title
+            groupPill.setAccessibilityLabel(String(localized: String.LocalizationValue(pill.accessibilityLabel)))
+        }
+        groupPill.state = pill.on ? .on : .off
+        groupPill.isHidden = false
+    }
+
+    /// Group By's choices, the one applied checked: the ⋯'s submenu and the pill's menu are this.
+    func groupingMenu(title: String) -> NSMenu {
+        let menu = NSMenu(title: title)
+        for choice in model.groupingChoices {
+            let item = NSMenuItem(title: String(localized: String.LocalizationValue(choice.label)), action: #selector(pickGrouping(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = choice.rawValue
+            item.state = choice == model.grouping ? .on : .off
+            menu.addItem(item)
+        }
+        return menu
+    }
+
+    /// The Group by pill, clicked: Group By's choices under it.
+    @objc func showGroupMenu(_ sender: NSButton) {
+        // The click toggled it: on is whether it groups, not the click.
+        sender.state = model.grouping != .ungrouped ? .on : .off
+        groupingMenu(title: String(localized: "Group By")).popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
+    }
+
+    /// What the Group by pill shows, and where (its right edge against the add field's).
+    var groupReport: [String: Any] {
+        guard !groupPill.isHidden else { return ["pill": "", "choices": [String]()] }
+        return ["pill": groupPill.attributedTitle.string.replacingOccurrences(of: " \u{FFFC}", with: ""),
+                "on": groupPill.state == .on && groupPill.fill == model.palette.filterOn,
+                "label": groupPill.accessibilityLabel() ?? "",
+                "choices": groupingMenu(title: "").items.map { $0.title + ($0.state == .on ? " ✓" : "") },
+                "chevron": groupPill.attributedTitle.containsAttachments,
+                "right_gap": Double(addWell.frame.maxX - groupPill.frame.maxX),
+                "mid_y_gap": Double(abs(groupPill.frame.midY - filterScroll.frame.midY)),
+                "pills_end_gap": Double(groupPill.frame.minX - filterScroll.frame.maxX),
+                "fades": filterScroll.fadesNow,
+                "height": Double(groupPill.frame.height), "width": Double(groupPill.frame.width)]
     }
 
     @objc func pickGrouping(_ sender: NSMenuItem) {
@@ -2355,9 +2433,47 @@ final class SidewaysScrollView: NSScrollView {
         verticalScrollElasticity = .none
         horizontalScrollElasticity = .allowed
         contentView.drawsBackground = false
+        wantsLayer = true
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    /// How far the pills fade out at the trailing edge while more are past it.
+    static let fadeWidth: CGFloat = 28
+
+    /// Whether the trailing edge fades now: pills past it, not scrolled to the end.
+    var fadesNow: Bool {
+        let overflow = (documentView?.frame.width ?? 0) - contentView.bounds.width
+        return overflow > 0.5 && contentView.bounds.minX < overflow - 0.5
+    }
+
+    override func layout() {
+        super.layout()
+        drawFade()
+    }
+
+    override func reflectScrolledClipView(_ cView: NSClipView) {
+        super.reflectScrolledClipView(cView)
+        drawFade()
+    }
+
+    /// A mask that fades the last `fadeWidth` points out while there's more to scroll to.
+    func drawFade() {
+        guard fadesNow, bounds.width > Self.fadeWidth, let layer else {
+            layer?.mask = nil
+            return
+        }
+        let mask = (layer.mask as? CAGradientLayer) ?? CAGradientLayer()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        mask.frame = bounds
+        mask.startPoint = CGPoint(x: 0, y: 0.5)
+        mask.endPoint = CGPoint(x: 1, y: 0.5)
+        mask.colors = [NSColor.black.cgColor, NSColor.black.cgColor, NSColor.clear.cgColor]
+        mask.locations = [0, NSNumber(value: Double((bounds.width - Self.fadeWidth) / bounds.width)), 1]
+        layer.mask = mask
+        CATransaction.commit()
+    }
 
     override func scrollWheel(with event: NSEvent) {
         if abs(event.scrollingDeltaX) >= abs(event.scrollingDeltaY) { return super.scrollWheel(with: event) }

@@ -1,6 +1,6 @@
 import Foundation
 
-/// Group by: the list menu's Group By (the web's pill at the right end of a list's pills), and the sections it makes,
+/// Group by: the list menu's Group By and the pill at the right end of a list's pills (`GroupPill`), and the sections it makes,
 /// drawn like the smart lists grouped by list (a heading, then its rows). One rule for every
 /// client: `fixtures/grouping.json`, which the web's `Wx.Grouping` passes too.
 ///
@@ -299,5 +299,30 @@ public enum AgentsList {
             guard let lastActivity else { return "working" }
             return now.timeIntervalSince(lastActivity) >= quietAfter ? "quiet" : "working"
         }
+    }
+}
+
+/// The Group by pill, pinned at the right end of the filter pills' row (Mac, iPhone). It's there
+/// only with the row (a list with something to filter, or Agents' switcher) and only where the
+/// view has choices; with no row, Group By is in the ⋯ alone. Its menu is the ⋯'s Group By:
+/// the same choices, the same pick (`Grouping.applied`).
+public struct GroupPill: Equatable, Sendable {
+    /// What the view groups by now.
+    public let applied: Grouping
+    /// Its menu's choices, in order (`Grouping.choices`).
+    public let choices: [Grouping]
+
+    /// On (drawn as a selected filter pill) while it groups.
+    public var on: Bool { applied != .ungrouped }
+    /// Its words: "Group by", or what it groups by ("By date").
+    public var title: String { applied.pill }
+    /// For VoiceOver: "Group by", or "Grouped by date".
+    public var accessibilityLabel: String { on ? "Grouped by \(applied.label.lowercased())" : "Group by" }
+
+    /// The pill for a view, or nil for none: no pill row, or nothing to group by.
+    public static func make(pillRow: Bool, smart: Store.SmartList?, chosen: Grouping?) -> GroupPill? {
+        let choices = Grouping.choices(smart: smart)
+        guard pillRow, !choices.isEmpty else { return nil }
+        return GroupPill(applied: Grouping.applied(chosen, smart: smart), choices: choices)
     }
 }
