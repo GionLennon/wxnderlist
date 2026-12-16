@@ -4,7 +4,7 @@ The landing page, on Cloudflare Pages. No build step.
 
 - `public/`: the page. `index.html` is the homepage, with the iPhone's TestFlight link and the Mac download. `mac.html` (`/mac`) is the Mac download itself. Also the app icon (`icon.svg`, with light and dark versions).
 - `wrangler.toml`: the project (`wx-site`).
-- `public/_redirects`: `/beta` goes to the homepage.
+- `public/_redirects`: `/beta` goes to the homepage, and the old addresses of the link preview picture give the current one.
 
 ## The pictures
 
