@@ -121,6 +121,8 @@ defmodule Wx.ListMembership do
     field :can_invite, :boolean, default: false
     field :status, :string
     field :invited_by_id, :binary_id
+    # The address that was invited, until it's accepted: never sent as a membership's own (Wx.UserEmails).
+    field :invited_email, :string
     field :sidebar_position, :string
     field :private_folder_id, :binary_id
     field :created_by_id, :binary_id
@@ -283,6 +285,8 @@ defmodule Wx.FolderMembership do
     field :can_invite, :boolean, default: false
     field :status, :string
     field :invited_by_id, :binary_id
+    # The address that was invited, until it's accepted: never sent as a membership's own (Wx.UserEmails).
+    field :invited_email, :string
     field :sidebar_position, :string
     field :created_by_id, :binary_id
     synced_fields()

@@ -223,6 +223,7 @@ defmodule Wx.Accounts do
         {:ok, hashes} =
           Repo.transaction(fn ->
             now = DateTime.utc_now()
+            for schema <- [ListMembership, Wx.FolderMembership], do: Repo.update_all(from(m in schema, where: m.user_id == ^user.id and not is_nil(m.invited_email)), set: [invited_email: nil])
             # The name stays, so shared lists' history still says who did what; the
             # email, picture and Apple sign-in go (signing in with Apple again starts fresh).
             Repo.update_all(where(User, id: ^user.id),

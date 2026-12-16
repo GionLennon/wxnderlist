@@ -289,7 +289,7 @@ defmodule Wx.Folders do
          :ok <- if(invitee.kind == "agent", do: :ok, else: Wx.Limits.invitation(invitee)),
          {:ok, position} <- Lists.sidebar_position(invitee, %{}),
          {:ok, membership} <-
-           %FolderMembership{id: id, user_id: invitee.id, shared_folder_id: folder_id, invited_by_id: inviter.id, created_by_id: inviter.id}
+           %FolderMembership{id: id, user_id: invitee.id, shared_folder_id: folder_id, invited_by_id: inviter.id, invited_email: Wx.UserEmails.invited(params), created_by_id: inviter.id}
            |> FolderMembership.changeset(%{
              "role" => role,
              "can_invite" => invitee.kind != "agent" and Permissions.may_set_can_invite?(me, params),
@@ -329,7 +329,7 @@ defmodule Wx.Folders do
              :ok <- allowed_changes(changes, target, me, user),
              :ok <- Wx.Agents.may_change(target, changes, memberships),
              {:ok, capped} <- Wx.Memberships.agents_to_cap(memberships, target, changes, me),
-             {:ok, _} <- target |> FolderMembership.changeset(changes) |> update_row() do
+             {:ok, _} <- target |> FolderMembership.changeset(changes) |> Wx.UserEmails.forget_invited() |> update_row() do
           if no_longer_manages?(target, changes), do: Wx.InviteLinks.turn_off_after(user, :shared_folder_id, target)
           for {agent, access} <- capped, do: Repo.update_all(where(FolderMembership, id: ^agent.id), set: Map.to_list(access))
           capped = Enum.map(capped, &elem(&1, 0))

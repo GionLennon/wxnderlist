@@ -414,6 +414,7 @@ Rules:
 - **Someone else's write can change my private rows.** Completing a repeating to-do carries each member's reminder to the next one, and moving a due date moves everyone's relative reminders. Those rows go in the write's `Result.private`: each is sent live to its owner only (`Wx.Api.Broadcast`), never to anyone else and never in the writer's reply. A reminder in a live update makes the app walk, which fetches it (the root's `personal` fingerprint changed).
 - **Membership changes bump their target** (list or shared folder), because every member sees the member list. That fans out to all members.
 - **User profile changes** (name, avatar) bump the targets of that user's memberships, so co-members see the new name. Rare, so the fan-out is fine.
+- **An invitation shows the address it was sent to.** Until the person accepts, everyone else gets that address as their `email`, not their main one (`Wx.UserEmails.as_seen_by/2`). Accepting changes a membership, so the apps walk and fetch the person again.
 - **User-scoped entities** (setting, private_folder, list_preference, read_marker, reminder) bump the user and root only.
 - **Moves** bump the old list and the new list.
 

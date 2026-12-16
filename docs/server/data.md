@@ -71,6 +71,7 @@ erDiagram
     uuid list_id FK
     text role
     text status
+    text invited_email "until accepted, never synced"
     bool can_invite
     text sidebar_position "COLLATE C, personal"
     uuid private_folder_id FK "personal"
@@ -91,6 +92,7 @@ erDiagram
     uuid shared_folder_id FK
     text role
     text status
+    text invited_email "until accepted, never synced"
     text sidebar_position "personal"
   }
   tasks {

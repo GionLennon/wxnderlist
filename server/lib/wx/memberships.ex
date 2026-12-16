@@ -89,6 +89,7 @@ defmodule Wx.Memberships do
              user_id: invitee.id,
              list_id: list_id,
              invited_by_id: inviter.id,
+             invited_email: Wx.UserEmails.invited(params),
              created_by_id: inviter.id
            }
            |> ListMembership.changeset(%{
@@ -133,7 +134,7 @@ defmodule Wx.Memberships do
              :ok <- Wx.Agents.may_change(target, changes, memberships),
              {:ok, capped} <- agents_to_cap(memberships, target, changes, me),
              :ok <- if(changes["status"] == "accepted", do: Wx.Limits.list(user), else: :ok),
-             {:ok, _} <- target |> ListMembership.changeset(changes) |> update_row() do
+             {:ok, _} <- target |> ListMembership.changeset(changes) |> Wx.UserEmails.forget_invited() |> update_row() do
           if no_longer_manages?(target, changes), do: Wx.InviteLinks.turn_off_after(user, :list_id, target)
           for {agent, access} <- capped, do: Repo.update_all(where(ListMembership, id: ^agent.id), set: Map.to_list(access))
           capped = Enum.map(capped, &elem(&1, 0))

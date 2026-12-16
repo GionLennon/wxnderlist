@@ -214,7 +214,8 @@ defmodule Wx.Blocks do
     ids = for %Block{blocked_user_id: id} <- rows, do: id
     owner = Enum.find_value(rows, fn %Block{user_id: u} -> u; _ -> nil end)
     known = if ids == [] or is_nil(owner), do: [], else: known_ids(%User{id: owner}, Enum.uniq(ids))
-    users = if known == [], do: %{}, else: Map.new(Repo.all(from u in User, where: u.id in ^known, select: {u.id, {u.name, u.email}}))
+    people = if known == [], do: [], else: Repo.all(from u in User, where: u.id in ^known)
+    users = people |> Wx.UserEmails.as_seen_by(owner) |> Map.new(&{&1.id, {&1.name, &1.email}})
 
     Enum.map(rows, fn
       %Block{blocked_user_id: id} = b ->

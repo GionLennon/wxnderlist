@@ -49,6 +49,7 @@ How people's data is protected. The connection to the server is encrypted when i
 - Every read and write checks the person's role (`Wx.Permissions`). A list you can't see answers like one that doesn't exist.
 - Removing someone from a list or shared folder turns its invite link off: they may have it, and could join again. Making an owner or admin something less does too. A manager can then make a new link. The link stays when someone leaves, an invitation is cancelled or an agent is removed. A link also stops when whoever made it no longer manages the list or folder.
 - Anyone who can edit in a shared folder can take a list out of it. The list is then theirs, and everyone else in the folder loses it ([architecture.md](architecture.md#sharing-rules)). Make someone a commenter or viewer if they shouldn't be able to.
+- Inviting someone shows only the address you typed until they accept, even if their account has another main email.
 - You can block a person, and report an invitation, a comment or a person ([features.md](features.md#report-and-block)).
 - Every to-do and list has a history (who changed what, when) with restore. It's deleted with the data it describes.
 

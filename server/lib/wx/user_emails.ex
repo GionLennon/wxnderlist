@@ -24,11 +24,14 @@ defmodule Wx.UserEmails do
   - Linking an Apple ID (`link_apple/2`) makes "Sign in with Apple" find this
     account even when Apple hides the email.
 
+  Inviting someone by any of their emails shows only that one until they accept
+  (`as_seen_by/2`): otherwise an invitation would tell whoever sent it the main one.
+
   These rows aren't synced: the apps ask for them in Settings. Deleting the
   account deletes them at once, so the addresses are free again.
   """
   import Ecto.Query
-  alias Wx.{Repo, User, UserEmail, UUIDv7}
+  alias Wx.{FolderMembership, ListMembership, Repo, User, UserEmail, UUIDv7}
   alias Wx.Sync.{Result, Tree}
 
   @max 10
@@ -52,6 +55,67 @@ defmodule Wx.UserEmails do
       limit: 1
     )
     |> Repo.one()
+  end
+
+  # MARK: Invitations: which email someone sees
+
+  @doc "The address an invitation was made with, kept on the membership. Nil for an agent."
+  def invited(%{"agent_id" => _}), do: nil
+  def invited(%{"email" => email}) when is_binary(email), do: String.downcase(String.trim(email))
+  def invited(_params), do: nil
+
+  @doc "Accepted: the address isn't needed any more."
+  def forget_invited(changeset) do
+    if Ecto.Changeset.get_field(changeset, :status) == "accepted", do: Ecto.Changeset.put_change(changeset, :invited_email, nil), else: changeset
+  end
+
+  @doc """
+  `users` with the email `viewer_id` may see. While all someone has with the viewer is
+  invitations they haven't accepted, it's the address of the newest one. What they share
+  now decides; if nothing, what they once shared. Invitations from before addresses were
+  kept show the main email when it's the account's only one, else none.
+
+  Live updates and previews of who gains access don't need this: they only ever have
+  people who accepted.
+  """
+  def as_seen_by(users, viewer_id) do
+    ids = for %User{kind: "person", id: id} <- users, id != viewer_id, do: id
+    shared = if ids == [], do: [], else: shared(ListMembership, :list_id, ids, viewer_id) ++ shared(FolderMembership, :shared_folder_id, ids, viewer_id)
+
+    invited =
+      for {id, rows} <- Enum.group_by(shared, & &1.user_id),
+          live = Enum.filter(rows, & &1.live),
+          rows = if(live == [], do: rows, else: live),
+          Enum.all?(rows, &(&1.status == "pending")),
+          into: %{},
+          do: {id, Enum.max_by(rows, & &1.id).email}
+
+    unknown = for {id, nil} <- invited, do: id
+    several = if unknown == [], do: [], else: Repo.all(from e in UserEmail, where: e.user_id in ^unknown, distinct: true, select: e.user_id)
+
+    Enum.map(users, fn %User{id: id} = u ->
+      case invited do
+        %{^id => nil} -> if id in several, do: %{u | email: ""}, else: u
+        %{^id => email} -> %{u | email: email}
+        _ -> u
+      end
+    end)
+  end
+
+  defp shared(schema, key, ids, viewer_id) do
+    Repo.all(
+      from theirs in schema,
+        join: mine in ^schema,
+        on: field(mine, ^key) == field(theirs, ^key),
+        where: theirs.user_id in ^ids and mine.user_id == ^viewer_id,
+        select: %{
+          user_id: theirs.user_id,
+          id: theirs.id,
+          status: theirs.status,
+          email: theirs.invited_email,
+          live: is_nil(mine.deleted_at) and is_nil(theirs.deleted_at)
+        }
+    )
   end
 
   @doc """

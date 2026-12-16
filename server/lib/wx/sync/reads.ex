@@ -195,18 +195,31 @@ defmodule Wx.Sync.Reads do
     user |> tasks_query() |> where([t], t.id in ^ids) |> Repo.all()
   end
 
-  @doc "Public profiles of the user and anyone sharing a list or folder with them (an invitation shows who's in it)."
+  @doc """
+  Public profiles of the user and anyone sharing a list or folder with them (an invitation
+  shows who's in it). Someone who hasn't accepted yet has the email that was invited, not
+  their main one (`Wx.UserEmails.as_seen_by/2`).
+  """
   def users_by_ids(%User{id: user_id}, ids) do
     my_lists = from m in ListMembership, where: m.user_id == ^user_id and is_nil(m.deleted_at), select: m.list_id
     my_folders = from m in FolderMembership, where: m.user_id == ^user_id and is_nil(m.deleted_at), select: m.shared_folder_id
     list_co = from m in ListMembership, where: m.list_id in subquery(my_lists) and is_nil(m.deleted_at), select: m.user_id
     folder_co = from m in FolderMembership, where: m.shared_folder_id in subquery(my_folders) and is_nil(m.deleted_at), select: m.user_id
 
-    User
-    |> where([u], u.id in ^ids)
-    |> where([u], u.id == ^user_id or u.id in subquery(list_co) or u.id in subquery(folder_co))
-    |> order_by(:id)
-    |> Repo.all()
+    # Accepted somewhere we share: nothing to hide, so most reads stay this one query.
+    list_in = where(list_co, [m], m.status == "accepted")
+    folder_in = where(folder_co, [m], m.status == "accepted")
+
+    rows =
+      User
+      |> where([u], u.id in ^ids)
+      |> where([u], u.id == ^user_id or u.id in subquery(list_co) or u.id in subquery(folder_co))
+      |> order_by(:id)
+      |> select([u], {u, u.id == ^user_id or u.id in subquery(list_in) or u.id in subquery(folder_in)})
+      |> Repo.all()
+
+    invited = for({u, false} <- rows, do: u) |> Wx.UserEmails.as_seen_by(user_id) |> Map.new(&{&1.id, &1})
+    Enum.map(rows, fn {u, _} -> Map.get(invited, u.id, u) end)
   end
 
   @doc "The ids of lists (from `list_ids`) each user can read, accepted or invited: `{user_id, list_id}` pairs."
