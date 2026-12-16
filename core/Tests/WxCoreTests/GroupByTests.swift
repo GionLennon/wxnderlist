@@ -204,4 +204,24 @@ struct GroupByTests {
         #expect(try store.agentLastActivity(draft).map { abs($0.timeIntervalSince(now.addingTimeInterval(-48 * 3600))) < 2 } == true)
         #expect(Grouping.applied(nil, smart: .agents) == .status)
     }
+
+    @Test func thePillShowsOnlyWithThePillRow() {
+        // No row (no tags, one kind of item): Group By is in the ⋯ alone.
+        #expect(GroupPill.make(pillRow: false, smart: nil, chosen: .date) == nil)
+        // Completed has nothing to group by, row or not.
+        #expect(GroupPill.make(pillRow: true, smart: .completed, chosen: nil) == nil)
+        let pill = try! #require(GroupPill.make(pillRow: true, smart: nil, chosen: nil))
+        #expect(pill.choices == Grouping.choices(smart: nil))
+        #expect(!pill.on && pill.title == "Group by" && pill.accessibilityLabel == "Group by")
+    }
+
+    @Test func aSetPillIsOnAndSaysWhatItGroupsBy() {
+        let pill = try! #require(GroupPill.make(pillRow: true, smart: nil, chosen: .date))
+        #expect(pill.on && pill.title == "By date" && pill.accessibilityLabel == "Grouped by date")
+        #expect(GroupPill.make(pillRow: true, smart: nil, chosen: .added)?.title == "By date added")
+        // Picked back to None: off again.
+        #expect(GroupPill.make(pillRow: true, smart: nil, chosen: .ungrouped)?.on == false)
+        // Agents (its switcher is the row) groups by status until something else is picked.
+        #expect(GroupPill.make(pillRow: true, smart: .agents, chosen: nil)?.title == "By agent status")
+    }
 }

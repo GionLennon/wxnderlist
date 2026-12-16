@@ -346,13 +346,14 @@ def check_add_field_link_card():
 
 
 def check_filter_pills_scroll_sideways():
-    # More tags than fit: the strip runs the add field's width
-    # and the pills scroll inside it.
+    # More tags than fit: the strip runs to the Group by pill at the add field's end, and the
+    # pills scroll inside it, fading out before the Group by pill.
     tags = "; ".join(f"add:Errand {i} #somewhere-quite-far-{i}" for i in range(12))
     r, _ = launch("pills-sideways", tags + "; wait:1500")
-    bar = r["filter_bar"]
+    bar, pill = r["filter_bar"], r["group_pill"]
     expect(len(bar["pills"]) == 13, f"the tag pills: {bar['pills']}")
-    expect(abs(bar["strip"] - bar["well"]) <= 0.5 and bar["pills_width"] > bar["strip"], f"the strip and its pills: {bar}")
+    expect(abs(bar["strip"] + 8 + pill["width"] - bar["well"]) <= 0.5 and bar["pills_width"] > bar["strip"], f"the strip and its pills: {bar} {pill}")
+    expect(pill["fades"] and abs(pill["pills_end_gap"] - 8) <= 0.5, f"the pills don't fade out before Group by: {pill}")
 
 
 def check_filter_pills_tags():
@@ -387,6 +388,33 @@ def group_items(choices, on):
     return ["Group By"] + [f"Group By>{c}" + (" ✓" if c == on else "") for c in choices]
 
 
+def check_group_pill():
+    # With the pill row, Group by is pinned at its end: "Group by" and quiet while nothing's grouped;
+    # its menu is the ⋯'s Group By, and a pick from it sections the rows and turns it on, saying
+    # what it groups by. The ⋯ keeps Group By. No pill row (nothing to filter): no pill.
+    tags = "add:Milk #shop; add:Fence #home; add:Call Sam; wait:1500"
+    for theme in ["Classic/light", "Everforest/dark"]:
+        suffix = "-" + theme.partition("/")[2]
+        r, _ = launch("group-pill-unset" + suffix, theme_actions(theme) + tags)
+        pill = r["group_pill"]
+        expect(pill["pill"] == "Group by" and not pill["on"] and pill["label"] == "Group by", f"unset: {pill}")
+        expect(pill["choices"] == ["None ✓"] + LIST_CHOICES[1:], f"its menu: {pill['choices']}")
+        expect(abs(pill["right_gap"]) <= 0.5 and pill["mid_y_gap"] <= 0.5 and pill["height"] == 26, f"pinned at the row's end: {pill}")
+        expect(not pill["fades"], f"three pills fit, yet they fade: {pill}")
+        r, _ = launch("group-pill-date" + suffix, theme_actions(theme) + tags + "; groupPill:date; wait:300")
+        pill = r["group_pill"]
+        expect(pill["pill"] == "By date" and pill["on"] and pill["label"] == "Grouped by date", f"set: {pill}")
+        expect(r["row_lines"] == ["# No date", "Call Sam", "Fence #home", "Milk #shop"], f"by date from the pill: {r['row_lines']}")
+        expect("Group By>Date ✓" in r["list_menu"] and "Date ✓" in pill["choices"], f"the ⋯ and the pill agree: {r['list_menu']} {pill['choices']}")
+    # Picked in the ⋯, the pill says it too (one pick).
+    r, _ = launch("group-pill-from-menu", tags + "; group:added; wait:300")
+    expect(r["group_pill"]["pill"] == "By date added" and r["group_pill"]["on"], f"the pill after the ⋯'s Date added: {r['group_pill']}")
+    # No tags, one kind: no row, no pill; the ⋯ still has Group By.
+    r, _ = launch("group-pill-none", theme_actions("Classic/light") + "add:Pay rent; add:Call mom; wait:1500")
+    expect(r["group_pill"]["pill"] == "" and r["filter_bar"]["row_height"] == 0, f"a pill with nothing to filter: {r['group_pill']} {r['filter_bar']}")
+    expect(r["list_menu"][:8] == group_items(LIST_CHOICES, "None"), f"the ⋯'s Group By: {r['list_menu']}")
+
+
 def check_list_menu():
     # The ⋯ opens one menu: Group By and Sort By; Show History
     # and Share…; Copy as Text and Share as Text…; Delete or Leave. The pills' row
@@ -397,8 +425,8 @@ def check_list_menu():
     # The Inbox: no History or Share, one manual order, nothing to delete.
     expect(m == group_items(LIST_CHOICES, "None") + ["Sort By", "Sort By>Manual Order ✓", "Sort By>Alphabetically", "Sort By>Newest First",
                                                      "-", "Copy as Text", "Share as Text…"], f"the Inbox's ⋯ menu: {m}")
-    # The tag pills run to the field's end: nothing pinned after them.
-    expect(bar["pills"] == ["All  3", "#home  1", "#shop  1"] and abs(bar["strip"] - bar["well"]) <= 0.5 and bar["row_height"] == 26, f"the tag pills: {bar}")
+    # The tag pills, then Group by pinned at the field's end.
+    expect(bar["pills"] == ["All  3", "#home  1", "#shop  1"] and bar["row_height"] == 26 and r["group_pill"]["pill"] == "Group by", f"the tag pills: {bar} {r['group_pill']}")
     expect(r["row_lines"] == ["Call Sam", "Fence #home", "Milk #shop"], f"not grouped: {r['row_lines']}")
 
     # Grouping from the menu sections the rows, and its pick is ticked in Group By.
@@ -2893,7 +2921,7 @@ def check_use_another_server():
 SCENARIOS = [check_use_another_server, check_add_a_device, check_sign_in_window, check_sign_in_window_follows_the_server, check_sign_in_link, check_invitation_is_a_list, check_a_closed_folder_stays_closed, check_scroller_at_the_window_edge, check_folder_invitation_in_the_window, check_leave_a_list_in_a_shared_folder, check_sort_lists_a_to_z, state_folder_closed_while_scrolled, state_todo_moved_away_while_scrolled, check_switch_to_an_empty_list, check_new_list_starts_empty, complete_then_reopen, complete_shows_done, cancelled_tick_writes_nothing, keyboard_complete_then_reopen,
              state_comment_here, state_comment_from_another_device, state_page_from_another_device, state_link_from_another_device,
              state_edits_from_another_device, state_complete_from_another_device, state_complete_from_another_device_while_typing, state_delete_open_todo_from_another_device,
-             state_lists_from_another_device, check_emoji_list_icon, check_filter_pills_tags, check_filter_pills_scroll_sideways, check_list_menu, check_group_by_person_and_agent, state_grouped_from_another_device, check_agents_smart_list, state_agents_from_another_device, check_group_by_agent_status_and_two_tags, state_two_tags_from_another_device, check_row_avatar_picture, check_row_avatar_picture_at_launch, check_narrow_sidebar_keeps_its_buttons, check_comment_mentions, check_add_field_link_card, state_smart_lists_from_another_device, state_tomorrow_comes_and_goes, check_tomorrow_smart_list, state_reminder_from_another_device,
+             state_lists_from_another_device, check_emoji_list_icon, check_filter_pills_tags, check_filter_pills_scroll_sideways, check_group_pill, check_list_menu, check_group_by_person_and_agent, state_grouped_from_another_device, check_agents_smart_list, state_agents_from_another_device, check_group_by_agent_status_and_two_tags, state_two_tags_from_another_device, check_row_avatar_picture, check_row_avatar_picture_at_launch, check_narrow_sidebar_keeps_its_buttons, check_comment_mentions, check_add_field_link_card, state_smart_lists_from_another_device, state_tomorrow_comes_and_goes, check_tomorrow_smart_list, state_reminder_from_another_device,
              state_sharing_from_another_device, state_history_window_open, check_history_draws_like_activity, state_selected_list_renamed_from_another_device,
              state_selected_list_deleted_from_another_device, state_show_completed_toggle, state_title_focus_keeps_a_remote_rename, state_title_rename_with_return,
              state_activity_open_while_others_comment, state_sharing_panel_follows_a_rename, state_theme_from_another_device,

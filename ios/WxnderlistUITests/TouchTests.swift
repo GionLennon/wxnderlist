@@ -214,6 +214,27 @@ final class TouchTests: XCTestCase {
                   "… didn't open the list's menu:\n\(app.debugDescription)")
     }
 
+    /// With the pill row (a tag), the Group by pill sits at its right end; its menu is Group By's
+    /// choices, and a pick sections the rows and turns the pill on. The ⋯ keeps Group By.
+    @MainActor func testTheGroupByPillGroupsTheList() {
+        let app = launch(then: "add-to:Errands=milk #shop")
+        let pill = app.buttons["group-by"].firstMatch
+        XCTAssert(pill.waitForExistence(timeout: 10), "no Group by pill with a tag:\n\(app.debugDescription)")
+        XCTAssertEqual(pill.label, "Group by")
+        XCTAssert(pill.frame.maxX > app.frame.width - 40, "the Group by pill isn't at the row's right end: \(pill.frame)")
+        pill.tap()
+        let date = app.buttons["Date"].firstMatch
+        XCTAssert(date.waitForExistence(timeout: 5) && app.buttons["Date added"].exists, "the pill's menu isn't Group By's:\n\(app.debugDescription)")
+        date.tap()
+        let grouped = NSPredicate { _, _ in pill.label == "Grouped by date" }
+        XCTAssert(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: grouped, object: nil)], timeout: 5) == .completed,
+                  "the pill after Date: \(pill.label)")
+        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label ==[c] 'No date'")).firstMatch.waitForExistence(timeout: 5),
+                  "picking Date didn't section the rows:\n\(app.debugDescription)")
+        app.buttons["list-menu"].firstMatch.tap()
+        XCTAssert(app.buttons["Group By"].firstMatch.waitForExistence(timeout: 5), "the ⋯ lost Group By:\n\(app.debugDescription)")
+    }
+
     /// Holding a to-do lifts just its card: the preview is no bigger than the row.
     /// (`WX_TOUCH_HOLD` seconds of holding, for screenshots from outside.)
     @MainActor func testHoldingAToDoLiftsItsCard() {

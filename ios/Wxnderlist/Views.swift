@@ -1568,13 +1568,17 @@ struct TasksView: View {
     /// The filter pills above a list (ItemFilter.bar): its tags, or its kinds (All, To-dos,
     /// Pages, Links, PDF…). With both, All is a split button: its words pick All, its ▾ opens a
     /// menu ("All tags", "All types") that switches between them. The row is there only when
-    /// there's something to filter (PillRow), and in Agents for its switcher; Group By is in the ⋯.
+    /// there's something to filter (PillRow), and in Agents for its switcher. With it, pinned at
+    /// its end, the Group by pill (WxCore GroupPill); Group By is in the ⋯ too, always.
     @ViewBuilder
     func pills(open: [TaskRecord], swatch: Swatch) -> some View {
         if PillRow.shows(session, selection: selection) {
             HStack(spacing: 8) {
                 if smartKind == .agents { agentsScope(swatch: swatch) }
                 else if let bar = PillRow.bar(session, selection: selection), let list = mixedList { pillRow(bar, list: list, swatch: swatch) }
+                if invitation == nil, let pill = GroupPill.make(pillRow: true, smart: smartKind, chosen: session.groupings[groupingKey]) {
+                    groupPill(pill, swatch: swatch)
+                }
             }
             .listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 6, trailing: 16))
             .listRowSeparator(.hidden)
@@ -1595,8 +1599,29 @@ struct TasksView: View {
         }
     }
 
+    /// Group by: an icon pill (30 high, like the filter pills), on while it groups. Its menu is the
+    /// ⋯'s Group By: the same choices, the same pick.
+    func groupPill(_ pill: GroupPill, swatch: Swatch) -> some View {
+        let key = groupingKey
+        return Menu {
+            Picker(ListMenu.Item.groupBy.title, selection: Binding(get: { pill.applied }, set: { session.groupings[key] = $0; session.version += 1 })) {
+                ForEach(pill.choices, id: \.self) { Text($0.label).tag($0) }
+            }
+        } label: {
+            Image(systemName: ListMenu.Item.groupBy.symbol).font(.system(size: 14, weight: .semibold))
+                .padding(.horizontal, 10).frame(height: 30)
+                .foregroundStyle(pill.on ? swatch.onFilterOn : swatch.fgSecondary)
+                .background(pill.on ? swatch.filterOn : swatch.bgSunken, in: Capsule())
+                .contentShape(Capsule())
+        }
+        .fixedSize()
+        .accessibilityLabel(pill.accessibilityLabel)
+        .accessibilityAddTraits(pill.on ? .isSelected : [])
+        .accessibilityIdentifier("group-by")
+    }
+
     func pillRow(_ bar: ItemFilter.Bar, list: ListRecord, swatch: Swatch) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        FadingPillScroller {
             HStack(spacing: 6) {
                 ForEach(Array(bar.pills.enumerated()), id: \.element.filter.id) { i, pill in
                     let on = pill.filter == bar.selected

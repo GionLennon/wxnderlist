@@ -776,10 +776,27 @@ enum Automation {
             // choices as "Group By>Tag ✓"; whether the pill row shows (PillRow); the Delete or Leave asked.
             "list_menu": .array(listMenu(session).map(JSONValue.string)),
             "pill_row": .bool(selection(session).map { PillRow.shows(session, selection: $0) } ?? false),
+            // The Group by pill at the row's end (WxCore GroupPill, as TasksView draws it): its label, on, and its menu's choices.
+            "group_pill": groupPill(session),
             "leave_ask": .string(session.askingToLeave.flatMap { ListLeaveAsk.make(session, listID: $0) }.map { $0.title + " | " + $0.message + " | " + $0.button } ?? ""),
         ]
         let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("automation-report.json")
         try? JSONEncoder().encode(JSONValue.object(report)).write(to: url, options: .atomic)
+    }
+
+    /// An unanswered invitation is open (TasksView.invitation): no pills, no ⋯.
+    static func isInvitation(_ selection: TaskSelection, _ session: Session) -> Bool {
+        guard case .list(let id) = selection else { return false }
+        return ((try? session.store.myMemberships()) ?? []).contains { $0.listID == id && !$0.isAccepted }
+    }
+
+    /// The Group by pill as TasksView draws it: none ({}) without the pill row.
+    static func groupPill(_ session: Session) -> JSONValue {
+        guard let selection = selection(session), !isInvitation(selection, session),
+              let pill = GroupPill.make(pillRow: PillRow.shows(session, selection: selection), smart: selection.smartKind, chosen: session.groupings[selection.groupingKey])
+        else { return .object([:]) }
+        return .object(["label": .string(pill.accessibilityLabel), "on": .bool(pill.on),
+                        "choices": .array(pill.choices.map { .string($0.label + ($0 == pill.applied ? " ✓" : "")) })])
     }
 
     /// The open view's key and smart list (Group by's), from the path.
