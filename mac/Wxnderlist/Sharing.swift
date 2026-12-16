@@ -50,56 +50,28 @@ extension SidebarViewController: NSMenuDelegate {
         let me = model.me
         switch node.kind {
         case .list(let list):
-            let mine = ((try? model.store.memberships(ofList: list.id)) ?? []).first { $0.userID == me }
-            let owner = mine?.role == "owner" || isFolderOwner(list.sharedFolderID)
-            add(String(localized: "Open in New Window"), #selector(openInNewWindow(_:)))
-            menu.addItem(.separator())
-            add(String(localized: "Rename…"), #selector(renameItem(_:)))
-            add(String(localized: "Duplicate"), #selector(duplicateItem(_:)))
-            add(String(localized: "Show History…"), #selector(showListHistory(_:)))
-            add(String(localized: "Share…"), #selector(shareItem(_:)))
-            menu.addItem(.separator())
-            let folders = ((try? model.store.sidebar()) ?? []).compactMap { if case .privateFolder(let f, _) = $0 { f } else { nil } }
-            if list.sharedFolderID == nil, !folders.isEmpty {
-                let move = NSMenuItem(title: String(localized: "Move to Folder"), action: nil, keyEquivalent: "")
-                let sub = NSMenu()
-                for f in folders {
-                    let item = sub.addItem(withTitle: f.title, action: #selector(placeInFolder(_:)), keyEquivalent: "")
-                    item.representedObject = (list.id, f.id as String?)
-                    item.target = self
+            // The list's ⋯ menu without Group By and Sort By (WxCore ListMenu).
+            for (i, section) in ListMenu.sidebarSections(menuSubject(list), toFolder: canMoveToFolder(list), toSharedFolder: canMoveToSharedFolder(list)).enumerated() {
+                if i > 0 { menu.addItem(.separator()) }
+                for item in section {
+                    let action: Selector? = switch item {
+                    case .openInNewWindow: #selector(openInNewWindow(_:))
+                    case .rename: #selector(renameItem(_:))
+                    case .duplicate: #selector(duplicateItem(_:))
+                    case .showHistory: #selector(showListHistory(_:))
+                    case .share: #selector(shareItem(_:))
+                    case .copyAsText: #selector(copyItemAsText(_:))
+                    case .shareAsText: #selector(shareItemAsText(_:))
+                    case .leave: #selector(deleteItem(_:))
+                    case .groupBy, .sortBy, .moveToFolder, .moveToSharedFolder: nil
+                    }
+                    let menuItem = NSMenuItem(title: String(localized: String.LocalizationValue(item.title)), action: action, keyEquivalent: "")
+                    menuItem.target = self
+                    menuItem.representedObject = node
+                    menuItem.image = NSImage(systemSymbolName: item.symbol, accessibilityDescription: nil)
+                    menuItem.submenu = moveMenu(item, list: list)
+                    menu.addItem(menuItem)
                 }
-                if mine?.privateFolderID != nil {
-                    sub.addItem(.separator())
-                    let item = sub.addItem(withTitle: String(localized: "Out of the Folder"), action: #selector(placeInFolder(_:)), keyEquivalent: "")
-                    item.representedObject = (list.id, nil as String?)
-                    item.target = self
-                }
-                move.submenu = sub
-                menu.addItem(move)
-            }
-            let shared = ((try? model.store.sidebar()) ?? []).compactMap { if case .sharedFolder(let f, _, _) = $0 { f } else { nil } }
-            if owner, !shared.isEmpty || list.sharedFolderID != nil {
-                let move = NSMenuItem(title: String(localized: "Move to Shared Folder"), action: nil, keyEquivalent: "")
-                let sub = NSMenu()
-                for f in shared where f.id != list.sharedFolderID {
-                    let item = sub.addItem(withTitle: f.title, action: #selector(moveToSharedFolder(_:)), keyEquivalent: "")
-                    item.representedObject = (list.id, f.id as String?)
-                    item.target = self
-                }
-                if list.sharedFolderID != nil {
-                    let item = sub.addItem(withTitle: String(localized: "Out of the Shared Folder"), action: #selector(moveToSharedFolder(_:)), keyEquivalent: "")
-                    item.representedObject = (list.id, nil as String?)
-                    item.target = self
-                }
-                move.submenu = sub
-                menu.addItem(move)
-            }
-            switch leaving(list) {
-            case .delete?: menu.addItem(.separator()); add(String(localized: "Delete List…"), #selector(deleteItem(_:)))
-            case .leaveList?: menu.addItem(.separator()); add(String(localized: "Leave List…"), #selector(deleteItem(_:)))
-            // In someone's shared folder: the list comes through the folder, so leaving it leaves the folder.
-            case .leaveFolder?: menu.addItem(.separator()); add(String(localized: "Leave Folder…"), #selector(deleteItem(_:)))
-            case nil: break
             }
         case .privateFolder:
             add(String(localized: "New List in Folder"), #selector(newListInFolder(_:)))
@@ -126,6 +98,59 @@ extension SidebarViewController: NSMenuDelegate {
         case .inbox, .smart, .header, .search:
             break
         }
+    }
+
+    /// What a list's menus are about (its ⋯ and a right-click on it).
+    func menuSubject(_ list: ListRecord) -> ListMenu.Subject { .list(inbox: list.isInbox, leaving: leaving(list)) }
+
+    var privateFolders: [PrivateFolderRecord] {
+        ((try? model.store.sidebar()) ?? []).compactMap { if case .privateFolder(let f, _) = $0 { f } else { nil } }
+    }
+
+    /// The shared folders a list could move into: all but its own.
+    func sharedFolders(for list: ListRecord) -> [SharedFolderRecord] {
+        ((try? model.store.sidebar()) ?? []).compactMap { if case .sharedFolder(let f, _, _) = $0, f.id != list.sharedFolderID { f } else { nil } }
+    }
+
+    func myMembership(_ list: ListRecord) -> MembershipRecord? {
+        ((try? model.store.memberships(ofList: list.id)) ?? []).first { $0.userID == model.me }
+    }
+
+    /// A list in a shared folder stays there (it moves out with Move to Shared Folder).
+    func canMoveToFolder(_ list: ListRecord) -> Bool { list.sharedFolderID == nil && !privateFolders.isEmpty }
+
+    /// Moving into or out of a shared folder is the owner's.
+    func canMoveToSharedFolder(_ list: ListRecord) -> Bool {
+        (myMembership(list)?.role == "owner" || isFolderOwner(list.sharedFolderID)) && (list.sharedFolderID != nil || !sharedFolders(for: list).isEmpty)
+    }
+
+    /// The folders Move to Folder and Move to Shared Folder offer, and out of the one it's in; nil for other items.
+    func moveMenu(_ item: ListMenu.Item, list: ListRecord) -> NSMenu? {
+        let folders: [(id: String?, title: String)], out: String?, action: Selector
+        switch item {
+        case .moveToFolder:
+            folders = privateFolders.map { ($0.id, $0.title) }
+            out = myMembership(list)?.privateFolderID == nil ? nil : String(localized: "Out of the Folder")
+            action = #selector(placeInFolder(_:))
+        case .moveToSharedFolder:
+            folders = sharedFolders(for: list).map { ($0.id, $0.title) }
+            out = list.sharedFolderID == nil ? nil : String(localized: "Out of the Shared Folder")
+            action = #selector(moveToSharedFolder(_:))
+        default:
+            return nil
+        }
+        let menu = NSMenu()
+        func add(_ title: String, _ folderID: String?) {
+            let choice = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
+            choice.representedObject = (list.id, folderID)
+            choice.target = self
+        }
+        for f in folders { add(f.title, f.id) }
+        if let out {
+            if !folders.isEmpty { menu.addItem(.separator()) }
+            add(out, nil)
+        }
+        return menu
     }
 
     /// Adding a list to a shared folder takes write access to it (the server's rule).
@@ -176,13 +201,37 @@ extension SidebarViewController: NSMenuDelegate {
         model.perform { _ = try await $0.createSharedFolder(title: title) }
     }
 
+    /// The row a panel about it opens beside.
+    func rowView(_ node: SidebarNode) -> NSView? {
+        let row = outline.row(forItem: node)
+        return row < 0 ? nil : outline.view(atColumn: 0, row: row, makeIfNecessary: true)
+    }
+
+    @objc func copyItemAsText(_ sender: NSMenuItem) {
+        guard let node = sender.representedObject as? SidebarNode, case .list(let l) = node.kind, let text = try? model.store.listAsText(l.id) else { return }
+        TaskLinks.pasteboard.clearContents()
+        TaskLinks.pasteboard.setString(text, forType: .string)
+    }
+
+    @objc func shareItemAsText(_ sender: NSMenuItem) {
+        guard let node = sender.representedObject as? SidebarNode, case .list(let l) = node.kind, let text = try? model.store.listAsText(l.id), let row = rowView(node) else { return }
+        NSSharingServicePicker(items: [text]).show(relativeTo: row.bounds, of: row, preferredEdge: .maxX)
+    }
+
+    /// Show History: the panel the list's ⋯ opens, beside its row.
     @objc func showListHistory(_ sender: NSMenuItem) {
         guard let node = sender.representedObject as? SidebarNode, case .list(let l) = node.kind else { return }
-        HistoryWindowController.show(model: model, .list(l.id), title: l.title)
+        guard let row = rowView(node) else { return }
+        HistoryPanel.popover(model: model, list: l.id, from: row, edge: .maxX)
     }
 
     @objc func duplicateItem(_ sender: NSMenuItem) {
         guard let node = sender.representedObject as? SidebarNode, case .list(let l) = node.kind else { return }
+        duplicate(l)
+    }
+
+    /// Duplicates a list and opens the copy (the sidebar's right-click and the list's ⋯).
+    func duplicate(_ l: ListRecord) {
         let model = model
         Task {
             do {

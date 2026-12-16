@@ -24,6 +24,21 @@ import Testing
         #expect(ListMenu.Item.leave(.delete).symbol == "trash" && ListMenu.Item.leave(.leaveList(membershipID: "m")).symbol == "rectangle.portrait.and.arrow.right")
     }
 
+    @Test func theMacsHasWhatItsSidebarHas() {
+        let mine = ListMenu.Subject.list(inbox: false, leaving: .delete)
+        let all = ListMenu.macSections(mine, toFolder: true, toSharedFolder: true)
+        #expect(all.map { $0.map(\.title) } == [["Group By", "Sort By"], ["Open in New Window"], ["Rename…", "Duplicate", "Show History", "Share…"],
+                                               ["Copy as Text", "Share as Text…"], ["Move to Folder", "Move to Shared Folder"], ["Delete List…"]])
+        // A right-click on the list is the same, without the open view's Group By and Sort By.
+        #expect(ListMenu.sidebarSections(mine, toFolder: true, toSharedFolder: true) == Array(all.dropFirst()))
+        // No folders: nowhere to move to.
+        #expect(!ListMenu.macSections(mine).joined().contains(.moveToFolder) && !ListMenu.macSections(mine).joined().contains(.moveToSharedFolder))
+        // The Inbox and smart lists: as on the iPhone.
+        for same in [ListMenu.Subject.list(inbox: true, leaving: nil), .smart(.starred), .smart(.completed)] {
+            #expect(ListMenu.macSections(same, toFolder: true, toSharedFolder: true) == ListMenu.sections(same))
+        }
+    }
+
     @Test func smartListsOfferGroupByAlone() {
         #expect(titles(.smart(.starred)) == [["Group By"]])
         #expect(titles(.smart(.agents)) == [["Group By"]])

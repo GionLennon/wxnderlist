@@ -1,7 +1,8 @@
 import Foundation
 
-/// The menu behind a list's ⋯, the same items on the Mac and the iPhone. Each client draws it with its own stock menu (an `NSMenu`, a SwiftUI
-/// `Menu`) from these sections; a separator goes between each two.
+/// The menu behind a list's ⋯. Each client draws it with its own stock menu (an `NSMenu`, a SwiftUI
+/// `Menu`) from these sections; a separator goes between each two. The Mac's has more
+/// (`macSections`), and a right-click on a list in its sidebar is the same menu without the first section.
 ///
 ///   1. Group By ▸ (where the view has choices: `Grouping.choices`), Sort By ▸ (lists only).
 ///   2. Show History, Share… (lists other than the Inbox).
@@ -13,6 +14,8 @@ import Foundation
 public enum ListMenu {
     public enum Item: Equatable, Sendable {
         case groupBy, sortBy, showHistory, share, copyAsText, shareAsText
+        /// The Mac's alone.
+        case openInNewWindow, rename, duplicate, moveToFolder, moveToSharedFolder
         case leave(ListLeaving)
 
         /// Its words (title case, as both platforms' menus write them).
@@ -24,6 +27,11 @@ public enum ListMenu {
             case .share: "Share…"
             case .copyAsText: "Copy as Text"
             case .shareAsText: "Share as Text…"
+            case .openInNewWindow: "Open in New Window"
+            case .rename: "Rename…"
+            case .duplicate: "Duplicate"
+            case .moveToFolder: "Move to Folder"
+            case .moveToSharedFolder: "Move to Shared Folder"
             case .leave(.delete): "Delete List…"
             case .leave(.leaveList): "Leave List…"
             case .leave(.leaveFolder): "Leave Folder…"
@@ -39,6 +47,11 @@ public enum ListMenu {
             case .share: "person.badge.plus"
             case .copyAsText: "doc.on.doc"
             case .shareAsText: "square.and.arrow.up"
+            case .openInNewWindow: "macwindow.badge.plus"
+            case .rename: "pencil"
+            case .duplicate: "plus.square.on.square"
+            case .moveToFolder: "folder"
+            case .moveToSharedFolder: "folder.badge.person.crop"
             case .leave(.delete): "trash"
             case .leave: "rectangle.portrait.and.arrow.right"
             }
@@ -73,6 +86,24 @@ public enum ListMenu {
             if !choices.isEmpty { view.append(.groupBy) }
         }
         return [view, people, text, leave].filter { !$0.isEmpty }
+    }
+
+    /// The Mac's sections: the iPhone's, with Open in New Window, Rename…, Duplicate and moving to
+    /// a folder (where there's one to move to). The Inbox and smart lists have none of those.
+    public static func macSections(_ subject: Subject, toFolder: Bool = false, toSharedFolder: Bool = false) -> [[Item]] {
+        var sections = sections(subject)
+        guard case .list(inbox: false, _) = subject, let people = sections.firstIndex(of: [.showHistory, .share]) else { return sections }
+        sections[people] = [.rename, .duplicate, .showHistory, .share]
+        sections.insert([.openInNewWindow], at: people)
+        let moves: [Item] = (toFolder ? [.moveToFolder] : []) + (toSharedFolder ? [.moveToSharedFolder] : [])
+        if !moves.isEmpty, let text = sections.firstIndex(of: [.copyAsText, .shareAsText]) { sections.insert(moves, at: text + 1) }
+        return sections
+    }
+
+    /// A right-click on a list in the Mac's sidebar: its ⋯ menu without Group By and Sort By,
+    /// which are about the open view.
+    public static func sidebarSections(_ subject: Subject, toFolder: Bool = false, toSharedFolder: Bool = false) -> [[Item]] {
+        macSections(subject, toFolder: toFolder, toSharedFolder: toSharedFolder).filter { !$0.contains(.sortBy) && !$0.contains(.groupBy) }
     }
 
     /// Sort By's choices, as stored (`list_preferences.sort`), with their words. The Inbox is never

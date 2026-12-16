@@ -4,7 +4,7 @@ import WxCore
 /// History for a to-do or a list: who did what and when, drawn as the activity
 /// is (an `ActivityViewController` given the entries: days, events, cards, Show
 /// N more), with a way to go back from a card's menu (one change, or the whole
-/// list to that moment). A list's opens from its ⋯ as a popover on the activity's
+/// list to that moment). A list's opens from its ⋯, or beside its sidebar row, as a popover on the activity's
 /// material (`HistoryPanel.popover`); a to-do's in a window (`HistoryWindowController`).
 /// Both are a `HistoryPanel`.
 final class HistoryPanel: NSViewController {
@@ -143,12 +143,16 @@ final class HistoryPanel: NSViewController {
     /// Opens at once (with what was fetched last, if anything), on the activity's material,
     /// and fills in as the server answers. Dragged away it becomes a History window, as the
     /// activity does (`HistoryTearOff`): the popover closes as it's torn off.
-    static func popover(model: AppModel, list id: String, from button: NSView) {
+    static func popover(model: AppModel, list id: String, from button: NSView, edge: NSRectEdge = .minY) {
         // Torn off into a window: ⋯ brings it forward, or closes it when it's in front already.
         if let torn = HistoryWindowController.open.first(where: { $0.subject == .list(id) }), let window = torn.window, window.isVisible {
             return window.isKeyWindow ? window.performClose(nil) : window.makeKeyAndOrderFront(nil)
         }
-        if let shown, shown.isOnScreen { return shown.close() }
+        if let shown, shown.isOnScreen {
+            shown.close()
+            // Asked for again: it closes. Another list's takes its place.
+            if (shown.contentViewController as? HistoryPanel)?.subject == .list(id) { return }
+        }
         let panel = HistoryPanel(model: model, subject: .list(id), onMaterial: true)
         let popover = NSPopover()
         popover.contentViewController = panel
@@ -160,7 +164,7 @@ final class HistoryPanel: NSViewController {
         _ = panel.view
         panel.feed.reload()
         panel.fit()
-        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        popover.show(relativeTo: button.bounds, of: button, preferredEdge: edge)
         shown = popover
         panel.load()
     }

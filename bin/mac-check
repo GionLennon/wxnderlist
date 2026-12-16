@@ -5,6 +5,7 @@ stored. Needs the test server (`bin/test-server start`: a free port, its own dat
 
     bin/mac-check              # every scenario
     bin/mac-check reopen       # scenarios whose name contains "reopen"
+    bin/mac-check reopen drag  # several names
 
 Each scenario signs in a fresh account (development sign-in) with its own app
 data folder, runs actions through the snapshot hooks (see `Snapshot` in
@@ -481,7 +482,22 @@ def check_list_menu():
     trip = lambda cli: "; ".join([cli("list", "add", "Trip"), cli("add", "Trip", "Tent"), "wait:2500", "show:Trip", "wait:600"])
     r, _ = launch("list-menu-trip", trip)
     expect(r["list_menu"] == group_items(LIST_CHOICES, "None") + ["Sort By", "Sort By>Shared Order ✓", "Sort By>Alphabetically", "Sort By>Newest First", "Sort By>My Own Order",
-                                                                  "-", "Show History", "Share…", "-", "Copy as Text", "Share as Text…", "-", "Delete List…"], f"Trip's ⋯ menu: {r['list_menu']}")
+                                                                  "-", "Open in New Window", "-", "Rename…", "Duplicate", "Show History", "Share…", "-", "Copy as Text", "Share as Text…",
+                                                                  "-", "Delete List…"], f"Trip's ⋯ menu: {r['list_menu']}")
+    # A right-click on it in the sidebar is the same menu, without Group By and Sort By; with a folder, both can move it there.
+    r, email = launch("list-menu-sidebar", lambda cli: "; ".join([cli("folder", "add", "Someday"), trip(cli), "sidebarMenu:Trip"]))
+    expect([i for i in r["list_menu"] if i != "-" and ">" not in i] == ["Group By", "Sort By"] + r["sidebar_menu"] and "Move to Folder>Someday" in r["list_menu"],
+           f"the ⋯ and the sidebar's menu differ: {r['list_menu']} {r['sidebar_menu']}")
+    r, _ = launch("list-menu-move", lambda cli: "; ".join([cli("folder", "add", "Someday"), trip(cli), "listMenu:Move to Folder>Someday", "wait:2500"]))
+    expect("Move to Folder>Out of the Folder" in r["list_menu"], f"Trip didn't move into the folder: {r['list_menu']}")
+    # Rename… puts the cursor in the list's title; Duplicate opens the copy.
+    r, _ = launch("list-menu-rename", lambda cli: trip(cli) + "; listMenu:Rename…; wait:300")
+    expect(r["editing"] == "list title", f"Rename… is editing {r['editing']!r}")
+    r, email = launch("list-menu-duplicate", lambda cli: trip(cli) + "; listMenu:Duplicate; wait:2500")
+    expect("Trip (copy)" in r["sidebar_rows"], f"Duplicate: {r['sidebar_rows']}")
+    # Show History in the sidebar's menu opens the same panel, beside the row.
+    r, _ = launch("list-menu-sidebar-history", lambda cli: trip(cli) + "; sidebarMenu:Trip|Show History; wait:800")
+    expect(r["list_history_shown"], "the sidebar's Show History opened no panel")
     r, email = launch("list-menu-delete", lambda cli: trip(cli) + "; listMenu:Delete List…; wait:2500")
     expect(r["confirmed"] == ["Delete “Trip”?"], f"asked: {r['confirmed']}")
     # Show History opens on the ⋯; opening the ⋯ again closes it, one thing open there at a time.
@@ -3005,16 +3021,17 @@ if __name__ == "__main__":
         raise SystemExit(f"{APP} was built without the checks' hooks (a release build has none): run make mac")
     if subprocess.run(["curl", "-s", "-o", "/dev/null", SERVER], capture_output=True).returncode != 0:
         raise SystemExit(f"no server at {SERVER}: run bin/test-server start first")
-    pick = sys.argv[1] if len(sys.argv) > 1 else ""
-    if pick.startswith("shots:"):
+    picks = sys.argv[1:] or [""]
+    if picks[0].startswith("shots:"):
         # Not a check: `bin/mac-check shots:before` saves pictures of the detail (detail_shots).
-        detail_shots(pick[len("shots:"):])
+        detail_shots(picks[0][len("shots:"):])
         sys.exit(0)
-    if not any(pick in s.__name__ for s in SCENARIOS):
-        raise SystemExit(f"no check is called {pick} (they're listed in SCENARIOS)")
+    for pick in picks:
+        if not any(pick in s.__name__ for s in SCENARIOS):
+            raise SystemExit(f"no check is called {pick} (they're listed in SCENARIOS)")
     failures = 0
     for scenario in SCENARIOS:
-        if pick and pick not in scenario.__name__:
+        if not any(pick in scenario.__name__ for pick in picks):
             continue
         start = time.time()
         CURRENT["check"] = scenario.__name__

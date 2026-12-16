@@ -563,6 +563,18 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
 
     @objc func shareCurrentList() { (view.window?.windowController as? MainWindowController)?.shareList(nil) }
 
+    @objc func openCurrentListInNewWindow() {
+        guard let list = openList else { return }
+        (NSApp.delegate as? AppDelegate)?.openWindow(showing: .list(list.id))
+    }
+
+    /// Rename…: in place, in the list's title.
+    @objc func renameCurrentList() { view.window?.makeFirstResponder(titleLabel) }
+
+    @objc func duplicateCurrentList() {
+        if let list = openList { sidebar?.duplicate(list) }
+    }
+
     /// Show History: the list's history, drawn as the activity is, in a popover from the ⋯ that
     /// opens at once and fills in as the server answers (`HistoryPanel.popover`).
     @objc func showCurrentListHistory() {
@@ -679,24 +691,34 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
         switch model.selection {
         case .list(let id)?:
             guard let list = model.list(id) else { return nil }
-            let leaving = ListLeaving.choice(me: model.me, list: list, listMemberships: (try? model.store.memberships(ofList: list.id)) ?? [],
-                                             folderMemberships: list.sharedFolderID.flatMap { try? model.store.memberships(ofFolder: $0) } ?? [])
-            return .list(inbox: list.isInbox, leaving: leaving)
+            return sidebar?.menuSubject(list)
         case .smart(let kind)?: return .smart(kind)
         default: return nil
         }
     }
 
-    /// The ⋯ menu's items, a group per section (WxCore ListMenu: the iPhone's are the same). Built
+    var sidebar: SidebarViewController? { (view.window?.windowController as? MainWindowController)?.sidebar }
+
+    /// The open list, as its ⋯ acts on it.
+    var openList: ListRecord? {
+        if case .list(let id)? = model.selection { model.list(id) } else { nil }
+    }
+
+    /// The ⋯ menu's items, a group per section (WxCore ListMenu: a right-click on the list in the sidebar has the same). Built
     /// from state each time it opens, so it's what a fresh launch would show.
     func listMenuSections() -> [[NSMenuItem]] {
         guard let subject = listMenuSubject else { return [] }
-        return ListMenu.sections(subject).map { section in section.map(menuItem) }
+        let list = openList
+        return ListMenu.macSections(subject, toFolder: list.map { sidebar?.canMoveToFolder($0) == true } ?? false,
+                                    toSharedFolder: list.map { sidebar?.canMoveToSharedFolder($0) == true } ?? false).map { section in section.map(menuItem) }
     }
 
     func menuItem(_ item: ListMenu.Item) -> NSMenuItem {
         let action: Selector? = switch item {
-        case .groupBy, .sortBy: nil
+        case .groupBy, .sortBy, .moveToFolder, .moveToSharedFolder: nil
+        case .openInNewWindow: #selector(openCurrentListInNewWindow)
+        case .rename: #selector(renameCurrentList)
+        case .duplicate: #selector(duplicateCurrentList)
         case .showHistory: #selector(showCurrentListHistory)
         case .share: #selector(shareCurrentList)
         case .copyAsText: #selector(copyListAsText(_:))
@@ -723,6 +745,8 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
                 sub.addItem(pick(String(localized: String.LocalizationValue(choice.title)), #selector(setSort(_:)), choice.value, on: choice.value == checked))
             }
             menuItem.submenu = sub
+        case .moveToFolder, .moveToSharedFolder:
+            menuItem.submenu = openList.flatMap { sidebar?.moveMenu(item, list: $0) }
         default:
             break
         }
@@ -837,10 +861,10 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
         (view.window?.windowController as? MainWindowController)?.sidebar.deleteOrLeave(list)
     }
 
-    /// The ⋯ menu as it would open now: its items' titles ("Group By>Tag ✓" for a submenu's), "-" a separator.
     /// Whether the list's History popover is open on the ⋯ (for the checks' report).
     var listHistoryShown: Bool { HistoryPanel.shown?.isShown == true }
 
+    /// The ⋯ menu as it would open now: its items' titles ("Group By>Tag ✓" for a submenu's), "-" a separator.
     var listMenuReport: [String] {
         guard !menuButton.isHidden else { return [] }
         var out: [String] = []

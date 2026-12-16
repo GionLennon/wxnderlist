@@ -139,7 +139,7 @@ enum PillRow {
     }
 }
 
-/// A list's ⋯: one menu, the Mac's items (WxCore `ListMenu`): Group By and Sort By; Show History
+/// A list's ⋯: one menu (WxCore `ListMenu`): Group By and Sort By; Show History
 /// and Share…; Copy as Text and Share as Text…; Delete or Leave (asked first). Its label is the
 /// bar's 48 glass circle, as a to-do's ⋯ is.
 struct ListOptionsMenu: View {
@@ -190,7 +190,7 @@ struct ListOptionsMenu: View {
         case .copyAsText:
             // Copy as Text and Share as Text… are ListTextButtons, as the sidebar's menu has them.
             if case .list(let id) = selection, let l = session.list(id) { ListTextButtons(list: l) }
-        case .shareAsText:
+        case .shareAsText, .openInNewWindow, .rename, .duplicate, .moveToFolder, .moveToSharedFolder:
             EmptyView()
         case .leave:
             if case .list(let id) = selection {
