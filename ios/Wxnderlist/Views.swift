@@ -1141,7 +1141,7 @@ struct TasksView: View {
         case .smart(.agents): all = (try? session.store.agentsList(session.agentsScope)) ?? []
         case .smart(let kind): all = (try? session.store.smartList(kind)) ?? []
         }
-        if let list = mixedList, let chosen = session.itemFilters[list.id] {
+        if ItemFilter.filters(smart: smartKind), let chosen = session.itemFilters[selection.filterKey] {
             let filter = ItemFilter.applied(chosen, for: all, store: session.store)
             if filter != .all { all = all.filter { filter.matches($0, store: session.store) } }
         }
@@ -1580,7 +1580,7 @@ struct TasksView: View {
         if PillRow.shows(session, selection: selection) {
             HStack(spacing: 8) {
                 if smartKind == .agents { agentsScope(swatch: swatch) }
-                else if let bar = PillRow.bar(session, selection: selection), let list = mixedList { pillRow(bar, list: list, swatch: swatch) }
+                else if let bar = PillRow.bar(session, selection: selection) { pillRow(bar, key: selection.filterKey, swatch: swatch) }
                 if invitation == nil, let pill = GroupPill.make(pillRow: true, smart: smartKind, chosen: session.groupings[groupingKey]) {
                     groupPill(pill, swatch: swatch)
                 }
@@ -1628,7 +1628,7 @@ struct TasksView: View {
         .accessibilityIdentifier("group-by")
     }
 
-    func pillRow(_ bar: ItemFilter.Bar, list: ListRecord, swatch: Swatch) -> some View {
+    func pillRow(_ bar: ItemFilter.Bar, key: String, swatch: Swatch) -> some View {
         FadingPillScroller {
             HStack(spacing: 6) {
                 ForEach(Array(bar.pills.enumerated()), id: \.element.filter.id) { i, pill in
@@ -1636,7 +1636,7 @@ struct TasksView: View {
                     if i == 0 && bar.switchable {
                         // A split button: the words pick All, the ▾ at the end opens the menu.
                         HStack(spacing: 0) {
-                            Button { pick(pill.filter, list: list) } label: {
+                            Button { pick(pill.filter, key: key) } label: {
                                 Text("\(pill.label)  \(pill.count)").font(.footnote.weight(.semibold))
                                     .padding(.leading, 12).padding(.trailing, 9).frame(height: 30)
                                     .contentShape(Rectangle())
@@ -1647,7 +1647,7 @@ struct TasksView: View {
                             Rectangle().fill((on ? swatch.onFilterOn : swatch.fgSecondary).opacity(0.35))
                                 .frame(width: 0.5, height: 16)
                             Menu {
-                                Picker("Show", selection: Binding(get: { pill.filter }, set: { pick($0, list: list) })) {
+                                Picker("Show", selection: Binding(get: { pill.filter }, set: { pick($0, key: key) })) {
                                     Text("All tags").tag(ItemFilter.all)
                                     Text("All types").tag(ItemFilter.allTypes)
                                 }
@@ -1662,7 +1662,7 @@ struct TasksView: View {
                         .foregroundStyle(on ? swatch.onFilterOn : swatch.fgSecondary)
                         .background(on ? swatch.filterOn : swatch.bgSunken, in: Capsule())
                     } else {
-                        Button { pick(pill.filter, list: list) } label: { pillLabel("\(pill.label)  \(pill.count)", on: on, swatch: swatch) }
+                        Button { pick(pill.filter, key: key) } label: { pillLabel("\(pill.label)  \(pill.count)", on: on, swatch: swatch) }
                             .buttonStyle(.plain)
                             .accessibilityAddTraits(on ? .isSelected : [])
                     }
@@ -1671,8 +1671,8 @@ struct TasksView: View {
         }
     }
 
-    func pick(_ filter: ItemFilter, list: ListRecord) {
-        session.itemFilters[list.id] = filter
+    func pick(_ filter: ItemFilter, key: String) {
+        session.itemFilters[key] = filter
         session.version += 1
     }
 

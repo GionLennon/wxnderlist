@@ -436,7 +436,7 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
             ? String(localized: "Add a to-do, page, link, or file")
             : String(localized: "Add a to-do…")
         drawFilters()
-        // The pill row only when there's something to filter (ItemFilter.bar has pills, or the Agents switcher).
+        // The pill row only when there's something to filter (ItemFilter.bar has pills in a list or Today, or the Agents switcher).
         let pillRow = !filterBar.isHidden
         filterScroll.isHidden = filterBar.isHidden
         filterHeight.constant = pillRow ? PillButton.height : 0
@@ -560,7 +560,7 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
         HistoryPanel.popover(model: model, list: id, from: menuButton)
     }
 
-    /// The filter pills above a list (ItemFilter.bar): its tags, or its kinds (All, To-dos,
+    /// The filter pills above a list or Today (ItemFilter.bar): its tags, or its kinds (All, To-dos,
     /// Pages, Links, PDF…). None when there's nothing to filter. With both, All is a split button:
     /// its words pick All, its ▾ opens a menu ("All tags", "All types") that switches between them.
     func drawFilters() {
@@ -568,12 +568,11 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
             drawAgentsScope()
             return
         }
-        guard let list = model.currentMixedList else {
+        guard let items = model.filterItems() else {
             filterBar.isHidden = true
             return
         }
         let palette = model.palette
-        let items = (try? model.store.tasks(inList: list.id)) ?? []
         let bar = ItemFilter.bar(for: items, chosen: model.itemFilter, store: model.store)
         guard !bar.pills.isEmpty else {
             filterBar.isHidden = true

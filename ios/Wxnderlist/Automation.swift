@@ -315,7 +315,9 @@ enum Automation {
                 }
             case "filter":
                 // A list's filter chip (filter:Inbox=pages), as a tap on it chooses it.
-                if let l = list(named: target, session) { session.itemFilters[l.id] = ItemFilter(id: value); session.version += 1 }
+                // In Today: filter:smart:today=tag:shop.
+                let key = target.hasPrefix("smart:") ? target : list(named: target, session)?.id
+                if let key { session.itemFilters[key] = ItemFilter(id: value); session.version += 1 }
             case "agents-scope":
                 // The Agents smart list's switcher (mine, everyone).
                 session.agentsScope = AgentsList.Scope(rawValue: arg) ?? .mine; session.version += 1
@@ -776,6 +778,9 @@ enum Automation {
             // choices as "Group By>Tag ✓"; whether the pill row shows (PillRow); the Delete or Leave asked.
             "list_menu": .array(listMenu(session).map(JSONValue.string)),
             "pill_row": .bool(selection(session).map { PillRow.shows(session, selection: $0) } ?? false),
+            // The filter pills (PillRow.bar, as TasksView draws them): each pill's words and count, and the one on.
+            "filter_pills": .array((selection(session).flatMap { PillRow.bar(session, selection: $0) }?.pills ?? []).map { .string("\($0.label)  \($0.count)") }),
+            "filter_on": .string(selection(session).flatMap { PillRow.bar(session, selection: $0) }?.selected.id ?? ""),
             // The Group by pill at the row's end (WxCore GroupPill, as TasksView draws it): its words, label, on, and its menu's choices.
             "group_pill": groupPill(session),
             "leave_ask": .string(session.askingToLeave.flatMap { ListLeaveAsk.make(session, listID: $0) }.map { $0.title + " | " + $0.message + " | " + $0.button } ?? ""),
@@ -810,7 +815,12 @@ enum Automation {
     }
 
     static func rowLines(_ session: Session) -> [String] {
-        guard let view = groupingView(session) else { return [] }
+        guard var view = groupingView(session) else { return [] }
+        // The filter pill picked, as TasksView applies it (a list, or Today).
+        if let selection = selection(session), ItemFilter.filters(smart: selection.smartKind), let chosen = session.itemFilters[selection.filterKey] {
+            let filter = ItemFilter.applied(chosen, for: view.open, store: session.store)
+            if filter != .all { view.open = view.open.filter { filter.matches($0, store: session.store) } }
+        }
         let by = Grouping.applied(session.groupings[view.key], smart: view.smart)
         guard let groups = session.groupedRows(view.open, by: by, isList: view.smart == nil, smart: view.smart) else { return view.open.map(\.title) }
         return groups.flatMap { ["# " + $0.title + ($0.owner.map { " " + $0 } ?? "")] + $0.rows.map(\.task.title) }
