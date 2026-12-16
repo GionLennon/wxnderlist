@@ -240,7 +240,7 @@ public struct TaskRowContent: Equatable, Sendable {
                             smart: Store.SmartList? = nil, now: Date = Date()) -> TaskRowContent {
         let list = showList ? ((try? store.fetch(ListRecord.self, id: task.listID)) ?? nil) : nil
         let progress = (try? store.subtaskProgress(forTask: task.id)) ?? (done: 0, total: 0)
-        let work = (try? store.agentWorkState(for: task)) ?? nil
+        let work = (try? store.agentWorkState(for: task, now: now)) ?? nil
         let status = work?.status
         return TaskRowContent(
             task: task,

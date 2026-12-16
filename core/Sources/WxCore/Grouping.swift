@@ -232,7 +232,7 @@ extension Store {
         return try tasks.map { t in
             let assignee = t.assigneeID.map(who)
             let status: String? = statuses && assignee?.agent == true
-                ? try agentStatus(for: t).map { AgentsList.section($0, lastActivity: try agentLastActivity(t), now: now) }
+                ? try agentStatus(for: t, now: now).map { AgentsList.section($0, lastActivity: try agentLastActivity(t), now: now) }
                 : nil
             return Grouping.Item(id: t.id, title: t.title, listID: t.listID, listTitle: titles[t.listID] ?? "", listRank: rank[t.listID] ?? Int.max / 2,
                                  dueDate: t.dueDate, addedDay: Store.addedDay(t), assigneeID: t.assigneeID, assigneeName: assignee?.name, assigneeIsAgent: assignee?.agent ?? false,

@@ -3,7 +3,7 @@ import Testing
 @testable import WxCore
 
 /// Waiting or working, and until when the agent is at work now (its eyes move):
-/// fixtures/agent-work.json, which the server's Wx.AgentWork.state/4 passes too.
+/// fixtures/agent-work.json, which the server's Wx.AgentWork.state/7 passes too.
 struct AgentWorkStateTests {
     struct Fixture: Decodable {
         let window_seconds: Double
@@ -13,6 +13,9 @@ struct AgentWorkStateTests {
         let name: String
         let assignee: String
         let assigned_at: String?
+        let due_date: String?
+        let today: String?
+        let now: String?
         let claimed: Bool
         let acts: [Act]
         let status: String
@@ -29,7 +32,8 @@ struct AgentWorkStateTests {
         #expect(AgentWorkState.window == f.window_seconds)
         for c in f.cases {
             let state = AgentWorkState.of(assignee: c.assignee, assignedAt: try c.assigned_at.map(date), claimed: c.claimed,
-                                          acts: c.acts.map { ($0.by, $0.id) })
+                                          acts: c.acts.map { ($0.by, $0.id) }, due: c.due_date, today: c.today ?? "2026-12-13",
+                                          now: try date(c.now ?? "2026-12-13T10:00:00.000Z"))
             #expect(state.status.rawValue == c.status, "\(c.name)")
             #expect(state.liveUntil == (try c.live_until.map(date)), "\(c.name): \(String(describing: state.liveUntil))")
             for l in c.live_at { #expect(state.isLive(at: try date(l.now)) == l.live, "\(c.name) at \(l.now)") }

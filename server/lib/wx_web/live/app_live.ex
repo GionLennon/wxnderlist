@@ -179,7 +179,7 @@ defmodule WxWeb.AppLive do
       agents_view: socket.assigns.view == {:smart, "agents"},
       # The Group by pill: where the view offers grouping and has open items to group.
       group_choices: if(grouping && open != [] && !invitation, do: Wx.Grouping.choices(smart_kind(socket.assigns.view)), else: []),
-      row_meta: Web.row_meta(open ++ done, user),
+      row_meta: Web.row_meta(open ++ done, user, local_date(socket)),
       # For load_detail/1: what the rows and the list's text are made from.
       all_tasks: all_tasks,
       # The list's sort (mine) and the list as text for the ⋯ menu's copy (not filtered by the pills).
@@ -235,7 +235,7 @@ defmodule WxWeb.AppLive do
       page: page_view(user, detail, lists_by_id, socket.assigns[:page_pending] || MapSet.new()),
       link_preview: link_preview(detail),
       link_candidates: detail && Web.link_candidates(user, detail, socket.assigns.link_others == detail.task.id),
-      row_meta: Web.row_meta(socket.assigns.open ++ socket.assigns.done, user),
+      row_meta: Web.row_meta(socket.assigns.open ++ socket.assigns.done, user, local_date(socket)),
       list_text: (list && Wx.ListText.for_tasks(list.title, socket.assigns.all_tasks)) || nil,
       cmd: command_matches(socket.assigns, detail, lists, user)
     )
@@ -297,7 +297,7 @@ defmodule WxWeb.AppLive do
   defp groups(_user, _view, open, today, grouping, lists, users, offset) do
     by_id = Map.new(open, &{&1.id, &1})
     # By status, each agent's to-do's section (Working, Queued, Quiet: Wx.AgentWork.sections).
-    sections = if grouping == "status", do: Wx.AgentWork.sections(open), else: %{}
+    sections = if grouping == "status", do: Wx.AgentWork.sections(open, today), else: %{}
 
     case Wx.Grouping.sections(Wx.Grouping.items(open, lists, users, sections, offset), grouping || "none", today) do
       nil -> nil

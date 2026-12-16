@@ -1,5 +1,5 @@
 {
- "about": "Where an agent is with a to-do assigned to it, from synced data so every client agrees: 'queued' (shown as 'Waiting for <agent>') until the agent acts on it since it was assigned (a comment, link or subtask by the agent, timed by its UUIDv7 id; assigned_at to the millisecond) or claims it, then 'working'. Its eyes move only while it's live: until live_until, window_seconds after its latest act. A claim alone has no time on the clients: working, still. WxCore AgentWorkState, Wx.AgentWork.state.",
+ "about": "Where an agent is with a to-do assigned to it, from synced data so every client agrees: 'queued' (shown as 'Waiting for <agent>') until the agent acts on it since it was assigned (a comment, link or subtask by the agent, timed by its UUIDv7 id; assigned_at to the millisecond) or claims it, then 'working'. Its eyes move only while it's live: until live_until, window_seconds after its latest act. A claim alone has no time on the clients: working, still. Due on a later day than 'today' (the reader's), it's queued until that day, whatever the agent did on it (a comment when it was made, a claim), unless the agent is live on it at 'now'. WxCore AgentWorkState, Wx.AgentWork.state.",
  "window_seconds": 600,
  "cases": [
   {
@@ -173,6 +173,91 @@
    ],
    "status": "working",
    "live_until": "2026-12-13T10:10:00.123Z",
+   "live_at": []
+  },
+  {
+   "name": "due on a later day, commented on a while ago: waiting for its day",
+   "assignee": "claude",
+   "assigned_at": "2026-12-13T10:00:00.000Z",
+   "due_date": "2026-12-18",
+   "today": "2026-12-13",
+   "now": "2026-12-13T10:15:00.000Z",
+   "claimed": false,
+   "acts": [
+    {
+     "by": "claude",
+     "id": "01a26edc-e4e0-7000-8000-000000000003"
+    }
+   ],
+   "status": "queued",
+   "live_until": null,
+   "live_at": []
+  },
+  {
+   "name": "due on a later day, claimed: waiting for its day",
+   "assignee": "claude",
+   "assigned_at": "2026-12-13T10:00:00.000Z",
+   "due_date": "2026-12-18",
+   "today": "2026-12-13",
+   "now": "2026-12-13T12:00:00.000Z",
+   "claimed": true,
+   "acts": [],
+   "status": "queued",
+   "live_until": null,
+   "live_at": []
+  },
+  {
+   "name": "due on a later day, but the agent is on it now: working",
+   "assignee": "claude",
+   "assigned_at": "2026-12-13T10:00:00.000Z",
+   "due_date": "2026-12-18",
+   "today": "2026-12-13",
+   "now": "2026-12-13T10:14:59.000Z",
+   "claimed": false,
+   "acts": [
+    {
+     "by": "claude",
+     "id": "01a26edc-e4e0-7000-8000-000000000003"
+    }
+   ],
+   "status": "working",
+   "live_until": "2026-12-13T10:15:00.000Z",
+   "live_at": []
+  },
+  {
+   "name": "its day has come: working, as it was left",
+   "assignee": "claude",
+   "assigned_at": "2026-12-13T10:00:00.000Z",
+   "due_date": "2026-12-18",
+   "today": "2026-12-18",
+   "now": "2026-12-18T09:00:00.000Z",
+   "claimed": false,
+   "acts": [
+    {
+     "by": "claude",
+     "id": "01a26edc-e4e0-7000-8000-000000000003"
+    }
+   ],
+   "status": "working",
+   "live_until": "2026-12-13T10:15:00.000Z",
+   "live_at": []
+  },
+  {
+   "name": "overdue: working",
+   "assignee": "claude",
+   "assigned_at": "2026-12-13T10:00:00.000Z",
+   "due_date": "2026-12-12",
+   "today": "2026-12-13",
+   "now": "2026-12-13T12:00:00.000Z",
+   "claimed": false,
+   "acts": [
+    {
+     "by": "claude",
+     "id": "01a26edc-e4e0-7000-8000-000000000003"
+    }
+   ],
+   "status": "working",
+   "live_until": "2026-12-13T10:15:00.000Z",
    "live_at": []
   }
  ]

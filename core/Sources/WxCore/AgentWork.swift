@@ -10,8 +10,11 @@ import GRDB
 ///   * working: it has (a claim with a session adds a "Claude session" link
 ///     as it starts, then Claude comments and makes subtasks).
 ///
+/// Due on a later day, it's queued until that day, whatever the agent did on it (a comment
+/// as the to-do was made, say), unless the agent is on it now.
+///
 /// Handing it back (assigning a person) or completing it ends the status.
-/// The server's `Wx.AgentWork.state/4` follows the same rule (AgentWorkState).
+/// The server's `Wx.AgentWork.state/7` follows the same rule (AgentWorkState).
 public enum AgentWorkStatus: String, Sendable, Equatable {
     case queued, working
 
@@ -29,7 +32,7 @@ public enum AgentWorkStatus: String, Sendable, Equatable {
 /// subtask, timed by its UUIDv7 id). Waiting, or working with nothing done for a while,
 /// the eyes are still: nothing is happening, so nothing moves. A claim alone has no time
 /// on the clients (only `agent_claimed`): working, still. fixtures/agent-work.json, shared
-/// with the server's `Wx.AgentWork.state/4`.
+/// with the server's `Wx.AgentWork.state/7`.
 public struct AgentWorkState: Equatable, Sendable {
     public let status: AgentWorkStatus
     public let liveUntil: Date?
@@ -43,14 +46,19 @@ public struct AgentWorkState: Equatable, Sendable {
     }
 
     /// The rule. `acts`: who made each comment, link and subtask on the to-do, and its id.
-    public static func of(assignee: String, assignedAt: Date?, claimed: Bool, acts: [(by: String, id: String)]) -> AgentWorkState {
+    /// `due` and `today` (the reader's) are days, "2026-12-18".
+    public static func of(assignee: String, assignedAt: Date?, claimed: Bool, acts: [(by: String, id: String)],
+                          due: String? = nil, today: String, now: Date) -> AgentWorkState {
         // To the millisecond, like the ids it is compared with. Rows synced before v16 have no
         // time: anything the agent did counts.
         let since = assignedAt.map { Date(timeIntervalSince1970: ($0.timeIntervalSince1970 * 1000).rounded(.down) / 1000) } ?? .distantPast
         let times = acts.lazy.filter { $0.by == assignee }.compactMap { UUIDv7.date(of: $0.id) }.filter { $0 >= since }
         let latest = times.max()
         guard claimed || latest != nil else { return AgentWorkState(status: .queued, liveUntil: nil) }
-        return AgentWorkState(status: .working, liveUntil: latest.map { $0.addingTimeInterval(window) })
+        let liveUntil = latest.map { $0.addingTimeInterval(window) }
+        // For a later day: waiting for it, unless the agent is on it now.
+        if let due, due > today, !isLive(liveUntil, at: now) { return AgentWorkState(status: .queued, liveUntil: nil) }
+        return AgentWorkState(status: .working, liveUntil: liveUntil)
     }
 
     /// Whether the agent is at work on it at `now` (its eyes move).
@@ -67,20 +75,21 @@ extension Store {
     }
 
     /// The agent status for a to-do, or nil if it isn't assigned to an agent (or is done).
-    public func agentStatus(for task: TaskRecord) throws -> AgentWorkStatus? {
-        try agentWorkState(for: task)?.status
+    public func agentStatus(for task: TaskRecord, now: Date = Date()) throws -> AgentWorkStatus? {
+        try agentWorkState(for: task, now: now)?.status
     }
 
     /// The agent status for a to-do and until when the agent is at work on it now
     /// (AgentWorkState), or nil if it isn't assigned to an agent (or is done).
-    public func agentWorkState(for task: TaskRecord) throws -> AgentWorkState? {
+    public func agentWorkState(for task: TaskRecord, now: Date = Date()) throws -> AgentWorkState? {
         guard !task.completed, let assignee = task.assigneeID,
               let agent = try fetch(UserRecord.self, id: assignee), agent.isAgent else { return nil }
         let acts: [(by: String, id: String)] = try comments(forTask: task.id).map { ($0.authorID, $0.id) }
             + links(forTask: task.id).compactMap { link in link.createdByID.map { ($0, link.id) } }
             + subtasks(forTask: task.id).compactMap { subtask in subtask.createdByID.map { ($0, subtask.id) } }
         return AgentWorkState.of(assignee: assignee, assignedAt: task.assignedAt.flatMap(Store.parseServerTime),
-                                 claimed: task.agentClaimed == true, acts: acts)
+                                 claimed: task.agentClaimed == true, acts: acts,
+                                 due: task.dueDate, today: Store.localDate(now), now: now)
     }
 
     static func parseServerTime(_ s: String) -> Date? {

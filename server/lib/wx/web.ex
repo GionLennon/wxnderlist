@@ -653,7 +653,7 @@ defmodule Wx.Web do
   note checklists don't count), link and comment counts, and whether I have a reminder on it. One query each for all rows, so a row's meta is
   part of the page's state (it changes when a comment or note does).
   """
-  def row_meta(tasks, user \\ nil) do
+  def row_meta(tasks, user, %Date{} = today) do
     ids = Enum.map(tasks, & &1.id)
     unread = unread_comments(user, ids)
 
@@ -671,7 +671,7 @@ defmodule Wx.Web do
       |> Map.new()
 
     details = item_details(tasks)
-    agents = Wx.AgentWork.states(tasks)
+    agents = Wx.AgentWork.states(tasks, today)
     reminders = reminder_task_ids(user, ids)
 
     Map.new(ids, fn id ->

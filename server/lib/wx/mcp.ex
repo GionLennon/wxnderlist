@@ -1099,7 +1099,7 @@ defmodule Wx.MCP do
       users: Web.users_by_id(user),
       lists: Repo.all(from l in Wx.List, where: l.id in ^list_ids) |> Map.new(&{&1.id, &1}),
       counts: child_counts(ids),
-      statuses: Wx.AgentWork.statuses(tasks),
+      statuses: Wx.AgentWork.statuses(tasks, today),
       reminders:
         Repo.all(from r in Wx.Reminder, where: r.user_id == ^user.id and r.task_id in ^ids and is_nil(r.deleted_at), select: {r.task_id, r.remind_at})
         |> Map.new()

@@ -60,7 +60,9 @@ defmodule Wx.AgentWorkTest do
     time = fn s -> {:ok, t, 0} = DateTime.from_iso8601(s); t end
 
     for c <- @work_fixture["cases"] do
-      state = AgentWork.state(c["assignee"], c["assigned_at"] && time.(c["assigned_at"]), c["claimed"], Enum.map(c["acts"], &{&1["by"], &1["id"]}))
+      state = AgentWork.state(c["assignee"], c["assigned_at"] && time.(c["assigned_at"]), c["claimed"], Enum.map(c["acts"], &{&1["by"], &1["id"]}), c["due_date"] && Date.from_iso8601!(c["due_date"]),
+          Date.from_iso8601!(c["today"] || "2026-12-13"), time.(c["now"] || "2026-12-13T10:00:00.000Z"))
+
       assert state.status == c["status"], c["name"]
       assert (state.live_until && DateTime.to_unix(state.live_until, :millisecond)) == (c["live_until"] && DateTime.to_unix(time.(c["live_until"]), :millisecond)), c["name"]
       for l <- c["live_at"], do: assert(AgentWork.live?(state.live_until, time.(l["now"])) == l["live"], "#{c["name"]} at #{l["now"]}")
@@ -73,7 +75,7 @@ defmodule Wx.AgentWorkTest do
     claude = agent!(ann)
     add!(ann, list, claude)
     task = task!(ann, list, "Plan the garden")
-    agent_of = fn -> Wx.Web.row_meta([reload(task)])[task.id].agent end
+    agent_of = fn -> Wx.Web.row_meta([reload(task)], nil, Date.utc_today())[task.id].agent end
 
     assert agent_of.() == nil
     assign!(ann, task, claude)

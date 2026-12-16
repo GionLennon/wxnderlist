@@ -230,8 +230,11 @@ defmodule Wx.AgentWork do
   synced; `assigned_at` to the millisecond, any time when there's none) or claimed it, then
   `"working"`. `live_until`: window_seconds after its latest act, when its eyes stop moving
   (nil: still; a claim alone has no time on the clients). `acts` are `{by, id}`.
+
+  `due` on a later day than `today` (the reader's, both `Date`s): `"queued"` until that day,
+  whatever the agent did on it, unless it's live on it at `now`.
   """
-  def state(assignee, assigned_at, claimed, acts) do
+  def state(assignee, assigned_at, claimed, acts, due, today, now) do
     since = DateTime.truncate(assigned_at || ~U[1970-01-01 00:00:00Z], :millisecond)
 
     latest =
@@ -241,8 +244,11 @@ defmodule Wx.AgentWork do
       |> Enum.filter(&(DateTime.compare(&1, since) != :lt))
       |> Enum.max(DateTime, fn -> nil end)
 
-    if claimed || latest,
-      do: %{status: "working", live_until: latest && DateTime.add(latest, @window_seconds * 1000, :millisecond)},
+    live_until = latest && DateTime.add(latest, @window_seconds * 1000, :millisecond)
+    later = due != nil and Date.compare(due, today) == :gt and not live?(live_until, now)
+
+    if (claimed || latest) && !later,
+      do: %{status: "working", live_until: live_until},
       else: %{status: "queued", live_until: nil}
   end
 
@@ -250,11 +256,11 @@ defmodule Wx.AgentWork do
   def live?(nil, _now), do: false
   def live?(live_until, now), do: DateTime.compare(now, live_until) == :lt
 
-  @doc "The row status of each open to-do assigned to an agent (`state/4`'s status)."
-  def statuses(tasks), do: Map.new(states(tasks), fn {id, s} -> {id, s.status} end)
+  @doc "The row status of each open to-do assigned to an agent (`state/7`'s status); `today` is the reader's day."
+  def statuses(tasks, today, now \\ DateTime.utc_now()), do: Map.new(states(tasks, today, now), fn {id, s} -> {id, s.status} end)
 
-  @doc "`state/4` for each open to-do assigned to an agent."
-  def states(tasks) do
+  @doc "`state/7` for each open to-do assigned to an agent; `today` is the reader's day."
+  def states(tasks, today, now \\ DateTime.utc_now()) do
     open = Enum.filter(tasks, &(is_binary(&1.assignee_id) and not &1.completed))
     agent_ids = Repo.all(from u in User, where: u.id in ^Enum.map(open, & &1.assignee_id) and u.kind == "agent", select: u.id) |> MapSet.new()
     mine = Enum.filter(open, &MapSet.member?(agent_ids, &1.assignee_id))
@@ -270,7 +276,7 @@ defmodule Wx.AgentWork do
            Repo.all(from(s in Wx.Subtask, where: s.task_id in ^ids and is_nil(s.deleted_at), select: {s.task_id, s.created_by_id, s.id})))
         |> Enum.group_by(&elem(&1, 0), fn {_, by, id} -> {by, id} end)
 
-      Map.new(mine, fn t -> {t.id, state(t.assignee_id, t.assigned_at, t.agent_claimed, Map.get(acts, t.id, []))} end)
+      Map.new(mine, fn t -> {t.id, state(t.assignee_id, t.assigned_at, t.agent_claimed, Map.get(acts, t.id, []), t.due_date, today, now)} end)
     end
   end
 
@@ -279,8 +285,8 @@ defmodule Wx.AgentWork do
   "queued", "working", or "quiet" (working, with nothing from the agent on it for a day:
   its last comment, link or subtask, or when it was assigned). `%{task_id => section}`.
   """
-  def sections(tasks, now \\ DateTime.utc_now()) do
-    statuses = statuses(tasks)
+  def sections(tasks, today, now \\ DateTime.utc_now()) do
+    statuses = statuses(tasks, today, now)
     ids = Map.keys(statuses)
 
     acts =
