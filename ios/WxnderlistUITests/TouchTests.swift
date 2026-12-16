@@ -165,6 +165,19 @@ final class TouchTests: XCTestCase {
         XCTAssert(app.staticTexts["Chores"].waitForExistence(timeout: 10), "the sidebar doesn't show the new name")
     }
 
+    /// Renaming the list, a tap in its name moves the cursor: the keyboard stays. A tap below it closes it.
+    @MainActor func testATapInTheNameKeepsRenaming() {
+        let app = launch()
+        let title = element(app, "listTitleField"), keyboard = app.keyboards.firstMatch
+        title.tap()
+        XCTAssert(keyboard.waitForExistence(timeout: 5), "no keyboard for the title")
+        title.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).tap()
+        XCTAssertFalse(keyboard.waitForNonExistence(timeout: 2), "a tap in the name put the keyboard away")
+        app.buttons["stamps"].firstMatch.tap()
+        XCTAssert(keyboard.waitForNonExistence(timeout: 5), "a tap on a row didn't put the keyboard away")
+        XCTAssert(title.exists, "the tap opened the to-do")
+    }
+
     /// The Home screen's rows are compact: 44 at most (the system's are taller).
     @MainActor func testTheHomeRowsAreCompact() {
         let app = launch()
@@ -1405,10 +1418,7 @@ final class TouchTests: XCTestCase {
     /// (The keyboard's frame starts under its row of suggestions, 44 below what's drawn: the add
     /// field is 50 above it, 6 above the suggestions.)
     /// (WX_TOUCH_SHOTS: a folder for a picture of each.)
-    /// Skipped for now: once, the double tap on the list's name didn't bring up the keyboard, and we
-    /// don't know why yet. wx://task/01a27fc9-616d-74dd-b5a9-e6c0a17517e9
-    @MainActor func testTheXSitsAsHighAsTheAddField() throws {
-        try XCTSkipIf(true, "sometimes the double tap doesn't bring up the keyboard")
+    @MainActor func testTheXSitsAsHighAsTheAddField() {
         let app = launch()
         let keyboard = app.keyboards.firstMatch, stop = app.buttons["Stop writing"].firstMatch
         func shot(_ name: String) {

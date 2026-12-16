@@ -1079,6 +1079,10 @@ struct TasksView: View {
     /// The list's name as typed in its big title, while editing it (nil: not editing).
     @State private var titleDraft: String?
     @FocusState private var editingTitle: Bool
+    /// Where the name is on the screen. Only the tap that closes the keyboard reads it: nothing is
+    /// drawn from it, so scrolling doesn't redraw the list.
+    @State private var titleFrame = TitleFrame()
+    private final class TitleFrame { var frame = CGRect.zero }
 
     /// The keyboard is up (adding, or renaming): a tap in the list only closes it.
     var typing: Bool { adding || editingTitle }
@@ -1172,6 +1176,7 @@ struct TasksView: View {
                         }
                         .onChange(of: editingTitle) { _, editing in if !editing { commitTitle() } }
                         .accessibilityIdentifier("listTitleField")
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { titleFrame.frame = $0 }
                 } else {
                     Text(title)
                 }
@@ -1269,7 +1274,9 @@ struct TasksView: View {
         // While typing, a tap in the list only closes the keyboard (it doesn't open
         // or tick the row under it), and scrolling scrolls (and closes it too).
         .scrollDismissesKeyboard(.immediately)
-        .simultaneousGesture(TapGesture().onEnded {
+        // A tap in the name being edited moves its cursor instead (a double tap's second one too).
+        .simultaneousGesture(SpatialTapGesture(coordinateSpace: .global).onEnded { tap in
+            if editingTitle, titleFrame.frame.contains(tap.location) { return }
             adding = false
             editingTitle = false
         }, including: typing ? .all : .subviews)
