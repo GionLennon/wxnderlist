@@ -323,12 +323,12 @@ struct DetailTile<Picture: View>: View {
         VStack(alignment: .leading, spacing: D.metaGap) {
             // The item's own picture is rounded 14; tiles on the page 12.
             let radius = height >= D.previewHeight ? D.previewRadius : D.tileRadius
-            ZStack {
-                RoundedRectangle(cornerRadius: radius, style: .continuous).fill(swatch.bgBase)
-                picture
-            }
-            .frame(maxWidth: .infinity)
-            .frame(height: height)
+            // The picture is drawn over the tile, never sizing it: a page's picture
+            // filling the tile is wider than the screen when it's wider than the tile.
+            RoundedRectangle(cornerRadius: radius, style: .continuous).fill(swatch.bgBase)
+                .frame(maxWidth: .infinity)
+                .frame(height: height)
+                .overlay { picture }
             .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Color.black.opacity(0.14), lineWidth: 0.5))
             if let name {
