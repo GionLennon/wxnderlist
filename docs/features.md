@@ -23,12 +23,13 @@ What Wxnderlist does, and where: on the Mac, the iPhone and iPad, and the web. "
 |---|---|---|
 | Assigned to me | Mac · iPhone · web | Across all shared lists. |
 | Starred | Mac · iPhone · web | Grouped by list. |
-| Today | Mac · iPhone · web | Due today and overdue. Filter pills for its to-dos' tags, as a list has (only when there are tags), with the Group by pill at their end. Which views have filter pills: WxCore `ItemFilter.filters`, `Wx.Web.item_pills?`. |
+| Today | Mac · iPhone · web | Due today and overdue. |
 | Tomorrow | Mac · iPhone · web | Due tomorrow in your time zone. A to-do added here is due tomorrow. ⌘5 on the Mac; `wx tomorrow`; MCP's `tasks`. |
 | All | Mac · iPhone · web | Every open to-do, grouped by list. |
 | Completed | Mac · iPhone · web | Most recent first. |
 | Agents | Mac · iPhone · web | Open to-dos assigned to agents, grouped by status: Working, Queued, Quiet (working, but nothing from the agent for 24 hours). Shows your own agents, or everyone's on the lists you share. `wx agents`. WxCore `AgentWorkStatus`, `Wx.AgentWork`, `fixtures/grouping.json`. |
 | Show, hide or auto | Mac · iPhone · web | For each smart list. Auto shows it only when it has something in it. |
+| Filter pills | Mac · iPhone · web | Every smart list but Agents (its row is its switcher) and Completed has filter pills for its to-dos' tags, as a list has, only when there are tags, with the Group by pill at their end. The pick is per smart list, for as long as the app or page is open. WxCore `ItemFilter.filters`, `Wx.Web.item_pills?`. |
 | Group by | Mac · iPhone · web | In every list and smart list but Completed and search: None, List (smart lists), Tag (a to-do with two tags is in both sections), Date, Person, Agent, Agent status. Picked from the list's ⋯ (Group By), or from the Group by pill at the right end of the filter pills' row: on the web always; on the Mac and iPhone only when that row shows (tags, more than one kind of item, or Agents' switcher), with the pills scrolling under it and fading out before it. The pill says "Group by", or what it groups by ("By date") in a selected pill's colours, with a ▾. Its menu is the ⋯'s Group By. The choice lasts while the app or page is open. Grouped rows don't reorder by dragging. WxCore `Grouping`, `GroupPill`, `Wx.Grouping`, `fixtures/grouping.json`. |
 | Drop to apply | Mac · web | Drag onto Starred to star, onto Today or Tomorrow to set the due date. |
 

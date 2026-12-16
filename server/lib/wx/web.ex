@@ -391,11 +391,12 @@ defmodule Wx.Web do
   end
 
   @doc """
-  Which views have the filter pills: every list, and the Today smart list (WxCore's
-  `ItemFilter.filters`). A view with pills shows them only when `item_bar` has some.
+  Which views have the filter pills: every list, and every smart list but Agents (its row is
+  its scope switcher) and Completed (the pills count open items) (WxCore's `ItemFilter.filters`).
+  A view with pills shows them only when `item_bar` has some.
   """
   def item_pills?({:list, _}), do: true
-  def item_pills?({:smart, "today"}), do: true
+  def item_pills?({:smart, kind}), do: kind not in ~w(agents completed)
   def item_pills?(_), do: false
 
   @doc """
