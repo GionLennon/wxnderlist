@@ -67,7 +67,14 @@ for arch in $arches; do
     echo "GROUP ( $curl $libs/libssl.a $libs/libcrypto.a $libs/libz.a )" > $libs/libcurl.so
     cd /w/core
     RUSTC=rustc-1.91 CARGO_TARGET_DIR=.build-linux/automerge-rust cargo-1.91 build --quiet --release --manifest-path Vendor/automerge-swift/rust/Cargo.toml
-    swift build --scratch-path .build-linux -c release --product wx --static-swift-stdlib
+    # Under Rosetta (x86_64 on a Mac) swift build sometimes hangs, waiting for a program that has
+    # ended. Stopped and run again, it goes on from what is built.
+    again() { # seconds, command
+      for n in 1 2 3; do timeout -k 10 "$@" && return; [ $? = 124 ] || return 1; echo "hung; trying again ($n)"; done
+      return 1
+    }
+    again 300 swift package --scratch-path .build-linux resolve
+    again 1800 swift build --scratch-path .build-linux -c release --product wx --static-swift-stdlib
     cp .build-linux/release/wx /w/wx
     strip /w/wx
   ' > "$out/build-$name.log" 2>&1 || { tail -30 "$out/build-$name.log"; exit 1; }
