@@ -397,7 +397,7 @@ def check_group_pill():
         suffix = "-" + theme.partition("/")[2]
         r, _ = launch("group-pill-unset" + suffix, theme_actions(theme) + tags)
         pill = r["group_pill"]
-        expect(pill["pill"] == "Group by" and not pill["on"] and pill["label"] == "Group by", f"unset: {pill}")
+        expect(pill["pill"] == "Group by" and pill["chevron"] and not pill["on"] and pill["label"] == "Group by", f"unset: {pill}")
         expect(pill["choices"] == ["None ✓"] + LIST_CHOICES[1:], f"its menu: {pill['choices']}")
         expect(abs(pill["right_gap"]) <= 0.5 and pill["mid_y_gap"] <= 0.5 and pill["height"] == 26, f"pinned at the row's end: {pill}")
         expect(not pill["fades"], f"three pills fit, yet they fade: {pill}")

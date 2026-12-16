@@ -1610,7 +1610,7 @@ struct TasksView: View {
         } label: {
             HStack(spacing: 5) {
                 Text(pill.title).font(.footnote.weight(.semibold))
-                Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
+                Image(systemName: "chevron.down").font(.footnote.weight(.semibold)).imageScale(.small)
             }
             .padding(.horizontal, 12).frame(height: 30)
             .foregroundStyle(pill.on ? swatch.onFilterOn : swatch.fgSecondary)

@@ -762,10 +762,13 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
         if groupPill.identifier?.rawValue != signature {
             groupPill.identifier = .init(signature)
             groupPill.fill = pill.on ? palette.filterOn : palette.bgSunken
-            // The words, then a ▾ (a menu), smaller, as the split All pill has.
-            let title = NSMutableAttributedString(string: String(localized: String.LocalizationValue(pill.title)), attributes: [
+            // The words, then the system's chevron.down (a menu) at the words' size, small scale, as the iPhone's pill has.
+            let title = NSMutableAttributedString(string: String(localized: String.LocalizationValue(pill.title)) + " ", attributes: [
                 .foregroundColor: ink, .font: palette.font(PillButton.fontSize, .semibold)])
-            title.append(NSAttributedString(string: "  ▾", attributes: [.foregroundColor: ink, .font: NSFont.systemFont(ofSize: 9, weight: .bold)]))
+            let chevron = NSTextAttachment()
+            chevron.image = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)?
+                .withSymbolConfiguration(.init(pointSize: PillButton.fontSize, weight: .semibold, scale: .small).applying(.init(paletteColors: [ink])))
+            title.append(NSAttributedString(attachment: chevron))
             groupPill.attributedTitle = title
             groupPill.setAccessibilityLabel(String(localized: String.LocalizationValue(pill.accessibilityLabel)))
         }
@@ -796,10 +799,11 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
     /// What the Group by pill shows, and where (its right edge against the add field's).
     var groupReport: [String: Any] {
         guard !groupPill.isHidden else { return ["pill": "", "choices": [String]()] }
-        return ["pill": groupPill.attributedTitle.string.replacingOccurrences(of: "  ▾", with: ""),
+        return ["pill": groupPill.attributedTitle.string.replacingOccurrences(of: " \u{FFFC}", with: ""),
                 "on": groupPill.state == .on && groupPill.fill == model.palette.filterOn,
                 "label": groupPill.accessibilityLabel() ?? "",
                 "choices": groupingMenu(title: "").items.map { $0.title + ($0.state == .on ? " ✓" : "") },
+                "chevron": groupPill.attributedTitle.containsAttachments,
                 "right_gap": Double(addWell.frame.maxX - groupPill.frame.maxX),
                 "mid_y_gap": Double(abs(groupPill.frame.midY - filterScroll.frame.midY)),
                 "pills_end_gap": Double(groupPill.frame.minX - filterScroll.frame.maxX),
