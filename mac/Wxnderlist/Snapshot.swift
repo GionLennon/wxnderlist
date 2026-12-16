@@ -139,6 +139,8 @@ enum Snapshot {
     nonisolated(unsafe) static var rowsSeen: [[String]] = []
     /// The pointer each "pagePointer" step saw ("arrow", "iBeam" or "other").
     nonisolated(unsafe) static var pointers: [String] = []
+    /// The last "show" step: how the list it left went (the fade's seconds, the rows moving by themselves).
+    nonisolated(unsafe) static var listSwitch: [String: Any] = [:]
     /// Each "dropInGroup" step: the row the drop lands under, or "refused".
     nonisolated(unsafe) static var groupDrops: [String] = []
     /// The rows ringed each time a "rowMenu" step opened the row menu.
@@ -1296,7 +1298,15 @@ enum Snapshot {
                             !m.isAccepted && ((try? model.store.fetch(SharedFolderRecord.self, id: m.sharedFolderID)) ?? nil)?.title == arg
                         }) { return .folderInvitation(m.id) }
                         return nil
-                    }) { model.selection = selection }
+                    }) {
+                        controller.tasks.view.layer?.removeAnimation(forKey: kCATransition)
+                        model.selection = selection
+                        // What moves as the list is switched: the whole list's fade (its seconds), and any row sliding on its own.
+                        let tasks = controller.tasks
+                        Snapshot.listSwitch = ["fade": tasks.view.layer?.animation(forKey: kCATransition)?.duration ?? 0,
+                                               "rows_moving": tasks.table.subviews.filter { $0 is NSTableRowView && !($0.layer?.animationKeys() ?? []).isEmpty }.count,
+                                               "rows": tasks.table.numberOfRows]
+                    }
                 default:
                     // Any other verb is a menu action sent through the responder chain, focused on the to-dos.
                     controller.window?.makeFirstResponder(controller.tasks.table)
@@ -1557,6 +1567,7 @@ enum Snapshot {
                                                                    "unhandled_steps": Snapshot.unhandled,
                                                                    "unsettled_steps": Snapshot.unsettled,
                                                                    "group_drops": Snapshot.groupDrops,
+                                                                   "list_switch": Snapshot.listSwitch,
                                                                    "alerts_or_sheets": SnapshotDialogs.visibleAlertsOrSheets(),
                                                                    "alerts_or_sheets_seen": SnapshotDialogs.alertsOrSheetsSeen,
                                                                    "agents_pane": Self.agentsPane(),

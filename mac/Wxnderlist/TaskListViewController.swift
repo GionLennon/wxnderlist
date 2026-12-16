@@ -125,6 +125,9 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
     /// empty list redraw: [] compared with [] would change nothing and leave the old rows.
     private var drawn: [Row]?
     var rows: [Row] { drawn ?? [] }
+    /// The list shown, and whether it's being switched to another right now.
+    private var shownSelection: Selection?
+    private var switchingLists = false
     /// The to-dos being dragged, by id: each one's picture and frame, taken as the drag started (TaskActions).
     var dragPictures: [String: (frame: NSRect, image: NSImage)] = [:]
     /// The section each dragged to-do's row was in, when the list is grouped.
@@ -420,9 +423,14 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
             let engine = model.engine
             Task { await engine.titleLinkItemsFromPages(inList: id) }
         }
-        Motion.crossfade(background)
+        // Another list: the whole of it fades in over the last one, quickly. Rows both have don't slide.
+        let switched = shownSelection != model.selection
+        shownSelection = model.selection
+        if switched, view.window != nil { Motion.crossfade(view, duration: Motion.listSwitch) }
         drawn = nil
+        switchingLists = switched
         reload()
+        switchingLists = false
         table.scrollRowToVisible(0)
     }
 
@@ -1020,14 +1028,14 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
 
     /// Animates the table from the old rows to the new: rows that went away
     /// slide up and fade, new ones slide down, changed ones redraw in place.
-    /// A switch to another list cross-fades instead (nothing in common).
+    /// A switch to another list draws its rows at once (the whole list cross-fades: selectionChanged).
     func apply(from old: [Row], to new: [Row]) {
         let oldKeys = old.map(\.key), newKeys = new.map(\.key)
         let shared = Set(oldKeys).intersection(newKeys)
         // Animate only where someone's looking: row animations in a window that
         // isn't key (a change from another device arriving in the background)
         // could leave a row drawn out of place (mac-check, mixed-off scenario).
-        guard Motion.animates(in: table.window) else {
+        guard Motion.animates(in: table.window), !switchingLists else {
             table.reloadData()
             return
         }

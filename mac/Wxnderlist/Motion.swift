@@ -23,6 +23,8 @@ enum Motion {
     static var completionPause: TimeInterval { reduced ? 0.15 : 0.55 }
 
     static let quick: TimeInterval = 0.18
+    /// Going to another list.
+    static let listSwitch: TimeInterval = 0.12
     static let standard: TimeInterval = 0.25
 
     /// Let the star land under the pointer before the table starts its move.
@@ -55,13 +57,13 @@ enum Motion {
         }
     }
 
-    /// A short cross-fade of a view's contents (switching lists).
+    /// A short cross-fade of a view's contents (another list, or all of a list's rows).
     static func crossfade(_ view: NSView, duration: TimeInterval = quick) {
         view.wantsLayer = true
         let fade = CATransition()
         fade.type = .fade
         fade.duration = reduced ? 0.08 : duration
-        view.layer?.add(fade, forKey: "crossfade")
+        view.layer?.add(fade, forKey: kCATransition)
     }
 
     /// Runs a change animated (implicitly), or immediately with Reduce motion.
