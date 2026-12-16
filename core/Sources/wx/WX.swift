@@ -303,7 +303,7 @@ struct Login: AsyncParsableCommand {
             }
             if !yes {
                 print("Sign in to \(link.serverName) as \(email), on profile \"\(common.profile)\"? [y/N] ", terminator: "")
-                fflush(stdout)
+                fflush(nil)  // every stream: Linux has no `stdout` Swift can name
                 guard ["y", "yes"].contains(readLine()?.trimmingCharacters(in: .whitespaces).lowercased() ?? "") else {
                     throw CLIError("Nothing changed; the link still works. For scripts, add --yes.")
                 }

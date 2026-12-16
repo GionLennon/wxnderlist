@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import WxCore
 
@@ -42,5 +43,16 @@ import Testing
         // Nothing loaded (offline): the next change asks again.
         let again = slot.show("noel")
         #expect(again)
+    }
+
+    @Test func aPictureThatDidNotComeIsAskedForOnceSyncWorks() {
+        var slot = PictureSlot()
+        #expect(!slot.asksAgain(after: .idle(Date())))  // nobody's picture
+        _ = slot.show("noel")
+        #expect(!slot.asksAgain(after: .offline("No connection")))
+        #expect(!slot.asksAgain(after: .syncing))
+        #expect(slot.asksAgain(after: .idle(Date())))
+        _ = slot.didLoad("noel")
+        #expect(!slot.asksAgain(after: .idle(Date())))
     }
 }

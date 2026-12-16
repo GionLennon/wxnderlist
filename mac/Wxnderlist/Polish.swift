@@ -59,9 +59,12 @@ final class AvatarView: NSView {
         widthAnchor.constraint(equalToConstant: size).isActive = true
         heightAnchor.constraint(equalToConstant: size).isActive = true
         NotificationCenter.default.addObserver(self, selector: #selector(reloadIfChanged), name: .storeDidChange, object: model)
+        NotificationCenter.default.addObserver(self, selector: #selector(askAgain), name: .syncStatusDidChange, object: model)
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    @objc private func askAgain() { if slot.asksAgain(after: model.syncStatus) { load() } }
 
     /// Who this draws: their row here, or one of your own agents not synced here yet (the Assign
     /// popover and Invite People offer them), still drawn as the agent it is (AvatarKind).
@@ -158,8 +161,10 @@ final class AvatarView: NSView {
             return
         }
         let engine = model.engine
+        Deferred.begin()
         Task {
-            // A failure is asked again on the next change; a picture for someone this no longer shows isn't drawn.
+            defer { Deferred.end() }
+            // A failure is asked again on the next change, or when a sync finishes; a picture for someone this no longer shows isn't drawn.
             if let url = try? await FileCache.shared.avatar(user, engine: engine), let img = AvatarPictures.image(key: key, at: url), slot.didLoad(key) {
                 image = img
                 needsDisplay = true

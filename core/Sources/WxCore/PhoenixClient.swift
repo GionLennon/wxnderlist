@@ -205,8 +205,8 @@ public actor PhoenixClient {
     /// system's network errors carry the address: whoever prints one would print the token.
     nonisolated static func withoutAddress(_ error: Error, _ url: URL) -> Error {
         let ns = error as NSError
-        if error is URLError || ns.domain == NSURLErrorDomain {
-            return URLError(URLError.Code(rawValue: ns.code), userInfo: [NSLocalizedDescriptionKey: ns.localizedDescription])
+        if let error = error as? URLError {
+            return URLError(error.code, userInfo: [NSLocalizedDescriptionKey: ns.localizedDescription])
         }
         guard let query = url.query(percentEncoded: true), "\(error) \(ns.userInfo) \(ns.localizedDescription)".contains(query) else { return error }
         return NSError(domain: ns.domain, code: ns.code, userInfo: [NSLocalizedDescriptionKey: ns.localizedDescription.contains(query) ? "The connection failed." : ns.localizedDescription])

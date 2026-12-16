@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// What a server says about signing in to it (GET /api/sign_in/options). Nil: it doesn't say
 /// (an older server).

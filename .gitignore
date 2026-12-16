@@ -23,3 +23,4 @@ ios/.build-release/
 ios/.release/
 core/.build-linux/
 /.build/
+core/.release-linux/

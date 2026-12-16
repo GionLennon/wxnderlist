@@ -24,4 +24,11 @@ public struct PictureSlot: Sendable, Equatable {
         loaded = true
         return true
     }
+
+    /// The picture shown now isn't here (asked for offline, say) and a sync has just finished,
+    /// so the server can be reached: ask for it again.
+    public func asksAgain(after status: SyncCoordinator.Status) -> Bool {
+        guard case .idle = status else { return false }
+        return key != nil && !loaded
+    }
 }

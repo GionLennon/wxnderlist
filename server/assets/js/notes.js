@@ -284,13 +284,17 @@ export const DetailCard = {
     }
     document.addEventListener("click", this.outside)
     document.addEventListener("keydown", this.escape)
-    this.resize = new ResizeObserver(() => {
+    this.resized = () => {
       const atEnd = this.atEnd, s = this.scroller()
       this.measure()
       this.sheets()
       if (atEnd && s && this.el.querySelector("#detail-comments")) { s.scrollTop = s.scrollHeight; this.check() }
       this.settled = s?.clientHeight
-    })
+    }
+    this.resize = new ResizeObserver(this.resized)
+    // The window's too: it can change twice before the card is measured, ending as tall as it was
+    // but scrolled to the top.
+    window.addEventListener("resize", this.resized)
     this.resize.observe(this.el)
     this.listen()
     this.measure()
@@ -302,6 +306,7 @@ export const DetailCard = {
   },
   destroyed() {
     this.resize?.disconnect()
+    window.removeEventListener("resize", this.resized)
     document.removeEventListener("click", this.outside)
     document.removeEventListener("keydown", this.escape)
   }

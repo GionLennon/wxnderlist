@@ -54,8 +54,8 @@ struct AvatarView: View {
         .frame(width: size, height: size)
         .clipShape(Circle())
         // Keyed by person and picture: a different person or picture loads afresh,
-        // and a failed load is retried at the next change (only a loaded picture counts).
-        .task(id: "\(userID ?? "")|\(user?.avatarKey ?? "")|\(session.version)") {
+        // and a failed load is retried at the next change or finished sync (only a loaded picture counts).
+        .task(id: "\(userID ?? "")|\(user?.avatarKey ?? "")|\(session.version)|\(lastSync(whileMissing: user?.avatarKey))") {
             if loadedKey != user?.avatarKey || user == nil { image = nil }
             guard let user, let key = user.avatarKey, key != loadedKey else { return }
             if let url = try? await FileCache.shared.avatar(user, engine: session.engine), let picture = Thumbnail.image(at: url, maxPixelSize: 256) {
@@ -63,6 +63,12 @@ struct AvatarView: View {
                 loadedKey = key
             }
         }
+    }
+
+    /// When the last sync finished, read only while `key`'s picture isn't here: with it loaded, a sync redraws nothing.
+    func lastSync(whileMissing key: String?) -> String {
+        guard let key, key != loadedKey, case .idle(let at) = session.status else { return "" }
+        return "\(at.timeIntervalSinceReferenceDate)"
     }
 
     func initials(_ name: String) -> String { Initials.of(name) }
