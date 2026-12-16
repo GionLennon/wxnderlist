@@ -2407,7 +2407,8 @@ struct KindTileView: View {
         let address = preview && task.isWebLink ? task.url : nil
         let mark: LinkMarks.Mark? = address.flatMap { if case .mark(let m) = LinkMarks.shared.known($0) { m } else { nil } }
         ZStack {
-            RoundedRectangle(cornerRadius: radius).fill(swatch.bgSelected)
+            // A page has no tile: its lines stand where a to-do's checkbox would.
+            if task.kind != .page { RoundedRectangle(cornerRadius: radius).fill(swatch.bgSelected) }
             if let mark {
                 // The page's picture or the site's icon fills the tile; no edge (unlike a picture file's).
                 Image(decorative: mark.image, scale: 1).resizable().interpolation(.high).scaledToFill()
@@ -2419,7 +2420,7 @@ struct KindTileView: View {
                     .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(Color.black.opacity(edge ? 0.14 : 0), lineWidth: 0.5))
             } else {
                 switch task.kind {
-                case .page: Image(systemName: "doc.plaintext").font(.caption.weight(.semibold))
+                case .page: PageLines(swatch: swatch)
                 case .link: Text("↗").font(.caption.weight(.bold))
                 default: Text((fileType ?? "FILE").prefix(4).uppercased()).font(.system(size: 7, weight: .heavy))
                 }

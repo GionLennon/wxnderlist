@@ -2447,9 +2447,8 @@ defmodule WxWeb.AppLive do
   defp link_place(%{url: "message:" <> _} = l), do: l.site_name || "Mail"
   defp link_place(%{url: url} = l), do: l.site_name || link_host(url)
 
-  # The design's tinted tile: the file's type, the page glyph, ↗.
+  # The design's tinted tile: the file's type, ↗. A page has no tile: page_lines.
   defp tile_mark("file", type), do: String.slice(type || "FILE", 0, 4)
-  defp tile_mark("page", _), do: "▤"
   defp tile_mark("link", _), do: "↗"
   defp tile_mark(_, _), do: "☐"
 
@@ -4061,6 +4060,16 @@ defmodule WxWeb.AppLive do
     """
   end
 
+  # A page item's mark where a to-do's checkbox is: four lines in the checkbox's colour, in its 20 box,
+  # 2 high and rounded, 5/18 of the box apart, the last 13/18 long (the apps' PageLines).
+  def page_lines(assigns) do
+    ~H"""
+    <svg class="wx-page-lines" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
+      <rect x="0" y="0" width="20" height="2" rx="1" /><rect x="0" y="5.56" width="20" height="2" rx="1" /><rect x="0" y="11.11" width="20" height="2" rx="1" /><rect x="0" y="16.67" width="14.44" height="2" rx="1" />
+    </svg>
+    """
+  end
+
   attr :kind, :string, required: true
 
   # A related item's 18-point mark (a subtask's box): a to-do's box, a page's four lines, a link's arrow, a file's sheet.
@@ -4315,7 +4324,7 @@ defmodule WxWeb.AppLive do
 
     ~H"""
     <input :if={@task.kind == "todo"} type="checkbox" id={"done-#{@key || @task.id}-#{@epoch}"} checked={@task.completed} phx-click="toggle_complete" phx-value-id={@task.id} aria-label={@task.title} />
-    <span :if={@task.kind != "todo" and is_nil(@mark)} class={["wx-kind", "wx-kind-#{@task.kind}", @web_link && "wx-kind-mark"]} title={@task.kind} aria-label={@task.kind}>{tile_mark(@task.kind, @file_type)}</span>
+    <span :if={@task.kind != "todo" and is_nil(@mark)} class={["wx-kind", "wx-kind-#{@task.kind}", @web_link && "wx-kind-mark"]} title={@task.kind} aria-label={@task.kind}><.page_lines :if={@task.kind == "page"} />{if @task.kind != "page", do: tile_mark(@task.kind, @file_type)}</span>
     <span :if={@mark} class={["wx-kind", "wx-kind-link", "wx-kind-mark", "wx-kind-#{elem(@mark, 0)}"]} title="link" aria-label="link"><img src={elem(@mark, 1)} alt="" referrerpolicy="no-referrer" loading="lazy" decoding="async" /></span>
     <span class="wx-task-title"><.tagged text={@task.title} linked={not @task.completed} /></span>
     <span class="wx-meta">
