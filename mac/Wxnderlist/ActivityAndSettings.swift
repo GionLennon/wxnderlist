@@ -1370,12 +1370,12 @@ final class SettingsWindowController: NSWindowController {
 
     @objc func linkAppleID() {
         let model = model
-        appleLinker = AppleLinker(window: window) { [weak self] token in
+        appleLinker = AppleLinker(window: window, server: model.account.server) { [weak self] token, secret in
             self?.appleLinker = nil
             guard let token else { return }
             Task { @MainActor in
                 do {
-                    try await model.engine.linkApple(identityToken: token)
+                    try await model.engine.linkApple(identityToken: token, secret: secret)
                     self?.reloadEmails()
                 } catch { model.present(error) }
             }
@@ -1464,16 +1464,20 @@ final class SettingsTabs: NSTabViewController {
 @MainActor
 final class AppleLinker: NSObject, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
     let window: NSWindow?
-    let done: (String?) -> Void
+    let ask: AppleAsk
+    /// Apple's token (nil: none) and the ask's secret.
+    let done: (String?, String) -> Void
 
-    init(window: NSWindow?, done: @escaping (String?) -> Void) {
+    init(window: NSWindow?, server: String, done: @escaping (String?, String) -> Void) {
         self.window = window
+        ask = AppleAsk(server: server)
         self.done = done
     }
 
     func start() {
         let request = ASAuthorizationAppleIDProvider().createRequest()
         request.requestedScopes = [.email]
+        request.nonce = ask.nonce
         let controller = ASAuthorizationController(authorizationRequests: [request])
         controller.delegate = self
         controller.presentationContextProvider = self
@@ -1484,10 +1488,10 @@ final class AppleLinker: NSObject, ASAuthorizationControllerDelegate, ASAuthoriz
 
     func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization) {
         let token = (authorization.credential as? ASAuthorizationAppleIDCredential)?.identityToken.flatMap { String(data: $0, encoding: .utf8) }
-        done(token)
+        done(token, ask.secret)
     }
 
     func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
-        done(nil)
+        done(nil, ask.secret)
     }
 }

@@ -96,6 +96,8 @@ struct AddEmailView: View {
 /// Settings ▸ Sign in with Apple: what linking an Apple ID does, and Apple's button.
 struct LinkAppleView: View {
     @Environment(Session.self) var session
+    /// What the last tap on Apple's button asked for.
+    @State private var appleAsk: AppleAsk?
     @Environment(\.colorScheme) var colorScheme
 
     var body: some View {
@@ -109,7 +111,12 @@ struct LinkAppleView: View {
                 if session.accountEmails?.apple == true {
                     Label("Apple ID linked", systemImage: "checkmark.circle")
                 } else {
-                    SignInWithAppleButton(.signIn) { $0.requestedScopes = [.email] } onCompletion: { result in
+                    SignInWithAppleButton(.signIn) { request in
+                        let ask = AppleAsk(server: session.account.server)
+                        appleAsk = ask
+                        request.requestedScopes = [.email]
+                        request.nonce = ask.nonce
+                    } onCompletion: { result in
                         let auth: ASAuthorization
                         switch result {
                         case .success(let a): auth = a
@@ -120,7 +127,8 @@ struct LinkAppleView: View {
                             session.emailsMessage = "Apple didn't send a sign-in token."
                             return
                         }
-                        Task { await session.linkApple(token) }
+                        let secret = appleAsk?.secret ?? ""
+                        Task { await session.linkApple(token, secret: secret) }
                     }
                     .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
                     .frame(height: 44).clipShape(Capsule()).listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
@@ -168,9 +176,9 @@ extension Session {
         }
     }
 
-    func linkApple(_ token: String) async {
+    func linkApple(_ token: String, secret: String) async {
         do {
-            try await engine.linkApple(identityToken: token)
+            try await engine.linkApple(identityToken: token, secret: secret)
             emailsMessage = nil
             await reloadAccountEmails()
         } catch {

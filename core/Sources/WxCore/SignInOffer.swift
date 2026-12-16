@@ -35,8 +35,8 @@ public struct SignInOffer: Equatable, Sendable {
     /// (the iPhone app, the Mac app from the App Store); the Mac download needs `appleWeb`.
     public init(_ options: SignInOptions?, server: String, builtInApple: Bool) {
         if let options {
-            // Apple's own sign-in gives a token that our servers take from anyone who has it, so only
-            // they may be handed one. Its web sign-in is tied to the server that asked.
+            // Apple's own sign-in gives a token for our apps, which other servers don't take. It's tied
+            // to the server it was asked for (`AppleAsk`). Its web sign-in is the server's own.
             apple = (options.apple ?? true) && (builtInApple ? ServerChoice.isOurs(server) : options.appleWeb == true)
         } else {
             apple = builtInApple && ServerChoice.isOurs(server)

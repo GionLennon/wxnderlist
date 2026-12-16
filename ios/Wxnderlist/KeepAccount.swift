@@ -6,6 +6,8 @@ import WxCore
 /// email or Apple ID, and the account and everything in it stay.
 struct KeepAccountSection: View {
     @Environment(Session.self) var session
+    /// What the last tap on Apple's button asked for.
+    @State private var appleAsk: AppleAsk?
 
     var body: some View {
         @Bindable var session = session
@@ -21,7 +23,12 @@ struct KeepAccountSection: View {
         .task { await session.reloadSignInOptions() }
         if session.offersApple {
         Section {
-            SignInWithAppleButton(.signIn) { $0.requestedScopes = [.fullName, .email] } onCompletion: { result in
+            SignInWithAppleButton(.signIn) { request in
+                let ask = AppleAsk(server: session.account.server)
+                appleAsk = ask
+                request.requestedScopes = [.fullName, .email]
+                request.nonce = ask.nonce
+            } onCompletion: { result in
                 let auth: ASAuthorization
                 switch result {
                 case .success(let a): auth = a
@@ -33,7 +40,8 @@ struct KeepAccountSection: View {
                     return
                 }
                 let name = [credential.fullName?.givenName, credential.fullName?.familyName].compactMap { $0 }.joined(separator: " ")
-                Task { await session.keep { try await $0.addApple(identityToken: token, name: name.isEmpty ? nil : name) } }
+                let secret = appleAsk?.secret ?? ""
+                Task { await session.keep { try await $0.addApple(identityToken: token, secret: secret, name: name.isEmpty ? nil : name) } }
             }
             .frame(height: 44).clipShape(Capsule()).listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
         }

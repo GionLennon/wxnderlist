@@ -40,10 +40,10 @@ extension SyncEngine {
         try await sync()
     }
 
-    /// An Apple ID instead.
-    public func addApple(identityToken: String, name: String?) async throws {
+    /// An Apple ID instead. `secret`: the `AppleAsk`'s.
+    public func addApple(identityToken: String, secret: String, name: String?) async throws {
         guard !isOffline else { throw EngineError.offline }
-        var body: [String: JSONValue] = ["identity_token": .string(identityToken)]
+        var body: [String: JSONValue] = ["identity_token": .string(identityToken), "nonce_secret": .string(secret)]
         if let name { body["name"] = .string(name) }
         _ = try await withNetworkLock { try await transport.request("POST", "/users/\(userID)/apple", .object(body)) }
         try await sync()

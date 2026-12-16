@@ -31,7 +31,7 @@ How people's data is protected. The connection to the server is encrypted when i
 - The server stores no other services' tokens. Mail-in is a webhook, so it never connects to a mailbox.
 - Attachment links are signed and short-lived. Upload URLs take exactly the declared size (Content-Length is signed) and last 15 minutes; profile pictures too (10 MB at most).
 - Files people attach are marked as downloaded on the Mac, so macOS checks them before they open.
-- Apple's own sign-in button only shows for our servers: the token it gives would work there for whoever has it.
+- Apple's own sign-in button only shows for our servers. The token it gives carries the name of the server it was asked for, so it doesn't work at another one. Tokens from older apps have no name in them and are still taken.
 - A push token is hex only and belongs to one sign-in. Registering it again moves it to the new sign-in, so when someone else signs in on the same phone, the last person's notifications stop there.
 
 ## Assistants and agents

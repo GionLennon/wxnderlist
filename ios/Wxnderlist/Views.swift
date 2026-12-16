@@ -166,6 +166,8 @@ struct SignInView: View {
     @State private var message: String?
     /// What happened with Sign in with Apple, under its button (every outcome says something).
     @State private var appleMessage: String?
+    /// What the last tap on Apple's button asked for.
+    @State private var appleAsk: AppleAsk?
 
     var body: some View {
         let server = app.signInServer
@@ -238,7 +240,10 @@ struct SignInView: View {
                 if offer.apple {
                 Section {
                     SignInWithAppleButton(.signIn) { request in
+                        let ask = AppleAsk(server: app.signInServer.appleServer)
+                        appleAsk = ask
                         request.requestedScopes = [.fullName, .email]
+                        request.nonce = ask.nonce
                     } onCompletion: { result in
                         Task { await apple(result) }
                     }
@@ -344,7 +349,7 @@ struct SignInView: View {
             defer { busy = false }
             let signedIn: SignedIn
             do {
-                signedIn = try await EmailAuth.appleSignIn(baseURL: url, identityToken: token, name: fullName, device: "iPhone")
+                signedIn = try await EmailAuth.appleSignIn(baseURL: url, identityToken: token, secret: appleAsk?.secret ?? "", name: fullName, device: "iPhone")
             } catch let error as ApiError {
                 return appleMessage = error.message ?? "Sign in with Apple didn't work. \(UserFacingError.words(for: error))"
             } catch {

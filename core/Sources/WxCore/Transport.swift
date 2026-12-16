@@ -329,17 +329,6 @@ public enum EmailAuth {
         return DevAuth.Session(token: token, userID: userID)
     }
 
-    /// Sign in with Apple: trades Apple's identity token for a device token
-    /// (new Apple users get an account; an existing email is linked).
-    public static func signInWithApple(baseURL: URL, identityToken: String, name: String? = nil, device: String? = nil) async throws -> (session: DevAuth.Session, email: String) {
-        var body = ["identity_token": identityToken]
-        if let name, !name.isEmpty { body["name"] = name }
-        if let device { body["device"] = device }
-        let reply = try await post(baseURL, "api/sign_in/apple", body)
-        guard let token = reply["token"]?.stringValue, let userID = reply["user_id"]?.stringValue else { throw ApiError(status: 500, body: reply) }
-        return (DevAuth.Session(token: token, userID: userID), reply["email"]?.stringValue ?? "")
-    }
-
     /// Revokes this device's token.
     public static func signOut(baseURL: URL, token: String) async throws {
         var request = URLRequest(url: baseURL.appendingPathComponent("api/session"))

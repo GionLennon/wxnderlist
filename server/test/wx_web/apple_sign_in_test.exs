@@ -194,6 +194,63 @@ defmodule WxWeb.AppleSignInTest do
              )
   end
 
+  # Every server's people use the same apps, so a server someone signs in to could try their
+  # token here.
+  describe "a token is only good at the server it was asked for" do
+    setup do
+      Application.put_env(:wxnderlist, :hosts, ["app.example.com", "other.example.com"])
+      on_exit(fn -> Application.delete_env(:wxnderlist, :hosts) end)
+    end
+
+    defp for_server(private, host, secret), do: token(private, claims(%{"nonce" => Wx.AppleAuth.nonce(host, secret)}))
+    defp sign_in(params), do: build_conn() |> post("/api/sign_in/apple", params)
+
+    test "signing in: one made for any of this server's names", %{private: private} do
+      for host <- ["app.example.com", "other.example.com"] do
+        assert %{"token" => _} = %{"identity_token" => for_server(private, host, "s3cret"), "nonce_secret" => "s3cret"} |> sign_in() |> json_response(200)
+      end
+    end
+
+    test "signing in: refused when made for another server, whatever is sent with it", %{private: private} do
+      elsewhere = for_server(private, "evil.example.net", "s3cret")
+      ours = for_server(private, "app.example.com", "s3cret")
+
+      for params <- [
+            %{"identity_token" => elsewhere, "nonce_secret" => "s3cret"},
+            %{"identity_token" => elsewhere},
+            %{"identity_token" => ours},
+            %{"identity_token" => ours, "nonce_secret" => "guess"},
+            %{"identity_token" => ours, "nonce_secret" => %{"a" => "map"}},
+            %{"identity_token" => token(private, claims(%{"nonce" => 1})), "nonce_secret" => "s3cret"}
+          ] do
+        assert %{"reason" => "bad_nonce"} = params |> sign_in() |> json_response(401)
+      end
+
+      assert Wx.Accounts.get_user_by_email("pat@example.com") == nil
+    end
+
+    test "linking an Apple ID and keeping a guest's account check it too", %{private: private} do
+      {:ok, %{user: guest}} = Wx.Guests.create({10, 9, 7, 1})
+      elsewhere = %{"identity_token" => for_server(private, "evil.example.net", "s3cret"), "nonce_secret" => "s3cret"}
+      ours = %{"identity_token" => for_server(private, "app.example.com", "s3cret"), "nonce_secret" => "s3cret"}
+
+      for {user, path} <- [{user!("ann"), "apple_link"}, {guest, "apple"}] do
+        assert {:error, 422, %{message: message}} = Wx.Api.Router.call("POST", "users/#{user.id}/#{path}", elsewhere, user)
+        assert message =~ "bad_nonce"
+        assert Wx.Repo.get!(Wx.User, user.id).apple_sub == nil
+        assert {:ok, _} = Wx.Api.Router.call("POST", "users/#{user.id}/#{path}", ours, user)
+        assert Wx.Repo.get!(Wx.User, user.id).apple_sub == "001234.abcdef"
+        Wx.Repo.update_all(Wx.User, set: [apple_sub: nil])
+      end
+    end
+
+    test "the nonce is the one the apps make (fixtures/apple_nonce.json)" do
+      for c <- "../fixtures/apple_nonce.json" |> File.read!() |> Jason.decode!() |> Map.fetch!("cases") do
+        assert Wx.AppleAuth.nonce(c["host"], c["secret"]) == c["nonce"]
+      end
+    end
+  end
+
   describe "a guest keeping their account with an Apple ID" do
     defp guest! do
       {:ok, %{user: guest}} = Wx.Guests.create({10, 9, 8, rem(System.unique_integer([:positive]), 250)})

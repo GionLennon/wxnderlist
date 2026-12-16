@@ -1,0 +1,29 @@
+{
+  "about": "Sign in with Apple, the built-in kind: the nonce an app puts in its request to Apple, the SHA-256 (hex) of the server's host, a line feed and a secret. The app sends the secret to that server, which works out the same nonce from its own names and compares it with the one in Apple's token.",
+  "cases": [
+    {
+      "server": "https://app.wxlist.app",
+      "host": "app.wxlist.app",
+      "secret": "k3Jd0-secret",
+      "nonce": "4d93af3f435d585826837e8bde08ed00510ba3b5577df9dcb3613cb179bf0ea4"
+    },
+    {
+      "server": "https://app.wxnderlist.app",
+      "host": "app.wxnderlist.app",
+      "secret": "k3Jd0-secret",
+      "nonce": "99afe82dfd869f5042be7f0c54b250cb2e4282cc073d945988f0380e34ef332f"
+    },
+    {
+      "server": "https://App.Wxlist.app/",
+      "host": "app.wxlist.app",
+      "secret": "another_one",
+      "nonce": "06b1d8d1a333792969405c94d40d5dffcca0f838d8a24e30f8b06e9abe5939e9"
+    },
+    {
+      "server": "http://localhost:4000",
+      "host": "localhost",
+      "secret": "k3Jd0-secret",
+      "nonce": "5ff9370880affb01bafee54f895a370dcb51b6987c741ca3875e019950fc40c9"
+    }
+  ]
+}

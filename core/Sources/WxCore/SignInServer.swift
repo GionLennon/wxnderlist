@@ -89,6 +89,15 @@ public struct SignInServer: Equatable, Sendable {
         return candidates.isEmpty ? .missing(SignInText.notAServer) : .find(candidates)
     }
 
+    /// The server a tap on Apple's own button is for (`AppleAsk`).
+    public var appleServer: String {
+        switch address {
+        case .known(let server): server
+        case .find(let addresses): addresses.first ?? ""
+        case .missing: ""
+        }
+    }
+
     /// The addresses to ask what they offer, once typing stops; none when there's nothing new to
     /// ask, or it doesn't look like a whole address yet.
     public var toAsk: [String] {

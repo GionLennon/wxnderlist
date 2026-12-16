@@ -194,7 +194,7 @@ defmodule WxWeb.ApiController do
 
   @doc "Sign in with Apple: trades an Apple identity token for a device token."
   def apple_sign_in(conn, %{"identity_token" => token} = params) do
-    case Wx.AppleAuth.sign_in(token, name: params["name"], device: params["device"]) do
+    case Wx.AppleAuth.sign_in(token, name: params["name"], device: params["device"], secret: params["nonce_secret"]) do
       {:ok, %{user: user, token: token, new_user: new?, new_account: guessed?}} ->
         json(conn, %{token: token, user_id: user.id, email: user.email, new_user: new?, new_account: guessed?, name: user.name})
 

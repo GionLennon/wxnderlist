@@ -537,10 +537,16 @@ final class SignInWindowController: NSWindowController, NSTextFieldDelegate, ASA
         }
     }
 
+    /// What the last click on Apple's button asked for.
+    private var appleAsk: AppleAsk?
+
     @objc func signInWithApple() {
         guard Self.canSignInWithApple else { return signInWithAppleOnTheWeb() }
         let request = ASAuthorizationAppleIDProvider().createRequest()
+        let ask = AppleAsk(server: server.appleServer)
+        appleAsk = ask
         request.requestedScopes = [.fullName, .email]
+        request.nonce = ask.nonce
         let controller = ASAuthorizationController(authorizationRequests: [request])
         controller.delegate = self
         controller.presentationContextProvider = self
@@ -627,7 +633,7 @@ final class SignInWindowController: NSWindowController, NSTextFieldDelegate, ASA
             guard let server = await address() else { return }
             do {
                 guard let url = URL(string: server) else { throw AppError("That server address doesn't look right.") }
-                let signedIn = try await EmailAuth.appleSignIn(baseURL: url, identityToken: token, name: fullName, device: "Mac")
+                let signedIn = try await EmailAuth.appleSignIn(baseURL: url, identityToken: token, secret: appleAsk?.secret ?? "", name: fullName, device: "Mac")
                 let account = Account(server: server, email: signedIn.email ?? "", token: signedIn.session.token, userID: signedIn.session.userID)
                 try account.save()
                 self.signedIn(account, askName: signedIn.newAccount ? signedIn.suggestedName : nil)

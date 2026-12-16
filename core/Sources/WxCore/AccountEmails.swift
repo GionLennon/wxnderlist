@@ -51,8 +51,9 @@ extension SyncEngine {
     }
 
     /// Links an Apple ID: "Sign in with Apple" then finds this account, even with Hide My Email.
-    public func linkApple(identityToken: String) async throws {
+    /// `secret`: the `AppleAsk`'s.
+    public func linkApple(identityToken: String, secret: String) async throws {
         guard !isOffline else { throw EngineError.offline }
-        _ = try await withNetworkLock { try await transport.request("POST", "/users/\(userID)/apple_link", ["identity_token": .string(identityToken)]) }
+        _ = try await withNetworkLock { try await transport.request("POST", "/users/\(userID)/apple_link", ["identity_token": .string(identityToken), "nonce_secret": .string(secret)]) }
     }
 }

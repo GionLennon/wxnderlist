@@ -88,9 +88,9 @@ extension EmailAuth {
     }
 
     /// Sign in with Apple. `name`: the one Apple gave (only the first time); without it,
-    /// a new account says so (`newAccount`) and the app asks.
-    public static func appleSignIn(baseURL: URL, identityToken: String, name: String? = nil, device: String? = nil) async throws -> SignedIn {
-        var body = ["identity_token": identityToken]
+    /// a new account says so (`newAccount`) and the app asks. `secret`: the `AppleAsk`'s.
+    public static func appleSignIn(baseURL: URL, identityToken: String, secret: String, name: String? = nil, device: String? = nil) async throws -> SignedIn {
+        var body = ["identity_token": identityToken, "nonce_secret": secret]
         if let name, !name.isEmpty { body["name"] = name }
         if let device { body["device"] = device }
         return try SignedIn(reply: try await post(baseURL, "api/sign_in/apple", body))

@@ -8,6 +8,13 @@ defmodule Wx.AppleAuth do
   `https://appleid.apple.com`, audience one of our bundle ids, not expired.
   Native sign-in needs no client secret.
 
+  Every server's people use the same apps, so every server is sent tokens for the same
+  audience. The apps therefore put a nonce in the request to Apple, made from the name of
+  the server they're signing in to and a secret that they send with the token
+  (fixtures/apple_nonce.json). A token with a nonce works here only when it was made for
+  one of this server's names (`for_us/2`): one given to another server is no use here.
+  Older apps send no nonce, and their tokens are still taken.
+
   The web app and the Mac download use Apple's web sign-in instead
   (`WxWeb.AppleWebController`; the Mac download can't use the built-in kind,
   Apple allows it only in App Store apps). That needs a Services ID
@@ -65,11 +72,12 @@ defmodule Wx.AppleAuth do
   @doc """
   Signs in (or up) with an identity token. Returns the same shape as an email sign-in:
   `new_account` is true for a new account Apple gave no name for (its name is a guess).
-  `nonce:` (web sign-in) must match the token's nonce.
+  `nonce:` (web sign-in) must match the token's nonce. Without it the token is from an
+  app, and `secret:` is what the app sent with it (`for_us/2`).
   """
   def sign_in(identity_token, opts \\ []) do
     with {:ok, claims} <- verify(identity_token),
-         true <- (is_nil(opts[:nonce]) or claims["nonce"] == opts[:nonce]) || {:error, :bad_nonce} do
+         :ok <- right_nonce(claims, opts) do
       sub = claims["sub"]
       email = verified_email(claims)
 
@@ -104,6 +112,31 @@ defmodule Wx.AppleAuth do
         else: {:error, :no_email}
     end
   end
+
+  defp right_nonce(claims, opts) do
+    case Keyword.fetch(opts, :nonce) do
+      {:ok, nonce} -> if is_binary(nonce) and claims["nonce"] == nonce, do: :ok, else: {:error, :bad_nonce}
+      :error -> for_us(claims, opts[:secret])
+    end
+  end
+
+  @doc "Checks a token from one of the apps, and that it was made for this server. Returns its claims."
+  def verify_from_app(token, secret) do
+    with {:ok, claims} <- verify(token), :ok <- for_us(claims, secret), do: {:ok, claims}
+  end
+
+  @doc "Whether a token from an app was made for this server. One without a nonce (an older app) could be."
+  def for_us(%{"nonce" => nonce}, secret) when is_binary(nonce) and is_binary(secret),
+    do: if(Enum.any?(hosts(), &Plug.Crypto.secure_compare(nonce(&1, secret), nonce)), do: :ok, else: {:error, :bad_nonce})
+
+  def for_us(%{"nonce" => nonce}, _secret) when not is_nil(nonce), do: {:error, :bad_nonce}
+  def for_us(_claims, _secret), do: :ok
+
+  @doc "The nonce an app puts in its request to Apple for the server at `host`: fixtures/apple_nonce.json."
+  def nonce(host, secret), do: :crypto.hash(:sha256, "#{String.downcase(host)}\n#{secret}") |> Base.encode16(case: :lower)
+
+  # The names this server goes by (PHX_HOST and PHX_OTHER_HOSTS).
+  defp hosts, do: Application.get_env(:wxnderlist, :hosts) || [WxWeb.Endpoint.host()]
 
   defp blank(nil), do: nil
   defp blank(s), do: if(String.trim(s) == "", do: nil, else: String.trim(s))
