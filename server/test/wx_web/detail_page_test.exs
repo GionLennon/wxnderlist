@@ -407,6 +407,14 @@ defmodule WxWeb.DetailPageTest do
     api!(user, "POST", "files", %{"id" => Wx.UUIDv7.generate(), "task_id" => task.id, "name" => name, "content_type" => type, "byte_size" => 5}).object
   end
 
+  test "a page item's row mark: four lines in the checkbox's colour where the box is, no tile", %{conn: conn, ann: ann, list: list} do
+    item!(ann, list, "Packing list", "page")
+    {:ok, view, _} = live(conn, "/app/lists/#{list.id}")
+    assert has_element?(view, ".wx-task .wx-kind-page svg.wx-page-lines")
+    assert view |> element(".wx-task .wx-kind-page svg.wx-page-lines") |> render() |> then(&length(Regex.scan(~r/<rect /, &1))) == 4
+    refute render(view) =~ "▤"
+  end
+
   test "a note item opens as its page: no checkbox or tile, When and Who, and writing on it makes its page", %{conn: conn, ann: ann, list: list} do
     note = item!(ann, list, "Packing list", "page")
     {:ok, view, _} = live(conn, "/app/lists/#{list.id}?task=#{note.id}")

@@ -250,6 +250,24 @@ struct ActionFrames<Content: View>: View {
     }
 }
 
+/// A page item's mark where a to-do's checkbox is (Figma "Text / Notes"): four lines in the
+/// checkbox's colour, 2 high and rounded, 5/18 of the box apart, the last 13/18 long.
+struct PageLines: View {
+    let swatch: Swatch
+    var side: CGFloat = 20
+
+    var body: some View {
+        Canvas { context, _ in
+            for (i, width) in [side, side, side, side * 13 / 18].enumerated() {
+                let rect = CGRect(x: 0, y: CGFloat(i) * side * 5 / 18, width: width, height: 2)
+                context.fill(Path(roundedRect: rect, cornerRadius: 1), with: .color(swatch.fillBase))
+            }
+        }
+        .frame(width: side, height: side)
+        .accessibilityHidden(true)
+    }
+}
+
 /// The design's checkbox: a soft rounded square, the accent with the icon's X when on.
 struct ThemeCheckbox: View {
     let checked: Bool

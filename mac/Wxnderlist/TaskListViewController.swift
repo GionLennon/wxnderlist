@@ -2040,12 +2040,14 @@ enum LinkRowMark {
 }
 
 /// The design's mark for an item that isn't a to-do: a small tinted tile with a
-/// "PDF" badge, the image itself, the page glyph (a folded corner) or ↗.
+/// "PDF" badge, the image itself or ↗; a page is four lines in the checkbox's colour, no tile.
 final class KindTile: NSView {
     private let label = NSTextField(labelWithString: "")
     private let image = NSImageView()
     private var glyph: Glyph = .none
     private var ink: NSColor = .labelColor
+    /// A page's lines: the checkbox's colour (the theme's "checkbox", else fill.base).
+    private var lines: NSColor = .quaternaryLabelColor
     enum Glyph { case none, page }
     /// Its corner radius (the detail's header icon is rounded as its checkbox, 5.83).
     var radius: CGFloat = 5 { didSet { layer?.cornerRadius = radius } }
@@ -2090,6 +2092,7 @@ final class KindTile: NSView {
     func draw(task: TaskRecord, fileType: String?, palette: Palette, model: AppModel, loaded: @escaping @MainActor () -> Void) {
         layer?.backgroundColor = palette.bgSelected.cgColor
         ink = palette.buttons
+        lines = palette.emptyCheckbox
         glyph = .none
         image.image = nil
         image.isHidden = true
@@ -2103,6 +2106,8 @@ final class KindTile: NSView {
             name = String(localized: "To-do")
         case .page:
             glyph = .page
+            // No tile: the lines stand where a to-do's checkbox would.
+            layer?.backgroundColor = nil
             name = String(localized: "Page")
         case .link:
             name = String(localized: "Link")
@@ -2163,25 +2168,25 @@ final class KindTile: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         guard glyph == .page else { return }
-        // The page glyph: a page with its top-right corner folded down.
-        let r = bounds.insetBy(dx: 6, dy: 5)
-        ink.setFill()
-        let fold = NSBezierPath()
-        fold.move(to: NSPoint(x: r.maxX - 6, y: isFlipped ? r.minY : r.maxY))
-        fold.line(to: NSPoint(x: r.maxX, y: isFlipped ? r.minY + 6 : r.maxY - 6))
-        fold.line(to: NSPoint(x: r.maxX - 6, y: isFlipped ? r.minY + 6 : r.maxY - 6))
-        fold.close()
-        fold.fill()
-        ink.withAlphaComponent(0.55).setStroke()
-        let page = NSBezierPath()
-        page.lineWidth = 1.2
-        let top = isFlipped ? r.minY : r.maxY, bottom = isFlipped ? r.maxY : r.minY
-        page.move(to: NSPoint(x: r.maxX - 6, y: top))
-        page.line(to: NSPoint(x: r.minX, y: top))
-        page.line(to: NSPoint(x: r.minX, y: bottom))
-        page.line(to: NSPoint(x: r.maxX, y: bottom))
-        page.line(to: NSPoint(x: r.maxX, y: isFlipped ? top + 6 : top - 6))
-        page.stroke()
+        PageLines.draw(in: bounds, color: lines, flipped: isFlipped)
+    }
+}
+
+/// A page item's mark (Figma "Text / Notes"): four lines in the checkbox's 18 box, 2 high and
+/// rounded 1, 5 apart from its top, the last 13 of 18 long. Centred in whatever holds it.
+enum PageLines {
+    static let side: CGFloat = 18
+    static func rects(in bounds: NSRect, flipped: Bool) -> [NSRect] {
+        let box = NSRect(x: bounds.midX - side / 2, y: bounds.midY - side / 2, width: side, height: side)
+        return [side, side, side, 13].enumerated().map { i, width in
+            let fromTop = CGFloat(i) * 5
+            let y = flipped ? box.minY + fromTop : box.maxY - fromTop - 2
+            return NSRect(x: box.minX, y: y, width: width, height: 2)
+        }
+    }
+    static func draw(in bounds: NSRect, color: NSColor, flipped: Bool) {
+        color.setFill()
+        for r in rects(in: bounds, flipped: flipped) { NSBezierPath(roundedRect: r, xRadius: 1, yRadius: 1).fill() }
     }
 }
 

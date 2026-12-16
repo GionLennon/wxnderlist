@@ -566,6 +566,9 @@
 .wx-app .wx-kind { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 5px;
   background: var(--bg-selected, rgba(0,0,0,.06)); color: var(--buttons); font-size: 11px; font-weight: 700; }
 .wx-app .wx-kind-file { font-size: 7px; font-weight: 800; letter-spacing: .02em; }
+/* A page: no tile, its lines in the checkbox's colour where a to-do's box would be. */
+.wx-app .wx-kind-page { background: none; }
+.wx-app .wx-page-lines { display: block; fill: var(--fill-base); }
 /* A web link row's preview: 8 in from the 44 card's edges, so 28,
    corners nested in the card's 12 (4); it takes the box's 20 in the row, so the title stays put.
    ↗ until the preview is known, the same size. A page image or the site's icon fills it. */
