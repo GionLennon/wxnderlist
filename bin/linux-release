@@ -1,0 +1,99 @@
+#!/bin/bash
+# Makes wx for Linux (docs/linux.md): a tarball each for x86_64 and arm64, and their checksums.
+#   bin/linux-release              builds them in core/.release-linux and tries each one
+#   bin/linux-release --publish    the same, then puts them on a new GitHub release (needs gh)
+# It builds what's committed, not what's in your folder. --publish refuses a commit that isn't on
+# origin/main. Building for the other kind of processor is slower (Rosetta). The tarball's wx needs
+# glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36) and nothing else.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+publish= arches="arm64 amd64"
+for arg in "$@"; do
+  case "$arg" in
+    --publish) publish=1 ;;
+    --arch=*) arches=${arg#--arch=} ;;   # only one of them, to try something
+    *) sed -n '2,8p' "$0"; exit 1 ;;
+  esac
+done
+# An old Ubuntu, so the result runs on older systems too. Pinned by digest, like bin/linux's.
+image=swift:6.4.3-jammy@sha256:a76121ceda0315af40b7c15e71a8447248a318787b0d8b41b212a2812279542f
+# Where each tarball is tried: no Swift, no SQLite, nothing installed first.
+try_on="ubuntu:22.04 debian:12 fedora:latest"
+
+commit=$(git rev-parse HEAD)
+if [ -n "$publish" ]; then
+  git fetch -q origin main
+  git merge-base --is-ancestor "$commit" origin/main || { echo "✗ ${commit:0:8} isn't on origin/main: push it first"; exit 1; }
+  [ "$arches" = "arm64 amd64" ] || { echo "✗ a release has both kinds"; exit 1; }
+  gh auth status >/dev/null 2>&1 || { echo "✗ gh isn't signed in (gh auth login)"; exit 1; }
+fi
+
+out=$PWD/core/.release-linux
+rm -rf "$out"
+mkdir -p "$out/files"
+name_of() { [ "$1" = amd64 ] && echo x86_64 || echo arm64; }
+in_container() { # arch, image, folder, command
+  local flags=(--rm --arch "$1" -v "$3:/w" -w /w)
+  [ "$1" = amd64 ] && flags+=(--rosetta)
+  container run "${flags[@]}" -m "${LINUX_MEMORY:-8g}" -c "${LINUX_CPUS:-8}" "$2" bash -c "$4"
+}
+
+for arch in $arches; do
+  name=$(name_of "$arch")
+  echo "• building for $name"
+  src=$out/$name
+  mkdir -p "$src"
+  git archive "$commit" LICENSE core fixtures | tar -x -C "$src"
+  # SQLite and curl go into wx. curl is Ubuntu's own source (so with its security fixes), without
+  # the parts wx never uses. Without the shared libraries there, the linker takes the static ones;
+  # a text file in the place of libcurl.so names what curl itself needs.
+  in_container "$arch" "$image" "$src" '
+    set -e
+    export DEBIAN_FRONTEND=noninteractive
+    sed -n "s/^deb /deb-src /p" /etc/apt/sources.list > /etc/apt/sources.list.d/src.list
+    apt-get update -qq
+    apt-get install -y -qq cargo-1.91 libsqlite3-dev libssl3 libssl-dev zlib1g-dev dpkg-dev make autoconf automake libtool >/dev/null
+    libs=/usr/lib/$(uname -m)-linux-gnu
+    mkdir /curl && cd /curl
+    apt-get source -qq curl >/dev/null
+    cd curl-*/
+    autoreconf -fi >/dev/null 2>&1   # Ubuntu patches add files to the build
+    ./configure -q --prefix=/opt/curl --disable-shared --enable-static --with-openssl --without-ca-bundle --without-ca-path \
+      --with-ca-fallback --without-brotli --without-zstd --without-nghttp2 --without-libidn2 --without-libpsl --without-librtmp \
+      --disable-ldap --disable-ldaps --disable-manual >/dev/null
+    make -s -j8 -C lib install >/dev/null
+    rm -f $libs/libsqlite3.so $libs/libcurl.so
+    curl=$(ls /opt/curl/lib/libcurl*.a)   # Ubuntu patches its name too
+    echo "GROUP ( $curl $libs/libssl.a $libs/libcrypto.a $libs/libz.a )" > $libs/libcurl.so
+    cd /w/core
+    RUSTC=rustc-1.91 CARGO_TARGET_DIR=.build-linux/automerge-rust cargo-1.91 build --quiet --release --manifest-path Vendor/automerge-swift/rust/Cargo.toml
+    swift build --scratch-path .build-linux -c release --product wx --static-swift-stdlib
+    cp .build-linux/release/wx /w/wx
+    strip /w/wx
+  ' > "$out/build-$name.log" 2>&1 || { tail -30 "$out/build-$name.log"; exit 1; }
+  COPYFILE_DISABLE=1 tar --no-xattrs -czf "$out/files/wx-linux-$name.tar.gz" -C "$src" wx LICENSE
+  mkdir -p "$out/try-$name"
+  cp "$out/files/wx-linux-$name.tar.gz" "$out/try-$name/wx.tar.gz"
+  for system in $try_on; do
+    # It needs nothing that isn't there, and reaches our server over HTTPS, which says this link is no good.
+    in_container "$arch" "$system" "$out/try-$name" '
+      set -e
+      rm -rf /try && mkdir /try && tar -xzf wx.tar.gz -C /try
+      if ldd /try/wx | grep "not found"; then exit 1; fi
+      [ -e /etc/ssl/certs/ca-certificates.crt ] || [ -e /etc/pki/tls/certs/ca-bundle.crt ] || { apt-get update -qq; apt-get install -y -qq ca-certificates >/dev/null 2>&1; }
+      said=$(/try/wx login -p try --yes --link https://app.wxnderlist.app/sign_in/not-a-real-link-not-a-real-link 2>&1 || true)
+      echo "$said"
+      echo "$said" | grep -q "expired or was already used"
+    ' > "$out/try-$name.log" 2>&1 || { echo "✗ $name on $system:"; tail -20 "$out/try-$name.log"; exit 1; }
+    echo "✓ $name runs on $system"
+  done
+done
+(cd "$out/files" && shasum -a 256 wx-linux-*.tar.gz > SHA256SUMS && cat SHA256SUMS)
+ls -lh "$out/files"
+[ -n "$publish" ] || exit 0
+
+tag=wx-linux-$(date -u +%Y%m%d%H%M)
+echo "• publishing $tag"
+gh release create "$tag" --repo myobie/wxnderlist --target "$commit" --latest --title "wx for Linux, $(date -u +%Y-%m-%d)" \
+  --notes 'The `wx` command line tool for Linux, on x86_64 and arm64. It needs glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36) and nothing else. How to install it is in the README.' \
+  "$out/files/"*

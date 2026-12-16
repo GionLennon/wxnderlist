@@ -12,6 +12,10 @@ bin/linux shell    # a shell in the same container
 
 `bin/linux` runs in a container from the official `swift` image (Apple's `container` on the Mac). The whole repo is mounted, so the tests find `fixtures/` beside `core/`. Builds go in `core/.build-linux`, never mixing with the Mac's `core/.build`. On a Linux machine itself, `LINUX_NATIVE=1 bin/linux build` runs the same steps without a container (it needs Swift, `cargo` and `libsqlite3-dev`).
 
+## Downloads
+
+`bin/linux-release` makes a tarball for x86_64 and one for arm64, with `SHA256SUMS`, in `core/.release-linux/files`. It builds the last commit, on Ubuntu 22.04, with Swift's libraries, SQLite and Automerge inside `wx`, so the result needs only glibc 2.35 or newer. Each one is unpacked and started on plain Ubuntu, Debian and Fedora. `bin/linux-release --publish` then puts them on a GitHub release; it refuses a commit that isn't on `main`. `wx` on Linux doesn't update itself: download the new one over it.
+
 ## What's different on Linux
 
 All behind `#if`, so the Mac and iPhone builds aren't affected.

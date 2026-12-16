@@ -22,3 +22,14 @@ public func lineBufferStandardOutput() {
     setvbuf(stdout, nil, _IOLBF, 0)
     #endif
 }
+
+/// Where this system keeps its certificates, for HTTPS: each Linux has its own place, and the
+/// downloadable `wx` (bin/linux-release) carries its own curl, built on only one of them.
+/// SSL_CERT_FILE, when it's set, stays. Elsewhere the system knows, and this does nothing.
+public func useSystemCertificates() {
+    #if canImport(Glibc)
+    guard let file = ["/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bundle.crt", "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem",
+                      "/etc/ssl/ca-bundle.pem", "/etc/ssl/cert.pem"].first(where: FileManager.default.isReadableFile) else { return }
+    setenv("SSL_CERT_FILE", file, 0)
+    #endif
+}

@@ -7,6 +7,7 @@ import WxCore
 @main
 enum Main {
     static func main() async {
+        useSystemCertificates()
         let (profile, rest) = GlobalProfile.split(Array(CommandLine.arguments.dropFirst()))
         if let profile { setenv("WX_PROFILE", profile, 1) }
         do {
