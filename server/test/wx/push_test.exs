@@ -20,13 +20,6 @@ defmodule Wx.PushTest do
     token
   end
 
-  # A stand-in for an app copy's channel process, in a state.
-  defp copy(user, state) do
-    pid = spawn(fn -> Process.sleep(:infinity) end)
-    :ok = Push.set_state(user.id, pid, state)
-    pid
-  end
-
   defp run_jobs do
     for job <- all_enqueued(worker: Push.Job) do
       :ok = perform_job(Push.Job, job.args)
@@ -36,36 +29,6 @@ defmodule Wx.PushTest do
     for job <- all_enqueued(worker: Wx.Notify.EmailJob) do
       :ok = perform_job(Wx.Notify.EmailJob, job.args)
       Repo.delete!(job)
-    end
-  end
-
-  describe "in use" do
-    test "active counts; present, away, a closed copy, or one that never said doesn't" do
-      ann = user!("ann")
-      refute Push.in_use?(ann.id)
-
-      phone = copy(ann, "active")
-      assert Push.in_use?(ann.id)
-      :ok = Push.set_state(ann.id, phone, "away")
-      refute Push.in_use?(ann.id)
-
-      # A Mac being used with Wxnderlist behind other windows: it shows no banner of its own, so push.
-      mac = copy(ann, "present")
-      refute Push.in_use?(ann.id)
-      # Saying it twice joins once: one change away is enough.
-      :ok = Push.set_state(ann.id, mac, "active")
-      :ok = Push.set_state(ann.id, mac, "active")
-      assert Push.in_use?(ann.id)
-      :ok = Push.set_state(ann.id, mac, "present")
-      refute Push.in_use?(ann.id)
-
-      # A copy that goes (its socket closes) leaves on its own.
-      gone = copy(ann, "active")
-      Process.exit(gone, :kill)
-      Process.sleep(50)
-      refute Push.in_use?(ann.id)
-
-      assert :error = Push.set_state(ann.id, self(), "sleepy")
     end
   end
 
@@ -107,7 +70,7 @@ defmodule Wx.PushTest do
   end
 
   describe "deciding" do
-    test "with devices: a push when nothing's in use (and no email), nothing when something is" do
+    test "with devices: a push every time, and no email" do
       ann = user!("ann")
       bob = user!("bob")
       list = list!(ann, "Trip")
@@ -121,8 +84,6 @@ defmodule Wx.PushTest do
       assert task_id == task.id and list_id == list.id
       refute_email_sent()
 
-      # Bob has the app in front and is using it: it still pushes (he may be looking elsewhere in it).
-      _phone = copy(bob, "active")
       {:ok, _} = Router.call("POST", "comments", %{"id" => Wx.UUIDv7.generate(), "task_id" => task.id, "text" => "and hats"}, ann)
       run_jobs()
       assert_received {:push, _, %{kind: "comment", body: "and hats"}}
@@ -135,11 +96,17 @@ defmodule Wx.PushTest do
       assert collapse == task.id
     end
 
-    test "something in use when the job runs: no push after all" do
+    test "a comment deleted before the job runs: no push" do
       ann = user!("ann")
-      device!(ann)
-      assert :push = Push.deliver(ann.id, "notify_activity", %{kind: "assigned", task_id: Wx.UUIDv7.generate()})
-      copy(ann, "active")
+      bob = user!("bob")
+      list = list!(ann, "Trip")
+      share!(ann, list, bob)
+      task = task!(bob, list, "Pack")
+      device!(bob)
+
+      {:ok, %{object: comment}} = Router.call("POST", "comments", %{"id" => Wx.UUIDv7.generate(), "task_id" => task.id, "text" => "socks?"}, ann)
+      assert [_] = all_enqueued(worker: Push.Job)
+      {:ok, _} = Router.call("DELETE", "comments/#{comment.id}", %{"revision" => comment.revision}, ann)
       run_jobs()
       refute_received {:push, _, _}
     end

@@ -34,7 +34,7 @@ Production configuration is all in `server/config/runtime.exs` (see [self-hostin
 3. `Wx.RootRevisions`: every root's latest revision in memory, so `GET /root` can answer "unchanged" without the database.
 4. `Wx.LinkPreview`, `Wx.AppleKeys`, `Wx.Guests`, `Wx.Rates`: caches and counts in memory.
 5. `Wx.Presence`, and `Wx.RequestSupervisor`, a `Task.Supervisor` that runs channel requests.
-6. `Wx.Online` and `Wx.InUse`, process groups (`:pg`): who has a socket open, and which app copies are in use.
+6. `Wx.Online`, a process group (`:pg`): who has a socket open.
 7. Oban (queues `default`, `reminders` and `emails`, `server/config/config.exs`), `Wx.ClusterWatch`, `Wx.Metrics`, and `WxWeb.Endpoint`.
 
 ## How requests get in

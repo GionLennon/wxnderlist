@@ -346,9 +346,8 @@ final class Session {
             await coordinator.start()
         }
         Notifications.shared.start(self)
-        // Push (docs/push.md): in front is active; a device token only once the server says it sends pushes.
+        // Push (docs/push.md): a device token only once the server says it sends pushes.
         Task {
-            await transport.setInUse(.iPhone(foreground: UIApplication.shared.applicationState != .background))
             // Full permission then (asked once): the quiet provisional kind puts pushes
             // in Notification Center without a banner or sound.
             await transport.onPushOn {

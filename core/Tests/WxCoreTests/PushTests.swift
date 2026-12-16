@@ -40,18 +40,6 @@ struct PushTests {
         #expect(device.token == "0aff01")
     }
 
-    @Test func theMacIsPresentWhenUsedAndAwayWhenIdleLockedOrAsleep() {
-        // Never active, even in front: you may not notice an assignment with the app open.
-        #expect(InUse.mac(appActive: true, idleSeconds: 5, screenLocked: false, asleep: false) == .present)
-        #expect(InUse.mac(appActive: false, idleSeconds: 5, screenLocked: false, asleep: false) == .present)
-        #expect(InUse.mac(appActive: true, idleSeconds: 119, screenLocked: false, asleep: false) == .present)
-        #expect(InUse.mac(appActive: true, idleSeconds: 120, screenLocked: false, asleep: false) == .away)
-        #expect(InUse.mac(appActive: true, idleSeconds: 0, screenLocked: true, asleep: false) == .away)
-        #expect(InUse.mac(appActive: false, idleSeconds: 0, screenLocked: false, asleep: true) == .away)
-        #expect(InUse.iPhone(foreground: true) == .active)
-        #expect(InUse.iPhone(foreground: false) == .away)
-    }
-
     func profile(_ entitlements: String) -> Data {
         // The plist sits inside binary signature bytes, as in a real profile.
         let xml = """
@@ -105,29 +93,22 @@ struct PushTests {
         #expect(asked.value == 2)
     }
 
-    @Test func inUseIsSaidWhenItChangesAndAgainOnAFreshConnection() async throws {
+    @Test func theDeviceIsSaidAgainOnAFreshConnectionUntilItsRemoved() async throws {
         let server = PushServer()
         let transport = SocketTransport(baseURL: URL(string: "http://test")!, token: "t", userID: "me", connector: server)
-        // Not connected: kept for the connection, not connecting just to say it.
-        await transport.setInUse(.active)
-        #expect(server.events.isEmpty)
         try await transport.ensureConnected()
-        await transport.setInUse(.active)  // no change, nothing said
-        await transport.setInUse(.present)
         #expect(await transport.registerPush(device))
-        #expect(server.events == [["in_use active", "in_use present", "push_device 0aff01"]])
+        #expect(server.events == [["push_device 0aff01"]])
 
-        // The server forgot this copy with the old socket: both said again.
         await transport.disconnect()
         try await transport.ensureConnected()
-        #expect(server.events.last == ["in_use present", "push_device 0aff01"])
+        #expect(server.events.last == ["push_device 0aff01"])
 
-        // Away is how a new channel starts: nothing to say. Removed: not said again.
-        await transport.setInUse(.away)
+        // Removed: not said again.
         await transport.removePush()
         await transport.disconnect()
         try await transport.ensureConnected()
-        #expect(server.events[1] == ["in_use present", "push_device 0aff01", "in_use away", "push_device_remove"])
+        #expect(server.events[1] == ["push_device 0aff01", "push_device_remove"])
         #expect(server.events.last == [])
     }
 

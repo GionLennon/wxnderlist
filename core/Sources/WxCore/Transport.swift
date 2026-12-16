@@ -113,10 +113,7 @@ public actor SocketTransport: ApiTransport {
         let reply = try await client.join(topic)
         joined = true
         pushOn = reply["push"]?.boolValue == true
-        // A new channel starts away and without a device: say both again.
-        if let inUse, inUse != .away {
-            _ = try? await client.push(topic, event: "in_use", payload: ["state": .string(inUse.rawValue)])
-        }
+        // A new channel starts without a device: say it again.
         if let pushDevice { _ = try? await client.push(topic, event: "push_device", payload: pushDevice.payload) }
         if pushOn == true, let run = whenPushOn {
             whenPushOn = nil
@@ -129,7 +126,6 @@ public actor SocketTransport: ApiTransport {
 
     /// Whether the server sends pushes, from the last join's reply (nil before one).
     public private(set) var pushOn: Bool?
-    var inUse: InUse?
     var pushDevice: PushDevice?
 
     var whenPushOn: (@Sendable () -> Void)?
@@ -139,15 +135,6 @@ public actor SocketTransport: ApiTransport {
     /// It never connects by itself.
     public func onPushOn(_ run: @escaping @Sendable () -> Void) {
         if pushOn == true { run() } else { whenPushOn = run }
-    }
-
-    /// How this copy is being used now. Said when it changes, and again on
-    /// every fresh connection; it never connects just to say it.
-    public func setInUse(_ state: InUse) async {
-        guard state != inUse else { return }
-        inUse = state
-        guard await client.isConnected, joined else { return }
-        _ = try? await client.push(topic, event: "in_use", payload: ["state": .string(state.rawValue)])
     }
 
     /// Registers this copy's device for pushes (and again on every fresh

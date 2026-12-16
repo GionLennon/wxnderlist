@@ -25,10 +25,8 @@ struct RootView: View {
                     }
                     .onChange(of: scenePhase) { _, phase in
                         // Presence: idle while the app isn't in front (others see a yellow dot).
-                        let presence = session.presence, transport = session.transport
+                        let presence = session.presence
                         Task { await presence?.setIdle(phase != .active) }
-                        // Push (docs/push.md): nothing is pushed while the app is in front.
-                        Task { await transport.setInUse(.iPhone(foreground: phase == .active)) }
                         if phase == .active {
                             // A fresh socket and a sync at once (BackgroundSync).
                             session.cameToForeground()

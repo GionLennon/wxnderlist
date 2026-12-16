@@ -13,12 +13,12 @@ defmodule WxWeb.UserChannel do
   Replies: `{:ok, body}` or `{:error, %{status: status, body: body}}`.
   Live updates arrive as `"change"` events with `%{objects: [...]}`.
 
-  Push (`Wx.Push`), apps only: `"in_use"` with `%{state: "active" | "present"
-  | "away"}` when how the app is being used changes; `"push_device"` with
+  Push (`Wx.Push`), apps only: `"push_device"` with
   `%{token, platform: "ios" | "macos", environment: "sandbox" | "production",
   bundle_id}` registers this sign-in's device (reply `%{push: true}`, or
   `%{push: false}` when the server doesn't send pushes);
   `"push_device_remove"` forgets it. The join reply says `%{push: bool}`.
+  `"in_use"`, which older apps send, is answered and ignored.
   """
 
   use Phoenix.Channel
@@ -51,12 +51,8 @@ defmodule WxWeb.UserChannel do
     end
   end
 
-  def handle_in("in_use", %{"state" => state}, socket) do
-    case Wx.Push.set_state(socket.assigns.user.id, self(), state) do
-      :ok -> {:reply, :ok, socket}
-      :error -> {:reply, {:error, %{status: 422, body: %{error: "invalid_state"}}}, socket}
-    end
-  end
+  # Older apps say how they're being used. Nothing needs it.
+  def handle_in("in_use", _payload, socket), do: {:reply, :ok, socket}
 
   def handle_in("push_device", payload, socket) when is_map(payload) do
     cond do

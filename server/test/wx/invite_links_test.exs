@@ -13,12 +13,12 @@ defmodule Wx.InviteLinksTest do
     {:ok, ann: ann, eve: eve, list: list, folder: folder}
   end
 
+  defp target(c, "list_id"), do: c.list.id
+  defp target(c, "shared_folder_id"), do: c.folder.id
+
   # Both kinds of target, the same assertions.
   for {kind, key, schema} <- [{"list", "list_id", Wx.ListMembership}, {"shared folder", "shared_folder_id", Wx.FolderMembership}] do
     describe "a #{kind}" do
-      defp target(c, "list_id"), do: c.list.id
-      defp target(c, "shared_folder_id"), do: c.folder.id
-
       test "the owner makes a link; anyone signed in joins with its role; joining twice is fine", c do
         id = target(c, unquote(key))
         {:ok, %{link: link}} = Router.call("POST", "invite_links", %{unquote(key) => id, "role" => "commenter"}, c.ann)

@@ -1,38 +1,8 @@
 import Foundation
 
-/// Push notifications from the apps' side (docs/push.md). The server pushes
-/// only when no copy of yours is likely to have shown it already; each app
-/// copy says how it's being used (`InUse`) and registers its device
-/// (`PushDevice`) over the user channel. `SocketTransport` keeps both and says
-/// them again on every fresh connection: the server forgets a copy when its
-/// socket closes.
-public enum InUse: String, Sendable, Equatable {
-    /// In front where you'd see what's new: holds pushes back (the iPhone in front).
-    case active
-    /// Being used, but not where you'd see what's new: pushes still come.
-    case present
-    /// Idle, locked, asleep, or (iPhone) in the background.
-    case away
-
-    /// Two minutes without any input is away.
-    public static let idleAfter: TimeInterval = 120
-
-    /// The Mac: never active, even in front. With the app open you may still
-    /// not notice an assignment or a comment (it shows nowhere you'd look), so
-    /// a Mac never holds a push back; being used, it's present, else away
-    /// (idle, the screen locked, or asleep). `appActive` stays for the day it
-    /// knows whether you'd see it (Backend: "Push only what you wouldn't have seen").
-    public static func mac(appActive: Bool, idleSeconds: TimeInterval, screenLocked: Bool, asleep: Bool) -> InUse {
-        if screenLocked || asleep || idleSeconds >= idleAfter { return .away }
-        return .present
-    }
-
-    /// The iPhone: in front is active, anything else away (a phone's banner
-    /// for another app's push is the push itself).
-    public static func iPhone(foreground: Bool) -> InUse { foreground ? .active : .away }
-}
-
-/// This copy's device, as the server keeps it (`push_devices`).
+/// This copy's device, as the server keeps it (`push_devices`; docs/push.md).
+/// `SocketTransport` registers it over the user channel, and again on every
+/// fresh connection.
 public struct PushDevice: Equatable, Sendable {
     /// APNs' device token, in hex.
     public let token: String

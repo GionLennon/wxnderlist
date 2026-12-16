@@ -214,7 +214,6 @@ final class AppModel {
                 MainActor.assumeIsolated { self?.checkIdle() }
             }
         }
-        watchLockAndSleep()
         idleTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.checkIdle() }
         }
@@ -226,39 +225,6 @@ final class AppModel {
         let untouched = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
         let idle = !NSApp.isActive || untouched > 5 * 60
         Task { await presence.setIdle(idle) }
-        // Whether this Mac is in use (docs/push.md).
-        let inUse = InUse.mac(appActive: NSApp.isActive, idleSeconds: untouched, screenLocked: screenLocked, asleep: asleep)
-        let transport = transport
-        Task { await transport.setInUse(inUse) }
-    }
-
-    /// The screen is locked, or the Mac (or its screens) asleep: away, for push.
-    private var screenLocked = false
-    private var asleep = false
-
-    func watchLockAndSleep() {
-        let distributed = DistributedNotificationCenter.default()
-        for (name, locked) in [("com.apple.screenIsLocked", true), ("com.apple.screenIsUnlocked", false)] {
-            distributed.addObserver(forName: .init(name), object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated {
-                    self?.screenLocked = locked
-                    self?.checkIdle()
-                }
-            }
-        }
-        let workspace = NSWorkspace.shared.notificationCenter
-        let sleeps: [(Notification.Name, Bool)] = [
-            (NSWorkspace.willSleepNotification, true), (NSWorkspace.didWakeNotification, false),
-            (NSWorkspace.screensDidSleepNotification, true), (NSWorkspace.screensDidWakeNotification, false),
-        ]
-        for (name, sleeping) in sleeps {
-            workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated {
-                    self?.asleep = sleeping
-                    self?.checkIdle()
-                }
-            }
-        }
     }
 
     /// Another window's model: the same account, store, engine and sync (and the

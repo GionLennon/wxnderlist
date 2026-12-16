@@ -97,31 +97,13 @@ defmodule WxWeb.UserChannelTest do
   end
 
   describe "push" do
-    test "an app says how it's used; leaving or closing counts as away", %{ann: ann} do
+    test "older apps say how they're used: answered, and ignored", %{ann: ann} do
       socket = join!(ann)
-      ref = push(socket, "in_use", %{"state" => "active"})
-      assert_reply ref, :ok
-      assert Wx.Push.in_use?(ann.id)
 
-      ref = push(socket, "in_use", %{"state" => "away"})
-      assert_reply ref, :ok
-      refute Wx.Push.in_use?(ann.id)
-
-      ref = push(socket, "in_use", %{"state" => "present"})
-      assert_reply ref, :ok
-      refute Wx.Push.in_use?(ann.id)
-
-      ref = push(socket, "in_use", %{"state" => "active"})
-      assert_reply ref, :ok
-      assert Wx.Push.in_use?(ann.id)
-      Process.unlink(socket.channel_pid)
-      close(socket)
-      Process.sleep(50)
-      refute Wx.Push.in_use?(ann.id)
-
-      socket = join!(ann)
-      ref = push(socket, "in_use", %{"state" => "dozing"})
-      assert_reply ref, :error, %{status: 422}
+      for state <- ["active", "present", "away"] do
+        ref = push(socket, "in_use", %{"state" => state})
+        assert_reply ref, :ok
+      end
     end
 
     test "registering this sign-in's device, and the join saying whether the server pushes", %{ann: ann} do

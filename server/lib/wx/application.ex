@@ -35,7 +35,6 @@ defmodule Wx.Application do
       # Who has a socket open right now, on any machine of the cluster (for "email only when offline").
       %{id: Wx.Online, start: {:pg, :start_link, [Wx.Online]}},
       # App copies in front and being used (Wx.Push).
-      %{id: Wx.InUse, start: {:pg, :start_link, [Wx.InUse]}},
       {Oban, Application.fetch_env!(:wxnderlist, Oban)},
       # Tells ALERT_USER_ID when a machine starts or stops (off unless set).
       Wx.ClusterWatch

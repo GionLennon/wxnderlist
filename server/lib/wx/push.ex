@@ -25,11 +25,6 @@ defmodule Wx.Push do
       with APNs on and devices registered, a push goes to every device,
       whether or not an app is open (and no email: the push is the notice).
       Without devices, email.
-    * Each app copy says how it's being used over its socket (`"in_use"` on
-      `user:<id>`): `active` (in front and touched in the last 2 minutes),
-      `present` (not in front, but someone's using that device) or `away`.
-      An active copy is in the `Wx.InUse` process group until it says
-      otherwise or its socket closes. Nothing is decided from it.
 
   Reminders aren't pushed: each device rings its own (local notifications).
   Agents and guests get no push.
@@ -38,7 +33,6 @@ defmodule Wx.Push do
   require Logger
   alias Wx.{PushDevice, Repo, User}
 
-  @states ~w(active present away)
   @platforms ~w(ios macos)
   @environments ~w(sandbox production)
   @max_devices 20
@@ -49,28 +43,6 @@ defmodule Wx.Push do
   def enabled?, do: sender().configured?()
 
   defp sender, do: Application.get_env(:wxnderlist, :push_sender, Wx.Push.APNs)
-
-  # MARK: In use
-
-  @doc """
-  A copy's state changed (its channel process calls this). Unknown states are refused.
-  """
-  def set_state(user_id, pid, state) when state in @states do
-    in_group? = pid in :pg.get_members(Wx.InUse, user_id)
-
-    cond do
-      state == "active" and not in_group? -> :pg.join(Wx.InUse, user_id, pid)
-      state != "active" and in_group? -> :pg.leave(Wx.InUse, user_id, pid)
-      true -> :ok
-    end
-
-    :ok
-  end
-
-  def set_state(_, _, _), do: :error
-
-  @doc "Whether any copy of the person's apps is active (in front and being used)."
-  def in_use?(user_id), do: :pg.get_members(Wx.InUse, user_id) != []
 
   # MARK: Devices
 

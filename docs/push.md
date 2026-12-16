@@ -22,23 +22,6 @@ it reaches you.
 Every time, even with the app open, because what happened may be somewhere you
 aren't looking (the iPhone shows the banner over the app).
 
-Each app copy tells the server how it's being used, over its socket
-(`"in_use"` on `user:<id>`), when that changes:
-
-| State | Meaning |
-|---|---|
-| `active` | In front: the iPhone app on screen. The Mac never says it |
-| `present` | Being used: the Mac in use (any input in the last 2 minutes, screen unlocked) |
-| `away` | Idle 2 minutes or more, screen locked or asleep, or in the background (iPhone) |
-
-A closed socket counts as away. The `wx` command line, MCP, agents and the web
-app don't say. The server keeps it in the `Wx.InUse` process group
-(`Wx.Push.in_use?`), but doesn't use it to decide anything.
-
-Sources: the Mac app uses `NSApp.isActive`, the system-wide idle time
-(`CGEventSource.secondsSinceLastEventType`, no permission needed) and the screen
-lock and sleep notifications; the iPhone uses its scene phase (active, else away).
-
 ## Devices
 
 `push_devices`: one per sign-in (`api_token_id`), deleted with it, so signing out,
@@ -47,14 +30,14 @@ to one sign-in only (a phone signed in as someone else moves it). At most 20 a
 person (docs/limits.md). APNs answering 410 or BadDeviceToken deletes it.
 
 Apps register over the socket: `"push_device"` with `token`, `platform` (`ios`,
-`macos`), `environment` and `bundle_id` (the token in hex, anything else is refused); `"push_device_remove"` forgets it. The
+`macos`), `environment` and `bundle_id` (the token in hex, anything else is refused); `"push_device_remove"` forgets it.
+`"in_use"`, which older apps send, is answered and ignored. The
 join reply says `%{push: true}` when the server sends pushes, so an app only asks
 for a token when it will be used.
 
-In the apps, WxCore's `SocketTransport` holds both (`setInUse`, `registerPush`,
-`onPushOn`, in `WxCore/Push.swift`) and says them again on every fresh
-connection, since the server forgets a copy when its socket closes. `InUse.mac`
-and `PushDevice.environment(profile:)` are the rules, tested in `PushTests`.
+In the apps, WxCore's `SocketTransport` holds the device (`registerPush`,
+`onPushOn`) and registers it again on every fresh connection.
+`PushDevice.environment(profile:)` is tested in `PushTests`.
 A tap on a push opens the to-do (or its list, if the to-do hasn't synced yet).
 
 **Environment** comes from how the app was signed, not `#if DEBUG`: a
@@ -88,7 +71,7 @@ Sandbox & Production); the app id needs Push Notifications ticked.
 
 ## Code
 
-`Wx.Push` (devices, in use, deciding, the job, the words), `Wx.Push.APNs` and
-`Wx.Push.JWT` (ES256 provider tokens with nothing but `:crypto`), `WxWeb.UserChannel` (`in_use`,
-`push_device`), `Wx.Notify` (asks `Wx.Push.deliver/3` first). Tests:
+`Wx.Push` (devices, deciding, the job, the words), `Wx.Push.APNs` and
+`Wx.Push.JWT` (ES256 provider tokens with nothing but `:crypto`), `WxWeb.UserChannel`
+(`push_device`), `Wx.Notify` (asks `Wx.Push.deliver/3` first). Tests:
 `test/wx/push_test.exs` (a fake sender, `Wx.Push.Fake`) and the user channel's.
