@@ -391,6 +391,14 @@ defmodule Wx.Web do
   end
 
   @doc """
+  Which views have the filter pills: every list, and the Today smart list (WxCore's
+  `ItemFilter.filters`). A view with pills shows them only when `item_bar` has some.
+  """
+  def item_pills?({:list, _}), do: true
+  def item_pills?({:smart, "today"}), do: true
+  def item_pills?(_), do: false
+
+  @doc """
   The filter pills above a list (WxCore's `ItemFilter.bar`, `fixtures/item_filters.json`),
   from its open items. A list whose items have tags: All, then one per tag ("#home").
   Otherwise: All, then To-dos, Pages, Links when there are some, then one per file type

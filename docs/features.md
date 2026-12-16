@@ -23,7 +23,7 @@ What Wxnderlist does, and where: on the Mac, the iPhone and iPad, and the web. "
 |---|---|---|
 | Assigned to me | Mac · iPhone · web | Across all shared lists. |
 | Starred | Mac · iPhone · web | Grouped by list. |
-| Today | Mac · iPhone · web | Due today and overdue. |
+| Today | Mac · iPhone · web | Due today and overdue. Filter pills for its to-dos' tags, as a list has (only when there are tags), with the Group by pill at their end. Which views have filter pills: WxCore `ItemFilter.filters`, `Wx.Web.item_pills?`. |
 | Tomorrow | Mac · iPhone · web | Due tomorrow in your time zone. A to-do added here is due tomorrow. ⌘5 on the Mac; `wx tomorrow`; MCP's `tasks`. |
 | All | Mac · iPhone · web | Every open to-do, grouped by list. |
 | Completed | Mac · iPhone · web | Most recent first. |

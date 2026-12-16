@@ -25,4 +25,10 @@ defmodule Wx.ItemFiltersTest do
     assert Enum.filter(items, &Wx.Web.item_matches?(&1, "tag:shop", %{})) |> Enum.map(& &1.id) == ["1", "3"]
     assert Enum.count(items, &Wx.Web.item_matches?(&1, "types", %{})) == 3
   end
+
+  test "lists and Today have pills; other smart lists don't (as WxCore's ItemFilter.filters)" do
+    assert Wx.Web.item_pills?({:list, "l1"}) and Wx.Web.item_pills?({:smart, "today"})
+    for kind <- ~w(assigned starred tomorrow agents all completed), do: refute(Wx.Web.item_pills?({:smart, kind}), kind)
+    refute Wx.Web.item_pills?({:search, "milk"})
+  end
 end

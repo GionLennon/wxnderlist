@@ -58,4 +58,20 @@ struct ItemFilterBarTests {
         }
         #expect(ItemFilter(id: "notes") == .pages)
     }
+
+    @Test func listsAndTodayHavePillsOtherSmartListsDoNot() {
+        #expect(ItemFilter.filters(smart: nil))
+        #expect(ItemFilter.filters(smart: .today))
+        for kind in Store.SmartList.allCases where kind != .today {
+            #expect(!ItemFilter.filters(smart: kind), "\(kind) has filter pills")
+        }
+    }
+
+    @Test func todaysToDosShowTheirTagsAndNothingWithoutTags() {
+        // Today has only to-dos: one kind, so its row is its tags, or no row at all.
+        let tagged = [ItemFilter.Item(kind: .todo, title: "Milk #shop"), .init(kind: .todo, title: "Fence #home"), .init(kind: .todo, title: "Call Sam")]
+        #expect(ItemFilter.bar(for: tagged, chosen: .all).pills.map(\.label) == ["All", "#home", "#shop"])
+        let plain = [ItemFilter.Item(kind: .todo, title: "Pay rent"), .init(kind: .todo, title: "Call mom")]
+        #expect(ItemFilter.bar(for: plain, chosen: .all).pills.isEmpty)
+    }
 }

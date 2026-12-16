@@ -156,6 +156,15 @@ public enum ItemFilter: Hashable, Sendable {
         bar(for: tasks.map { Item($0, store: store) }, chosen: chosen)
     }
 
+    /// Which views have the filter pills: every list (nil), and the Today smart list. Other smart
+    /// lists have none. A view with pills still shows the row only when its `bar` has pills.
+    public static func filters(smart: Store.SmartList?) -> Bool {
+        switch smart {
+        case nil, .today?: true
+        default: false
+        }
+    }
+
     /// The filter that applies (see `Bar.selected`).
     public static func applied(_ chosen: ItemFilter, for tasks: [TaskRecord], store: Store) -> ItemFilter {
         guard chosen != .all else { return .all }

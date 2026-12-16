@@ -118,7 +118,8 @@ defmodule WxWeb.AppLive do
     # Each web link row's mark, as state: rows redraw when it changes.
     link_marks = for t <- tasks, web_link?(t), into: %{}, do: {t.id, link_mark_image(t.url)}
     # Only open items count for the pills: completed ones are always to-dos, tucked away.
-    bar = if mixed, do: Web.item_bar(Enum.reject(tasks, & &1.completed), file_types, socket.assigns.item_filter), else: %{pills: [], selected: "all", switchable: false}
+    # In a list or Today (Web.item_pills?); none elsewhere.
+    bar = if Web.item_pills?(socket.assigns.view), do: Web.item_bar(Enum.reject(tasks, & &1.completed), file_types, socket.assigns.item_filter), else: %{pills: [], selected: "all", switchable: false}
     filter = bar.selected
     all_tasks = tasks
     tasks = Enum.filter(tasks, &Web.item_matches?(&1, filter, file_types))

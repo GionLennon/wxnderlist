@@ -44,7 +44,7 @@ final class AppModel {
 
     private(set) var syncStatus: SyncCoordinator.Status = .syncing
 
-    /// The filter pill chosen above a mixed list (session state, reset when the list changes).
+    /// The filter pill chosen above a list or Today (session state, reset when the view changes).
     var itemFilter: ItemFilter = .all {
         didSet { if itemFilter != oldValue { NotificationCenter.default.post(name: .storeDidChange, object: self) } }
     }
@@ -516,6 +516,25 @@ final class AppModel {
         if case .list(let id) = selection, let list = list(id) { list } else { nil }
     }
 
+    /// The open view has filter pills (WxCore `ItemFilter.filters`): a list, or Today.
+    var hasFilterPills: Bool {
+        switch selection {
+        case .list?: currentMixedList != nil
+        case .smart(let kind)?: ItemFilter.filters(smart: kind)
+        default: false
+        }
+    }
+
+    /// The items the filter pills count: a list's, or Today's; nil where there are no pills.
+    func filterItems() -> [TaskRecord]? {
+        guard hasFilterPills else { return nil }
+        switch selection {
+        case .list(let id)?: return (try? store.tasks(inList: id)) ?? []
+        case .smart(let kind)?: return (try? store.smartList(kind)) ?? []
+        default: return nil
+        }
+    }
+
     func visibleTasks() -> (open: [TaskRecord], completed: [TaskRecord]) {
         let all: [TaskRecord]
         switch selection {
@@ -528,8 +547,8 @@ final class AppModel {
         case .search(let q): all = ((try? store.search(q)) ?? []).map(\.task)
         case .folderInvitation, nil: all = []
         }
-        // A list's filter pill (session state; All in smart lists).
-        let filter = currentMixedList == nil ? .all : ItemFilter.applied(itemFilter, for: all, store: store)
+        // The filter pill (session state) in a list or Today; All elsewhere.
+        let filter = hasFilterPills ? ItemFilter.applied(itemFilter, for: all, store: store) : .all
         let filtered = filter == .all ? all : all.filter { filter.matches($0, store: store) }
         return (filtered.filter { !$0.completed }, Store.newestCompletedFirst(filtered.filter(\.completed)))
     }

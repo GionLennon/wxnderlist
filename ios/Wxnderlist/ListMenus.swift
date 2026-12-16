@@ -104,15 +104,33 @@ extension TaskSelection {
         }
     }
 
+    /// The key its filter pill's pick is kept under (`Session.itemFilters`): a list's id, "smart:today".
+    var filterKey: String {
+        switch self {
+        case .list(let id): id
+        case .smart(let kind): "smart:" + kind.rawValue
+        }
+    }
+
     var smartKind: Store.SmartList? { if case .smart(let kind) = self { kind } else { nil } }
 }
 
-/// The filter pills' row: drawn only when there's something to filter (ItemFilter.bar has pills:
-/// the list has tags, or more than one kind of item), and in Agents for its switcher.
+/// The filter pills' row: in a list or Today (WxCore `ItemFilter.filters`), drawn only when
+/// there's something to filter (ItemFilter.bar has pills: tags, or more than one kind of item),
+/// and in Agents for its switcher.
 enum PillRow {
+    /// The items the pills count: a list's, or Today's; nil where there are no pills.
+    @MainActor static func items(_ session: Session, selection: TaskSelection) -> [TaskRecord]? {
+        guard ItemFilter.filters(smart: selection.smartKind) else { return nil }
+        switch selection {
+        case .list(let id): return session.list(id) == nil ? nil : (try? session.store.tasks(inList: id)) ?? []
+        case .smart(let kind): return (try? session.store.smartList(kind)) ?? []
+        }
+    }
+
     @MainActor static func bar(_ session: Session, selection: TaskSelection) -> ItemFilter.Bar? {
-        guard case .list(let id) = selection, session.list(id) != nil else { return nil }
-        let bar = ItemFilter.bar(for: (try? session.store.tasks(inList: id)) ?? [], chosen: session.itemFilters[id] ?? .all, store: session.store)
+        guard let items = items(session, selection: selection) else { return nil }
+        let bar = ItemFilter.bar(for: items, chosen: session.itemFilters[selection.filterKey] ?? .all, store: session.store)
         return bar.pills.isEmpty ? nil : bar
     }
 

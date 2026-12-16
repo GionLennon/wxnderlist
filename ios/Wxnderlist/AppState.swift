@@ -290,7 +290,7 @@ final class Session {
     }
     /// The ⌘K command bar (hardware keyboard).
     var showCommandBar = false
-    /// The filter pill chosen above each mixed list (session state).
+    /// The filter pill chosen above each list, and Today (session state; by list id, or "smart:today").
     var itemFilters: [String: ItemFilter] = [:]
     /// Group by, picked per list ("list:<id>") and smart list ("smart:today"): session state,
     /// like the filter pills. Nothing picked is the view's standard (Grouping.standard).

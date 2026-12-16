@@ -175,6 +175,22 @@ defmodule WxWeb.StateOracleTest do
       # And no "To-dos only" in the list's menu any more.
       refute render(view) =~ "To-dos only"
     end
+
+    test "Today has the pills too: its to-dos' tags, a pick narrows the rows, none without tags", %{conn: conn, ann: ann, list: list, milk: milk} do
+      path = "/app/smart/today"
+      due = %{"due_date" => Date.to_iso8601(Date.utc_today())}
+      api!(ann, "PUT", "tasks/#{milk.id}", %{"revision" => Repo.get!(Wx.Task, milk.id).revision} |> Map.merge(due))
+      {:ok, view, _} = live(conn, path)
+      # Only Milk, no tags: nothing to filter.
+      refute assert_fresh(view, conn, path) =~ ~s(phx-click="filter")
+      bread = task!(ann, list, "Bread #shop", due)
+      fence = task!(ann, list, "Fence #home", due)
+      ui = [{"filter", %{"id" => "tag:shop"}}]
+      replay(view, ui)
+      html = assert_fresh(view, conn, path, ui)
+      assert html =~ "#shop" and html =~ "#home" and html =~ ~s(id="t-#{bread.id}") and html =~ ~s(id="group-by")
+      refute html =~ ">Milk<" or html =~ ~s(id="t-#{fence.id}")
+    end
   end
 
   describe "Group by" do

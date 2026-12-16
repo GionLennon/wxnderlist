@@ -1096,6 +1096,27 @@ def folder_invitation():
     expect(r["open_folder_invitation"] == title, f"the folder invitation didn't open: {r['open_folder_invitation']!r}")
 
 
+def today_pills():
+    # Today has the filter pills too: its to-dos' tags, Group by at the row's end, a pick narrows
+    # the rows. Without tags: no row. Added in Today, each is due today.
+    email = f"ioscheck-today-pills-{TAG}@example.com"
+    r = launch("today-pills", route="smart:today", actions="add:Milk #shop; add:Fence #home; add:Call Sam; wait:1500; route:smart:today; wait:300", email=email, fresh=True)
+    expect(r["pill_row"] and r["filter_pills"] == ["All  3", "#home  1", "#shop  1"] and r["filter_on"] == "all", f"Today's pills: {r['filter_pills']} {r['filter_on']}")
+    expect(r["group_pill"].get("title") == "Group by", f"Today's Group by pill: {r['group_pill']}")
+    r = launch("today-pills-shop", route="smart:today", actions="filter:smart:today=tag:shop; wait:300; route:smart:today; wait:300", email=email)
+    expect(r["filter_on"] == "tag:shop" and r["row_lines"] == ["Milk #shop"], f"#shop picked in Today: {r['filter_on']} {r['row_lines']}")
+    dark = f"ioscheck-today-pills-dark-{TAG}@example.com"
+    me = cli_as(dark, "todaypillsdark")
+    me("set", "appearance", "dark")
+    for title in ["Milk #shop", "Fence #home", "Call Sam"]:
+        me("add", "Inbox", title, "--due", local_day(0))
+    r = launch("today-pills-dark", route="smart:today", actions="wait:1500; filter:smart:today=tag:home; wait:300; route:smart:today; wait:300", email=dark, fresh=True)
+    expect(r["filter_on"] == "tag:home" and r["row_lines"] == ["Fence #home"], f"#home picked in Today: {r['filter_on']} {r['row_lines']}")
+    other = f"ioscheck-today-nopills-{TAG}@example.com"
+    r = launch("today-no-pills", route="smart:today", actions="add:Pay rent; wait:1500; route:smart:today; wait:300", email=other, fresh=True)
+    expect(not r["pill_row"] and r["group_pill"] == {}, f"a pill row in Today without tags: {r['pill_row']} {r['group_pill']}")
+
+
 def tomorrow_smart_list():
     # Tomorrow is auto by default: hidden with nothing due tomorrow (overdue and today's to-dos stay in
     # Today); a to-do added in Tomorrow is due tomorrow (as one added in Today is due today) and shows
@@ -1460,7 +1481,7 @@ def background_refresh():
         expect(ok, f"{message}{why()}")
 
 
-SCENARIOS = ORACLES + [detail_latest_layout, sending_a_comment_shows_it_whole, history_draws_like_activity, new_account_is_asked_its_name, report_and_block, sign_in_and_inbox, quick_add, page_and_comments, page_paste_picture, list_menu, group_by_people_shots, state_grouped_from_another_device, agents_smart_list, state_agents_from_another_device, group_by_agent_status_and_two_tags, state_two_tags_from_another_device, page_in_the_theme_font, reminders_ring, complete_then_reopen, delete_and_undo, tag_search, sharing_and_live_notes, folder_invitation, tomorrow_smart_list, settings_round_trip, agents_settings_inline, agents_as_members, share_sheet, shortcuts_widget_spotlight, task_links,
+SCENARIOS = ORACLES + [detail_latest_layout, sending_a_comment_shows_it_whole, history_draws_like_activity, new_account_is_asked_its_name, report_and_block, sign_in_and_inbox, quick_add, page_and_comments, page_paste_picture, list_menu, group_by_people_shots, state_grouped_from_another_device, agents_smart_list, state_agents_from_another_device, group_by_agent_status_and_two_tags, state_two_tags_from_another_device, page_in_the_theme_font, reminders_ring, complete_then_reopen, delete_and_undo, tag_search, sharing_and_live_notes, folder_invitation, tomorrow_smart_list, today_pills, settings_round_trip, agents_settings_inline, agents_as_members, share_sheet, shortcuts_widget_spotlight, task_links,
                                try_without_an_account, diagnostic_report, delete_account, background_refresh]
 
 if __name__ == "__main__":
