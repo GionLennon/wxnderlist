@@ -31,6 +31,8 @@ extension Session {
         } else if host == "list", let id = url.pathComponents.dropFirst().first {
             // The List widget: that list.
             path = [.list(id)]
+        } else if host == "smart", let kind = url.pathComponents.dropFirst().first.flatMap(Store.SmartList.init) {
+            path = [.smart(kind)]
         } else if host == "add", let inbox {
             focusAdd = true
             path = [.list(inbox.id)]

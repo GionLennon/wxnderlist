@@ -44,6 +44,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // The List widget: that list.
                 model.selection = .list(id)
                 mainWindow?.showWindow(nil)
+            } else if url.scheme == "wxnderlist", url.host == "smart", let kind = url.pathComponents.dropFirst().first.flatMap(Store.SmartList.init), let model {
+                model.selection = .smart(kind)
+                mainWindow?.showWindow(nil)
             } else if TaskLinks.isTaskLink(url), let mainWindow {
                 TaskLinks.open(url, in: mainWindow)
             }

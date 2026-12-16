@@ -376,29 +376,44 @@ extension Store {
 
     /// To-dos in a smart list, across every list I can open, in sidebar order.
     public func smartList(_ kind: SmartList, today: String = Store.localDate()) throws -> [TaskRecord] {
-        if kind == .agents { return try agentsList(.mine) }
+        try smartLists([kind], today: today)[kind] ?? []
+    }
+
+    /// Several smart lists' to-dos, from one read of the to-dos.
+    public func smartLists(_ kinds: [SmartList], today: String = Store.localDate()) throws -> [SmartList: [TaskRecord]] {
+        var result: [SmartList: [TaskRecord]] = [:]
+        if kinds.contains(.agents) { result[.agents] = try agentsList(.mine) }
+        let others = kinds.filter { $0 != .agents }
+        guard !others.isEmpty else { return result }
         let me = try currentUserID() ?? ""
         let readable = try lists()
         let order = Dictionary(readable.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a })
-        let tasks = try read { db in try TaskRecord.filter(order.keys.contains(Column("list_id"))).fetchAll(db) }
-        let picked: [TaskRecord] =
-            switch kind {
-            case .assigned: tasks.filter { !$0.completed && $0.assigneeID == me }
-            case .starred: tasks.filter { !$0.completed && $0.starred }
-            case .today, .tomorrow: tasks.filter { Self.holds(kind, dueDate: $0.dueDate, completed: $0.completed, today: today) }
-            case .all: tasks.filter { !$0.completed }
-            case .completed: tasks.filter(\.completed)
-            case .agents: []
-            }
-        switch kind {
-        case .completed:
-            return Self.newestCompletedFirst(picked)
-        case .today, .tomorrow:
-            // By position alone, across lists: a drag here sets the position (moving it in its list too).
-            return picked.sorted { ($0.position, $0.id) < ($1.position, $1.id) }
-        default:
-            return picked.sorted { (order[$0.listID] ?? 0, $0.position, $0.id) < (order[$1.listID] ?? 0, $1.position, $1.id) }
+        let openOnly = !others.contains(.completed)
+        let tasks = try read { db in
+            let all = TaskRecord.filter(order.keys.contains(Column("list_id")))
+            return try (openOnly ? all.filter(Column("completed") == false) : all).fetchAll(db)
         }
+        for kind in others {
+            let picked: [TaskRecord] =
+                switch kind {
+                case .assigned: tasks.filter { !$0.completed && $0.assigneeID == me }
+                case .starred: tasks.filter { !$0.completed && $0.starred }
+                case .today, .tomorrow: tasks.filter { Self.holds(kind, dueDate: $0.dueDate, completed: $0.completed, today: today) }
+                case .all: tasks.filter { !$0.completed }
+                case .completed: tasks.filter(\.completed)
+                case .agents: []
+                }
+            result[kind] = switch kind {
+            case .completed:
+                Self.newestCompletedFirst(picked)
+            case .today, .tomorrow:
+                // By position alone, across lists: a drag here sets the position (moving it in its list too).
+                picked.sorted { ($0.position, $0.id) < ($1.position, $1.id) }
+            default:
+                picked.sorted { (order[$0.listID] ?? 0, $0.position, $0.id) < (order[$1.listID] ?? 0, $1.position, $1.id) }
+            }
+        }
+        return result
     }
 
     /// The Agents smart list: open to-dos assigned to agents, on lists I can open, in sidebar
@@ -418,8 +433,9 @@ extension Store {
 
     /// Smart lists to show in the sidebar, by setting: show, hide, or auto (when not empty).
     public func visibleSmartLists(today: String = Store.localDate()) throws -> [(SmartList, Int)] {
-        try SmartList.allCases.compactMap { kind in
-            let count = try smartList(kind, today: today).count
+        let lists = try smartLists(SmartList.allCases, today: today)
+        return try SmartList.allCases.compactMap { kind in
+            let count = lists[kind]?.count ?? 0
             switch try setting("smart_list.\(kind.rawValue)") {
             case "show": return (kind, count)
             case "auto": return count > 0 ? (kind, count) : nil

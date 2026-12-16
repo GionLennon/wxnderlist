@@ -6,37 +6,26 @@ import WxCore
 /// Widgets for the iPhone and the Mac (this file is in both projects):
 /// - Today: what's due today and overdue, with a box to complete each one;
 ///   on the Lock Screen as a count, a short list, or a line.
-/// - List: a list picked when editing the widget (the Inbox until then): its
-///   open to-dos, with a box to complete each one.
+/// - List: the same, starting with the Inbox.
+///   Editing either one picks what it shows: a smart list or a list.
 /// - Add a To-Do: one tap opens the app ready to type (plus a Control Center
 ///   button on the iPhone).
 /// They read the snapshot the app writes to the app group (WidgetSnapshot);
 /// completing goes through WidgetActions.
 
-struct TodayEntry: TimelineEntry {
+struct ToDosEntry: TimelineEntry {
     let date: Date
     let snapshot: WidgetSnapshot
-}
+    /// What's shown: a list's id, or a smart list's (WidgetSnapshot.id). Nil: the Inbox.
+    let listID: String?
 
-struct TodayProvider: TimelineProvider {
-    func placeholder(in context: Context) -> TodayEntry {
-        TodayEntry(date: Date(), snapshot: WidgetSnapshot(date: "", items: [
-            .init(id: "1", title: "Call mom", list: "Inbox", overdue: false, starred: true),
-            .init(id: "2", title: "Pay rent", list: "Home", overdue: true, starred: false),
-        ], count: 2))
-    }
-
-    func getSnapshot(in context: Context, completion: @escaping (TodayEntry) -> Void) {
-        completion(TodayEntry(date: Date(), snapshot: (WidgetSnapshot.load() ?? .empty).on(Store.localDate())))
-    }
-
-    func getTimeline(in context: Context, completion: @escaping (Timeline<TodayEntry>) -> Void) {
-        // The app reloads the widget when to-dos change; refresh after midnight too.
+    /// Now, and after midnight from the same snapshot (what's due is worked out again).
+    static func timeline(_ listID: String?) -> Timeline<ToDosEntry> {
+        // The app reloads widgets when to-dos change.
         let tomorrow = Calendar.current.startOfDay(for: Date().addingTimeInterval(86_400))
-        // Today's entry now, and tomorrow's from the same snapshot at midnight.
         let snapshot = WidgetSnapshot.load() ?? .empty
-        completion(Timeline(entries: [TodayEntry(date: Date(), snapshot: snapshot.on(Store.localDate())),
-                                      TodayEntry(date: tomorrow, snapshot: snapshot.on(Store.localDate(tomorrow)))], policy: .after(tomorrow)))
+        return Timeline(entries: [ToDosEntry(date: Date(), snapshot: snapshot.on(Store.localDate()), listID: listID),
+                                  ToDosEntry(date: tomorrow, snapshot: snapshot.on(Store.localDate(tomorrow)), listID: listID)], policy: .after(tomorrow))
     }
 }
 
@@ -106,52 +95,63 @@ struct WidgetCheckbox: View {
     }
 }
 
-struct TodayWidgetView: View {
+/// A list's or smart list's first open to-dos and how many there are (both widgets).
+struct ToDosWidgetView: View {
     @Environment(\.widgetFamily) var family
     @Environment(\.colorScheme) var colorScheme
-    let entry: TodayEntry
+    let entry: ToDosEntry
+
+    var shown: WidgetSnapshot.ListItems? { entry.snapshot.list(entry.listID) }
+    var smart: Store.SmartList? { shown.flatMap { WidgetSnapshot.smartList($0.id) } }
+    var nothing: String { smart == .today ? "Nothing due today" : smart == .tomorrow ? "Nothing due tomorrow" : "Nothing to do" }
 
     var body: some View {
-        switch family {
-        #if os(iOS)
-        case .accessoryCircular:
-            ZStack {
-                AccessoryWidgetBackground()
-                VStack(spacing: 0) {
-                    Text("\(entry.snapshot.count)").font(.title2.bold())
-                    Text("today").font(.caption2)
+        let title = shown?.title ?? "Wxnderlist", count = shown?.count ?? 0
+        Group {
+            switch family {
+            #if os(iOS)
+            case .accessoryCircular:
+                ZStack {
+                    AccessoryWidgetBackground()
+                    VStack(spacing: 0) {
+                        Text("\(count)").font(.title2.bold())
+                        Text(smart == .today ? "today" : title).font(.caption2).lineLimit(1).minimumScaleFactor(0.6).padding(.horizontal, 6)
+                    }
                 }
-            }
-            .containerBackground(.clear, for: .widget)
-        case .accessoryRectangular:
-            VStack(alignment: .leading, spacing: 1) {
-                Text("Today · \(entry.snapshot.count)").font(.headline)
-                ForEach(Array(entry.snapshot.items.prefix(2)), id: \.id) { Text($0.title).font(.caption).lineLimit(1) }
-                if entry.snapshot.items.isEmpty { Text("Nothing due").font(.caption) }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .containerBackground(.clear, for: .widget)
-        case .accessoryInline:
-            Text(entry.snapshot.count == 0 ? "Nothing due today" : "\(entry.snapshot.count) due today")
                 .containerBackground(.clear, for: .widget)
-        #endif
-        default:
-            list
+            case .accessoryRectangular:
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("\(title) · \(count)").font(.headline).lineLimit(1)
+                    ForEach(Array((shown?.items ?? []).prefix(2)), id: \.id) { Text($0.title).font(.caption).lineLimit(1) }
+                    if shown?.items.isEmpty != false { Text(smart == .today ? "Nothing due" : nothing).font(.caption) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .containerBackground(.clear, for: .widget)
+            case .accessoryInline:
+                Text(count == 0 ? nothing : smart == .today ? "\(count) due today" : "\(title): \(count)")
+                    .containerBackground(.clear, for: .widget)
+            #endif
+            default:
+                list
+            }
         }
+        // The to-dos have their own links; the rest of the widget opens the list.
+        .widgetURL(shown.flatMap { list in URL(string: smart.map { "wxnderlist://smart/\($0.rawValue)" } ?? "wxnderlist://list/\(list.id)") })
     }
 
     var list: some View {
         let look = WidgetLook(entry.snapshot, systemDark: colorScheme == .dark)
-        let items = entry.snapshot.items.prefix(family == .systemSmall ? 3 : family == .systemMedium ? 4 : 8)
+        let items = (shown?.items ?? []).prefix(family == .systemSmall ? 3 : family == .systemMedium ? 4 : 8)
         return VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text("Today").font(.headline).foregroundStyle(look.fgPrimary)
+            HStack(spacing: 6) {
+                if let emoji = shown?.emoji { Text(emoji).font(.headline) }
+                Text(shown?.title ?? "No lists yet").font(.headline).foregroundStyle(look.fgPrimary).lineLimit(1)
                 Spacer()
-                Text("\(entry.snapshot.count)").font(.headline).foregroundStyle(look.fgSecondary)
+                if let shown { Text("\(shown.count)").font(.headline).foregroundStyle(look.fgSecondary) }
             }
             if items.isEmpty {
                 Spacer()
-                Text("Nothing due today").font(.subheadline).foregroundStyle(look.fgSecondary)
+                Text(shown == nil ? "Open Wxnderlist to see your lists" : nothing).font(.subheadline).foregroundStyle(look.fgSecondary)
                 Spacer()
             } else {
                 ForEach(Array(items), id: \.id) { item in
@@ -178,14 +178,114 @@ struct TodayWidgetView: View {
     }
 }
 
+// MARK: Picking what it shows
+
+/// What a widget can show: the smart lists, then the lists, as the snapshot has them.
+struct WidgetListEntity: AppEntity {
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "List"
+    static let defaultQuery = WidgetListQuery()
+    let id: String
+    let title: String
+    var emoji: String?
+
+    var symbol: String {
+        switch WidgetSnapshot.smartList(id) {
+        case .today: "calendar"
+        case .tomorrow: "sunrise"
+        case .starred: "star"
+        case .assigned: "person"
+        case .agents: "hexagon"
+        case .all: "tray.full"
+        case .completed: "checkmark.circle"
+        case nil: "list.bullet"
+        }
+    }
+
+    var displayRepresentation: DisplayRepresentation {
+        // A list's own emoji is its icon.
+        if let emoji { return DisplayRepresentation(title: "\(emoji) \(title)") }
+        return DisplayRepresentation(title: "\(title)", image: .init(systemName: symbol))
+    }
+
+    static func all() -> [WidgetListEntity] {
+        guard let snapshot = WidgetSnapshot.load()?.on(Store.localDate()) else { return [] }
+        return ((snapshot.smart ?? []) + (snapshot.lists ?? [])).map { WidgetListEntity(id: $0.id, title: $0.title, emoji: $0.emoji) }
+    }
+}
+
+struct WidgetListQuery: EntityQuery {
+    func entities(for identifiers: [String]) async throws -> [WidgetListEntity] { WidgetListEntity.all().filter { identifiers.contains($0.id) } }
+    func suggestedEntities() async throws -> [WidgetListEntity] { WidgetListEntity.all() }
+}
+
+/// The List widget's choice: the Inbox until you pick.
+struct PickListIntent: WidgetConfigurationIntent {
+    static let title: LocalizedStringResource = "Pick a List"
+    static let description = IntentDescription("The list or smart list the widget shows.")
+    @Parameter(title: "List", optionsProvider: Options()) var list: WidgetListEntity?
+    init() {}
+
+    struct Options: DynamicOptionsProvider {
+        func results() async throws -> [WidgetListEntity] { WidgetListEntity.all() }
+        func defaultResult() async -> WidgetListEntity? { WidgetListEntity.all().first { WidgetSnapshot.smartList($0.id) == nil } }
+    }
+}
+
+/// The Today widget's: Today until you pick.
+struct PickTodayIntent: WidgetConfigurationIntent {
+    static let title: LocalizedStringResource = "Pick What's Shown"
+    static let description = IntentDescription("The smart list or list the widget shows.")
+    @Parameter(title: "List", optionsProvider: Options()) var list: WidgetListEntity?
+    init() {}
+
+    struct Options: DynamicOptionsProvider {
+        func results() async throws -> [WidgetListEntity] { WidgetListEntity.all() }
+        func defaultResult() async -> WidgetListEntity? { WidgetListEntity.all().first }
+    }
+}
+
+struct TodayProvider: AppIntentTimelineProvider {
+    func placeholder(in context: Context) -> ToDosEntry {
+        ToDosEntry(date: Date(), snapshot: WidgetSnapshot(date: "", items: [
+            .init(id: "1", title: "Call mom", list: "Inbox", overdue: false, starred: true),
+            .init(id: "2", title: "Pay rent", list: "Home", overdue: true, starred: false),
+        ], count: 2).on(""), listID: WidgetSnapshot.id(.today))
+    }
+
+    func snapshot(for configuration: PickTodayIntent, in context: Context) async -> ToDosEntry {
+        ToDosEntry(date: Date(), snapshot: (WidgetSnapshot.load() ?? .empty).on(Store.localDate()), listID: configuration.list?.id ?? WidgetSnapshot.id(.today))
+    }
+
+    func timeline(for configuration: PickTodayIntent, in context: Context) async -> Timeline<ToDosEntry> {
+        ToDosEntry.timeline(configuration.list?.id ?? WidgetSnapshot.id(.today))
+    }
+}
+
+struct ListProvider: AppIntentTimelineProvider {
+    func placeholder(in context: Context) -> ToDosEntry {
+        ToDosEntry(date: Date(), snapshot: WidgetSnapshot(date: "", items: [], count: 0, lists: [
+            .init(id: "1", title: "Chores", emoji: "🧹", items: [
+                .init(id: "1", title: "Dishes", list: "Chores", overdue: false, starred: false),
+                .init(id: "2", title: "Laundry", list: "Chores", overdue: false, starred: true),
+            ], count: 2),
+        ]), listID: "1")
+    }
+
+    func snapshot(for configuration: PickListIntent, in context: Context) async -> ToDosEntry {
+        guard let snapshot = WidgetSnapshot.load(), snapshot.lists?.isEmpty == false else { return placeholder(in: context) }
+        return ToDosEntry(date: Date(), snapshot: snapshot.on(Store.localDate()), listID: configuration.list?.id)
+    }
+
+    func timeline(for configuration: PickListIntent, in context: Context) async -> Timeline<ToDosEntry> { ToDosEntry.timeline(configuration.list?.id) }
+}
+
+// The kinds stay as they are: they're how widgets already on someone's screen find their code.
 struct TodayWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "com.myobie.wxnderlist.today", provider: TodayProvider()) { entry in
-            TodayWidgetView(entry: entry)
-        }
-        .configurationDisplayName("Today")
-        .description("What's due today and overdue. Tick a box to complete it.")
-        .supportedFamilies(Self.families)
+        AppIntentConfiguration(kind: "com.myobie.wxnderlist.today", intent: PickTodayIntent.self, provider: TodayProvider()) { ToDosWidgetView(entry: $0) }
+            .configurationDisplayName("Today")
+            .description("What's due today and overdue. Edit the widget to show another list.")
+            .supportedFamilies(Self.families)
     }
 
     static var families: [WidgetFamily] {
@@ -197,119 +297,12 @@ struct TodayWidget: Widget {
     }
 }
 
-// MARK: List
-
-/// A list to pick when editing the List widget: the lists in the snapshot.
-struct WidgetListEntity: AppEntity {
-    static let typeDisplayRepresentation: TypeDisplayRepresentation = "List"
-    static let defaultQuery = WidgetListQuery()
-    let id: String
-    let title: String
-    var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(title)") }
-}
-
-struct WidgetListQuery: EntityQuery {
-    func entities(for identifiers: [String]) async throws -> [WidgetListEntity] { all().filter { identifiers.contains($0.id) } }
-    func suggestedEntities() async throws -> [WidgetListEntity] { all() }
-    func defaultResult() async -> WidgetListEntity? { all().first }
-
-    func all() -> [WidgetListEntity] {
-        (WidgetSnapshot.load()?.lists ?? []).map { WidgetListEntity(id: $0.id, title: [$0.emoji, $0.title].compactMap { $0 }.joined(separator: " ")) }
-    }
-}
-
-struct PickListIntent: WidgetConfigurationIntent {
-    static let title: LocalizedStringResource = "Pick a List"
-    static let description = IntentDescription("The list the widget shows.")
-    @Parameter(title: "List") var list: WidgetListEntity?
-    init() {}
-}
-
-struct ListEntry: TimelineEntry {
-    let date: Date
-    let snapshot: WidgetSnapshot
-    let listID: String?
-}
-
-struct ListProvider: AppIntentTimelineProvider {
-    func placeholder(in context: Context) -> ListEntry {
-        ListEntry(date: Date(), snapshot: WidgetSnapshot(date: "", items: [], count: 0, lists: [
-            .init(id: "1", title: "Chores", emoji: "🧹", items: [
-                .init(id: "1", title: "Dishes", list: "Chores", overdue: false, starred: false),
-                .init(id: "2", title: "Laundry", list: "Chores", overdue: false, starred: true),
-            ], count: 2),
-        ]), listID: "1")
-    }
-
-    func snapshot(for configuration: PickListIntent, in context: Context) async -> ListEntry {
-        guard let snapshot = WidgetSnapshot.load(), snapshot.lists?.isEmpty == false else { return placeholder(in: context) }
-        return ListEntry(date: Date(), snapshot: snapshot.on(Store.localDate()), listID: configuration.list?.id)
-    }
-
-    func timeline(for configuration: PickListIntent, in context: Context) async -> Timeline<ListEntry> {
-        // The app reloads widgets when to-dos change; after midnight, overdue is worked out again.
-        let tomorrow = Calendar.current.startOfDay(for: Date().addingTimeInterval(86_400))
-        let snapshot = WidgetSnapshot.load() ?? .empty
-        let id = configuration.list?.id
-        return Timeline(entries: [ListEntry(date: Date(), snapshot: snapshot.on(Store.localDate()), listID: id),
-                                  ListEntry(date: tomorrow, snapshot: snapshot.on(Store.localDate(tomorrow)), listID: id)], policy: .after(tomorrow))
-    }
-}
-
-struct ListWidgetView: View {
-    @Environment(\.widgetFamily) var family
-    @Environment(\.colorScheme) var colorScheme
-    let entry: ListEntry
-
-    var body: some View {
-        let look = WidgetLook(entry.snapshot, systemDark: colorScheme == .dark)
-        let list = entry.snapshot.list(entry.listID)
-        let items = (list?.items ?? []).prefix(family == .systemSmall ? 3 : family == .systemMedium ? 4 : 8)
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                if let emoji = list?.emoji { Text(emoji).font(.headline) }
-                Text(list?.title ?? "No lists yet").font(.headline).foregroundStyle(look.fgPrimary).lineLimit(1)
-                Spacer()
-                if let list { Text("\(list.count)").font(.headline).foregroundStyle(look.fgSecondary) }
-            }
-            if items.isEmpty {
-                Spacer()
-                Text(list == nil ? "Open Wxnderlist to see your lists" : "Nothing to do").font(.subheadline).foregroundStyle(look.fgSecondary)
-                Spacer()
-            } else {
-                ForEach(Array(items), id: \.id) { item in
-                    HStack(spacing: 8) {
-                        Button(intent: CompleteTaskIntent(taskID: item.id)) {
-                            WidgetCheckbox(look: look)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Complete \(item.title)")
-                        Link(destination: URL(string: "wxnderlist://task/\(item.id)")!) {
-                            HStack(spacing: 4) {
-                                Text(item.title).font(.subheadline).lineLimit(1).foregroundStyle(item.overdue ? look.fgDanger : look.fgPrimary)
-                                Spacer(minLength: 0)
-                                if item.starred { Image(systemName: "star.fill").font(.caption2).foregroundStyle(look.ribbon) }
-                            }
-                        }
-                    }
-                }
-                Spacer(minLength: 0)
-            }
-        }
-        .fontDesign(look.design)
-        .widgetURL(list.flatMap { URL(string: "wxnderlist://list/\($0.id)") })
-        .containerBackground(look.bgBase, for: .widget)
-    }
-}
-
 struct ListWidget: Widget {
     var body: some WidgetConfiguration {
-        AppIntentConfiguration(kind: "com.myobie.wxnderlist.list", intent: PickListIntent.self, provider: ListProvider()) { entry in
-            ListWidgetView(entry: entry)
-        }
-        .configurationDisplayName("List")
-        .description("A list's to-dos (pick it when you edit the widget). Tick a box to complete one.")
-        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+        AppIntentConfiguration(kind: "com.myobie.wxnderlist.list", intent: PickListIntent.self, provider: ListProvider()) { ToDosWidgetView(entry: $0) }
+            .configurationDisplayName("List")
+            .description("Any list. Edit the widget to pick it.")
+            .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
     }
 }
 
@@ -317,9 +310,9 @@ struct ListWidget: Widget {
 struct QuickAddWidget: Widget {
     struct Provider: TimelineProvider {
         // The snapshot only for the theme (this widget shows no to-dos).
-        func placeholder(in context: Context) -> TodayEntry { TodayEntry(date: Date(), snapshot: WidgetSnapshot.load() ?? .empty) }
-        func getSnapshot(in context: Context, completion: @escaping (TodayEntry) -> Void) { completion(placeholder(in: context)) }
-        func getTimeline(in context: Context, completion: @escaping (Timeline<TodayEntry>) -> Void) {
+        func placeholder(in context: Context) -> ToDosEntry { ToDosEntry(date: Date(), snapshot: WidgetSnapshot.load() ?? .empty, listID: nil) }
+        func getSnapshot(in context: Context, completion: @escaping (ToDosEntry) -> Void) { completion(placeholder(in: context)) }
+        func getTimeline(in context: Context, completion: @escaping (Timeline<ToDosEntry>) -> Void) {
             completion(Timeline(entries: [placeholder(in: context)], policy: .never))
         }
     }
@@ -335,7 +328,7 @@ struct QuickAddWidget: Widget {
 }
 
 struct QuickAddWidgetView: View {
-    let entry: TodayEntry
+    let entry: ToDosEntry
     @Environment(\.colorScheme) var colorScheme
 
     var body: some View {

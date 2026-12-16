@@ -88,6 +88,42 @@ struct WidgetActionsTests {
         #expect(after?.count == 1)
     }
 
+    /// A widget can show a smart list: Today and Tomorrow on the day it's showing, the others as the app has them.
+    @Test func aWidgetShowsASmartList() async throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent("widget-smart-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: base) }
+        let engine = try SyncEngine(store: try Store(), transport: NoServer(), userID: "me")
+        let home = try await engine.createList(title: "Home")
+        let today = Store.localDate(), tomorrow = Store.localDate(addingDays: 1)
+        let rent = try await engine.createTask(listID: home.id, title: "Pay rent", dueDate: today)
+        let flights = try await engine.createTask(listID: home.id, title: "Book flights", dueDate: tomorrow)
+        _ = try await engine.createTask(listID: home.id, title: "Late", dueDate: Store.localDate(addingDays: -2))
+        let fence = try await engine.createTask(listID: home.id, title: "Fence")
+        try await engine.updateTask(fence.id) { $0.starred = true; $0.assigneeID = "me" }
+
+        let made = try WidgetSnapshot.make(engine.store)
+        func titles(_ kind: Store.SmartList, _ snapshot: WidgetSnapshot) -> Set<String> { Set(snapshot.list(WidgetSnapshot.id(kind))?.items.map(\.title) ?? []) }
+        let now = made.on(today)
+        #expect(now.smart?.map(\.title) == ["Today", "Tomorrow", "Starred", "Assigned to me", "All"])
+        #expect(titles(.today, now) == ["Late", "Pay rent"] && now.list(WidgetSnapshot.id(.today))?.count == 2)
+        #expect(titles(.tomorrow, now) == ["Book flights"] && now.list(WidgetSnapshot.id(.tomorrow))?.count == 1)
+        #expect(titles(.starred, now) == ["Fence"] && titles(.assigned, now) == ["Fence"])
+        #expect(titles(.all, now) == ["Late", "Pay rent", "Book flights", "Fence"])
+        // Past midnight, without the app: tomorrow's is today's, and what was today's is late.
+        let later = made.on(tomorrow)
+        #expect(titles(.today, later) == ["Late", "Pay rent", "Book flights"] && titles(.tomorrow, later).isEmpty)
+        #expect(later.list(WidgetSnapshot.id(.all))?.items.first { $0.id == rent.id }?.overdue == true)
+        // Ticked, it goes from all of them.
+        made.save(base: base)
+        for id in [flights.id, fence.id] { _ = await WidgetActions.complete(id, base: base, transport: NoServer()) }
+        let after = try #require(WidgetSnapshot.load(base: base)).on(today)
+        #expect(titles(.tomorrow, after).isEmpty && titles(.starred, after).isEmpty && titles(.all, after) == ["Late", "Pay rent"])
+        #expect(after.list(WidgetSnapshot.id(.all))?.count == 2 && after.list(WidgetSnapshot.id(.tomorrow))?.count == 0)
+        // A list's id never reads as a smart list's, nor the other way round.
+        #expect(WidgetSnapshot.smartList(home.id) == nil && WidgetSnapshot.smartList("smart:starred") == .starred && WidgetSnapshot.smartList("smart:nope") == nil)
+    }
+
     /// The share sheet takes the page's title once it's read, unless a title was typed.
     @Test func shareTitleIsThePagesUnlessOneWasTyped() {
         let captured = "www.instagram.com/p/DggC3HBJ4eG"

@@ -1,7 +1,7 @@
 import Foundation
 import GRDB
 
-/// What the home screen widget shows: today's to-dos (and overdue), written
+/// What the widgets show: to-dos due (and overdue), the lists and the smart lists, written
 /// by the app into the app group whenever they change. The widget only reads
 /// this file; it never opens the database.
 public struct WidgetSnapshot: Codable, Sendable, Equatable {
@@ -43,8 +43,9 @@ public struct WidgetSnapshot: Codable, Sendable, Equatable {
         }
     }
 
-    public init(date: String, items: [Item], count: Int, theme: String? = nil, appearance: String? = nil, font: String? = nil, lists: [ListItems]? = nil, due: [String: Int]? = nil) {
+    public init(date: String, items: [Item], count: Int, theme: String? = nil, appearance: String? = nil, font: String? = nil, lists: [ListItems]? = nil, due: [String: Int]? = nil, smart: [ListItems]? = nil) {
         self.due = due
+        self.smart = smart
         self.date = date
         self.items = items
         self.count = count
@@ -66,6 +67,11 @@ public struct WidgetSnapshot: Codable, Sendable, Equatable {
     /// Every list, for the List widget (nil in snapshots written before it).
     public var lists: [ListItems]?
 
+    /// The smart lists to pick in a widget (ids "smart:starred"…): Starred, Assigned to me, Agents
+    /// (with an agent of yours) and All. `on(day)` adds Today and Tomorrow, which are the day's. Nil
+    /// in older snapshots.
+    public var smart: [ListItems]?
+
     /// How many are due each day, all of them (`items` holds only the first of them): the
     /// overdue ones under the snapshot's own date. Nil in older snapshots.
     public var due: [String: Int]?
@@ -74,10 +80,17 @@ public struct WidgetSnapshot: Codable, Sendable, Equatable {
     public static let listLimit = 100
     public static let listItemLimit = 12
 
-    /// The list the List widget shows: the one picked, or (none picked, or gone) the Inbox.
+    /// The list or smart list a widget shows: the one picked, or (none picked, or gone) the Inbox.
     public func list(_ id: String?) -> ListItems? {
+        if let smart = smart?.first(where: { $0.id == id }) { return smart }
         guard let lists else { return nil }
         return lists.first { $0.id == id } ?? lists.first
+    }
+
+    /// A smart list's id in a widget, and back.
+    public static func id(_ kind: Store.SmartList) -> String { "smart:" + kind.rawValue }
+    public static func smartList(_ id: String) -> Store.SmartList? {
+        id.hasPrefix("smart:") ? Store.SmartList(rawValue: String(id.dropFirst(6))) : nil
     }
 
     /// The look the snapshot names, as the app would draw it.
@@ -110,9 +123,17 @@ public struct WidgetSnapshot: Codable, Sendable, Equatable {
             let open = try store.openTodos(inList: list.id, first: listItemLimit)
             return ListItems(id: list.id, title: list.isInbox ? "Inbox" : list.sidebarName, emoji: list.emoji, items: open.first.map { item($0, list.displayName) }, count: open.count)
         }
+        // Today and Tomorrow come from `due` (see `on`); a completed to-do has nothing to tick.
+        let agents = try store.hasOwnAgents()
+        let kinds: [Store.SmartList] = [.starred, .assigned] + (agents ? [.agents] : []) + [.all]
+        let found = try store.smartLists(kinds, today: today)
+        let smart = kinds.map { kind in
+            let open = (found[kind] ?? []).filter(\.isTodo)
+            return ListItems(id: id(kind), title: kind.title, items: open.prefix(listItemLimit).map { item($0, titles[$0.listID] ?? "") }, count: open.count)
+        }
         let look = store.appearance()
         return WidgetSnapshot(date: today, items: due.prefix(limit).map { item($0, titles[$0.listID] ?? "") }, count: perDay[today] ?? 0,
-                              theme: look.theme.name, appearance: look.mode.rawValue, font: look.fontChoice, lists: listItems, due: perDay)
+                              theme: look.theme.name, appearance: look.mode.rawValue, font: look.fontChoice, lists: listItems, due: perDay, smart: smart)
     }
 
     /// What the widget shows on `day`: to-dos due by then, overdue worked out
@@ -125,7 +146,7 @@ public struct WidgetSnapshot: Codable, Sendable, Equatable {
             return item
         }
         // A list's to-dos keep their own (overdue is worked out for the day too).
-        let lists = lists?.map { list in
+        let dated = { (list: ListItems) in
             var list = list
             list.items = list.items.map { item in
                 var item = item
@@ -134,7 +155,12 @@ public struct WidgetSnapshot: Codable, Sendable, Equatable {
             }
             return list
         }
-        return WidgetSnapshot(date: day, items: shown, count: count(on: day) ?? shown.count, theme: theme, appearance: appearance, font: font, lists: lists, due: due)
+        let count = count(on: day) ?? shown.count
+        let next = Store.dayAfter(day), tomorrow = items.filter { $0.due == next }
+        let days = [ListItems(id: Self.id(.today), title: Store.SmartList.today.title, items: shown, count: count),
+                    ListItems(id: Self.id(.tomorrow), title: Store.SmartList.tomorrow.title, items: tomorrow, count: due.map { $0[next] ?? 0 } ?? tomorrow.count)]
+        return WidgetSnapshot(date: day, items: shown, count: count, theme: theme, appearance: appearance, font: font,
+                              lists: lists?.map(dated), due: due, smart: days + (smart ?? []).map(dated))
     }
 
     /// All that's due by `day` (overdue too), not only the ones in `items`.
@@ -142,10 +168,10 @@ public struct WidgetSnapshot: Codable, Sendable, Equatable {
 
     /// Without a to-do ticked in a widget. Ticking it again changes nothing.
     mutating func remove(_ id: String) {
-        let ticked = items.first { $0.id == id } ?? lists?.lazy.flatMap(\.items).first { $0.id == id }
+        let ticked = items.first { $0.id == id } ?? ((lists ?? []) + (smart ?? [])).lazy.flatMap(\.items).first { $0.id == id }
         guard let ticked else { return }
         items.removeAll { $0.id == id }
-        lists = lists?.map { list in
+        let without = { (list: ListItems) in
             var list = list
             if list.items.contains(where: { $0.id == id }) {
                 list.items.removeAll { $0.id == id }
@@ -153,6 +179,8 @@ public struct WidgetSnapshot: Codable, Sendable, Equatable {
             }
             return list
         }
+        lists = lists?.map(without)
+        smart = smart?.map(without)
         if let day = ticked.due.map({ max($0, date) }), let n = due?[day] { due?[day] = max(0, n - 1) }
         count = count(on: date) ?? items.filter { ($0.due ?? date) <= date }.count
     }
@@ -182,6 +210,12 @@ extension Store {
         try read { db in
             try TaskRecord.filter(Column("completed") == false && Column("due_date") <= day).fetchAll(db).filter(\.isTodo)
         }
+    }
+
+    /// Whether you've made an agent (the Agents smart list is about them).
+    func hasOwnAgents() throws -> Bool {
+        let me = try currentUserID() ?? ""
+        return try read { db in try UserRecord.filter(Column("kind") == "agent" && Column("owner_id") == me).fetchCount(db) > 0 }
     }
 
     /// The first of a list's open to-dos, in its order, and how many there are.
