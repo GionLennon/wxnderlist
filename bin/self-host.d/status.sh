@@ -45,7 +45,7 @@ status() {
   app_port=${app_port:-4000} files_port=${files_port:-9000}
   case $local_address in "" | 0.0.0.0) local_address=127.0.0.1 ;; esac
   files_url=$(setting STORAGE_PUBLIC_URL) files_url=${files_url:-http://$(setting WX_HOST):$files_port}
-  [ -z "$(setting POSTMARK_API_KEY)$(setting CLOUDFLARE_EMAIL_TOKEN)" ] || email_on=on
+  [ -z "$(setting POSTMARK_API_KEY)$(setting CLOUDFLARE_EMAIL_TOKEN)$(setting SMTP_HOST)" ] || email_on=on
   [ -z "$(setting APNS_KEY)$(setting APNS_KEY_PATH)" ] || push_on=on
 
   # At the addresses people use.

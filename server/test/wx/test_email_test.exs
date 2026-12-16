@@ -29,7 +29,7 @@ defmodule Wx.TestEmailTest do
     with_mailer(adapter: Swoosh.Adapters.Logger, level: :info)
     output = capture_io(fn -> assert {:error, :not_set_up} = Wx.Release.send_test_email("jane@example.com") end)
 
-    for setting <- ~w(MAIL_FROM POSTMARK_API_KEY CLOUDFLARE_EMAIL_TOKEN CLOUDFLARE_ACCOUNT_ID), do: assert(output =~ setting)
+    for setting <- ~w(MAIL_FROM POSTMARK_API_KEY CLOUDFLARE_EMAIL_TOKEN CLOUDFLARE_ACCOUNT_ID SMTP_HOST), do: assert(output =~ setting)
   end
 
   @tag :capture_log

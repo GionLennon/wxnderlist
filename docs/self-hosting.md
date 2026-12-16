@@ -11,6 +11,11 @@ It runs as three containers: the server, a [Postgres](https://www.postgresql.org
 - A Linux machine or a Mac with 4 GB of memory and 10 GB of free disk.
 - A way for people to reach it: [Tailscale](https://tailscale.com), a Cloudflare Tunnel, or your own network.
 
+`bin/self-host` brings the right Postgres and Garage with it. If you run them yourself, outside Docker, use at least:
+
+- Postgres 17
+- Garage 2.6
+
 ## Install Docker
 
 On Ubuntu 24.04:
@@ -282,7 +287,7 @@ Put any of these in `.env`, then run `bin/self-host setup --yes`.
 
 | What | Settings | Without it |
 |---|---|---|
-| Email | `MAIL_FROM` (an address your service sends for), and `POSTMARK_API_KEY`, or `CLOUDFLARE_EMAIL_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` | sign-in links ([People](#people)) |
+| Email | `MAIL_FROM` (an address your service sends for), and your mail server's settings ([Email](#email)), or `POSTMARK_API_KEY`, or `CLOUDFLARE_EMAIL_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` | sign-in links ([People](#people)) |
 | Push notifications | an APNs key, and apps built with your team ([push.md](push.md)) | reminders still notify on the device |
 | Reports | `SUPPORT_EMAIL`: where reports of people and diagnostic reports go | they're only logged |
 | Other rate limits | `RATE_LIMITS` ([limits.md](limits.md#rate-limits)) | the defaults |
@@ -296,3 +301,23 @@ bin/self-host test-push you@example.com
 ```
 
 The other settings are in `server/config/runtime.exs`.
+
+### Email
+
+Any mail server or email service that takes SMTP works:
+
+```
+MAIL_FROM=wx@example.com
+SMTP_HOST=smtp.example.com
+SMTP_USERNAME=wx@example.com
+SMTP_PASSWORD=...
+```
+
+| Setting | What it is |
+|---|---|
+| `SMTP_HOST` | Your mail server's name. |
+| `SMTP_PORT` | 587, unless you set it. 465 with `SMTP_TLS=tls`. |
+| `SMTP_USERNAME`, `SMTP_PASSWORD` | Leave both out if your mail server doesn't ask for them. |
+| `SMTP_TLS` | `starttls` (the default), `tls` (encrypted from the start; the default on port 465) or `none`. With `none`, everything is sent unencrypted, the password too: use it only for a mail server on the same machine or your own network. |
+
+The mail server's certificate must be valid for the name in `SMTP_HOST`. If it isn't, no email is sent.

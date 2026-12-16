@@ -79,9 +79,9 @@ config :wxnderlist, :health,
 
 if config_env() == :prod do
   # Email: Cloudflare Email Service when CLOUDFLARE_EMAIL_TOKEN is set (with
-  # CLOUDFLARE_ACCOUNT_ID), or Postmark when POSTMARK_API_KEY is set (any Swoosh
-  # API adapter works the same way). Without either (a private server on your
-  # own machine), emails go to the log.
+  # CLOUDFLARE_ACCOUNT_ID), Postmark when POSTMARK_API_KEY is set, or any mail server
+  # over SMTP when SMTP_HOST is set (Wx.Mailer.SMTP). Without one of them (a private
+  # server on your own machine), emails go to the log.
   # A blank setting counts as unset (Docker Compose passes "" for ones you leave out).
   present = fn name -> with value when is_binary(value) <- System.get_env(name), v when v != "" <- String.trim(value), do: v, else: (_ -> nil) end
 
@@ -94,6 +94,9 @@ if config_env() == :prod do
 
     key = present.("POSTMARK_API_KEY") ->
       config :wxnderlist, Wx.Mailer, adapter: Swoosh.Adapters.Postmark, api_key: key
+
+    present.("SMTP_HOST") ->
+      config :wxnderlist, Wx.Mailer, Wx.Mailer.SMTP.config(present)
 
     true ->
       config :wxnderlist, Wx.Mailer, adapter: Swoosh.Adapters.Logger, level: :info

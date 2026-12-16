@@ -71,6 +71,8 @@ defmodule Wx.MixProject do
       {:req, "~> 0.5"},
       {:oban, "~> 2.19"},
       {:swoosh, "~> 1.19"},
+      # Email over SMTP (Wx.Mailer.SMTP).
+      {:gen_smtp, "~> 1.3"},
       {:tz, "~> 0.28"},
       {:rustler, "~> 0.36"},
       # The QR code in Settings ▸ Devices & Security ▸ Add a Device (MIT, no dependencies of its own).

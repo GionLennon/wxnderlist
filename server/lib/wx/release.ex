@@ -24,24 +24,28 @@ defmodule Wx.Release do
           :ok
 
         {:error, reason} ->
-          IO.puts("Couldn't send a test email. #{mail_problem(reason)}")
+          IO.puts("Couldn't send a test email. #{if smtp?(), do: Wx.Mailer.SMTP.problem(reason), else: mail_problem(reason)}")
           {:error, reason}
       end
     else
       IO.puts("""
       Email isn't set up, so nothing was sent. Put these in .env:
         MAIL_FROM, and POSTMARK_API_KEY
-        or MAIL_FROM, CLOUDFLARE_EMAIL_TOKEN and CLOUDFLARE_ACCOUNT_ID\
+        or MAIL_FROM, CLOUDFLARE_EMAIL_TOKEN and CLOUDFLARE_ACCOUNT_ID
+        or MAIL_FROM, SMTP_HOST, SMTP_USERNAME and SMTP_PASSWORD\
       """)
 
       {:error, :not_set_up}
     end
   end
 
+  defp smtp?, do: Application.get_env(@app, Wx.Mailer)[:adapter] == Wx.Mailer.SMTP
+
   defp mail_service do
     case Application.get_env(@app, Wx.Mailer)[:adapter] do
       Swoosh.Adapters.Postmark -> "Postmark"
       Wx.Mailer.Cloudflare -> "Cloudflare"
+      Wx.Mailer.SMTP -> "The mail server"
       other -> inspect(other)
     end
   end
