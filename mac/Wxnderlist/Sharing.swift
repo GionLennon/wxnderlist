@@ -25,8 +25,13 @@ enum ShareTarget {
 /// The sidebar's context menu and folder commands.
 extension SidebarViewController: NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
-        fill(menu, for: outline.item(atRow: outline.clickedRow) as? SidebarNode)
+        let node = outline.item(atRow: outline.clickedRow) as? SidebarNode
+        menuRingID = node?.isHeader == false ? node?.id : nil
+        fill(menu, for: node)
     }
+
+    /// The menu has closed: no row is ringed.
+    func menuDidClose(_ menu: NSMenu) { menuRingID = nil }
 
     /// The right-click menu for a sidebar row (nil: the empty space below the rows).
     func fill(_ menu: NSMenu, for node: SidebarNode?) {
