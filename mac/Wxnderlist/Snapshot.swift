@@ -58,6 +58,8 @@ import WxCore
         }
     }
 
+    static let noServer = ProcessInfo.processInfo.environment["WX_SNAPSHOT_OFFLINE"] == "1"
+
     /// After each step: what the step started has run (the main queue's work it queued,
     /// layout), nothing the app put off is left (Deferred), and sync is idle with nothing
     /// left to send. No fixed pause: it goes on as soon as that's true, checked again on
@@ -66,7 +68,12 @@ import WxCore
         await Self.drain()
         let start = Date()
         while Date().timeIntervalSince(start) < limit {
-            let idle: Bool = { if case .idle = model.syncStatus { true } else { false } }()
+            // A check with no server (WX_SNAPSHOT_OFFLINE=1) has no sync to wait for: offline is settled.
+            let idle: Bool = switch model.syncStatus {
+            case .idle: true
+            case .offline: Self.noServer
+            default: false
+            }
             let sent = !((try? model.store.hasPending()) ?? true)
             if idle, sent, Deferred.count == 0 { break }
             if Date().timeIntervalSince(start) >= limit - 0.01 {

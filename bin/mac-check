@@ -1941,7 +1941,7 @@ def state_todo_moved_away_while_scrolled():
         # Shown (which scrolls it to the top), then scrolled; the moves animate, so a pause (sleep) for them to end.
         scrolled = f"watched; show:Long; wait:800; sleep:300; " + (f"scrollTasks:{scroll}; sleep:300; " if scroll else "")
         r = run_app(f"{name}.{i}.live", f"{scrolled}{done}; wait:1500; sleep:1000", home, email, select="Long")
-        f = run_app(f"{name}.{i}.fresh", f"{scrolled}wait:1500; sleep:1000", home, email, select="Long")
+        f = run_app(f"{name}.{i}.fresh", f"{scrolled}sleep:100", home, email, select="Long")   # The same store: the move is in it already.
         what = f"{done!r} scrolled to {scroll or 'the top'}"
         expect(r["animates"], f"{what}: the list doesn't animate its changes (as in the key window)")
         expect(r["tasks_undrawn"] == [], f"{what}: to-dos in view the list didn't draw: {r['tasks_undrawn']} (drawn: {r['tasks_in_view']})")
@@ -2745,8 +2745,7 @@ def check_report_needs_a_connection():
     account = json.load(open(path))
     account["server"] = "http://127.0.0.1:9"
     json.dump(account, open(path, "w"))
-    # Offline every step waits out its 10 s for a sync that never comes: as few steps as can be.
-    r = run_app("report-offline", "show:Trip; answer:Done; reportInvitation", home, email)
+    r = run_app("report-offline", "show:Trip; answer:Done; reportInvitation", home, email, extra_env={"WX_SNAPSHOT_OFFLINE": "1"})
     expect([d["title"] for d in r["dialogs"]] == ["Reporting and blocking need a connection to the server. Try again when you're online."], f"dialogs: {r['dialogs']}")
 
 
