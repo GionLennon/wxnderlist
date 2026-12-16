@@ -4060,8 +4060,6 @@ defmodule WxWeb.AppLive do
     """
   end
 
-  attr :kind, :string, required: true
-
   # A page item's mark where a to-do's checkbox is: four lines in the checkbox's colour, in its 20 box,
   # 2 high and rounded, 5/18 of the box apart, the last 13/18 long (the apps' PageLines).
   def page_lines(assigns) do
@@ -4071,6 +4069,8 @@ defmodule WxWeb.AppLive do
     </svg>
     """
   end
+
+  attr :kind, :string, required: true
 
   # A related item's 18-point mark (a subtask's box): a to-do's box, a page's four lines, a link's arrow, a file's sheet.
   def related_mark(assigns) do
