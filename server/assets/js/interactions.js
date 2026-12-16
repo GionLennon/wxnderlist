@@ -45,7 +45,12 @@ export const Rows = {
       if (e.clientY < rect.top + rect.height / 2) return {before: row.dataset.id, edge: "wx-drop-before"}
       return {before: nextRow(row)?.dataset.id ?? null, edge: "wx-drop-after"}
     }
-    const clear = () => this.el.querySelectorAll(".wx-drop-before, .wx-drop-after").forEach(r => r.classList.remove("wx-drop-before", "wx-drop-after"))
+    const clear = () => this.el.querySelectorAll(".wx-drop-before, .wx-drop-after, .wx-drop-section").forEach(r => r.classList.remove("wx-drop-before", "wx-drop-after", "wx-drop-section"))
+    // Grouped: another section a dragged to-do can go to (it changes so it belongs there), or null.
+    const sectionFor = e => {
+      const section = e.target.closest("section[data-drops=true]")
+      return this.from && section && section.dataset.section !== this.from ? section : null
+    }
     this.el.addEventListener("dragstart", e => {
       if (noDragging(e)) return
       const row = e.target.closest("li[data-id]")
@@ -53,14 +58,26 @@ export const Rows = {
       e.dataTransfer.setData("application/x-wx-task", row.dataset.id)
       e.dataTransfer.effectAllowed = "move"
       this.dragging = row.dataset.id
+      this.from = row.closest("section[data-section]")?.dataset.section ?? null
+      // Dragging one of the selected to-dos takes them all, each from the section it's in.
+      const rows = row.matches(".wx-multi") ? [...this.el.querySelectorAll("section li.wx-multi")] : [row]
+      this.taken = rows.map(r => ({id: r.dataset.id, from: r.closest("section[data-section]")?.dataset.section}))
       row.classList.add("wx-dragging")
     })
     this.el.addEventListener("dragend", e => {
       e.target.closest("li")?.classList.remove("wx-dragging")
-      this.dragging = null
+      this.dragging = this.from = null
       clear()
     })
     this.el.addEventListener("dragover", e => {
+      const section = sectionFor(e)
+      if (section) {
+        e.preventDefault()
+        clear()
+        section.classList.add("wx-drop-section")
+        return
+      }
+      if (this.from) clear()
       if (this.el.dataset.reorder !== "true") return
       const row = e.target.closest("li[data-id]")
       if (!row) return
@@ -75,6 +92,13 @@ export const Rows = {
     // Leaving the rows (not just moving between them) takes the line away.
     this.el.addEventListener("dragleave", e => { if (!this.el.contains(e.relatedTarget)) clear() })
     this.el.addEventListener("drop", e => {
+      const section = sectionFor(e)
+      if (section) {
+        e.preventDefault()
+        clear()
+        this.pushEvent("drop_in_group", {items: this.taken, to: section.dataset.section})
+        return
+      }
       if (this.el.dataset.reorder !== "true") return
       const id = e.dataTransfer.getData("application/x-wx-task")
       const row = e.target.closest("li[data-id]")

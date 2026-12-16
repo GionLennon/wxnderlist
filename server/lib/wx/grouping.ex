@@ -131,6 +131,53 @@ defmodule Wx.Grouping do
     end
   end
 
+  @doc """
+  Dragging a to-do from section `from` to section `to`: the fields that change, so it leaves one and
+  joins the other, or nil when it can't (it's there already, or nothing you could change puts a to-do
+  there: Later and Overdue are no one day). WxCore's Grouping.change; cases in fixtures/group_moves.json.
+  """
+  def change(_task, _by, section, section, _today), do: nil
+  def change(_task, "list", _from, "list:" <> list, _today), do: %{"list_id" => list}
+
+  def change(%{title: title}, "tag", from, to, _today) do
+    changed =
+      case {from, to} do
+        {"tag:" <> old, "tag:" <> new} -> retagged(title, [old], new)
+        {_, "tag:" <> new} -> retagged(title, [], new)
+        {_, _} -> retagged(title, Wx.Web.hashtags(title), nil)
+      end
+
+    if changed not in ["", title], do: %{"title" => changed}
+  end
+
+  def change(_task, "date", _from, "date:today", today), do: %{"due_date" => to_string(today)}
+  def change(_task, "date", _from, "date:tomorrow", today), do: %{"due_date" => today |> to_string() |> Date.from_iso8601!() |> Date.add(1) |> Date.to_iso8601()}
+  def change(_task, "date", _from, "date:none", _today), do: %{"due_date" => nil}
+  def change(_task, "person", _from, "person:" <> who, _today), do: %{"assignee_id" => who}
+  def change(_task, "agent", _from, "agent:" <> who, _today), do: %{"assignee_id" => who}
+  def change(_task, by, _from, by, _today) when by in ~w(person agent status), do: %{"assignee_id" => nil}
+  def change(_task, _by, _from, _to, _today), do: nil
+
+  @doc "Whether a to-do can be dropped on this section at all (Later, Overdue, the day added and an agent's status don't)."
+  def takes_drops?(section), do: section in ~w(tag person agent status date:today date:tomorrow date:none) or String.starts_with?(section, ~w(list: tag: person: agent:))
+
+  # Without the tags in `old`, and with `new`: in the first old one's place, else at the end; not twice.
+  defp retagged(title, old, new) do
+    add = if new && new not in Wx.Web.hashtags(title), do: new
+    gone? = fn tag -> String.downcase(tag) in old end
+    parts = Regex.split(~r/(?:^|\s)#[\p{L}\p{N}_-]+/u, title, include_captures: true)
+
+    {parts, left} =
+      Enum.map_reduce(parts, add, fn part, add ->
+        case Regex.run(~r/\A(\s?)#([\p{L}\p{N}_-]+)\z/u, part) do
+          [_, space, tag] -> if gone?.(tag), do: {if(add, do: space <> "#" <> add, else: ""), nil}, else: {part, add}
+          nil -> {part, add}
+        end
+      end)
+
+    String.trim(Enum.join(parts) <> if(left, do: " #" <> left, else: ""))
+  end
+
   defp pad(n, width), do: n |> Integer.to_string() |> String.pad_leading(width, "0")
 
   @quiet_after 24 * 60 * 60

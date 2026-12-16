@@ -310,6 +310,17 @@ defmodule WxWeb.AppLive do
   defp drawn_ids(%{groups: groups}) when is_list(groups), do: groups |> Enum.flat_map(fn g -> Enum.map(elem(g, 1), & &1.id) end) |> Enum.uniq()
   defp drawn_ids(assigns), do: Enum.map(assigns.open, & &1.id)
 
+  # What the drop changes, or nil. Only someone its list offers can be assigned a to-do (Web.task_detail's assignable).
+  defp group_change(user, id, by, from, to, today) do
+    with %{task: task, assignable: assignable} <- Web.task_detail(user, id),
+         %{} = change <- Wx.Grouping.change(task, by, from, to, today) do
+      case change do
+        %{"assignee_id" => who} when is_binary(who) -> if List.keymember?(assignable, who, 0), do: change
+        _ -> change
+      end
+    end
+  end
+
   # A grouped row's DOM id: unique per section, since by tag one to-do can be in two ("t-<n>-<id>").
   defp row_dom_id(section, id), do: "t-#{section}-#{id}"
 
@@ -666,6 +677,13 @@ defmodule WxWeb.AppLive do
     ids = if MapSet.member?(socket.assigns.selected, id), do: MapSet.to_list(socket.assigns.selected), else: [id]
     for id <- ids, do: Web.update(socket.assigns.current_user, Wx.Task, "tasks", id, %{"list_id" => list_id})
     {:noreply, socket |> assign(selected: MapSet.new()) |> put_flash(:info, "Moved #{length(ids)} to-do#{if length(ids) == 1, do: "", else: "s"}") |> load()}
+  end
+
+  # Dragged to another section of a grouped list: each to-do changes so it belongs there (Wx.Grouping.change).
+  def handle_event("drop_in_group", %{"items" => items, "to" => to}, socket) when is_list(items) do
+    %{current_user: user, group_by: by} = socket.assigns
+    results = for %{"id" => id, "from" => from} <- items, change = group_change(user, id, by, from, to, local_today(socket)), do: Web.update(user, Wx.Task, "tasks", id, change)
+    write(assign(socket, selected: MapSet.new()), Enum.find(results, {:ok, nil}, &match?({:error, _}, &1)))
   end
 
   def handle_event("undo", _, socket) do
@@ -2999,7 +3017,7 @@ defmodule WxWeb.AppLive do
 
         <div id="rows" phx-hook="Rows" data-reorder={to_string(@group_by in [nil, "none"] and ((match?({:list, _}, @view) and @sort in ~w(shared manual)) or @view in [{:smart, "today"}, {:smart, "tomorrow"}]))}>
           <%= if @groups do %>
-            <section :for={{{heading, tasks, section}, n} <- Enum.with_index(@groups)}>
+            <section :for={{{heading, tasks, section}, n} <- Enum.with_index(@groups)} data-section={section} data-drops={to_string(Wx.Grouping.takes_drops?(section))}>
               <h2 class="wx-group"><%= if m = section_member(@users, section) do %><.member m={m} /><% else %>{heading}<% end %></h2>
               <ul class="wx-tasks">
                 <li :for={t <- tasks} id={row_dom_id(n, t.id)} data-id={t.id} draggable="true" class={["wx-task", @task_id == t.id && "wx-selected", MapSet.member?(@selected, t.id) && "wx-multi"]}>

@@ -20,6 +20,22 @@ defmodule Wx.GroupingTest do
     end
   end
 
+  @moves Path.expand("../../../fixtures/group_moves.json", __DIR__) |> File.read!() |> Jason.decode!()
+
+  test "what a drop on another section changes" do
+    for c <- @moves["cases"] do
+      change = Wx.Grouping.change(%{title: c["item"]["title"]}, c["by"], c["from"], c["to"], @moves["today"])
+      # The fixture's words for the server's fields.
+      fields = %{"title" => "title", "due_date" => "due", "assignee_id" => "assignee", "list_id" => "list"}
+      assert (change && Map.new(change, fn {k, v} -> {fields[k], v} end)) == c["change"], c["name"]
+    end
+  end
+
+  test "a section that never takes a drop doesn't say it does" do
+    for c <- @moves["cases"], c["change"], do: assert(Wx.Grouping.takes_drops?(c["to"]), c["name"])
+    for section <- ~w(date:later date:overdue added:today status:working all), do: refute(Wx.Grouping.takes_drops?(section), section)
+  end
+
   test "what each view offers, and groups by until something's picked" do
     for c <- @fixture["choices"] do
       assert Wx.Grouping.choices(c["smart"]) == c["choices"], inspect(c["smart"])

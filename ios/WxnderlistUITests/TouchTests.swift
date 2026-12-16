@@ -371,6 +371,23 @@ final class TouchTests: XCTestCase {
                   "\(name) didn't go to the top of Today:\n\(app.debugDescription)")
     }
 
+    /// Grouped by tag: a to-do held and dragged onto another section's row joins that section
+    /// (its tag changes); dropped among No tag's, the tag goes.
+    @MainActor func testDraggingToAnotherGroup() {
+        let app = launch(then: "add-to:Errands=Fence #home; add-to:Errands=Milk #shop; group:Errands=tag")
+        func drag(_ title: String, to target: XCUIElement) {
+            let row = app.buttons[title].firstMatch
+            XCTAssert(row.waitForExistence(timeout: 10) && target.waitForExistence(timeout: 10), "no \(title) or its target:\n\(app.debugDescription)")
+            row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                // Moving before the menu is all there (later, the finger picks from the menu).
+                .press(forDuration: 0.6, thenDragTo: target.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 1.0)
+        }
+        drag("Fence #home", to: app.buttons["Milk #shop"].firstMatch)
+        XCTAssert(app.buttons["Fence #shop"].firstMatch.waitForExistence(timeout: 10), "its tag didn't change:\n\(app.debugDescription)")
+        drag("Fence #shop", to: app.buttons["stamps"].firstMatch)
+        XCTAssert(app.buttons["Fence"].firstMatch.waitForExistence(timeout: 10), "its tag didn't go:\n\(app.debugDescription)")
+    }
+
     /// A list dragged to just under an open folder goes into it (drawn indented, under the folder's name).
     @MainActor func testDraggingAListIntoAFolder() {
         let app = XCUIApplication()

@@ -440,6 +440,7 @@ extension TaskListViewController: NSMenuItemValidation, NSMenuDelegate {
         let item = NSPasteboardItem()
         item.setString(t.id, forType: .wxTasks)
         item.setString(t.title, forType: .string)
+        dragSections[t.id] = t.section
         // Its picture now, while the row's still drawn: by the time the drag begins, nothing is left
         // to take a picture of. (On macOS 27.2 the table has already hidden the row here: see dragImage.)
         if let rowView = tableView.rowView(atRow: row, makeIfNecessary: false), let image = Self.dragImage(of: rowView) {
@@ -594,6 +595,7 @@ extension TaskListViewController: NSMenuItemValidation, NSMenuDelegate {
     func draggingEnded() {
         draggingFromList = false
         dragPictures = [:]
+        dragSections = [:]
         dragStart = nil
         stopMorph()
         dragSession = nil
@@ -658,6 +660,14 @@ extension TaskListViewController: NSMenuItemValidation, NSMenuDelegate {
             tableView.setDropRow(-1, dropOperation: .on)
             return .copy
         }
+        // Grouped: onto another section, which changes the to-do so it belongs there. The gap opens where it will be.
+        if model.grouping != .ungrouped, info.draggingSource as? NSTableView === table {
+            let ids = draggedIDs(info)
+            guard let section = section(dropAt: tableView.convert(info.draggingLocation, from: nil), above: op == .above ? row : row + 1),
+                  let landing = landingRow(ids, in: section) else { return [] }
+            tableView.setDropRow(landing, dropOperation: .above)
+            return .move
+        }
         // Dragging in the list only reorders (an item dropped on another's page links them).
         guard canReorder, info.draggingSource as? NSTableView === table else { return [] }
         let openCount = rows.firstIndex { if case .task(let t) = $0 { t.completed } else { true } } ?? rows.count
@@ -668,7 +678,56 @@ extension TaskListViewController: NSMenuItemValidation, NSMenuDelegate {
     func tableView(_ tableView: NSTableView, acceptDrop info: NSDraggingInfo, row: Int, dropOperation: NSTableView.DropOperation) -> Bool {
         let ids = info.draggingPasteboard.pasteboardItems?.compactMap { $0.string(forType: .wxTasks) } ?? []
         guard !ids.isEmpty else { return addDropped(info.draggingPasteboard) }
+        if model.grouping != .ungrouped {
+            // The gap is in the section it was dropped on.
+            return section(dropAt: nil, above: row).map { move(ids, toSection: $0) } ?? false
+        }
         return reorder(ids, droppedAbove: row)
+    }
+
+    private func draggedIDs(_ info: NSDraggingInfo) -> [String] {
+        info.draggingPasteboard.pasteboardItems?.compactMap { $0.string(forType: .wxTasks) } ?? []
+    }
+
+    /// The section a row is in (a heading: its own), or nil outside the sections (completed to-dos).
+    func section(ofRow row: Int) -> String? {
+        guard rows.indices.contains(row) else { return nil }
+        if case .task(let t) = rows[row] { return t.section }
+        guard case .header = rows[row], rows.indices.contains(row + 1), case .task(let t) = rows[row + 1] else { return nil }
+        return t.section
+    }
+
+    /// The section under the pointer; in the gap (no row there), the one the gap is in: the row above it.
+    func section(dropAt point: NSPoint?, above row: Int) -> String? {
+        if let point, case let under = table.row(at: point), under >= 0 { return section(ofRow: under) }
+        return section(ofRow: row - 1)
+    }
+
+    /// What dropping these to-dos on a section changes (none: it doesn't take them).
+    func changes(_ ids: [String], toSection section: String) -> [(id: String, change: GroupChange)] {
+        let dragged = ids.compactMap { id in model.task(id).flatMap { t in dragSections[id].map { (task: t, from: $0) } } }
+        return (try? model.store.groupDrop(dragged, on: section, by: model.grouping, ownAgents: (Agents.shared?.agents ?? []).map(\.user.id))) ?? []
+    }
+
+    /// The row a drop on a section lands at: where the list's order puts it there (last, when it
+    /// moves to another list). Nil when the section doesn't take it.
+    func landingRow(_ ids: [String], in section: String) -> Int? {
+        guard let first = changes(ids, toSection: section).first else { return nil }
+        let rowsIn = rows.indices.filter { if case .task(let t) = rows[$0] { t.section == section } else { false } }
+        guard let top = rowsIn.first, let last = rowsIn.last else { return nil }
+        if case .list = first.change { return last + 1 }
+        let order = Dictionary(model.visibleTasks().open.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a })
+        guard let place = order[first.id] else { return top }
+        return rowsIn.first { if case .task(let t) = rows[$0] { (order[t.id] ?? 0) > place } else { false } } ?? last + 1
+    }
+
+    /// Dragged to-dos dropped on another section of a grouped list.
+    @discardableResult
+    func move(_ ids: [String], toSection section: String) -> Bool {
+        let changes = changes(ids, toSection: section)
+        guard !changes.isEmpty else { return false }
+        model.perform { try await $0.apply(changes) }
+        return true
     }
 
     /// Dragged items dropped above row `row` of the list (rows.count: at the end).

@@ -1491,6 +1491,9 @@ SCENARIOS = ORACLES + [detail_latest_layout, sending_a_comment_shows_it_whole, h
 
 if __name__ == "__main__":
     picks = sys.argv[1:] or [""]
+    for pick in picks:
+        if not any(pick in s.__name__ for s in SCENARIOS):
+            raise SystemExit(f"no check is called {pick} (they're listed in SCENARIOS)")
     failures = 0
     for scenario in SCENARIOS:
         if not any(p in scenario.__name__ for p in picks):

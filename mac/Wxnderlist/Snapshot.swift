@@ -139,6 +139,8 @@ enum Snapshot {
     nonisolated(unsafe) static var rowsSeen: [[String]] = []
     /// The pointer each "pagePointer" step saw ("arrow", "iBeam" or "other").
     nonisolated(unsafe) static var pointers: [String] = []
+    /// Each "dropInGroup" step: the row the drop lands under, or "refused".
+    nonisolated(unsafe) static var groupDrops: [String] = []
     /// The rows ringed each time a "rowMenu" step opened the row menu.
     nonisolated(unsafe) static var menuRings: [[String]] = []
     /// The items of the last sidebar row menu a "sidebarMenu" step opened.
@@ -771,6 +773,27 @@ enum Snapshot {
                     else { Snapshot.unhandled.append(step); break }
                     controller.sidebar.drop(tasks: ids, onList: list.id)
                     if parts.count == 3 { controller.tasks.draggingEnded() }
+                case "dropInGroup":
+                    // Drops dragged to-dos on another section of a grouped list, as its drop does ("Paint,Fence|#errands",
+                    // or from one heading: "#home>Paint|#errands").
+                    let parts = arg.split(separator: "|").map(String.init)
+                    guard parts.count == 2 else { Snapshot.unhandled.append(step); break }
+                    let tasks = controller.tasks, from = parts[0].contains(">") ? String(parts[0].split(separator: ">")[0]) : nil
+                    let titles = (from == nil ? parts[0] : String(parts[0].split(separator: ">")[1])).split(separator: ",").map(String.init)
+                    var heading = "", target: Int?, ids: [String] = []
+                    for (i, row) in tasks.rows.enumerated() {
+                        if case .header(let title, _) = row { heading = title; if title == parts[1] { target = i } }
+                        if case .task(let t) = row, titles.contains(t.title), from == nil || from == heading {
+                            _ = tasks.tableView(tasks.table, pasteboardWriterForRow: i)
+                            ids.append(t.id)
+                        }
+                    }
+                    guard let target, !ids.isEmpty, let section = tasks.section(ofRow: target) else { Snapshot.unhandled.append(step); break }
+                    // Where the gap would open ("# heading" or the title above it), then the drop.
+                    let landing = tasks.landingRow(ids, in: section)
+                    Snapshot.groupDrops.append(landing.map { tasks.rows[$0 - 1] }.map { if case .task(let t) = $0 { t.title } else if case .header(let h, _) = $0 { "# " + h } else { "" } } ?? "refused")
+                    if landing != nil { tasks.move(ids, toSection: section) }
+                    tasks.draggingEnded()
                 case "forward": model.goForward()
                 case "newWindow":
                     // File ▸ New Window, then show a list there (its own selection).
@@ -1533,6 +1556,7 @@ enum Snapshot {
                                                                    } ?? -1,
                                                                    "unhandled_steps": Snapshot.unhandled,
                                                                    "unsettled_steps": Snapshot.unsettled,
+                                                                   "group_drops": Snapshot.groupDrops,
                                                                    "alerts_or_sheets": SnapshotDialogs.visibleAlertsOrSheets(),
                                                                    "alerts_or_sheets_seen": SnapshotDialogs.alertsOrSheetsSeen,
                                                                    "agents_pane": Self.agentsPane(),

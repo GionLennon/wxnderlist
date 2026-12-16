@@ -127,6 +127,8 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
     var rows: [Row] { drawn ?? [] }
     /// The to-dos being dragged, by id: each one's picture and frame, taken as the drag started (TaskActions).
     var dragPictures: [String: (frame: NSRect, image: NSImage)] = [:]
+    /// The section each dragged to-do's row was in, when the list is grouped.
+    var dragSections: [String: String] = [:]
     /// A drag from the list is under way (TaskActions): the table keeps the rows it showed as the
     /// drag began until it ends, then draws the store as it is then. NSTableView can't take rows
     /// inserted, removed or moved while its dragged rows are hidden and its gap is open.

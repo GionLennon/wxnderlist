@@ -68,6 +68,31 @@ defmodule WxWeb.AppLiveParityTest do
       assert Repo.get!(Wx.Task, a.id).position < Repo.get!(Wx.Task, c.id).position
     end
 
+    test "dragging to another section changes the to-do so it belongs there", %{conn: conn, list: list, tasks: [c, a, _]} do
+      {:ok, view, _} = live(conn, "/app/lists/#{list.id}")
+      drop = fn items, to -> render_hook(view, "drop_in_group", %{"items" => items, "to" => to}) end
+
+      render_click(view, "group", %{"by" => "date"})
+      assert has_element?(view, "section[data-section='date:none'][data-drops=true]")
+      today = Date.to_iso8601(Date.utc_today())
+      drop.([%{"id" => c.id, "from" => "date:none"}, %{"id" => a.id, "from" => "date:none"}], "date:today")
+      assert has_element?(view, "section[data-section='date:today'] li[data-id='#{c.id}']")
+      assert has_element?(view, "section[data-section='date:today'] li[data-id='#{a.id}']")
+      assert abs(Date.diff(Repo.get!(Wx.Task, c.id).due_date, Date.from_iso8601!(today))) <= 1
+      drop.([%{"id" => c.id, "from" => "date:today"}], "date:none")
+      assert Repo.get!(Wx.Task, c.id).due_date == nil
+
+      # Someone who isn't on the list is never assigned, whatever the page sends.
+      render_click(view, "group", %{"by" => "person"})
+      drop.([%{"id" => c.id, "from" => "person"}], "person:" <> user!("stranger").id)
+      assert Repo.get!(Wx.Task, c.id).assignee_id == nil
+
+      render_click(view, "group", %{"by" => "tag"})
+      drop.([%{"id" => c.id, "from" => "tag"}], "tag:home")
+      assert Repo.get!(Wx.Task, c.id).title == c.title <> " #home"
+      assert has_element?(view, "section[data-section='tag:home'] li[data-id='#{c.id}']")
+    end
+
     test "dragging writes the shared position, or my own order; A–Z and newest first can't be dragged", %{conn: conn, ann: ann, list: list, tasks: [c, a, b]} do
       {:ok, view, _} = live(conn, "/app/lists/#{list.id}")
       assert has_element?(view, "#rows[data-reorder=true]")

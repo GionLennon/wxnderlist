@@ -1495,13 +1495,26 @@ struct TasksView: View {
     /// Starred, All and Assigned group by list; lists can be reordered.
     @ViewBuilder func openRows(_ open: [TaskRecord]) -> some View {
         if let groups = groups(open) {
-            ForEach(groups) { group in
-                Section {
-                    // Each row as Session.groupedRows makes it (and the checks read): ids are unique per section.
-                    ForEach(group.rows, id: \.id) { TaskRow(content: $0) }
-                } header: {
+            // Headings are rows that stay put (as on the Mac): a to-do dragged under another one changes so it belongs there.
+            let lines = groups.flatMap { g in [GroupedLine.heading(g)] + g.rows.map { .row($0, section: g.id) } }
+            ForEach(lines) { line in
+                switch line {
+                case .heading(let group):
                     header(group.title, owner: group.owner)
+                        .accessibilityAddTraits(.isHeader)
+                        // More room above a heading than under it.
+                        .frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
+                        .padding(.top, 22)
+                        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+                        .listRowBackground(Color.clear).listRowSeparator(.hidden)
+                        .moveDisabled(true)
+                // Each row as Session.groupedRows makes it (and the checks read): ids are unique per section.
+                case .row(let row, _): TaskRow(content: row)
                 }
+            }
+            .onMove { from, to in
+                guard let from = from.first, case .row(let row, let section) = lines[from] else { return }
+                session.move(row.task.id, from: section, to: lines[max(to - 1, 0)].section, by: grouping)
             }
         } else if canReorder {
             // Today and Tomorrow say each to-do's list, not their own day (WxCore's listDay).
@@ -1512,6 +1525,26 @@ struct TasksView: View {
         }
     }
 
+
+    /// A line of a grouped list: a section's heading, or a to-do in it.
+    enum GroupedLine: Identifiable {
+        case heading(Session.RowGroup)
+        case row(TaskRowContent, section: String)
+
+        var id: String {
+            switch self {
+            case .heading(let group): "heading " + group.id
+            case .row(let row, _): row.id
+            }
+        }
+
+        var section: String {
+            switch self {
+            case .heading(let group): group.id
+            case .row(_, let section): section
+            }
+        }
+    }
 
     /// The sections Group by makes (WxCore Grouping; Starred, All and Assigned by list until
     /// something else is picked), or nil for none. By list, rows don't repeat the list's name.

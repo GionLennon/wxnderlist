@@ -166,6 +166,8 @@
 }
 .wx-task.wx-drop-before::before { top: -2.5px; }
 .wx-task.wx-drop-after::after { bottom: -2.5px; }
+/* Grouped: the section it will join. */
+#rows section.wx-drop-section { outline: 2px solid var(--link); outline-offset: 4px; border-radius: 10px; }
 .wx-nav.wx-drop-target { background: #2c6fb7; color: white; }
 /* Dragging lists and folders in the sidebar: a line where it goes, or the folder it files into. */
 .wx-sidebar [data-sidebar-id] { position: relative; }
