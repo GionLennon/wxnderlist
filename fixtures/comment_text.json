@@ -1,0 +1,124 @@
+{
+  "about": "How a comment's text is drawn on every client: links and a little inline Markdown, nothing block-level (new lines stay as typed). Bare addresses (http://, https://, and www. which opens as https://) are links without the punctuation after them (. , ; : ! ? quotes, and a ) or ] that closes nothing inside the address), and not when they continue a word, a name or another address. [text](address) is a link only for http, https and mailto (anything else stays as typed); its text may be bold, italic or code but holds no other link. **bold**, *italic* and _italic_ (neither italic inside a word: snake_case and 2*3*4 stay), `code` (nothing inside is read). A mark closes on its own line or stays as typed, and so does anything unclosed or empty. @mentions are plain text. Spans list only the styles that are on; plain is the spans' text joined: what shows, and what the one-line summaries draw. Swift (CommentText.spans / plain) and Elixir (Wx.CommentText.spans / plain) both check these.",
+  "cases": [
+    {"name": "plain text", "text": "milk and eggs", "spans": [{"text": "milk and eggs"}], "plain": "milk and eggs"},
+    {"name": "empty", "text": "", "spans": [], "plain": ""},
+    {"name": "new lines stay", "text": "first\nsecond\n\nthird", "spans": [{"text": "first\nsecond\n\nthird"}], "plain": "first\nsecond\n\nthird"},
+    {"name": "emoji stay", "text": "🎉 done 👍🏽", "spans": [{"text": "🎉 done 👍🏽"}], "plain": "🎉 done 👍🏽"},
+
+    {"name": "a bare address", "text": "see https://example.com/a?b=1&c=2#top", "spans": [
+      {"text": "see "}, {"text": "https://example.com/a?b=1&c=2#top", "link": "https://example.com/a?b=1&c=2#top"}
+    ], "plain": "see https://example.com/a?b=1&c=2#top"},
+    {"name": "http too", "text": "http://example.com", "spans": [{"text": "http://example.com", "link": "http://example.com"}], "plain": "http://example.com"},
+    {"name": "the scheme in capitals", "text": "HTTPS://Example.com/X", "spans": [{"text": "HTTPS://Example.com/X", "link": "HTTPS://Example.com/X"}], "plain": "HTTPS://Example.com/X"},
+    {"name": "the full stop after an address isn't part of it", "text": "Read https://example.com.", "spans": [
+      {"text": "Read "}, {"text": "https://example.com", "link": "https://example.com"}, {"text": "."}
+    ], "plain": "Read https://example.com."},
+    {"name": "nor a run of punctuation", "text": "Did you see https://example.com/page?!", "spans": [
+      {"text": "Did you see "}, {"text": "https://example.com/page", "link": "https://example.com/page"}, {"text": "?!"}
+    ], "plain": "Did you see https://example.com/page?!"},
+    {"name": "a comma between addresses", "text": "https://a.com, https://b.com and https://c.com", "spans": [
+      {"text": "https://a.com", "link": "https://a.com"}, {"text": ", "},
+      {"text": "https://b.com", "link": "https://b.com"}, {"text": " and "},
+      {"text": "https://c.com", "link": "https://c.com"}
+    ], "plain": "https://a.com, https://b.com and https://c.com"},
+    {"name": "an address in parentheses", "text": "(see https://example.com/x)", "spans": [
+      {"text": "(see "}, {"text": "https://example.com/x", "link": "https://example.com/x"}, {"text": ")"}
+    ], "plain": "(see https://example.com/x)"},
+    {"name": "parentheses that pair up inside an address stay", "text": "https://en.wikipedia.org/wiki/Mercury_(planet) is small", "spans": [
+      {"text": "https://en.wikipedia.org/wiki/Mercury_(planet)", "link": "https://en.wikipedia.org/wiki/Mercury_(planet)"}, {"text": " is small"}
+    ], "plain": "https://en.wikipedia.org/wiki/Mercury_(planet) is small"},
+    {"name": "a Wikipedia address in parentheses", "text": "(https://en.wikipedia.org/wiki/Mercury_(planet)).", "spans": [
+      {"text": "("}, {"text": "https://en.wikipedia.org/wiki/Mercury_(planet)", "link": "https://en.wikipedia.org/wiki/Mercury_(planet)"}, {"text": ")."}
+    ], "plain": "(https://en.wikipedia.org/wiki/Mercury_(planet))."},
+    {"name": "quotes around an address", "text": "\"https://example.com\"", "spans": [
+      {"text": "\""}, {"text": "https://example.com", "link": "https://example.com"}, {"text": "\""}
+    ], "plain": "\"https://example.com\""},
+    {"name": "an address at the end of a line", "text": "look https://example.com\nthen this", "spans": [
+      {"text": "look "}, {"text": "https://example.com", "link": "https://example.com"}, {"text": "\nthen this"}
+    ], "plain": "look https://example.com\nthen this"},
+    {"name": "underscores and stars inside an address stay", "text": "https://example.com/a_b_c/*x*", "spans": [
+      {"text": "https://example.com/a_b_c/*x*", "link": "https://example.com/a_b_c/*x*"}
+    ], "plain": "https://example.com/a_b_c/*x*"},
+    {"name": "www. opens as https", "text": "try www.example.com!", "spans": [
+      {"text": "try "}, {"text": "www.example.com", "link": "https://www.example.com"}, {"text": "!"}
+    ], "plain": "try www.example.com!"},
+    {"name": "a scheme alone is text", "text": "https:// and www. are not addresses", "spans": [{"text": "https:// and www. are not addresses"}], "plain": "https:// and www. are not addresses"},
+    {"name": "inside a word is text", "text": "xhttps://example.com and foo.www.example.com", "spans": [{"text": "xhttps://example.com and foo.www.example.com"}], "plain": "xhttps://example.com and foo.www.example.com"},
+    {"name": "other schemes aren't addresses", "text": "ftp://example.com javascript:alert(1)", "spans": [{"text": "ftp://example.com javascript:alert(1)"}], "plain": "ftp://example.com javascript:alert(1)"},
+    {"name": "an email address is text", "text": "write to ann@example.com", "spans": [{"text": "write to ann@example.com"}], "plain": "write to ann@example.com"},
+
+    {"name": "a link", "text": "the [plan](https://example.com/plan) is ready", "spans": [
+      {"text": "the "}, {"text": "plan", "link": "https://example.com/plan"}, {"text": " is ready"}
+    ], "plain": "the plan is ready"},
+    {"name": "a mail link", "text": "[Ann](mailto:ann@example.com)", "spans": [{"text": "Ann", "link": "mailto:ann@example.com"}], "plain": "Ann"},
+    {"name": "a link with parentheses inside its address", "text": "[Mercury](https://en.wikipedia.org/wiki/Mercury_(planet)).", "spans": [
+      {"text": "Mercury", "link": "https://en.wikipedia.org/wiki/Mercury_(planet)"}, {"text": "."}
+    ], "plain": "Mercury."},
+    {"name": "a link with Markdown in its text", "text": "[**big** and `code`](https://example.com)", "spans": [
+      {"text": "big", "bold": true, "link": "https://example.com"}, {"text": " and ", "link": "https://example.com"}, {"text": "code", "code": true, "link": "https://example.com"}
+    ], "plain": "big and code"},
+    {"name": "a link inside bold", "text": "**read [this](https://example.com)**", "spans": [
+      {"text": "read ", "bold": true}, {"text": "this", "bold": true, "link": "https://example.com"}
+    ], "plain": "read this"},
+    {"name": "an address as a link's text is one link", "text": "[https://a.com](https://b.com)", "spans": [{"text": "https://a.com", "link": "https://b.com"}], "plain": "https://a.com"},
+    {"name": "an unsafe link stays as typed", "text": "[click](javascript:alert(1))", "spans": [{"text": "[click](javascript:alert(1))"}], "plain": "[click](javascript:alert(1))"},
+    {"name": "a link to nowhere stays as typed", "text": "[x]() and [](https://example.com)", "spans": [
+      {"text": "[x]() and []("}, {"text": "https://example.com", "link": "https://example.com"}, {"text": ")"}
+    ], "plain": "[x]() and [](https://example.com)"},
+    {"name": "an unclosed link: its address is still one", "text": "[docs](https://example.com/docs", "spans": [
+      {"text": "[docs]("}, {"text": "https://example.com/docs", "link": "https://example.com/docs"}
+    ], "plain": "[docs](https://example.com/docs"},
+    {"name": "brackets alone stay", "text": "[draft] and [ ] box", "spans": [{"text": "[draft] and [ ] box"}], "plain": "[draft] and [ ] box"},
+    {"name": "a space in a link's address stays as typed", "text": "[a](https://example.com/a b)", "spans": [
+      {"text": "[a]("}, {"text": "https://example.com/a", "link": "https://example.com/a"}, {"text": " b)"}
+    ], "plain": "[a](https://example.com/a b)"},
+
+    {"name": "bold, italic, code", "text": "a **big** and *small* and _also_ and `x*y`", "spans": [
+      {"text": "a "}, {"text": "big", "bold": true}, {"text": " and "}, {"text": "small", "italic": true},
+      {"text": " and "}, {"text": "also", "italic": true}, {"text": " and "}, {"text": "x*y", "code": true}
+    ], "plain": "a big and small and also and x*y"},
+    {"name": "italic inside bold", "text": "**very *much* so**", "spans": [
+      {"text": "very ", "bold": true}, {"text": "much", "bold": true, "italic": true}, {"text": " so", "bold": true}
+    ], "plain": "very much so"},
+    {"name": "bold inside italic", "text": "*a **b** c*", "spans": [
+      {"text": "a ", "italic": true}, {"text": "b", "bold": true, "italic": true}, {"text": " c", "italic": true}
+    ], "plain": "a b c"},
+    {"name": "an address inside bold", "text": "**https://example.com**", "spans": [{"text": "https://example.com", "bold": true, "link": "https://example.com"}], "plain": "https://example.com"},
+    {"name": "an address in italic", "text": "_see https://example.com_", "spans": [
+      {"text": "see ", "italic": true}, {"text": "https://example.com", "italic": true, "link": "https://example.com"}
+    ], "plain": "see https://example.com"},
+    {"name": "nothing inside code is read", "text": "`**no** https://example.com [a](https://b.com)`", "spans": [
+      {"text": "**no** https://example.com [a](https://b.com)", "code": true}
+    ], "plain": "**no** https://example.com [a](https://b.com)"},
+    {"name": "snake_case stays", "text": "rename snake_case_name and __init__ to _this_", "spans": [
+      {"text": "rename snake_case_name and __init__ to "}, {"text": "this", "italic": true}
+    ], "plain": "rename snake_case_name and __init__ to this"},
+    {"name": "stars between numbers stay", "text": "2*3*4 = 24", "spans": [{"text": "2*3*4 = 24"}], "plain": "2*3*4 = 24"},
+    {"name": "stars with spaces stay", "text": "2 * 3 * 4 and a ** b ** c", "spans": [{"text": "2 * 3 * 4 and a ** b ** c"}], "plain": "2 * 3 * 4 and a ** b ** c"},
+    {"name": "unclosed marks stay as typed", "text": "**open and *also and _too and `tick", "spans": [{"text": "**open and *also and _too and `tick"}], "plain": "**open and *also and _too and `tick"},
+    {"name": "empty marks stay", "text": "**** and `` and __", "spans": [{"text": "**** and `` and __"}], "plain": "**** and `` and __"},
+    {"name": "a mark doesn't close on the next line", "text": "**one\ntwo** and *a\nb*", "spans": [{"text": "**one\ntwo** and *a\nb*"}], "plain": "**one\ntwo** and *a\nb*"},
+    {"name": "marks on each line", "text": "**one**\n_two_", "spans": [
+      {"text": "one", "bold": true}, {"text": "\n"}, {"text": "two", "italic": true}
+    ], "plain": "one\ntwo"},
+    {"name": "a space inside the closing mark", "text": "*a * b*", "spans": [{"text": "a * b", "italic": true}], "plain": "a * b"},
+    {"name": "punctuation after a mark", "text": "*really*! (**yes**)", "spans": [
+      {"text": "really", "italic": true}, {"text": "! ("}, {"text": "yes", "bold": true}, {"text": ")"}
+    ], "plain": "really! (yes)"},
+    {"name": "a bullet star stays", "text": "* not a list\n- nor this", "spans": [{"text": "* not a list\n- nor this"}], "plain": "* not a list\n- nor this"},
+    {"name": "emoji in bold", "text": "**🎉 shipped**", "spans": [{"text": "🎉 shipped", "bold": true}], "plain": "🎉 shipped"},
+
+    {"name": "mentions are plain text", "text": "@Ann Lee can you look? cc @john_smith", "spans": [{"text": "@Ann Lee can you look? cc @john_smith"}], "plain": "@Ann Lee can you look? cc @john_smith"},
+    {"name": "a mention with a name in parentheses", "text": "@Claude (Bob) see https://example.com", "spans": [
+      {"text": "@Claude (Bob) see "}, {"text": "https://example.com", "link": "https://example.com"}
+    ], "plain": "@Claude (Bob) see https://example.com"},
+    {"name": "a mention in bold", "text": "**@John** please", "spans": [{"text": "@John", "bold": true}, {"text": " please"}], "plain": "@John please"},
+
+    {"name": "all together", "text": "@Ann the **new** [spec](https://example.com/spec) is up (www.example.com/v2), see `notes.md`.\nThanks!", "spans": [
+      {"text": "@Ann the "}, {"text": "new", "bold": true}, {"text": " "}, {"text": "spec", "link": "https://example.com/spec"},
+      {"text": " is up ("}, {"text": "www.example.com/v2", "link": "https://www.example.com/v2"}, {"text": "), see "},
+      {"text": "notes.md", "code": true}, {"text": ".\nThanks!"}
+    ], "plain": "@Ann the new spec is up (www.example.com/v2), see notes.md.\nThanks!"}
+  ]
+}

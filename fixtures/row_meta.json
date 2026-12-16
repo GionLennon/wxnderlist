@@ -1,0 +1,22 @@
+{
+  "description": "How a row's meta gives way when there isn't room beside the title (WxCore RowMeta.steps): each case lists the indicators the row shows (fixtures/row_indicators.json's names, left to right) and whether it has new comments, and the forms to try, fullest first, one step sparser each time. Only the counts and presence change (full: icon and number; icon: the icon alone; hidden). The assignee and date always show in full, so they're left out. The furthest from the star gives way first: presence, subtasks, links, comments; icons go in the same order; new comments keep their (filled) icon. The web draws the same steps with container queries on the row's width.",
+  "cases": [
+    {"name": "only an assignee and a date: nothing to give way", "shows": ["date", "assignee"], "unread": false, "steps": [{}]},
+    {"name": "subtasks and comments", "shows": ["subtasks", "comments", "date", "assignee"], "unread": false,
+     "steps": [{"subtasks": "full", "comments": "full"}, {"subtasks": "icon", "comments": "full"}, {"subtasks": "icon", "comments": "icon"},
+               {"subtasks": "hidden", "comments": "icon"}, {"subtasks": "hidden", "comments": "hidden"}]},
+    {"name": "new comments keep their icon", "shows": ["links", "comments"], "unread": true,
+     "steps": [{"links": "full", "comments": "full"}, {"links": "icon", "comments": "full"}, {"links": "icon", "comments": "icon"},
+               {"links": "hidden", "comments": "icon"}]},
+    {"name": "everything", "shows": ["here", "subtasks", "links", "comments", "date", "assignee"], "unread": false,
+     "steps": [{"here": "full", "subtasks": "full", "links": "full", "comments": "full"},
+               {"here": "icon", "subtasks": "full", "links": "full", "comments": "full"},
+               {"here": "icon", "subtasks": "icon", "links": "full", "comments": "full"},
+               {"here": "icon", "subtasks": "icon", "links": "icon", "comments": "full"},
+               {"here": "icon", "subtasks": "icon", "links": "icon", "comments": "icon"},
+               {"here": "hidden", "subtasks": "icon", "links": "icon", "comments": "icon"},
+               {"here": "hidden", "subtasks": "hidden", "links": "icon", "comments": "icon"},
+               {"here": "hidden", "subtasks": "hidden", "links": "hidden", "comments": "icon"},
+               {"here": "hidden", "subtasks": "hidden", "links": "hidden", "comments": "hidden"}]}
+  ]
+}

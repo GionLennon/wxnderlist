@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Runs Swift from Xcode's toolchain. This is the only supported way to build
+# this repo's Swift code: other toolchains on PATH (swiftly, swift.org
+# downloads) may not match the Xcode SDK and fail in confusing ways.
+#
+#   bin/swift build
+#   bin/swift test
+#   bin/swift run wx lists
+#
+# Runs inside core/ unless you pass --package-path yourself.
+set -euo pipefail
+
+if ! command -v xcrun >/dev/null 2>&1; then
+  echo "bin/swift: xcrun not found. Install Xcode and run: xcode-select -s /Applications/Xcode.app" >&2
+  exit 1
+fi
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+for arg in "$@"; do
+  if [[ "$arg" == "--package-path" ]]; then
+    exec xcrun swift "$@"
+  fi
+done
+
+if [[ $# -gt 0 && "$1" != "--version" ]]; then
+  subcommand="$1"
+  shift
+  exec xcrun swift "$subcommand" --package-path "$root/core" "$@"
+fi
+
+exec xcrun swift "$@"

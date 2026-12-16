@@ -1,0 +1,254 @@
+#!/usr/bin/env python3
+"""The website's pictures of the apps (site/public/shots/, the homepage and its link preview).
+
+The Mac app's windows come from the same demo account as the App Store's iPhone screenshots
+(Robin Hale; bin/app-store-screenshots seeds it): this seeds it on this checkout's test server,
+then launches the Mac app with its snapshot automation (as bin/mac-check does) for each window,
+in light and dark, and draws each window at 2× with rounded corners and a shadow. The iPhone's
+pictures are the App Store set (.build/app-store-screenshots/6.9: run bin/app-store-screenshots first), made smaller, and one more of
+its own: Robin's agent, Claude (seed_agent: only here, so the App Store's pictures stay as they
+are), taken on the App Store script's 6.9-inch simulator in the same way. The App Store set is
+light only, so the iPhone pass also takes every one of the page's iPhone screens in dark (Robin's
+appearance set to dark, the simulator too), into OUT: the App Store's own pictures are never touched.
+
+    bin/site-screenshots           seed, the Mac windows, the iPhone's Agents picture, the web files, the link preview
+    bin/site-screenshots mac       only the Mac windows (already seeded)
+    bin/site-screenshots iphone    only the iPhone's Agents picture and the dark iPhone screens (already seeded)
+    bin/site-screenshots web       only the web files from the pictures already made (no app)
+
+Needs: bin/test-server start, make mac, make ios (for iphone), bin/swift build --product wx; cwebp and
+magick (Homebrew: webp, imagemagick); Google Chrome for the link preview (site/public/og-home.html).
+The Mac app's own pictures (before the corners and shadow) go to <bin/test-server out>/site-screenshots.
+"""
+import importlib.machinery, importlib.util, os, shutil, subprocess, sys, tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+APP = os.path.join(ROOT, "mac/.build/Build/Products/Debug/Wxnderlist.app/Contents/MacOS/Wxnderlist")
+SITE_SHOTS = os.path.join(ROOT, "site/public/shots")
+IPHONE = os.path.join(ROOT, ".build/app-store-screenshots/6.9")
+
+# The App Store script: its demo account (seed) and its wx CLI profiles.
+_loader = importlib.machinery.SourceFileLoader("app_store_screenshots", os.path.join(ROOT, "bin/app-store-screenshots"))
+store = importlib.util.module_from_spec(importlib.util.spec_from_loader(_loader.name, _loader))
+_loader.exec_module(store)
+
+# Where the app's own pictures go; WX_SITE_SHOTS_OUT points `web` at them without a test server.
+OUT = os.environ.get("WX_SITE_SHOTS_OUT") or os.path.join(store.test_server("out"), "site-screenshots")
+
+# The Mac windows: (name, list or smart list shown, the to-do open beside it or None, extra steps, theme).
+# Each window is 1180×760 points with the sidebar 230 wide; the detail opens on the right.
+MAC = [
+    ("mac-home", store.HOME, None, "", "Classic"),
+    ("mac-todo", store.HOME, "Repaint the hallway", "", "Classic"),
+    ("mac-today", "today", None, "group:list; wait:400", "Classic"),
+    ("mac-trip", store.TRIP, "Book the flat in Alfama", "", "Mint"),
+    ("mac-agents", "agents", "Find the old pricing links", "", "Classic"),
+]
+SIZE = (1180, 760)
+
+# The iPhone's App Store pictures used on the page (the 6.9-inch set), and the width they're made at.
+IPHONE_SHOTS = ["01-lists", "02-shared-list", "03-todo-page", "04-today", "05-trip", "06-sharing"]
+IPHONE_WIDTH = 660
+# A smaller copy of each Mac window for phones and 1× screens (still 2× on a phone). Nothing
+# between: a Retina Mac always gets the full 2× picture.
+MAC_SMALLER = (1000,)
+
+# The iPhone's own pictures (not in the App Store set): (name, route, theme), as the App Store script's SCREENS.
+IPHONE_OWN = [("iphone-agents", "task:Find the old pricing links", "Classic")]
+
+# Robin's agent, in the Website relaunch list (shared with Lena): one to-do it's working on
+# (open in the pictures), another it's started, two waiting. No due dates and no stars, so
+# Today and the other windows are as they were.
+AGENT = "Claude"
+AGENT_WORK = "Find the old pricing links"
+
+
+def run(*args, **kw):
+    r = subprocess.run(args, capture_output=True, text=True, **kw)
+    if r.returncode != 0:
+        raise SystemExit(f"command failed: {' '.join(args)}\n{r.stdout}\n{r.stderr}")
+    return r.stdout
+
+
+def seed_agent():
+    """Claude, Robin's agent, at work in the Website relaunch (after store.seed, which leaves agents be)."""
+    for line in store.wx("robin", "agent", "list").splitlines():
+        parts = line.split(None, 1)
+        if len(parts) == 2 and parts[1].split("  ")[0] == AGENT:
+            store.wx("robin", "agent", "delete", parts[0])
+    store.wx("robin", "agent", "create", AGENT, "--for", "claude", "--agent-profile", "claude")
+    store.wx("robin", "agent", "invite", "claude", store.LAUNCH)
+    for title in [AGENT_WORK, "Draft the launch FAQ",
+                  "Write alt text for screenshots", "Spell-check every page"]:
+        store.add(store.LAUNCH, title, "--assign", AGENT)
+    store.wx("claude", "comment", "add", AGENT_WORK,
+             "On it. I'll search the site and the help pages, and list each link here with where it should point now.")
+    store.wx("claude", "page", "write", AGENT_WORK, "--text",
+             "Links to the old pricing page, and where each should point now.\n"
+             "[x] Search the site\n[x] Search the help pages\n[ ] Search the blog\n[ ] List each link with its new address")
+    store.wx("robin", "comment", "add", AGENT_WORK, "@Claude the blog too, please.")
+    store.wx("claude", "comment", "add", AGENT_WORK, "Will do. Found 14 so far. On to the blog.")
+    store.wx("claude", "comment", "add", "Draft the launch FAQ", "On it. Reading last month's support emails first.")
+    for p in store.PEOPLE + ["claude"]:
+        store.wx(p, "sync")
+
+
+def mac_window(name, select, task, steps, theme, appearance):
+    """One launch of the Mac app, signed in as Robin, drawing its window to OUT/<name>-<appearance>.png."""
+    store.wx("robin", "set", "appearance", appearance)
+    store.wx("robin", "set", "theme", theme)
+    # The Agents smart list only in its own window: the others look as they did before Claude.
+    store.wx("robin", "set", "smart_list.agents", "show" if select == "agents" else "hide")
+    path = os.path.join(OUT, f"{name}-{appearance}.png")
+    report = os.path.join(OUT, f"{name}-{appearance}.json")
+    for p in (path, report):
+        if os.path.exists(p):
+            os.remove(p)
+    home = tempfile.mkdtemp(prefix=f"wx-site-{name}-")
+    actions = [f"windowWidth:{SIZE[0]}", "sidebarWidth:230", "wait:1500"]
+    if task:
+        actions += [f"select:{task}", "wait:1200", "detailWidth:400", "wait:600"]
+    if steps:
+        actions.append(steps)
+    actions.append("wait:1200")
+    env = {**os.environ, "WX_APP_HOME": home, "WX_SIGN_IN_EMAIL": store.ROBIN[0], "WX_SERVER_URL": store.SERVER,
+           "WX_SNAPSHOT": path, "WX_SNAPSHOT_SELECT": select, "WX_SNAPSHOT_ACTIONS": "; ".join(actions),
+           "WX_SNAPSHOT_REPORT": report}
+    done = subprocess.run([APP, "-ApplePersistenceIgnoreState", "YES"], env=env, capture_output=True, text=True, timeout=180)
+    shutil.rmtree(home, ignore_errors=True)
+    if not os.path.exists(path):
+        raise SystemExit(f"{name} ({appearance}): no picture; the app's log ends:\n" + "\n".join((done.stdout + done.stderr).splitlines()[-5:]))
+    return path
+
+
+def framed(src, dest, dark):
+    """The window as macOS draws it on a desktop: rounded corners (26 points, at 2×), a hairline
+    edge, and a soft shadow, on a transparent ground."""
+    w, h = (int(x) for x in run("magick", "identify", "-format", "%w %h", src).split())
+    r = 52
+    edge = "rgba(255,255,255,0.16)" if dark else "rgba(0,0,0,0.18)"
+    run("magick", src,
+        "(", "-size", f"{w}x{h}", "xc:none", "-fill", "white", "-draw", f"roundrectangle 0,0 {w - 1},{h - 1} {r},{r}", ")",
+        "-alpha", "set", "-compose", "DstIn", "-composite", "-compose", "Over",
+        "-fill", "none", "-stroke", edge, "-strokewidth", "2", "-draw", f"roundrectangle 1,1 {w - 2},{h - 2} {r - 1},{r - 1}",
+        "(", "+clone", "-background", "black", "-shadow", "16x22+0+12", ")", "+swap",
+        "-background", "none", "-layers", "merge", "+repage", dest)
+
+
+def webp(src, dest, width=None, quality=80, lossless=False):
+    if lossless:
+        args = ["cwebp", "-quiet", "-lossless", "-z", "9"]
+    else:
+        args = ["cwebp", "-quiet", "-q", str(quality), "-m", "6", "-alpha_q", "90", "-sharp_yuv"]
+    if width:
+        args += ["-resize", str(width), "0"]
+    run(*args, src, "-o", dest)
+
+
+def mac():
+    if not os.path.exists(APP):
+        raise SystemExit(f"no app at {APP}: run make mac first")
+    os.makedirs(OUT, exist_ok=True)
+    try:
+        for name, select, task, steps, theme in MAC:
+            for appearance in ("light", "dark"):
+                mac_window(name, select, task, steps, theme, appearance)
+                print(f"  {name}-{appearance}.png")
+    finally:
+        store.wx("robin", "set", "appearance", "light")
+        store.wx("robin", "set", "theme", "Classic")
+        store.wx("robin", "set", "smart_list.agents", "auto")
+
+
+def iphone_dark():
+    """The page's iPhone screens in dark: the App Store's (same routes and themes, Mint for the
+    trip) and the iPhone's own, each to OUT/<name>-dark.png."""
+    screens = [s for s in store.SCREENS if s[0] in IPHONE_SHOTS] + IPHONE_OWN
+    return [(f"{name}-dark", route, theme) for name, route, theme in screens]
+
+
+def iphone():
+    """The iPhone's own pictures, then every iPhone screen on the page in dark, on the App Store
+    script's 6.9-inch simulator (make ios first)."""
+    store.shots("6.9", screens=IPHONE_OWN, out=OUT)
+    # The Agents smart list hidden, as when the App Store set was taken (before Claude): the
+    # dark home screen matches the light one.
+    store.wx("robin", "set", "smart_list.agents", "hide")
+    store.wx("robin", "set", "appearance", "dark")
+    store.wx("robin", "sync")
+    try:
+        store.shots("6.9", screens=iphone_dark(), out=OUT, appearance="dark")
+    finally:
+        store.wx("robin", "set", "appearance", "light")
+        store.wx("robin", "set", "smart_list.agents", "auto")
+
+
+def web():
+    """The page's files: each Mac window framed, then WebP at its full 2× (the page shows it up to
+    about 950 points wide, so anything smaller looks soft on a Retina screen) and at MAC_SMALLER
+    widths for smaller screens. The full ones are lossless (sharper, and smaller than quality 90 for
+app screens); the smaller ones quality 80;
+    the iPhone's at IPHONE_WIDTH, light (the App Store set and OUT) and dark (OUT). Then the link preview."""
+    os.makedirs(SITE_SHOTS, exist_ok=True)
+    work = tempfile.mkdtemp(prefix="wx-site-web-")
+    for name, *_ in MAC:
+        for appearance in ("light", "dark"):
+            src = os.path.join(OUT, f"{name}-{appearance}.png")
+            if not os.path.exists(src):
+                raise SystemExit(f"no {src}: run bin/site-screenshots mac first")
+            png = os.path.join(work, f"{name}-{appearance}.png")
+            framed(src, png, appearance == "dark")
+            webp(png, os.path.join(SITE_SHOTS, f"{name}-{appearance}.webp"), lossless=True)
+            for w in MAC_SMALLER:
+                webp(png, os.path.join(SITE_SHOTS, f"{name}-{appearance}-{w}.webp"), width=w)
+    for name in IPHONE_SHOTS:
+        webp(os.path.join(IPHONE, f"{name}.png"), os.path.join(SITE_SHOTS, f"iphone-{name[3:]}.webp"), width=IPHONE_WIDTH)
+    for name, *_ in IPHONE_OWN:
+        src = os.path.join(OUT, f"{name}.png")
+        if not os.path.exists(src):
+            raise SystemExit(f"no {src}: run bin/site-screenshots iphone first")
+        webp(src, os.path.join(SITE_SHOTS, f"{name}.webp"), width=IPHONE_WIDTH)
+    for name, *_ in iphone_dark():
+        src = os.path.join(OUT, f"{name}.png")
+        if not os.path.exists(src):
+            raise SystemExit(f"no {src}: run bin/site-screenshots iphone first")
+        base = name[:-len("-dark")]
+        page = base if base.startswith("iphone-") else f"iphone-{base[3:]}"
+        webp(src, os.path.join(SITE_SHOTS, f"{page}-dark.webp"), width=IPHONE_WIDTH)
+    shutil.rmtree(work, ignore_errors=True)
+    og()
+
+
+def og():
+    """site/public/og-home.png (1200×630) from og-home.html, drawn by headless Chrome at 1×, then
+    squeezed (pngquant) to stay small."""
+    chrome = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+    page = os.path.join(ROOT, "site/public/og-home.html")
+    raw = os.path.join(OUT, "og-home-raw.png")
+    run(chrome, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--force-device-scale-factor=1",
+        "--window-size=1200,630", "--force-prefers-color-scheme=light", f"--screenshot={raw}", "file://" + page)
+    dest = os.path.join(ROOT, "site/public/og-home.png")
+    run("pngquant", "--force", "--quality", "70-92", "--speed", "1", "--output", dest, raw)
+    print(f"  og-home.png ({os.path.getsize(dest) // 1024} KB)")
+
+
+def main():
+    sys.stdout.reconfigure(line_buffering=True)
+    what = sys.argv[1] if len(sys.argv) > 1 else "all"
+    if what == "all":
+        print(f"seeding the demo account on {store.SERVER}")
+        store.seed()
+        seed_agent()
+    if what in ("all", "mac"):
+        print("the Mac windows:")
+        mac()
+    if what in ("all", "iphone"):
+        print("the iPhone's pictures:")
+        iphone()
+    if what in ("all", "mac", "iphone", "web"):
+        print("the web files:")
+        web()
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,24 @@
+#!/bin/sh
+# Sends a test email from a server on Fly (ours: wx-staging), so we can check email works on demand.
+#
+#   bin/staging-test-email -a APP you@example.com      (or WX_FLY_APP=APP; there's no default app)
+#
+# It prints whether Cloudflare (or whichever email service is set) took the email,
+# and why not if it didn't. Wakes the server first if it's asleep.
+set -e
+
+app="${WX_FLY_APP:-}"
+if [ "${1:-}" = "-a" ]; then app="${2:-}"; shift; [ $# -gt 0 ] && shift; fi
+to="${1:-}"
+# Only plain email characters: the address ends up inside a remote command.
+if ! printf '%s' "$to" | grep -Eq '^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+$'; then
+  echo "usage: bin/staging-test-email -a APP you@example.com" >&2
+  exit 1
+fi
+if ! printf '%s' "$app" | grep -Eq '^[a-z0-9-]+$'; then
+  echo "usage: bin/staging-test-email -a APP you@example.com (APP: the Fly app)" >&2
+  exit 1
+fi
+
+curl -s -o /dev/null "https://$app.fly.dev/_health" || true
+fly ssh console -a "$app" -C "/app/bin/wxnderlist rpc 'Wx.Release.send_test_email(\"$to\")'"

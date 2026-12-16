@@ -1,0 +1,220 @@
+import CoreTransferable
+import SwiftUI
+import UIKit
+import WxCore
+
+/// A list as plain text (`Store.listAsText`: the title, then a line per open
+/// to-do with its checklist), made only when it's copied or shared.
+nonisolated struct ListText: Transferable, Sendable {
+    let listID: String
+    let store: Store
+
+    var text: String { (try? store.listAsText(listID)) ?? "" }
+
+    static var transferRepresentation: some TransferRepresentation {
+        ProxyRepresentation(exporting: { (item: ListText) in item.text })
+    }
+}
+
+/// A list's "Copy as Text" and "Share as Text…", for its menus.
+struct ListTextButtons: View {
+    @Environment(Session.self) var session
+    let list: ListRecord
+
+    var body: some View {
+        let item = ListText(listID: list.id, store: session.store)
+        Button {
+            UIPasteboard.general.string = item.text
+            session.showToast("Copied “\(list.displayName)”")
+        } label: { Label("Copy as Text", systemImage: "doc.on.doc") }
+        ShareLink(item: item, preview: SharePreview(list.displayName)) {
+            Label("Share as Text…", systemImage: "square.and.arrow.up")
+        }
+    }
+}
+
+/// "Move to…" a to-do's other lists, as in the detail's ⋯ menu. Its own view,
+/// so the lists are read when the menu shows, not with every row.
+struct MoveToListMenu: View {
+    @Environment(Session.self) var session
+    let taskID: String
+    let listID: String
+
+    var body: some View {
+        Menu {
+            ForEach(((try? session.store.lists()) ?? []).filter { $0.id != listID }, id: \.id) { l in
+                Button(l.displayName) {
+                    let id = taskID, to = l.id
+                    session.perform { try await $0.moveTask(id, toList: to) }
+                }
+            }
+        } label: { Label("Move to…", systemImage: "arrow.right") }
+    }
+}
+
+/// Delete List…, Leave List… or Leave Folder… for a list (WxCore `ListLeaving`), asked first in
+/// the Mac's words (its `deleteOrLeave`). Made from the store each time it's shown, so the alert
+/// says what a fresh launch would (a rename from elsewhere shows in its title at once).
+struct ListLeaveAsk {
+    let title: String
+    let message: String
+    let button: String
+    let write: @Sendable (SyncEngine) async throws -> Void
+
+    static func make(_ session: Session, listID: String) -> ListLeaveAsk? {
+        guard let l = session.list(listID) else { return nil }
+        let members = (try? session.store.memberships(ofList: l.id)) ?? []
+        let folderMembers = l.sharedFolderID.flatMap { try? session.store.memberships(ofFolder: $0) } ?? []
+        switch ListLeaving.choice(me: session.me, list: l, listMemberships: members, folderMemberships: folderMembers) {
+        case .delete?:
+            let id = l.id
+            return .init(title: "Delete “\(l.displayName)”?", message: "Its to-dos are deleted for everyone on the list.", button: "Delete") { try await $0.deleteList(id) }
+        case .leaveList(let id)?:
+            return .init(title: "Leave “\(l.displayName)”?", message: "You can only come back if someone invites you again.", button: "Leave") { try await $0.removeMembership(id) }
+        case .leaveFolder(let id, let folderID)?:
+            let folder = ((try? session.store.sidebar()) ?? []).compactMap { if case .sharedFolder(let f, _, _) = $0, f.id == folderID { f.title } else { nil } }.first ?? ""
+            return .init(title: "Leave the folder “\(folder)”?",
+                         message: "“\(l.displayName)” is yours through the shared folder, so you leave the folder and lose access to every list in it.",
+                         button: "Leave") { try await $0.removeFolderMembership(id) }
+        case nil:
+            return nil
+        }
+    }
+}
+
+/// The open view, for its ⋯ menu (WxCore `ListMenu`): a list or a smart list.
+extension TaskSelection {
+    @MainActor func menuSubject(_ session: Session) -> ListMenu.Subject? {
+        switch self {
+        case .list(let id):
+            guard let l = session.list(id) else { return nil }
+            let leaving = ListLeaving.choice(me: session.me, list: l, listMemberships: (try? session.store.memberships(ofList: l.id)) ?? [],
+                                             folderMemberships: l.sharedFolderID.flatMap { try? session.store.memberships(ofFolder: $0) } ?? [])
+            return .list(inbox: l.isInbox, leaving: leaving)
+        case .smart(let kind):
+            return .smart(kind)
+        }
+    }
+
+    /// The key its Group By pick is kept under (`Session.groupings`).
+    var groupingKey: String {
+        switch self {
+        case .list(let id): "list:" + id
+        case .smart(let kind): "smart:" + kind.rawValue
+        }
+    }
+
+    var smartKind: Store.SmartList? { if case .smart(let kind) = self { kind } else { nil } }
+}
+
+/// The filter pills' row: drawn only when there's something to filter (ItemFilter.bar has pills:
+/// the list has tags, or more than one kind of item), and in Agents for its switcher.
+enum PillRow {
+    @MainActor static func bar(_ session: Session, selection: TaskSelection) -> ItemFilter.Bar? {
+        guard case .list(let id) = selection, session.list(id) != nil else { return nil }
+        let bar = ItemFilter.bar(for: (try? session.store.tasks(inList: id)) ?? [], chosen: session.itemFilters[id] ?? .all, store: session.store)
+        return bar.pills.isEmpty ? nil : bar
+    }
+
+    @MainActor static func shows(_ session: Session, selection: TaskSelection) -> Bool {
+        selection.smartKind == .agents || bar(session, selection: selection) != nil
+    }
+}
+
+/// A list's ⋯: one menu, the Mac's items (WxCore `ListMenu`): Group By and Sort By; Show History
+/// and Share…; Copy as Text and Share as Text…; Delete or Leave (asked first). Its label is the
+/// bar's 48 glass circle, as a to-do's ⋯ is.
+struct ListOptionsMenu: View {
+    @Environment(Session.self) var session
+    let selection: TaskSelection
+    let swatch: Swatch
+
+    var body: some View {
+        let _ = session.version
+        Menu {
+            let sections = selection.menuSubject(session).map(ListMenu.sections) ?? []
+            ForEach(Array(sections.enumerated()), id: \.offset) { _, section in
+                Section { ForEach(Array(section.enumerated()), id: \.offset) { _, item in self.item(item) } }
+            }
+        } label: { DetailControl(symbol: "ellipsis", swatch: swatch) }
+        .buttonStyle(PressScale())
+        .accessibilityLabel("List options")
+        .accessibilityIdentifier("list-menu")
+    }
+
+    @ViewBuilder func item(_ item: ListMenu.Item) -> some View {
+        switch item {
+        case .groupBy:
+            let smart = selection.smartKind
+            let key = selection.groupingKey
+            Menu {
+                Picker(item.title, selection: Binding(get: { Grouping.applied(session.groupings[key], smart: smart) },
+                                                      set: { session.groupings[key] = $0; session.version += 1 })) {
+                    ForEach(Grouping.choices(smart: smart), id: \.self) { Text($0.label).tag($0) }
+                }
+            } label: { Label(item.title, systemImage: item.symbol) }
+        case .sortBy:
+            if case .list(let id) = selection {
+                let inbox = session.list(id)?.isInbox == true
+                Menu {
+                    Picker(item.title, selection: Binding(
+                        get: { ListMenu.checkedSort(((try? session.store.preference(forList: id)) ?? nil)?.sort, inbox: inbox) },
+                        set: { sort in session.perform { try await $0.setSort(listID: id, sort) } })) {
+                        // The iPhone's words in sentence case, as its Settings and pickers write them.
+                        ForEach(ListMenu.sortChoices(inbox: inbox), id: \.value) { Text(Self.sentence($0.title)).tag($0.value) }
+                    }
+                } label: { Label(item.title, systemImage: item.symbol) }
+            }
+        case .showHistory:
+            if case .list(let id) = selection { Button { session.showListHistory = id } label: { Label(item.title, systemImage: item.symbol) } }
+        case .share:
+            if case .list(let id) = selection { Button { session.sharing = .list(id) } label: { Label(item.title, systemImage: item.symbol) } }
+        case .copyAsText:
+            // Copy as Text and Share as Text… are ListTextButtons, as the sidebar's menu has them.
+            if case .list(let id) = selection, let l = session.list(id) { ListTextButtons(list: l) }
+        case .shareAsText:
+            EmptyView()
+        case .leave:
+            if case .list(let id) = selection {
+                Button(role: .destructive) { session.askingToLeave = id } label: { Label(item.title, systemImage: item.symbol) }
+            }
+        }
+    }
+
+    /// "Shared Order" → "Shared order".
+    static func sentence(_ title: String) -> String {
+        guard let space = title.firstIndex(of: " ") else { return title }
+        return String(title[..<space]) + title[space...].lowercased()
+    }
+}
+
+/// The ⋯ menu's Delete or Leave, asked: an alert with the Mac's title, message and buttons
+/// (ListLeaveAsk), showing while `Session.askingToLeave` is the list on screen. Yes writes it and
+/// goes back to the lists.
+struct LeaveListPrompt: ViewModifier {
+    @Environment(Session.self) var session
+    let selection: TaskSelection
+
+    func body(content: Content) -> some View {
+        let _ = session.version  // a rename from elsewhere redraws the ask
+        // The words for the list on screen, asked or not: the alert's view is there before it's
+        // asked (presenting from a view made at that moment fails while the ⋯ menu is closing).
+        let onScreen: String? = { if case .list(let id) = selection { id } else { nil } }()
+        let words = onScreen.flatMap { ListLeaveAsk.make(session, listID: $0) }
+        let ask = session.askingToLeave != nil && session.askingToLeave == onScreen ? words : nil
+        // A presented alert keeps the words it opened with, so the alert hangs off a view named by them:
+        // when a rename changes them, it is presented again with the new ones, as a fresh launch draws it.
+        content.background {
+            Color.clear
+                .alert(ask?.title ?? "", isPresented: Binding(get: { ask != nil }, set: { if !$0 { session.askingToLeave = nil } }), presenting: ask) { ask in
+                    Button(ask.button, role: .destructive) {
+                        session.askingToLeave = nil
+                        session.perform(ask.write)
+                        session.path = []
+                    }
+                    Button("Cancel", role: .cancel) { session.askingToLeave = nil }
+                } message: { ask in Text(ask.message) }
+                .id(words.map { $0.title + $0.message + $0.button })
+        }
+    }
+}

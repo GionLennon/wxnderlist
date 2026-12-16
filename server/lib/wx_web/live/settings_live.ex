@@ -1,0 +1,558 @@
+defmodule WxWeb.SettingsLive do
+  @moduledoc """
+  Settings on the web, all but Agents (`AgentsLive`), People and This Server (`PeopleLive`). Each
+  section is an address (`WxWeb.SettingsPage`); `/app/settings` is the first one, Account.
+
+  What isn't in the database (a new sign-in link, a new calendar link, what just happened) belongs
+  to the section it's in, and goes when you leave it.
+  """
+
+  use WxWeb, :live_view
+  alias Wx.Web
+  alias WxWeb.SettingsPage
+
+  @smart ~w(assigned starred today tomorrow agents all completed)
+  # Imports from other apps are read into memory; a backup isn't (Wx.Backup).
+  @max_import 500_000_000
+
+  @impl true
+  def mount(_params, _session, socket) do
+    # Like the app page: anything of the user's that changes elsewhere reloads this one.
+    if connected?(socket), do: Phoenix.PubSub.subscribe(Wx.PubSub, Wx.Api.Broadcast.topic(socket.assigns.current_user.id))
+
+    {:ok,
+     socket
+     |> assign(epoch: 0, section: nil, device_id: Wx.Security.device_id(socket.assigns.token))
+     |> forget()
+     |> allow_upload(:wunderlist, accept: ~w(.json .csv .wxbackup .zip), max_entries: 20, max_file_size: Wx.Backup.max_upload())
+     |> assign(import_source: "todoist")
+     # The tip jar (docs/tip-jar.md); Stripe sends people back with ?thanks=1.
+     |> assign(tip_jar: Wx.TipJar.config(), thanks: false)
+     |> allow_upload(:picture, accept: ~w(.jpg .jpeg .png .heic .webp), max_entries: 1, max_file_size: Wx.Accounts.avatar_bytes(), external: &presign/2, auto_upload: true, progress: &progress/3)
+     |> load()}
+  end
+
+  # What the section that was open showed only there.
+  defp forget(socket), do: assign(socket, calendar_url: nil, message: nil, confirm_delete: nil, delete_problem: nil, delete_dev_code: nil, device: nil, device_problem: nil, email_note: nil, email_link: nil)
+
+  defp load(socket) do
+    user = Wx.Repo.get!(Wx.User, socket.assigns.current_user.id)
+    settings = Map.new(Wx.Setting.allowed(), fn {key, _} -> {key, Web.setting(user, key, Wx.Setting.default(key))} end)
+    # Never chose an appearance: an older dark theme stays dark.
+    settings = Map.put(settings, "appearance", Web.setting(user, "appearance", Wx.Theme.default_appearance(settings["theme"])))
+    # An older theme's name shows as the theme it became.
+    settings = Map.update!(settings, "theme", &Wx.Theme.get(&1).name)
+    assign(socket, user: user, settings: settings, has_calendar: Wx.McpUrls.has_calendar?(user),
+      nav: SettingsPage.nav(user),
+      emails: Wx.UserEmails.list(user), email_max: Wx.UserEmails.max(),
+      devices: Wx.Security.devices(user), events: Wx.Security.events(user, 50), blocks: Wx.Blocks.list(user))
+  end
+
+  @impl true
+  def handle_params(params, _uri, %{assigns: %{live_action: action}} = socket) do
+    section = if action == :index, do: :account, else: action
+    socket = load(socket)
+
+    cond do
+      # Stripe sends people back to /app/settings?thanks=1 (docs/tip-jar.md).
+      action == :index and params["thanks"] == "1" and SettingsPage.has?(socket.assigns.nav, :tip_jar) ->
+        {:noreply, push_patch(socket, to: SettingsPage.path(:tip_jar) <> "?thanks=1", replace: true)}
+
+      not SettingsPage.has?(socket.assigns.nav, section) ->
+        {:noreply, push_patch(socket, to: "/app/settings", replace: true)}
+
+      true ->
+        socket = if section == socket.assigns.section, do: socket, else: socket |> forget() |> drop_files()
+        {:noreply, assign(socket, section: section, screen: if(action == :index, do: "list", else: "detail"), thanks: params["thanks"] == "1", page_title: "#{SettingsPage.name(section)} · Settings")}
+    end
+  end
+
+  # Files chosen for an import that wasn't started.
+  defp drop_files(socket), do: Enum.reduce(socket.assigns.uploads.wunderlist.entries, socket, &cancel_upload(&2, :wunderlist, &1.ref))
+
+  @impl true
+  def handle_info({:wx_change, _}, socket), do: {:noreply, socket |> load() |> drop_used_device()}
+  def handle_info({:device_expired, link}, %{assigns: %{device: %{link: link}}} = socket), do: {:noreply, assign(socket, device: nil)}
+  def handle_info(_, socket), do: {:noreply, socket}
+
+  # The device signed in (it's in the list below now): the link and code did their work.
+  defp drop_used_device(%{assigns: %{device: %{link: link}}} = socket) do
+    if Wx.SignIn.link_live?(link |> String.split("/") |> List.last()), do: socket, else: assign(socket, device: nil)
+  end
+
+  defp drop_used_device(socket), do: socket
+
+  defp put_setting(user, key, value) do
+    case Wx.Repo.get_by(Wx.Setting, user_id: user.id, key: key) do
+      nil -> Web.api(user, "POST", "settings", %{"id" => Web.new_id(), "key" => key, "value" => value})
+      s -> Web.update(user, Wx.Setting, "settings", s.id, %{"value" => value})
+    end
+  end
+
+  @impl true
+  def handle_event("set", %{"key" => key, "value" => value}, socket) do
+    user = socket.assigns.current_user
+
+    # Choosing a theme keeps the font on screen (Wx.Theme.settings_to_choose).
+    writes =
+      if key == "theme",
+        do: Wx.Theme.settings_to_choose(Web.setting(user, "theme", nil), Web.setting(user, "font", nil), value),
+        else: [{key, value}]
+
+    result = Enum.reduce_while(writes, {:ok, nil}, fn {k, v}, _ -> if match?({:error, _}, r = put_setting(user, k, v)), do: {:halt, r}, else: {:cont, r} end)
+
+    # A failed write: redraw the controls (a new epoch) so a clicked value doesn't stick.
+    socket = if match?({:error, _}, result), do: assign(socket, epoch: socket.assigns.epoch + 1), else: socket
+    {:noreply, socket |> assign(message: elem_message(result)) |> load()}
+  end
+
+  def handle_event("rename", %{"name" => name}, socket) do
+    # The current revision: the user row is bumped by every change to their lists.
+    user = Wx.Repo.get!(Wx.User, socket.assigns.current_user.id)
+    result = Web.api(user, "PUT", "users/#{user.id}", %{"revision" => user.revision, "name" => String.trim(name)})
+    {:noreply, socket |> assign(message: elem_message(result, "Saved.")) |> load()}
+  end
+
+  # Blocked people (docs/features.md, Report and block): unblocking lets their invitations through again.
+  def handle_event("unblock", %{"id" => id}, socket) do
+    user = socket.assigns.current_user
+
+    result =
+      case Enum.find(socket.assigns.blocks, &(&1.id == id)) do
+        nil -> {:error, "That's gone."}
+        block -> Web.api(user, "DELETE", "blocks/#{id}", %{"revision" => block.revision})
+      end
+
+    {:noreply, socket |> assign(message: elem_message(result)) |> load()}
+  end
+
+  def handle_event("revoke_device", %{"id" => id}, socket) do
+    Wx.Security.revoke_device(socket.assigns.current_user, id)
+    {:noreply, load(socket)}
+  end
+
+  def handle_event("validate_import", params, socket), do: {:noreply, assign(socket, import_source: params["source"] || socket.assigns.import_source)}
+
+  def handle_event("import", params, socket) do
+    user = socket.assigns.current_user
+    source = params["source"] || socket.assigns.import_source
+
+    # A backup is restored straight from the uploaded file on disk (it can be
+    # gigabytes); other imports are read into memory, so they stay smaller.
+    first = List.first(socket.assigns.uploads.wunderlist.entries)
+
+    files =
+      consume_uploaded_entries(socket, :wunderlist, fn %{path: path}, entry ->
+        cond do
+          source == "wxnderlist" and entry.ref == first.ref -> {:ok, %{"name" => entry.client_name, "restored" => Wx.Backup.restore(user, path)}}
+          source == "wxnderlist" -> {:ok, %{"name" => entry.client_name}}
+          entry.client_size > @max_import -> {:ok, %{"name" => entry.client_name, "too_large" => true}}
+          true -> {:ok, %{"name" => entry.client_name, "content" => File.read!(path)}}
+        end
+      end)
+
+    result =
+      cond do
+        files == [] ->
+          {:error, 422, %{message: "Choose the exported file first."}}
+
+        source == "wxnderlist" ->
+          case Enum.find_value(files, & &1["restored"]) do
+            {:ok, counts} ->
+              {:ok, %{restored: counts}}
+
+            error ->
+              error
+          end
+
+        Enum.any?(files, & &1["too_large"]) ->
+          {:error, 413, %{message: "Imports can be up to #{div(@max_import, 1_000_000)} MB."}}
+
+        source == "wunderlist" ->
+          case Jason.decode(hd(files)["content"]) do
+            {:ok, backup} -> Wx.Api.Router.call("POST", "import/wunderlist", backup, user)
+            _ -> {:error, 422, %{message: "That isn't a JSON file."}}
+          end
+
+        true ->
+          Wx.Api.Router.call("POST", "import/#{source}", %{"files" => files}, user)
+      end
+
+    message =
+      case result do
+        {:ok, %{restored: r}} -> "Restored #{r[:lists] || 0} lists, #{r[:tasks] || 0} to-dos, #{r[:notes] || 0} notes, #{r[:comments] || 0} comments and #{r[:files] || 0} files.#{r[:note] && " " <> r[:note]}"
+        {:ok, %{lists: l, tasks: t} = r} ->
+          "Imported #{l} list#{if l == 1, do: "", else: "s"} and #{t} to-do#{if t == 1, do: "", else: "s"}." <>
+            if((r[:skipped] || 0) > 0, do: " #{r.skipped} couldn't be added (there may be too many).", else: "")
+        {:error, _, %{message: m}} -> m
+        _ -> "That import didn't work."
+      end
+
+    {:noreply, assign(socket, message: message)}
+  end
+
+  def handle_event("calendar_url", _, socket) do
+    {:ok, %{url: url}} = Wx.McpUrls.rotate_calendar(socket.assigns.current_user)
+    {:noreply, socket |> assign(calendar_url: url) |> load()}
+  end
+
+  def handle_event("calendar_off", _, socket) do
+    Wx.McpUrls.revoke_calendar(socket.assigns.current_user)
+    {:noreply, socket |> assign(calendar_url: nil) |> load()}
+  end
+
+  # More emails (Wx.UserEmails): a link goes to the new address; opening it adds it.
+  def handle_event("add_email", %{"email" => email}, socket) do
+    user = socket.assigns.user
+
+    case Wx.Api.Router.call("POST", "users/#{user.id}/emails", %{"email" => email}, user) do
+      {:ok, %{email: address, link: link}} ->
+        {:noreply, assign(socket, email_note: "We sent a link to #{address}. Open it to add it to your account (it works for a day).", email_link: link)}
+
+      {:error, _, %{message: message}} ->
+        {:noreply, assign(socket, email_note: message, email_link: nil)}
+
+      {:error, _, _} ->
+        {:noreply, assign(socket, email_note: "Couldn't add that email. Try again.", email_link: nil)}
+    end
+  end
+
+  def handle_event("remove_email", %{"email" => email}, socket) do
+    user = socket.assigns.user
+
+    case Wx.Api.Router.call("DELETE", "users/#{user.id}/emails", %{"email" => email}, user) do
+      {:ok, _} -> {:noreply, socket |> assign(email_note: "#{email} is off your account.", email_link: nil) |> load()}
+      {:error, _, %{message: message}} -> {:noreply, assign(socket, email_note: message, email_link: nil)}
+      {:error, _, _} -> {:noreply, assign(socket, email_note: "Couldn't remove that email. Try again.", email_link: nil)}
+    end
+  end
+
+  # Add a device: a link (as a QR code, and to copy) and a code, made when asked.
+  def handle_event("add_device", _, socket) do
+    # The same route the apps use (Wx.Api.Router, users/:id/sign_in_code).
+    user = socket.assigns.user
+
+    case Wx.Api.Router.request("POST", "users/#{user.id}/sign_in_code", %{}, user) do
+      {:ok, %{code: code, link: link, minutes: minutes}} ->
+        Process.send_after(self(), {:device_expired, link}, minutes * 60_000)
+        {:noreply, assign(socket, device: %{code: code, link: link, qr: Wx.QRCode.svg(link)}, device_problem: nil)}
+
+      {:error, _, %{message: message}} ->
+        {:noreply, assign(socket, device: nil, device_problem: message)}
+    end
+  end
+
+  # Deleting the account: email a code, then type it here (Wx.AccountDeletion).
+  def handle_event("send_delete_code", _, socket) do
+    case Wx.AccountDeletion.start(socket.assigns.user) do
+      {:ok, %{code: code}} ->
+        dev = Wx.SignIn.show_codes?() or not Wx.Mailer.on?()
+        {:noreply, assign(socket, confirm_delete: :sent, delete_problem: nil, delete_dev_code: dev && code)}
+
+      {:error, :rate_limited} ->
+        {:noreply, assign(socket, delete_problem: "Too many codes. Try again in an hour.")}
+
+      {:error, {:invalid, message}} ->
+        {:noreply, assign(socket, delete_problem: message)}
+    end
+  end
+
+  def handle_event("delete_account", %{"code" => code}, socket) do
+    case Wx.AccountDeletion.finish(socket.assigns.user, code) do
+      :ok -> {:noreply, redirect(socket, to: "/sign_in")}
+      {:error, {:wrong_code, left}} -> {:noreply, assign(socket, delete_problem: "That code isn't right (#{left} tries left).")}
+      {:error, :expired} -> {:noreply, assign(socket, confirm_delete: nil, delete_problem: "That code has expired. Ask for a new one.")}
+      {:error, _} -> {:noreply, assign(socket, delete_problem: "Couldn't delete the account. Try again.")}
+    end
+  end
+
+  def handle_event("validate_picture", _, socket), do: {:noreply, socket}
+
+  defp elem_message(result, ok \\ nil)
+  defp elem_message({:ok, _}, ok), do: ok
+  defp elem_message({:error, m}, _), do: m
+
+  # The picture goes straight to storage with a signed URL, then onto the profile.
+  defp presign(entry, socket) do
+    case Wx.Api.Router.request("POST", "users/#{socket.assigns.user.id}/avatar", %{"content_type" => entry.client_type, "byte_size" => entry.client_size}, socket.assigns.current_user) do
+      {:ok, %{upload_url: url, key: key}} -> {:ok, %{uploader: "Storage", url: url, key: key}, socket}
+      {:error, _, body} -> {:error, %{reason: body[:message] || "That file couldn't be added."}, assign(socket, message: body[:message])}
+    end
+  end
+
+  defp progress(:picture, entry, socket) do
+    if entry.done? do
+      key = consume_uploaded_entry(socket, entry, fn %{key: key} -> {:ok, key} end)
+      user = Wx.Repo.get!(Wx.User, socket.assigns.user.id)
+      result = Web.api(user, "PUT", "users/#{user.id}", %{"revision" => user.revision, "avatar_key" => key})
+      {:noreply, socket |> assign(message: elem_message(result, "Picture updated.")) |> load()}
+    else
+      {:noreply, socket}
+    end
+  end
+
+  @impl true
+  def render(assigns) do
+    ~H"""
+    <SettingsPage.page id={"settings-#{@epoch}"} flash={@flash} nav={@nav} view={:settings} section={@section} screen={@screen}>
+      <:action :if={@section == :devices and !@device}><button type="button" phx-click="add_device" class="wx-primary" id="add-device">Add a Device</button></:action>
+      <p :if={@message} class="wx-notice" role="status" id="settings-message">{@message}</p>
+      {section(@section, assigns)}
+    </SettingsPage.page>
+    """
+  end
+
+  # ── The sections ─────────────────────────────────────────────────────────
+
+  defp section(:account, assigns) do
+    ~H"""
+    <section id="profile">
+      <h3>Profile</h3>
+      <form phx-change="validate_picture" id="picture-form" class="wx-row">
+        <WxWeb.AppLive.avatar user={@user} size={56} />
+        <label class="wx-button">Change Picture… <.live_file_input upload={@uploads.picture} class="wx-hidden-input" /></label>
+      </form>
+      <form phx-submit="rename" class="wx-row" id="name-form">
+        <label for="profile-name">Name</label>
+        <input id="profile-name" name="name" value={@user.name} autocomplete="name" />
+        <button class="wx-primary">Save Name</button>
+      </form>
+    </section>
+
+    <section :if={@emails != []} id="emails">
+      <h3>Emails</h3>
+      <p class="wx-quiet">Sign in and get invitations with any of them. We write to the main one.</p>
+      <div :for={e <- @emails} class="wx-setting">
+        <span class="wx-setting-words"><bdi>{e.email}</bdi><small :if={e.main}>Main</small></span>
+        <button :if={length(@emails) > 1} type="button" phx-click="remove_email" phx-value-email={e.email} aria-label={"Remove #{e.email}"}>Remove</button>
+      </div>
+      <form :if={length(@emails) < @email_max} phx-submit="add_email" class="wx-row">
+        <input name="email" type="email" placeholder="another@example.com" aria-label="Another email" autocomplete="email" required class="wx-grow" />
+        <button>Add Email</button>
+      </form>
+      <p :if={@email_note} role="status" id="email-note">{@email_note}</p>
+      <p :if={@email_link}>This server doesn't send email: <a href={@email_link} class="wx-link">open the link here</a>.</p>
+    </section>
+
+    <section id="sign-out">
+      <SettingsPage.setting label="Sign out" hint="On this browser only.">
+        <.link href="/sign_out" method="delete" class="wx-button">Sign Out</.link>
+      </SettingsPage.setting>
+    </section>
+
+    <section id="delete">
+      <h3>Delete account</h3>
+      <p>Your lists, to-dos and files are deleted. A list you share goes to whoever has been on it longest. This can't be undone.</p>
+      <p class="wx-quiet">To keep a copy, <.link patch={SettingsPage.path(:import)} class="wx-link">download a backup</.link> first. We email you a code, so nobody else can do this.</p>
+      <div :if={@confirm_delete != :sent}><button type="button" phx-click="send_delete_code" class="wx-link-danger" id="send-delete-code">Delete Account…</button></div>
+      <form :if={@confirm_delete == :sent} phx-submit="delete_account" class="wx-row" id="delete-account">
+        <label for="delete-code">Code sent to {@user.email}</label>
+        <input id="delete-code" name="code" inputmode="numeric" autocomplete="one-time-code" value={@delete_dev_code} required phx-mounted={JS.focus()} />
+        <button class="wx-danger">Delete Account</button>
+      </form>
+      <p :if={@delete_dev_code} class="wx-quiet">This server doesn't email codes. Yours is {@delete_dev_code}.</p>
+      <p :if={@delete_problem} class="wx-error" role="alert">{@delete_problem}</p>
+    </section>
+    """
+  end
+
+  defp section(:devices, assigns) do
+    ~H"""
+    <p :if={@device_problem} class="wx-error" role="alert" id="add-device-problem">{@device_problem}</p>
+    <section :if={@device} id="device-link">
+      <h3>Add a device</h3>
+      <p>Scan this with your phone's camera.</p>
+      <%!-- Made by Wx.QRCode from our own link: safe unescaped. --%>
+      <div class="wx-qr" role="img" aria-label="QR code of the sign-in link">{Phoenix.HTML.raw(@device.qr)}</div>
+      <label for="device-link-value">Or open this link on the other device</label>
+      <div class="wx-row">
+        <input id="device-link-value" readonly value={@device.link} class="wx-grow" onclick="this.select()" />
+        <button type="button" phx-click={JS.dispatch("wx:copy", to: "#device-link-value")}>Copy Link</button>
+      </div>
+      <p>Or sign in there with {@user.email} and the code <strong id="device-code-value">{@device.code}</strong></p>
+      <p class="wx-quiet">It signs in as you, so don't send it to anyone. It works once, for 15 minutes.</p>
+      <div><button type="button" phx-click="add_device" id="add-device">Make a New Link</button></div>
+    </section>
+
+    <section id="devices">
+      <h3>Signed in</h3>
+      <p class="wx-quiet">Sign out any you don't know. One you don't use for 90 days is signed out.</p>
+      <div :for={d <- Enum.sort_by(@devices, &(&1.id != @device_id))} class="wx-setting" id={"device-" <> d.id}>
+        <span class="wx-setting-words"><bdi>{d.name}</bdi><small><strong :if={d.id == @device_id} class="wx-here" id="this-device">This browser</strong> {used(d)}</small></span>
+        <button phx-click="revoke_device" phx-value-id={d.id} aria-label={"Sign out #{d.name}"}
+          data-confirm={if d.id == @device_id, do: "Sign out of this browser?", else: "Sign out #{d.name}? It stops syncing right away."}>Sign Out</button>
+      </div>
+    </section>
+
+    <section id="activity">
+      <h3>Recent activity</h3>
+      <div :for={e <- @events} class="wx-row"><span class="wx-quiet wx-when">{Calendar.strftime(e.created_at, "%b %-d %H:%M")}</span><span class="wx-grow">{Wx.Security.describe(e)}</span></div>
+      <p :if={@events == []} class="wx-quiet">Nothing yet.</p>
+    </section>
+    """
+  end
+
+  defp section(:smart_lists, assigns) do
+    ~H"""
+    <section>
+      <p class="wx-quiet">Which ones show beside your lists.</p>
+      <.choice :for={kind <- smart()} key={"smart_list.#{kind}"} label={Web.smart_title(kind)} options={[{"Show", "show"}, {"When not empty", "auto"}, {"Hide", "hide"}]} settings={@settings} />
+    </section>
+    """
+  end
+
+  defp section(:notifications, assigns) do
+    ~H"""
+    <section>
+      <.switch key="email_notifications" label="Email me when I'm away" hint="When none of your devices is open." settings={@settings} />
+    </section>
+    <section>
+      <h3>Tell me about</h3>
+      <p class="wx-quiet">In emails, and in notifications on your iPhone, iPad and Mac.</p>
+      <.switch key="notify_reminders" label="Reminders" settings={@settings} />
+      <.switch key="notify_comments" label="Comments and mentions" settings={@settings} />
+      <.switch key="notify_activity" label="Activity in shared lists" settings={@settings} />
+    </section>
+    """
+  end
+
+  defp section(:general, assigns) do
+    ~H"""
+    <section>
+      <.choice key="new_todo_position" label="New to-dos go" options={[{"At the top", "top"}, {"At the bottom", "bottom"}]} settings={@settings} />
+      <.switch key="smart_dates" label="Read dates from new to-dos" hint="“Call Ben tomorrow” is due tomorrow." settings={@settings} />
+      <.choice key="start_week" label="Start the week on" options={[{"Monday", "monday"}, {"Sunday", "sunday"}, {"Saturday", "saturday"}]} settings={@settings} />
+      <.choice key="badge" label="App badge" hint="The number on the app's icon, on your iPhone, iPad and Mac." options={[{"Overdue and today", "overdue_today"}, {"Inbox", "inbox"}, {"Off", "off"}]} settings={@settings} />
+    </section>
+    """
+  end
+
+  defp section(:appearance, assigns) do
+    ~H"""
+    <section>
+      <.choice key="appearance" label="Appearance" options={[{"System", "system"}, {"Light", "light"}, {"Dark", "dark"}]} settings={@settings} />
+      <.choice key="theme" label="Theme" hint="Only you see it, on all your devices." options={Enum.map(Wx.Theme.names(), &{&1, &1})} settings={@settings} />
+      <.choice key="font" label="Font" options={[{"The theme's", "theme"}, {"Rounded", "rounded"}, {"Serif", "serif"}, {"Mono", "mono"}, {"Grotesk", "grotesk"}]} settings={@settings} />
+      <.switch key="sounds" label="Sounds" settings={@settings} />
+    </section>
+    """
+  end
+
+  defp section(:calendar, assigns) do
+    ~H"""
+    <section id="calendar">
+      <p>See to-dos with due dates in Calendar, Google Calendar or Outlook.</p>
+      <div :if={@calendar_url} class="wx-created-url">
+        <label for="calendar-url">Your calendar link</label>
+        <div class="wx-row">
+          <input id="calendar-url" readonly value={@calendar_url} class="wx-grow" onclick="this.select()" />
+          <button type="button" phx-click={JS.dispatch("wx:copy", to: "#calendar-url")}>Copy Link</button>
+          <a href={String.replace_prefix(@calendar_url, URI.parse(@calendar_url).scheme <> "://", "webcal://")} class="wx-button wx-primary">Subscribe</a>
+        </div>
+        <p>Shown only now. Anyone with the link can see those to-dos.</p>
+      </div>
+      <div :if={!@has_calendar}><button type="button" phx-click="calendar_url" class="wx-primary" id="calendar-make">Make a Calendar Link</button></div>
+      <SettingsPage.setting :if={@has_calendar} label="Your calendar link is on" hint="A new link turns the old one off." id="calendar-on">
+        <button type="button" phx-click="calendar_url" id="calendar-make">Make a New Link</button>
+        <button type="button" phx-click="calendar_off" class="wx-link-danger" id="calendar-off">Turn Off</button>
+      </SettingsPage.setting>
+    </section>
+    """
+  end
+
+  defp section(:import, assigns) do
+    ~H"""
+    <section id="import">
+      <h3>Import</h3>
+      <p class="wx-quiet">Bring in lists from another app, or a backup. Importing twice makes two copies. For Apple Reminders, use the Mac app.</p>
+      <form phx-submit="import" phx-change="validate_import" id="import-form" class="wx-import">
+        <label for="import-source">From</label>
+        <select name="source" id="import-source">
+          <option :for={{v, l} <- [{"wxnderlist", "Wxnderlist backup (.wxbackup)"}, {"todoist", "Todoist (CSV, one per project)"}, {"ticktick", "TickTick backup (CSV)"}, {"things", "Things (JSON)"}, {"wunderlist", "Wunderlist backup (JSON)"}]} value={v} selected={v == @import_source}>{l}</option>
+        </select>
+        <label for={@uploads.wunderlist.ref}>File</label>
+        <.live_file_input upload={@uploads.wunderlist} />
+        <button class="wx-primary">Import</button>
+      </form>
+    </section>
+
+    <section id="backup">
+      <h3>Backup</h3>
+      <SettingsPage.setting label="Everything, files included" hint="Import it on any Wxnderlist server. Lists others shared with you become yours there.">
+        <a href="/export.wxbackup" class="wx-button">Download a Backup</a>
+      </SettingsPage.setting>
+      <SettingsPage.setting label="A JSON file" hint="For another program to read. It can't be imported here.">
+        <a href="/export.json" class="wx-button">Export</a>
+      </SettingsPage.setting>
+    </section>
+    """
+  end
+
+  defp section(:blocked, assigns) do
+    ~H"""
+    <section id="blocked">
+      <p class="wx-quiet">People you block can't invite you to lists or shared folders. They aren't told.</p>
+      <p :if={@blocks == []} id="blocked-none">You haven't blocked anyone.</p>
+      <div :for={b <- @blocks} class="wx-setting" id={"block-#{b.id}"}>
+        <span class="wx-setting-words"><bdi>{b.blocked_name || "Someone you blocked"}</bdi><small :if={b.blocked_email}>{b.blocked_email}</small></span>
+        <button type="button" phx-click="unblock" phx-value-id={b.id} id={"unblock-#{b.id}"} aria-label={"Unblock #{b.blocked_name}"}>Unblock</button>
+      </div>
+    </section>
+    """
+  end
+
+  defp section(:tip_jar, assigns) do
+    ~H"""
+    <section id="tip-jar">
+      <p :if={@thanks} class="wx-thanks" role="status">Thank you! That means a lot.</p>
+      <p>Wxnderlist is free, with no ads. If it helps you, you can leave a tip. It unlocks nothing: everything stays free for everyone.</p>
+      <p class="wx-row wx-tips">
+        <a :for={t <- @tip_jar.web} href={t.url} target="_blank" rel="noopener" class="wx-button">{t.symbol} {t.label} · ${t.usd}</a>
+      </p>
+      <p class="wx-quiet">You pay on Stripe's page; we never see your card.</p>
+    </section>
+    """
+  end
+
+  defp smart, do: @smart
+
+  defp used(%{last_used_at: nil, created_at: at}), do: "Signed in " <> day(at)
+  defp used(%{last_used_at: at}), do: "Last used " <> day(at)
+  defp day(at), do: if(DateTime.to_date(at) == Date.utc_today(), do: "today", else: Calendar.strftime(at, "%b %-d"))
+
+  attr :key, :string, required: true
+  attr :label, :string, required: true
+  attr :hint, :string, default: nil
+  attr :options, :list, required: true
+  attr :settings, :map, required: true
+
+  defp choice(assigns) do
+    ~H"""
+    <form phx-change="set" id={"set-" <> @key}>
+      <input type="hidden" name="key" value={@key} />
+      <SettingsPage.setting label={@label} for={"setting-" <> @key} hint={@hint}>
+        <select name="value" id={"setting-" <> @key} aria-describedby={@hint && "setting-#{@key}-hint"}>
+          <option :for={{label, value} <- @options} value={value} selected={@settings[@key] == value}>{label}</option>
+        </select>
+      </SettingsPage.setting>
+    </form>
+    """
+  end
+
+  attr :key, :string, required: true
+  attr :label, :string, required: true
+  attr :hint, :string, default: nil
+  attr :settings, :map, required: true
+
+  defp switch(assigns) do
+    ~H"""
+    <form phx-change="set" id={"set-" <> @key}>
+      <input type="hidden" name="key" value={@key} />
+      <input type="hidden" name="value" value="false" />
+      <SettingsPage.setting label={@label} for={"setting-" <> @key} hint={@hint}>
+        <input type="checkbox" role="switch" class="wx-switch" name="value" value="true" id={"setting-" <> @key} checked={@settings[@key] == "true"} aria-describedby={@hint && "setting-#{@key}-hint"} />
+      </SettingsPage.setting>
+    </form>
+    """
+  end
+end

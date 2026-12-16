@@ -1,0 +1,159 @@
+defmodule Wx.UserEmail do
+  @moduledoc "One more email for an account (the main one is users.email)."
+  use Ecto.Schema
+
+  @primary_key {:id, :binary_id, autogenerate: false}
+  schema "user_emails" do
+    field :user_id, :binary_id
+    field :email, :string
+    field :inserted_at, :utc_datetime_usec
+  end
+end
+
+defmodule Wx.UserEmails do
+  @moduledoc """
+  More than one email per account:
+
+  - Up to 10 emails per account (the main one, users.email, counts). Each
+    one signs you in, and an invitation to any of them finds you.
+  - To add one, you open a link we email to it (it works for a day) and confirm
+    it there, signed in to the account that asked.
+  - An email that's already on another account can't be added.
+  - You can remove any email but the last. Removing the main one makes the
+    next one main (emails go to the main one).
+  - Linking an Apple ID (`link_apple/2`) makes "Sign in with Apple" find this
+    account even when Apple hides the email.
+
+  These rows aren't synced: the apps ask for them in Settings. Deleting the
+  account deletes them at once, so the addresses are free again.
+  """
+  import Ecto.Query
+  alias Wx.{Repo, User, UserEmail, UUIDv7}
+  alias Wx.Sync.{Result, Tree}
+
+  @max 10
+  def max, do: @max
+
+  @doc "The account's emails, the main one first: `[%{email, main}]`."
+  def list(%User{} = user) do
+    main = if user.email && not Wx.Guests.guest?(user), do: [%{email: user.email, main: true}], else: []
+    others = from(e in UserEmail, where: e.user_id == ^user.id, order_by: e.inserted_at, select: e.email) |> Repo.all()
+    main ++ Enum.map(others, &%{email: &1, main: false})
+  end
+
+  @doc "The live account with this email, main or not."
+  def owner(email) when is_binary(email) do
+    email = String.downcase(String.trim(email))
+
+    from(u in User,
+      left_join: e in UserEmail,
+      on: e.user_id == u.id,
+      where: is_nil(u.deleted_at) and (fragment("lower(?)", u.email) == ^email or fragment("lower(?)", e.email) == ^email),
+      limit: 1
+    )
+    |> Repo.one()
+  end
+
+  @doc """
+  Step one: email a link to the new address. Nothing changes until it's confirmed.
+  The rate limit comes first: whether an address is on another account is only
+  answered as often as a link could be sent.
+  """
+  def start(%User{} = user, email) do
+    email = Wx.SignIn.normalize(email || "")
+
+    cond do
+      not Regex.match?(~r/^[^\s@]+@[^\s@]+\.[^\s@]+$/, email) -> {:error, {:invalid, "That doesn't look like an email address."}}
+      Wx.Guests.guest?(user) -> {:error, {:invalid, "Add your first email from the guest banner."}}
+      length(list(user)) >= @max -> {:error, {:invalid, "An account can have #{@max} emails at most."}}
+      (limited = Wx.Rates.check(:sign_in_email, email: email, person: user.id, network: Wx.Rates.client_ip())) != :ok -> limited
+      taken?(user, email) -> taken(user, email)
+      true ->
+        token = Phoenix.Token.sign(WxWeb.Endpoint, "add-email", {user.id, email})
+        email |> Wx.Emails.add_email(Wx.Emails.url("/account/emails/#{token}")) |> Wx.Mailer.send("add_email")
+        {:ok, %{sent: true, email: email, link: if(Wx.SignIn.show_codes?(), do: "/account/emails/#{token}")}}
+    end
+  end
+
+  @expired "That link doesn't work any more. Add the email again from Settings."
+
+  @doc """
+  What a link would add, without adding it: `{:ok, user_id, email}`. Opening the link
+  (a GET, which mail scanners do too) only shows this; confirming is `confirm/2`.
+  """
+  def peek(token) when is_binary(token) do
+    case Phoenix.Token.verify(WxWeb.Endpoint, "add-email", token, max_age: 86_400) do
+      {:ok, {user_id, email}} -> {:ok, user_id, email}
+      _ -> {:error, {:invalid, @expired}}
+    end
+  end
+
+  def peek(_token), do: {:error, {:invalid, @expired}}
+
+  @doc """
+  Step two: someone signed in as the account that asked confirms the link (a POST from
+  its page). The link proves the address is theirs; being signed in proves the account
+  is. Anyone else holding it (the address's owner, a mail scanner) adds nothing.
+  """
+  def confirm(%User{} = signed_in, token) do
+    with {:ok, user_id, email} <- peek(token),
+         true <- user_id == signed_in.id || {:error, {:invalid, "This link is for another account. Sign in to the account that asked for it, then open the link again."}},
+         %User{deleted_at: nil} = user <- Repo.get(User, user_id) || {:error, {:invalid, @expired}} do
+      cond do
+        Enum.any?(list(user), &(&1.email == email)) -> {:ok, user, email}
+        taken?(user, email) -> taken(user, email)
+        length(list(user)) >= @max -> {:error, {:invalid, "An account can have #{@max} emails at most."}}
+        true ->
+          %UserEmail{id: UUIDv7.generate(), user_id: user.id, email: email, inserted_at: DateTime.utc_now()} |> Repo.insert!()
+          {:ok, user, email}
+      end
+    else
+      {:error, _} = error -> error
+      _ -> {:error, {:invalid, @expired}}
+    end
+  end
+
+  @doc "Removes an email; never the last. Removing the main one makes the next one main."
+  def remove(%User{} = user, email) do
+    email = Wx.SignIn.normalize(email || "")
+    emails = list(user)
+
+    cond do
+      not Enum.any?(emails, &(&1.email == email)) -> {:error, :not_found}
+      length(emails) == 1 -> {:error, {:invalid, "That's your only email: add another one first."}}
+      user.email && String.downcase(user.email) == email ->
+        [%{email: next} | _] = Enum.reject(emails, & &1.main)
+        Result.transact(fn ->
+          Repo.delete_all(from e in UserEmail, where: e.user_id == ^user.id and fragment("lower(?)", e.email) == ^next)
+          Repo.update_all(where(User, id: ^user.id), set: [email: next])
+          users = Tree.bump(%{users: [user.id]})
+          row = Repo.get!(User, user.id)
+          %Result{value: row, changes: [row], users: users}
+        end)
+      true ->
+        Repo.delete_all(from e in UserEmail, where: e.user_id == ^user.id and fragment("lower(?)", e.email) == ^email)
+        {:ok, %{removed: email}}
+    end
+  end
+
+  @doc "Links an Apple ID: Sign in with Apple then finds this account, even with Hide My Email."
+  def link_apple(%User{} = user, identity_token) do
+    with {:ok, %{"sub" => sub}} <- Wx.AppleAuth.verify(identity_token) do
+      case Repo.one(from u in User, where: u.apple_sub == ^sub and is_nil(u.deleted_at)) do
+        %User{id: id} when id == user.id -> {:ok, %{apple: true}}
+        %User{} -> {:error, {:invalid, "That Apple ID already signs in to another account."}}
+        nil ->
+          Repo.update_all(where(User, id: ^user.id), set: [apple_sub: sub])
+          {:ok, %{apple: true}}
+      end
+    else
+      other -> {:error, {:invalid, Wx.AppleAuth.unchecked_message(other)}}
+    end
+  end
+
+  @doc "Account deletion: the emails go at once, so the addresses are free again."
+  def delete_all(user_id), do: Repo.delete_all(from e in UserEmail, where: e.user_id == ^user_id)
+
+  defp taken?(user, email), do: match?(%User{id: id} when id != user.id, owner(email))
+  defp taken(_user, _email), do: {:error, {:invalid, "That email is already on another account."}}
+end

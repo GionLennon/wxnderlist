@@ -1,0 +1,24 @@
+#!/bin/sh
+# Scrolling the iPhone's home screen, measured (ios/WxnderlistUITests/HomeScrollTests): seeds an
+# account the size of a real one through wx (4 folders, 40 lists, 8 of them in the folders, 10
+# to-dos in each), then flicks the home screen down and up five times and checks what it cost
+# (how often the screen was made again, the store's statements). Needs the test server
+# (bin/test-server start) and wx (bin/swift build --product wx).
+set -e
+BIN="$(cd "$(dirname "$0")" && pwd)"
+WX="$BIN/../core/.build/debug/wx"
+SERVER="$("$BIN/test-server" url)"
+export WX_HOME="$("$BIN/test-server" out)/scroll-cli"
+EMAIL="scroll-$(date +%s)@example.com"
+rm -rf "$WX_HOME"; mkdir -p "$WX_HOME"
+"$WX" login -p s --dev --server "$SERVER" --email "$EMAIL" --name Scroller > /dev/null
+for f in 1 2 3 4; do "$WX" folder add -p s --no-sync "Folder $f" > /dev/null; done
+for l in $(seq 1 40); do
+  "$WX" list add -p s --no-sync "List $l" > /dev/null
+  for t in $(seq 1 10); do "$WX" add -p s --no-sync --literal "List $l" "thing $t" > /dev/null; done
+done
+for l in $(seq 1 8); do "$WX" list mv -p s --no-sync "List $l" --folder "Folder $(( (l - 1) / 2 + 1 ))" > /dev/null; done
+"$WX" lists -p s > /dev/null
+export TEST_RUNNER_WX_SCROLL_EMAIL="$EMAIL"
+"$BIN/ios-touch" HomeScrollTests/testScrollingTheHomeScreen
+grep -E "WX-DRAWS|measured \[" "$("$BIN/test-server" out)/ios-touch.log" | sed -E 's/, performanceMetricID.*//'

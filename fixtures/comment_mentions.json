@@ -1,0 +1,20 @@
+{
+  "about": "Who a comment mentions, so they're told (Activity, and email when they're away). @name matches a member's whole name (spaces and all: the longest that fits, what auto-complete writes) or else its first word, ignoring case. Punctuation after the name doesn't matter (\"@John,\" \"@claude?\"). An email address isn't a mention. Each member counts once, in the order first mentioned. Both Swift (Mention.inComment) and Elixir (Wx.Mention.in_comment) check these.",
+  "members": ["Ann Lee", "John", "Claude (Ann)", "Bob Smith", "Claude (Bob)"],
+  "cases": [
+    {"text": "ask @John about it", "mentioned": ["John"]},
+    {"text": "@john, can you check?", "mentioned": ["John"]},
+    {"text": "what do you think @claude?", "mentioned": ["Claude (Ann)"]},
+    {"text": "@ann and @bob please look", "mentioned": ["Ann Lee", "Bob Smith"]},
+    {"text": "@John @john @JOHN", "mentioned": ["John"]},
+    {"text": "email ann@example.com the invoice", "mentioned": []},
+    {"text": "@carol isn't on this list", "mentioned": []},
+    {"text": "(@Bob) said so", "mentioned": ["Bob Smith"]},
+    {"text": "@", "mentioned": []},
+    {"text": "no mentions here", "mentioned": []},
+    {"text": "@Claude (Bob) can you look?", "mentioned": ["Claude (Bob)"]},
+    {"text": "thanks @Bob Smith, and @claude (ann).", "mentioned": ["Bob Smith", "Claude (Ann)"]},
+    {"text": "@Ann Leeds is someone else", "mentioned": ["Ann Lee"]},
+    {"text": "(@Claude (Bob)) said so", "mentioned": ["Claude (Bob)"]}
+  ]
+}

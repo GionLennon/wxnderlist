@@ -1,0 +1,51 @@
+import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+
+/// Trying it without an account (docs/guests.md).
+extension EmailAuth {
+    /// A new account with no email. The token is the only way into it.
+    public static func tryWithoutAccount(baseURL: URL, device: String?) async throws -> (session: DevAuth.Session, email: String) {
+        let reply = try await post(baseURL, "api/try", device.map { ["device": $0] } ?? [:])
+        guard let token = reply["token"]?.stringValue, let userID = reply["user_id"]?.stringValue else { throw ApiError(status: 500, body: reply) }
+        return (DevAuth.Session(token: token, userID: userID), reply["email"]?.stringValue ?? "")
+    }
+}
+
+extension UserRecord {
+    /// No email or Apple ID yet.
+    public var isGuest: Bool { email.hasSuffix("@guests.wxnderlist.invalid") }
+}
+
+extension Store {
+    public func me() throws -> UserRecord? {
+        guard let id = try currentUserID() else { return nil }
+        return try fetch(UserRecord.self, id: id)
+    }
+}
+
+extension SyncEngine {
+    /// Step one of keeping a guest account: emails a code.
+    public func requestEmailCode(_ email: String) async throws -> (devCode: String?, message: String?) {
+        guard !isOffline else { throw EngineError.offline }
+        let reply = try await withNetworkLock { try await transport.request("POST", "/users/\(userID)/email_code", ["email": .string(email)]) }
+        return (reply["dev_code"]?.stringValue, reply["message"]?.stringValue)
+    }
+
+    /// Step two: the code. The account and everything in it stay.
+    public func addEmail(_ email: String, code: String) async throws {
+        guard !isOffline else { throw EngineError.offline }
+        _ = try await withNetworkLock { try await transport.request("POST", "/users/\(userID)/email", ["email": .string(email), "code": .string(code)]) }
+        try await sync()
+    }
+
+    /// An Apple ID instead.
+    public func addApple(identityToken: String, name: String?) async throws {
+        guard !isOffline else { throw EngineError.offline }
+        var body: [String: JSONValue] = ["identity_token": .string(identityToken)]
+        if let name { body["name"] = .string(name) }
+        _ = try await withNetworkLock { try await transport.request("POST", "/users/\(userID)/apple", .object(body)) }
+        try await sync()
+    }
+}

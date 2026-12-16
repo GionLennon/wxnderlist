@@ -1,0 +1,72 @@
+#!/bin/bash
+# Ours: releases Wxnderlist's own builds; read it for how, change the names for
+# yours (the names below the comments).
+#
+# Uploads one file of a Mac release to the wx-downloads R2 bucket
+# (https://downloads.wxlist.app/mac/). It runs as the `release` user, the only
+# one that can read the R2 keys (docs/mac-updates.md).
+# Installed as /usr/local/libexec/r2-upload, owned by root; bin/mac-release --publish runs it:
+#
+#   sudo -n -u release /usr/local/libexec/r2-upload /Users/Shared/apple-release/Wxnderlist-0.1-202612082300.zip
+#   sudo -n -u release /usr/local/libexec/r2-upload /Users/Shared/apple-release/appcast-202612082300.xml
+#
+# A zip goes to mac/<its name>, cached for a year (its build is in its name, so
+# it never changes; one that's there already is refused). A feed goes to
+# mac/appcast.xml, cached for 5 minutes, only once the zip it names is there;
+# then that zip is copied to mac/Wxnderlist.zip (5 minutes), the download page's link.
+set -euo pipefail
+# Ours: change these for your own releases. Fixed here, never read from the
+# environment: whoever runs this through sudo mustn't choose them.
+RELEASE_HOME=/Users/release                 # the release user's home
+KEYS=$RELEASE_HOME/.config/wx/r2.env        # the R2 keys, readable only by the release user
+BUCKET=wx-downloads                         # the R2 bucket
+DROP=/Users/Shared/apple-release            # where bin/mac-release hands files over
+PUBLIC=https://downloads.wxlist.app/mac     # where the bucket's mac/ folder is served
+
+export HOME=$RELEASE_HOME
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+
+[ "$#" -eq 1 ] || { echo "usage: r2-upload $DROP/Wxnderlist-VERSION-BUILD.zip | $DROP/appcast-BUILD.xml" >&2; exit 64; }
+f=$1
+[ "$(dirname "$f")" = "$DROP" ] || { echo "r2-upload: the file must be directly in $DROP" >&2; exit 64; }
+[ -f "$f" ] && [ ! -L "$f" ] || { echo "r2-upload: not a regular file: $f" >&2; exit 66; }
+name=$(basename "$f")
+
+key() { /usr/bin/sed -n "s/^$1=[\"']\{0,1\}\([^\"']*\)[\"']\{0,1\}[[:space:]]*\$/\1/p" "$KEYS" | /usr/bin/head -1; }
+id=$(key R2_ACCESS_KEY_ID); secret=$(key R2_SECRET_ACCESS_KEY); endpoint=$(key R2_ENDPOINT)
+[ -n "$id" ] && [ -n "$secret" ] && [ -n "$endpoint" ] || { echo "r2-upload: $KEYS needs R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY and R2_ENDPOINT" >&2; exit 78; }
+endpoint=${endpoint%/}
+
+# A signed request to the bucket. The keys go to curl on stdin, never on its command line.
+s3() {
+  local object=$1; shift
+  printf 'user = "%s:%s"\n' "$id" "$secret" | /usr/bin/curl -K - --silent --show-error --aws-sigv4 "aws:amz:auto:s3" \
+    -H "x-amz-content-sha256: UNSIGNED-PAYLOAD" "$@" "$endpoint/$BUCKET/$object"
+}
+there() { [ "$(s3 "$1" --head --output /dev/null --write-out '%{http_code}')" = 200 ]; }
+put() {
+  local object=$1 file=$2 type=$3 cache=$4 code
+  code=$(s3 "$object" --upload-file "$file" -H "Content-Type: $type" -H "Cache-Control: $cache" --output /dev/stderr --write-out '%{http_code}')
+  [ "$code" = 200 ] || { echo "r2-upload: putting $object failed (HTTP $code)" >&2; exit 1; }
+}
+
+case "$name" in
+  Wxnderlist-*-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9].zip)
+    ! there "mac/$name" || { echo "r2-upload: mac/$name is there already (a zip never changes: make a new build)" >&2; exit 73; }
+    put "mac/$name" "$f" application/zip "public, max-age=31536000, immutable"
+    echo "$PUBLIC/$name"
+    ;;
+  appcast-[0-9]*.xml)
+    zip=$(/usr/bin/sed -n "s|.*url=\"$PUBLIC/\(Wxnderlist-[^\"/]*\.zip\)\".*|\1|p" "$f" | /usr/bin/head -1)
+    [ -n "$zip" ] || { echo "r2-upload: the feed must name a zip at $PUBLIC/Wxnderlist-….zip" >&2; exit 65; }
+    there "mac/$zip" || { echo "r2-upload: the feed names mac/$zip, which isn't there: upload the zip first" >&2; exit 65; }
+    put mac/appcast.xml "$f" "application/xml; charset=utf-8" "public, max-age=300"
+    code=$(s3 mac/Wxnderlist.zip -X PUT --data-binary "" -H "x-amz-copy-source: /$BUCKET/mac/$zip" -H "x-amz-metadata-directive: REPLACE" \
+      -H "Content-Type: application/zip" -H "Cache-Control: public, max-age=300" --output /dev/null --write-out '%{http_code}')
+    [ "$code" = 200 ] || { echo "r2-upload: copying mac/$zip to mac/Wxnderlist.zip failed (HTTP $code)" >&2; exit 1; }
+    echo "$PUBLIC/appcast.xml"
+    echo "$PUBLIC/Wxnderlist.zip"
+    ;;
+  *)
+    echo "r2-upload: only Wxnderlist-VERSION-BUILD.zip or appcast-BUILD.xml" >&2; exit 64 ;;
+esac

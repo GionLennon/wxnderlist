@@ -1,0 +1,244 @@
+defmodule Wx.RemindersTest do
+  use Wx.DataCase, async: true
+  use Oban.Testing, repo: Wx.Repo
+
+  import Wx.SyncHelpers
+  import Ecto.Query, only: [where: 2]
+  alias Wx.{Repeat, Reminders, Tasks, UserItems, UUIDv7}
+
+  test "setting a reminder schedules delivery; moving it makes the old job a no-op" do
+    ann = user!("ann")
+    list = list!(ann, "Groceries")
+    task = task!(ann, list, "Milk")
+    at = DateTime.utc_now() |> DateTime.add(3600) |> DateTime.truncate(:second)
+
+    {:ok, %{value: r}} = UserItems.create(ann, :reminder, %{"id" => UUIDv7.generate(), "task_id" => task.id, "remind_at" => DateTime.to_iso8601(at)})
+    assert_enqueued(worker: Reminders.Job, args: %{reminder_id: r.id})
+
+    Phoenix.PubSub.subscribe(Wx.PubSub, Wx.Api.Broadcast.topic(ann.id))
+    assert {:delivered, %{title: "Milk"}} = Reminders.deliver(r.id, DateTime.to_iso8601(r.remind_at))
+    assert_receive {:wx_reminder, %{task_id: task_id}}
+    assert task_id == task.id
+
+    later = DateTime.add(at, 600)
+    {:ok, %{value: moved}} = UserItems.update(ann, :reminder, r.id, %{"revision" => r.revision, "remind_at" => DateTime.to_iso8601(later)})
+    assert Reminders.deliver(r.id, DateTime.to_iso8601(r.remind_at)) == :skipped
+    assert {:delivered, _} = Reminders.deliver(r.id, DateTime.to_iso8601(moved.remind_at))
+  end
+
+  test "a completed to-do's reminder isn't sent; reopened before it's due, it is" do
+    ann = user!("ann")
+    task = task!(ann, list!(ann, "Groceries"), "Milk")
+    {:ok, %{value: r}} = UserItems.create(ann, :reminder, %{"id" => UUIDv7.generate(), "task_id" => task.id, "remind_at" => DateTime.to_iso8601(DateTime.add(DateTime.utc_now(), 3600))})
+    complete = fn done -> {:ok, _} = Tasks.update(ann, task.id, %{"revision" => reload(task).revision, "completed" => done}) end
+
+    Phoenix.PubSub.subscribe(Wx.PubSub, Wx.Api.Broadcast.topic(ann.id))
+    complete.(true)
+    assert Reminders.deliver(r.id, DateTime.to_iso8601(r.remind_at)) == :skipped
+    refute_receive {:wx_reminder, _}, 50
+    complete.(false)
+    assert {:delivered, _} = Reminders.deliver(r.id, DateTime.to_iso8601(r.remind_at))
+  end
+
+  test "reminders can only point at to-dos you can see" do
+    ann = user!("ann")
+    bob = user!("bob")
+    task = task!(ann, list!(ann, "Private"), "Secret")
+
+    assert {:error, :not_found} =
+             UserItems.create(bob, :reminder, %{"id" => UUIDv7.generate(), "task_id" => task.id, "remind_at" => DateTime.to_iso8601(DateTime.utc_now())})
+  end
+
+  test "completing a repeating to-do creates the next one exactly once, with its page's writing (no note rows)" do
+    ann = user!("ann")
+    list = list!(ann, "Chores")
+    task = task!(ann, list, "Water plants", %{"due_date" => "2026-11-30", "recurrence_type" => "week", "recurrence_interval" => 2})
+    {:ok, _} = Wx.ListItems.create(ann, :note, %{"id" => UUIDv7.generate(), "task_id" => task.id, "body" => Base.encode64("x"), "plain_text" => "an old note"})
+    {:ok, sub} = Wx.Api.Router.call("POST", "subtasks", %{"id" => UUIDv7.generate(), "task_id" => task.id, "title" => "Ferns", "position" => "a0"}, ann)
+    {:ok, _} = Wx.Pages.create(ann, task.id, [Wx.PageBlocks.text_block("the ferns too"), Wx.PageBlocks.block("subtask", sub.object.id)])
+
+    {:ok, %{changes: changes}} = Tasks.update(ann, task.id, %{"revision" => task.revision, "completed" => true})
+    next = Enum.find(changes, &match?(%Wx.Task{completed: false}, &1))
+    assert next.due_date == ~D[2026-12-14]
+    assert next.title == "Water plants"
+    refute Enum.any?(changes, &match?(%Wx.Note{}, &1))
+    assert [%Wx.Page{plain_text: "the ferns too"} = page] = Enum.filter(changes, &match?(%Wx.Page{}, &1))
+    assert page.task_id == next.id and page.list_id == list.id
+    assert [%{"kind" => "text", "text" => "the ferns too"}] = Wx.Automerge.page_blocks(page.body)
+    assert reload(task).next_occurrence_id == next.id
+
+    # Uncomplete and complete again: still one next occurrence.
+    t = reload(task)
+    {:ok, _} = Tasks.update(ann, t.id, %{"revision" => t.revision, "completed" => false})
+    t = reload(task)
+    {:ok, %{changes: again}} = Tasks.update(ann, t.id, %{"revision" => t.revision, "completed" => true})
+    refute Enum.any?(again, &match?(%Wx.Task{completed: false}, &1))
+  end
+
+  # --- Relative and fixed reminders (fixtures/when.json has the arithmetic) ---
+
+  defp remind!(user, task, attrs) do
+    {:ok, %{value: r}} = UserItems.create(user, :reminder, Map.merge(%{"id" => UUIDv7.generate(), "task_id" => task.id}, attrs))
+    r
+  end
+
+  defp relative(offset, time, zone \\ "Europe/Berlin"),
+    do: %{"mode" => "relative", "day_offset" => offset, "local_time" => time, "time_zone" => zone}
+
+  defp update_task!(user, task, attrs) do
+    t = reload(task)
+    {:ok, result} = Tasks.update(user, t.id, Map.put(attrs, "revision", t.revision))
+    result
+  end
+
+  test "a relative reminder resolves from the due date and follows it, whoever moves it" do
+    ann = user!("ann")
+    bob = user!("bob")
+    list = list!(ann, "Shop")
+    share!(ann, list, bob)
+    task = task!(ann, list, "Call the assembler", %{"due_date" => "2027-12-14"})
+    r = remind!(ann, task, relative(-1, "18:00"))
+    assert r.mode == "relative"
+    assert DateTime.compare(r.remind_at, ~U[2027-12-13 17:00:00Z]) == :eq
+
+    # Bob moves the to-do: Ann's reminder moves, privately (not in the shared result).
+    %{changes: changes} = update_task!(bob, task, %{"due_date" => "2027-12-21"})
+    refute Enum.any?(changes, &match?(%Wx.Reminder{}, &1))
+    moved = reload(r)
+    assert DateTime.compare(moved.remind_at, ~U[2027-12-20 17:00:00Z]) == :eq
+    assert moved.revision == r.revision + 1
+    assert_enqueued(worker: Reminders.Job, args: %{reminder_id: r.id, remind_at: DateTime.to_iso8601(moved.remind_at), revision: moved.revision})
+    assert Reminders.deliver(r.id, DateTime.to_iso8601(r.remind_at), r.revision) == :skipped
+
+    # No due date left: it keeps its instant, as a fixed one.
+    update_task!(bob, task, %{"due_date" => nil})
+    fixed = reload(r)
+    assert fixed.mode == "fixed" and is_nil(fixed.day_offset)
+    assert fixed.remind_at == moved.remind_at
+    # It's still delivered: a job for the new revision (the old one's revision no longer matches).
+    assert fixed.revision == moved.revision + 1
+    assert_enqueued(worker: Reminders.Job, args: %{reminder_id: r.id, remind_at: DateTime.to_iso8601(fixed.remind_at), revision: fixed.revision})
+    assert {:delivered, _} = Reminders.deliver(r.id, DateTime.to_iso8601(fixed.remind_at), fixed.revision)
+  end
+
+  test "a fixed reminder stays put when the due date moves" do
+    ann = user!("ann")
+    task = task!(ann, list!(ann), "Pay rent", %{"due_date" => "2026-12-14"})
+    r = remind!(ann, task, %{"remind_at" => "2026-12-12T08:00:00Z"})
+    assert r.mode == "fixed"
+    update_task!(ann, task, %{"due_date" => "2026-12-20"})
+    assert reload(r).remind_at == r.remind_at
+    assert reload(r).revision == r.revision
+  end
+
+  test "relative needs a due date; reminders on undated to-dos are fixed" do
+    ann = user!("ann")
+    task = task!(ann, list!(ann), "Someday")
+    assert {:error, {:invalid, _}} = UserItems.create(ann, :reminder, Map.merge(%{"id" => UUIDv7.generate(), "task_id" => task.id}, relative(0, "09:00")))
+    assert %{mode: "fixed"} = remind!(ann, task, %{"remind_at" => "2026-12-13T08:00:00Z", "time_zone" => "Europe/Berlin"})
+  end
+
+  test "validation: offsets in range, a known zone, a time" do
+    ann = user!("ann")
+    task = task!(ann, list!(ann), "x", %{"due_date" => "2026-12-14"})
+    for bad <- [relative(-400, "09:00"), relative(0, "09:00", "Mars/Base"), Map.delete(relative(0, "09:00"), "local_time"), %{"mode" => "sometimes", "remind_at" => "2026-12-13T08:00:00Z"}] do
+      assert {:error, {:invalid, _}} = UserItems.create(ann, :reminder, Map.merge(%{"id" => UUIDv7.generate(), "task_id" => task.id}, bad)), inspect(bad)
+    end
+  end
+
+  test "an older client's timestamp-only edit makes a relative reminder fixed; an edit naming neither keeps the rule" do
+    ann = user!("ann")
+    task = task!(ann, list!(ann), "x", %{"due_date" => "2026-12-14"})
+    r = remind!(ann, task, relative(0, "09:00"))
+    {:ok, %{value: same}} = UserItems.update(ann, :reminder, r.id, %{"revision" => r.revision})
+    assert same.mode == "relative"
+    {:ok, %{value: legacy}} = UserItems.update(ann, :reminder, r.id, %{"revision" => same.revision, "remind_at" => "2026-12-14T10:00:00Z"})
+    assert legacy.mode == "fixed" and is_nil(legacy.local_time)
+    assert DateTime.compare(legacy.remind_at, ~U[2026-12-14 10:00:00Z]) == :eq
+    # And back to relative, as a new client writes it.
+    {:ok, %{value: back}} = UserItems.update(ann, :reminder, r.id, Map.put(relative(-1, "18:00"), "revision", legacy.revision))
+    assert back.mode == "relative"
+    assert DateTime.compare(back.remind_at, ~U[2026-12-13 17:00:00Z]) == :eq
+  end
+
+  test "moving a reminder A → B → A before it's due delivers once" do
+    ann = user!("ann")
+    task = task!(ann, list!(ann), "x")
+    a = DateTime.utc_now() |> DateTime.add(3600) |> DateTime.truncate(:second)
+    b = DateTime.add(a, 600)
+    r = remind!(ann, task, %{"remind_at" => DateTime.to_iso8601(a)})
+    {:ok, %{value: r2}} = UserItems.update(ann, :reminder, r.id, %{"revision" => r.revision, "remind_at" => DateTime.to_iso8601(b)})
+    {:ok, %{value: r3}} = UserItems.update(ann, :reminder, r.id, %{"revision" => r2.revision, "remind_at" => DateTime.to_iso8601(a)})
+
+    jobs = all_enqueued(worker: Reminders.Job) |> Enum.filter(&(&1.args["reminder_id"] == r.id))
+    delivered = Enum.count(jobs, &match?({:delivered, _}, Reminders.deliver(&1.args["reminder_id"], &1.args["remind_at"], &1.args["revision"])))
+    assert length(jobs) == 3
+    assert delivered == 1
+    assert r3.revision == 3
+  end
+
+  test "a completed to-do's reminder isn't delivered" do
+    ann = user!("ann")
+    task = task!(ann, list!(ann), "x")
+    r = remind!(ann, task, %{"remind_at" => DateTime.utc_now() |> DateTime.add(60) |> DateTime.to_iso8601()})
+    update_task!(ann, task, %{"completed" => true})
+    assert Reminders.deliver(r.id, DateTime.to_iso8601(r.remind_at), r.revision) == :skipped
+  end
+
+  test "completing a weekly to-do carries each member's reminder to the next one, privately, whoever completes it" do
+    ann = user!("ann")
+    bob = user!("bob")
+    cat = user!("cat")
+    list = list!(ann, "Team")
+    share!(ann, list, bob)
+    m = share!(ann, list, cat)
+    task = task!(ann, list, "Standup notes", %{"due_date" => "2027-12-13", "recurrence_type" => "week", "recurrence_interval" => 1})
+    a = remind!(ann, task, relative(-1, "18:00"))
+    b = remind!(bob, task, %{"remind_at" => "2027-12-13T08:00:00Z", "time_zone" => "Europe/Berlin"})
+    _c = remind!(cat, task, relative(0, "09:00"))
+    # Cat leaves: her reminder isn't carried.
+    {:ok, _} = Wx.Api.Router.call("DELETE", "list_memberships/#{m.id}", %{"revision" => reload(m).revision}, ann)
+
+    %{changes: changes} = update_task!(bob, task, %{"completed" => true})
+    refute Enum.any?(changes, &match?(%Wx.Reminder{}, &1))
+    next = Enum.find(changes, &match?(%Wx.Task{completed: false}, &1))
+    assert next.due_date == ~D[2027-12-20]
+
+    carried = Wx.Reminder |> where(task_id: ^next.id) |> Wx.Repo.all() |> Map.new(&{&1.user_id, &1})
+    assert Map.keys(carried) |> Enum.sort() == Enum.sort([ann.id, bob.id])
+    assert carried[ann.id].mode == "relative" and carried[ann.id].day_offset == -1
+    assert DateTime.compare(carried[ann.id].remind_at, ~U[2027-12-19 17:00:00Z]) == :eq
+    assert carried[bob.id].mode == "fixed"
+    assert DateTime.compare(carried[bob.id].remind_at, ~U[2027-12-20 08:00:00Z]) == :eq
+    assert reload(a).task_id == task.id and reload(b).task_id == task.id
+
+    # Uncomplete and complete again: no second set.
+    update_task!(ann, task, %{"completed" => false})
+    update_task!(ann, task, %{"completed" => true})
+    assert Wx.Reminder |> where(task_id: ^next.id) |> Wx.Repo.aggregate(:count) == 2
+  end
+
+  test "a reminder carried past its time (completed late) is kept but not delivered" do
+    ann = user!("ann")
+    task = task!(ann, list!(ann), "Late", %{"due_date" => "2020-01-06", "recurrence_type" => "day", "recurrence_interval" => 1})
+    remind!(ann, task, relative(0, "09:00"))
+    %{changes: changes} = update_task!(ann, task, %{"completed" => true})
+    next = Enum.find(changes, &match?(%Wx.Task{completed: false}, &1))
+    [carried] = Wx.Reminder |> where(task_id: ^next.id) |> Wx.Repo.all()
+    assert carried.mode == "relative"
+    refute Enum.any?(all_enqueued(worker: Reminders.Job), &(&1.args["reminder_id"] == carried.id))
+  end
+
+  test "reminders serialize their rule" do
+    ann = user!("ann")
+    task = task!(ann, list!(ann), "x", %{"due_date" => "2026-12-14"})
+    json = ann |> remind!(task, relative(-1, "18:00")) |> Wx.Api.Json.encode()
+    assert %{mode: "relative", day_offset: -1, local_time: "18:00", time_zone: "Europe/Berlin"} = json
+  end
+
+  test "next dates" do
+    assert Repeat.next_date(~D[2026-01-31], "month", 1) == ~D[2026-02-28]
+    assert Repeat.next_date(~D[2026-11-30], "day", 3) == ~D[2026-12-03]
+    assert Repeat.next_date(~D[2024-02-29], "year", 1) == ~D[2025-02-28]
+  end
+end

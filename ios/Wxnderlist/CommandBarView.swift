@@ -1,0 +1,187 @@
+import SwiftUI
+import WxCore
+
+/// The ⌘K command bar on iPhone and iPad (hardware keyboard): the same
+/// commands and layout as the Mac and the web (WxCore CommandBar, CommandSearch,
+/// CommandBarSections), acting on the open to-do. Nothing typed: its commands,
+/// Add to, Go to; typed: commands, lists, items, and last adding what's typed.
+/// Move to…, Due… and Theme… drill in. Return runs the top match, tap runs one.
+struct CommandBarView: View {
+    @Environment(Session.self) var session
+    @Environment(\.dismiss) var dismiss
+    @State private var query = ""
+    /// The drill-in open ("move", "due", "theme"; nil: none).
+    @State private var drill: String?
+    @FocusState private var focused: Bool
+
+    var sections: [CommandBarSections.Section] {
+        if let drill {
+            let choices = CommandBar.matches(query, in: session.drillChoices(drill), limit: 100).map(CommandSearch.Result.command)
+            return choices.isEmpty ? [] : [.init(title: CommandBar.drillTitle(drill), results: choices)]
+        }
+        return CommandBarSections.sections(query: query, results: session.commandResults(query), recent: [], context: session.commandContext)
+    }
+
+    var body: some View {
+        let _ = session.version
+        let swatch = session.swatch
+        let sections = self.sections
+        NavigationStack {
+            List {
+                ForEach(sections, id: \.title) { section in
+                    Section {
+                        ForEach(section.results, id: \.id) { result in
+                            Button { run(result) } label: { row(result, swatch: swatch) }
+                        }
+                    } header: {
+                        if !section.title.isEmpty { Text(section.title) }
+                    }
+                }
+                if sections.isEmpty { Text("No matching command").foregroundStyle(swatch.fgSecondary) }
+            }
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: drill.map { CommandBar.drillTitle($0) + "…" } ?? "Search or type a command")
+            .searchFocused($focused)
+            .onSubmit(of: .search) { if let first = sections.first?.results.first { run(first) } }
+            .navigationTitle(drill.map(CommandBar.drillTitle) ?? "Commands")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    if drill != nil { Button("Back") { open(drill: nil) } } else { Button("Done") { dismiss() } }
+                }
+            }
+            .onKeyPress(.escape) {
+                guard drill != nil else { return .ignored }
+                open(drill: nil)
+                return .handled
+            }
+            .onAppear { focused = true }
+        }
+    }
+
+    @ViewBuilder func row(_ result: CommandSearch.Result, swatch: Swatch) -> some View {
+        let (glyph, label, hint): (String, String, String) = switch result {
+        case .command(let c): (c.glyph, c.id.hasPrefix("go:") ? String(c.label.dropFirst(6)) : c.label, c.id.hasPrefix("drill:") ? "›" : c.hint)
+        case .list(_, let title): ("≡", title, "")
+        case .item(_, let title, let list, _, _): ("○", title, list)
+        case .showAll(let q): ("⌕", "Show all results for “\(q)”", "")
+        case .add(let q): ("+", "Add “\(q)” to \(session.commandContext.addTo.map(CommandBar.name) ?? "Inbox")", "")
+        }
+        HStack(spacing: 12) {
+            Text(glyph).font(.caption.weight(.bold)).foregroundStyle(swatch.buttons)
+                .frame(width: 24, height: 24).background(swatch.bgSelected, in: RoundedRectangle(cornerRadius: 6))
+            Text(label).foregroundStyle(swatch.fgPrimary).lineLimit(1)
+            Spacer()
+            Text(hint).font(.caption).foregroundStyle(swatch.fgSecondary).lineLimit(1)
+        }
+    }
+
+    func open(drill id: String?) {
+        drill = id
+        query = ""
+    }
+
+    func run(_ result: CommandSearch.Result) {
+        if case .command(let c) = result, c.id.hasPrefix("drill:") { return open(drill: String(c.id.dropFirst(6))) }
+        dismiss()
+        session.open(result)
+    }
+}
+
+
+extension Session {
+    /// What the bar acts on: the open to-do.
+    var commandTarget: TaskRecord? {
+        if case .task(let id)? = path.last { task(id) } else { nil }
+    }
+
+    /// Commands the phone doesn't do from the bar: the Mac's and the web's (Quick Look,
+    /// the sidebar, the shortcut sheet, renaming, linking, nesting), picking a date, and
+    /// Add to's to-do, link, file and list (the list's own add field and + do those).
+    static let notOnPhone: Set<String> = ["quicklook", "sidebar", "help", "rename", "link", "indent", "due-pick",
+                                          "new-todo", "add-link", "add-link-clipboard", "add-file", "new-list"]
+
+    /// What the bar's commands act on: the open to-do, where you are.
+    var commandContext: CommandBar.Context {
+        let here: String? = switch path.first {
+        case .list(let id)?: "list:" + id
+        case .smart(let kind)?: "smart:" + kind.rawValue
+        default: nil
+        }
+        return CommandBar.Context(selected: commandTarget, lists: (try? store.lists()) ?? [], soundOn: appearance.soundOn, here: here,
+                                  appearance: appearance.mode.rawValue, font: appearance.fontChoice)
+    }
+
+    /// Every command the phone offers here (WxCore's list, without `notOnPhone`).
+    var allCommands: [Command] { CommandBar.commands(commandContext).filter { !Self.notOnPhone.contains($0.id) } }
+
+    /// The empty bar (WxCore's defaults, without `notOnPhone`).
+    var commandDefaults: [CommandSearch.Result] {
+        CommandBar.defaults(commandContext).filter { if case .command(let c) = $0 { !Self.notOnPhone.contains(c.id) } else { true } }
+    }
+
+    /// A drill-in's choices.
+    func drillChoices(_ id: String) -> [Command] { CommandBar.drill(id, commandContext).filter { !Self.notOnPhone.contains($0.id) } }
+
+    /// What the bar shows for a query (WxCore CommandSearch).
+    func commandResults(_ query: String) -> [CommandSearch.Result] {
+        let lists = ((try? store.lists()) ?? []).map { (id: $0.id, title: $0.displayName) }
+        let hits = CommandSearch.searchWords(query) == nil ? [] : store.commandHits(query)
+        return CommandSearch.results(query, commands: allCommands, defaults: commandDefaults, lists: lists, hits: hits)
+    }
+
+    /// Runs or opens a result.
+    func open(_ result: CommandSearch.Result) {
+        switch result {
+        case .command(let c): runCommand(c.id)
+        case .list(let id, _): path = [.list(id)]
+        case .item(let id, _, _, _, _): if let task = task(id) { path = [.list(task.listID), .task(id)] }
+        case .showAll(let q): searchQuery = q
+        case .add(let text): quickAdd(text)
+        }
+    }
+
+    /// ⌘K's quick add: what's typed as a to-do (dates and #tags read from the words) in the open list, else the Inbox.
+    func quickAdd(_ text: String) {
+        guard let listID = commandContext.addTo?.id, !text.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        perform { _ = try await $0.addItem(text, toList: listID, dates: .read) }
+    }
+
+    /// The commands shown for a query.
+    func commands(matching query: String) -> [Command] { CommandBar.matches(query, in: allCommands) }
+
+    func runCommand(_ id: String) {
+        let task = commandTarget
+        func onTask(_ f: @escaping @Sendable (SyncEngine, String) async throws -> Void) {
+            guard let id = task?.id else { return }
+            perform { try await f($0, id) }
+        }
+        switch id {
+        case "complete": if let task { _ = tapComplete(task, pause: 0.5) }
+        case "star": if let task { toggleStar(task) }
+        case "due-today": let d = Store.localDate(); onTask { try await $0.updateTask($1) { $0.dueDate = d } }
+        case "due-tomorrow": let d = Store.localDate(Date().addingTimeInterval(86_400)); onTask { try await $0.updateTask($1) { $0.dueDate = d } }
+        case "due-none": onTask { try await $0.updateTask($1) { $0.dueDate = nil } }
+        case "due-next-week": let d = Store.localDate(Date().addingTimeInterval(7 * 86_400)); onTask { try await $0.updateTask($1) { $0.dueDate = d } }
+        case "go:inbox": if let inbox { path = [.list(inbox.id)] }
+        case let s where s.hasPrefix("go:"): if let kind = Store.SmartList(rawValue: String(s.dropFirst(3))) { path = [.smart(kind)] }
+        case "totodo": onTask { try await $0.setKind($1, .todo) }
+        case "delete": if let task { deleteWithUndo(task); path.removeLast() }
+        case "new-page":
+            let listID: String? = { if case .list(let id)? = path.first { id } else { inbox?.id } }()
+            guard let listID else { return }
+            perform { e in let n = try await e.createTask(listID: listID, title: "Untitled page"); try await e.setKind(n.id, .page) }
+        case "sound":
+            let on = appearance.soundOn
+            perform { try await $0.setSetting("sounds", on ? "false" : "true") }
+        case let s where s.hasPrefix("theme:"):
+            let name = String(s.dropFirst(6)); perform { try await $0.chooseTheme(name) }
+        case let s where s.hasPrefix("move:"):
+            let list = String(s.dropFirst(5)); onTask { try await $0.moveTask($1, toList: list) }
+        case let s where s.hasPrefix("appearance:"):
+            let mode = String(s.dropFirst(11)); perform { try await $0.setSetting("appearance", mode) }
+        case let s where s.hasPrefix("font:"):
+            let font = String(s.dropFirst(5)); perform { try await $0.setSetting("font", font) }
+        default: break
+        }
+    }
+}

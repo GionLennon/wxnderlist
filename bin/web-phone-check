@@ -1,0 +1,78 @@
+#!/usr/bin/python3 -I
+"""The web app on a phone, in headless Chrome against a real server: a phone's width, real touches.
+One thing at a time (the lists, a list, a to-do), Back and the browser's back, nothing wider than
+the screen, things big enough to tap, and what another device changes shows as a fresh load has it.
+server/assets/scripts/phone-check.mjs is the part in the browser.
+
+  make build-core && bin/test-server start && bin/web-phone-check [server]
+  bin/web-phone-check --seed [server]     only make the people and lists; prints how to open them (JSON)
+"""
+import http.cookiejar, json, os, re, subprocess, sys, tempfile, urllib.parse, urllib.request, uuid
+
+repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+args = [a for a in sys.argv[1:] if a != "--seed"]
+server = args[0] if args else subprocess.check_output([repo + "/bin/test-server", "url"], text=True).strip()
+wx = repo + "/core/.build/debug/wx"
+home = tempfile.mkdtemp(prefix="wx-web-phone-")
+env = {**os.environ, "WX_HOME": home}
+for key in ("WX_PROFILE", "WX_SERVER_URL"): env.pop(key, None)
+out = os.environ.get("WX_CHECK_OUT", tempfile.mkdtemp(prefix="wx-web-phone-out-"))
+
+def run(*args, who="ann"):
+    done = subprocess.run([wx, *args, "-p", who], env=env, capture_output=True, text=True, timeout=60)
+    if done.returncode: sys.exit(f"wx {' '.join(args)}: {done.stdout}{done.stderr}")
+    return done.stdout.strip()
+
+jar = http.cookiejar.CookieJar()
+opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+def get(path):
+    with opener.open(server + path, timeout=20) as r: return r.read().decode()
+def post(path, page, **fields):
+    fields["_csrf_token"] = re.search(r'name="_csrf_token"[^>]*value="([^"]+)"', page)[1]
+    with opener.open(server + path, urllib.parse.urlencode(fields).encode(), timeout=20) as r: return r.read().decode()
+
+run_id = uuid.uuid4().hex[:8]
+email = f"phone-ann-{run_id}@example.com"
+run("login", "--dev", "--server", server, "--email", email, "--name", "Ann Avery")
+run("login", "--dev", "--server", server, "--email", f"phone-ben-{run_id}@example.com", "--name", "Ben Okafor", who="ben")
+
+# Titles that don't fit on a line, a word with nowhere to break, tags, stars, dates, people.
+LONG = "Compare three quotes for the kitchen floor and choose one before the fitters come on Monday"
+trip = "Moving to the new flat by the river"
+run("list", "add", trip)
+run("folder", "add", "Home")
+for title in ("Groceries", "Garden", "Books to read"): run("list", "add", title)
+for title in ("Groceries", "Garden"): run("list", "mv", title, "--folder", "Home")
+run("share", trip, f"phone-ben-{run_id}@example.com")
+run("accept", re.search(r"[0-9a-f]{8}-[0-9a-f-]{27}|[0-9a-f]{8}", run("invites", who="ben"))[0], who="ben")
+for i in range(14): run("add", trip, f"Pack box {14 - i}", "--literal")
+run("add", trip, "Return the keys #paperwork", "--due", "2026-01-05")
+run("add", trip, "https://example.com/a-very-long-address-without-a-single-space-anywhere-in-it-at-all", "--literal")
+run("add", trip, "Book the van for Saturday #moving", "--star", "--due", "tomorrow")
+task = run("add", trip, LONG + " #moving", "--literal", "--star", "--due", "today", "--print-id")
+run("edit", task, "--assign", f"phone-ben-{run_id}@example.com")
+for title in ("Measure the kitchen", "Ask about the underlay and how long it takes to dry before the furniture can go back"): run("subtask", "add", task, title)
+run("page", "write", task, "--text", "Oak if it's under budget, otherwise the grey laminate.\n\nhttps://example.com/floors")
+run("comment", "add", task, "The second shop can come on Thursday.", who="ben")
+run("comment", "add", task, "Thursday works. Can you be there from nine?")
+run("add", "Inbox", "Call the bank")
+run("add", "Groceries", "Oat milk")
+run("agent", "create", "Helper")
+# A list Ann hasn't answered the invitation to.
+run("list", "add", "Ben's birthday", who="ben")
+run("share", "Ben's birthday", email, who="ben")
+invited = next(l["id"] for l in json.loads(run("lists", "--json", who="ben")) if l["title"] == "Ben's birthday")
+
+page = post("/sign_in", get("/sign_in"), email=email)
+code = re.search(r"\b(\d{6})\b", re.sub(r"<[^>]+>", " ", page.split("<main")[1]))[1]
+post("/sign_in/verify", page, email=email, code=code)
+cookie = next(f"{c.name}={c.value}" for c in jar if c.name == "_wx_key")
+lists = {l["title"]: l["id"] for l in json.loads(run("lists", "--json"))}
+agent = re.search(r'id="nav-agent-([^"]+)"', get("/app/settings/agents"))[1]
+link = re.search(r"https?://\S+/join/\S+", run("link", "Books to read"))[0]
+seeded = {"server": server, "cookie": cookie, "email": email, "lists": lists, "inbox": lists["Inbox"], "list": lists[trip], "title": trip,
+          "task": task, "invited": invited, "agent": agent, "join": urllib.parse.urlparse(link).path, "wx": wx, "home": home, "out": out}
+if "--seed" in sys.argv:
+    print(json.dumps(seeded))
+    sys.exit(0)
+sys.exit(subprocess.run(["node", repo + "/server/assets/scripts/phone-check.mjs", json.dumps(seeded)], env=env).returncode)

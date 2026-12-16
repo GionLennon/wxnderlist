@@ -1,0 +1,509 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Wxnderlist</title>
+<!--
+  Wxnderlist's MCP App (Wx.MCP.Apps, docs/mcp-apps.md): a list's to-dos (the
+  tasks tool), one to-do (task) or an agent's work queue (work_queue), drawn from the
+  tool's structured result. Ticking writes through the host (tools/call), so
+  the server checks every write as it does any other MCP call.
+
+  Self-contained: no network, no outside scripts, styles or fonts of its own.
+  It speaks the extension's JSON-RPC over postMessage itself (no SDK).
+-->
+<style>
+  /* The host's theme variables when it gives them (ui/initialize), these otherwise. */
+  :root {
+    color-scheme: light dark;
+    --bg: var(--color-background-primary, light-dark(#ffffff, #30302e));
+    --bg2: var(--color-background-secondary, light-dark(#f5f4ef, #262624));
+    --ink: var(--color-text-primary, light-dark(#1f1e1d, #f5f4ef));
+    --ink2: var(--color-text-secondary, light-dark(#6b6a65, #b8b5aa));
+    --line: var(--color-border-primary, light-dark(#e6e4dd, #4a4945));
+    --danger: var(--color-text-danger, light-dark(#b3261e, #f2b8b5));
+    --accent: #1e8a5e;
+    --star: #e0a100;
+    --radius: var(--border-radius-md, 8px);
+    --font: var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.4 var(--font); }
+  main { padding: 12px 16px 14px; overflow: auto; }
+  html.fixed, html.fixed body { height: 100%; }
+  html.fixed main { height: 100%; }
+  header { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  header h1 { flex: 1; min-width: 0; }
+  h1 { font-size: 16px; margin: 0; display: flex; gap: 8px; align-items: baseline; overflow-wrap: anywhere; }
+  .meta, .sub { color: var(--ink2); font-size: 12.5px; display: flex; flex-wrap: wrap; gap: 2px 10px; }
+  .meta { margin: 2px 0 10px; }
+  .overdue { color: var(--danger); }
+  .chip { font-weight: 600; }
+  .chip.working { color: var(--accent); }
+  .bar { height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; margin: 6px 0 4px; }
+  .bar > i { display: block; height: 100%; background: var(--accent); }
+  ul { list-style: none; margin: 0 0 8px; padding: 0; }
+  li { display: flex; gap: 8px; align-items: flex-start; padding: 5px 0; border-top: 1px solid var(--line); }
+  li:first-child { border-top: 0; }
+  li .body { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  li.done .title { color: var(--ink2); text-decoration: line-through; }
+  .title { cursor: default; }
+  .open { cursor: pointer; }
+  .open:hover { text-decoration: underline; }
+  .icon { width: 18px; flex: none; text-align: center; color: var(--ink2); }
+  .section { font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; color: var(--ink2); margin: 12px 0 4px; }
+  .text { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .note { padding: 6px 0; border-top: 1px solid var(--line); }
+  .section + .note { border-top: 0; }
+  .note .line { display: flex; gap: 8px; align-items: flex-start; min-height: 1.4em; }
+  .note .line.done span { color: var(--ink2); text-decoration: line-through; }
+  .comment b { font-weight: 600; }
+  a { color: var(--accent); text-decoration: none; cursor: pointer; }
+  button { font: inherit; color: inherit; }
+  .quiet { border: 0; background: transparent; color: var(--accent); padding: 2px 4px; cursor: pointer; font-weight: 600; }
+  button[disabled] { opacity: .5; cursor: default; }
+  /* A to-do's checkbox: a button, so it works by keyboard too. */
+  .check { flex: none; width: 18px; height: 18px; margin-top: 1px; padding: 0; border: 1.5px solid var(--ink2); border-radius: 4px; background: transparent; cursor: pointer; position: relative; }
+  .check.small { width: 15px; height: 15px; margin-top: 2px; }
+  .check.on { background: var(--accent); border-color: var(--accent); color: var(--onAccent, white); }
+  .check.on::after { content: ""; position: absolute; left: 30%; top: 8%; width: 30%; height: 55%; border: solid white; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+  .check[disabled] { cursor: default; opacity: 1; }
+  .star { border: 0; background: transparent; padding: 0 2px; cursor: pointer; color: var(--ink2); font-size: 15px; }
+  .star.on { color: var(--star); }
+  .star[disabled] { cursor: default; }
+  .banner { background: var(--bg2); border-radius: var(--radius); padding: 6px 10px; margin: 0 0 8px; font-size: 12.5px; }
+  .banner.error { color: var(--danger); }
+  .row { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+  .row:first-child { border-top: 0; }
+  .why { color: var(--ink2); font-size: 12.5px; }
+  .empty { color: var(--ink2); }
+</style>
+</head>
+<body>
+<main id="app"><p class="empty">…</p></main>
+<script>
+"use strict";
+
+// ── The host (MCP Apps over postMessage, JSON-RPC 2.0) ────────────────────
+const host = window.parent;
+let readOnly = document.documentElement.dataset.readOnly === "true";
+let nextId = 1;
+const pending = new Map();
+let hostContext = {};
+let hostCapabilities = null;
+let toolArgs = null;
+
+function send(msg) { host.postMessage(Object.assign({ jsonrpc: "2.0" }, msg), "*"); }
+function request(method, params) {
+  const id = nextId++;
+  send({ id, method, params });
+  return new Promise((resolve, reject) => pending.set(id, { resolve, reject }));
+}
+function notify(method, params) { send({ method, params }); }
+
+window.addEventListener("message", (event) => {
+  if (event.source !== host) return;
+  const m = event.data;
+  if (!m || m.jsonrpc !== "2.0") return;
+  if (m.id !== undefined && m.method === undefined) {
+    // A reply to one of ours.
+    const p = pending.get(m.id);
+    if (p) { pending.delete(m.id); m.error ? p.reject(m.error) : p.resolve(m.result); }
+    return;
+  }
+  if (m.id !== undefined) {
+    // A request from the host.
+    if (m.method === "ping" || m.method === "ui/resource-teardown") send({ id: m.id, result: {} });
+    else send({ id: m.id, error: { code: -32601, message: "Method not found: " + m.method } });
+    return;
+  }
+  switch (m.method) {
+    case "ui/notifications/tool-input": toolArgs = (m.params && m.params.arguments) || null; break;
+    case "ui/notifications/tool-result": showResult(m.params); break;
+    case "ui/notifications/tool-cancelled": if (state.screen === "waiting") draw({ screen: "empty", message: "Cancelled." }); break;
+    case "ui/notifications/host-context-changed": applyContext(m.params); break;
+  }
+});
+
+// Writes need the host to pass tool calls through, and a URL that may write.
+function writable() {
+  if (readOnly) return false;
+  return !hostCapabilities || !!hostCapabilities.serverTools;
+}
+
+// A tool on the Wxnderlist server, through the host. Rejects with the server's message.
+async function callTool(name, args) {
+  const result = await request("tools/call", { name, arguments: args });
+  const d = data(result);
+  if (result && result.isError) throw new Error(textOf(result) || "That didn't work.");
+  return d;
+}
+
+function textOf(result) {
+  const t = result && result.content && result.content.find((c) => c.type === "text");
+  return t ? t.text : null;
+}
+
+function data(result) {
+  if (result && result.structuredContent) return result.structuredContent;
+  try { const t = textOf(result); return t ? JSON.parse(t) : null; } catch (_) { return null; }
+}
+
+// What the person changed here, so Claude knows next turn (each update replaces the last).
+const changes = [];
+function tellModel(change) {
+  changes.push(change);
+  const text = "In the Wxnderlist view, the person (not you) changed:\n" + changes.slice(-20).map((c) => "- " + c).join("\n");
+  request("ui/update-model-context", { content: [{ type: "text", text }] }).catch(() => {});
+}
+
+// ── Theme, size and display mode ───────────────────────────────────────────
+let wxTheme;
+function applyTheme() {
+  const palette = wxTheme && wxTheme[hostContext.theme === "dark" ? "dark" : "light"];
+  if (!palette) return;
+  for (const key of ["bg", "bg2", "ink", "ink2", "line", "accent", "onAccent"]) {
+    if (/^#[0-9a-f]{6,8}$/i.test(palette[key])) document.documentElement.style.setProperty("--" + key, palette[key]);
+  }
+}
+function applyContext(context) {
+  if (!context) return;
+  hostContext = Object.assign({}, hostContext, context);
+  const root = document.documentElement;
+  const vars = context.styles && context.styles.variables;
+  if (vars) for (const [k, v] of Object.entries(vars)) if (v != null) root.style.setProperty(k, v);
+  const fonts = context.styles && context.styles.css && context.styles.css.fonts;
+  if (fonts && !document.getElementById("host-fonts")) {
+    const style = document.createElement("style");
+    style.id = "host-fonts";
+    style.textContent = fonts;
+    document.head.append(style);
+  }
+  if (context.theme) root.style.colorScheme = context.theme;
+  applyTheme();
+  const inset = context.safeAreaInsets;
+  if (inset) app.style.padding = `${12 + inset.top}px ${16 + inset.right}px ${14 + inset.bottom}px ${16 + inset.left}px`;
+  const dims = hostContext.containerDimensions || {};
+  root.classList.toggle("fixed", "height" in dims);
+  app.style.maxHeight = !("height" in dims) && dims.maxHeight ? dims.maxHeight + "px" : "";
+  if (context.displayMode || context.availableDisplayModes) draw(state);
+}
+
+function canExpand() {
+  return (hostContext.availableDisplayModes || []).includes("fullscreen") && hostContext.displayMode !== "fullscreen";
+}
+
+function expandButton() {
+  if (!canExpand()) return null;
+  return el("button", { class: "quiet", title: "Open beside the chat", onclick: () => request("ui/request-display-mode", { mode: "fullscreen" }).catch(() => {}) }, "Expand");
+}
+
+let lastHeight = 0;
+function reportSize() {
+  const height = Math.ceil(app.getBoundingClientRect().height);
+  if (height === lastHeight) return;
+  lastHeight = height;
+  notify("ui/notifications/size-changed", { width: Math.ceil(document.body.getBoundingClientRect().width), height });
+}
+
+// ── Drawing ────────────────────────────────────────────────────────────────
+const app = document.getElementById("app");
+const smartNames = { today: "Today", starred: "Starred", assigned: "Assigned to me", all: "All", completed: "Completed" };
+
+function el(tag, attrs, ...children) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") e.className = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of children.flat(Infinity)) if (c != null && c !== false) e.append(c.nodeType ? c : String(c));
+  return e;
+}
+
+// The whole view is a function of this (and the host context): draw() redraws all of it.
+let state = { screen: "waiting" };
+function draw(next) {
+  state = next;
+  const scroll = app.scrollTop;
+  app.replaceChildren(view(state));
+  app.scrollTop = scroll;
+  setTimeout(reportSize, 0);
+}
+
+function view(s) {
+  switch (s.screen) {
+    case "list": return listView(s);
+    case "task": return taskView(s);
+    case "work_queue": return workQueueView(s.items);
+    case "empty": return el("p", { class: "empty" }, s.message || "Nothing to show.");
+    default: return el("p", { class: "empty" }, "…");
+  }
+}
+
+function showResult(result) {
+  if (result && result._meta) {
+    wxTheme = result._meta.wxTheme;
+    readOnly = result._meta.readOnly === true || document.documentElement.dataset.readOnly === "true";
+    applyTheme();
+  }
+  const d = data(result);
+  const tool = hostContext.toolInfo && hostContext.toolInfo.tool && hostContext.toolInfo.tool.name;
+  if (result && result.isError) return draw({ screen: "empty", message: textOf(result) || "That didn't work." });
+  if (!d) return draw({ screen: "empty" });
+  if (Array.isArray(d.waiting)) return draw({ screen: "work_queue", items: d.waiting });
+  if (Array.isArray(d.results) || tool === "tasks") return draw({ screen: "list", title: listTitle(d.results || []), items: d.results || [] });
+  if (d.id && d.title !== undefined) return draw({ screen: "task", task: d });
+  draw({ screen: "empty" });
+}
+
+function listTitle(items) {
+  const ref = toolArgs && toolArgs.list;
+  if (ref && smartNames[ref]) return smartNames[ref];
+  return (items[0] && items[0].list) || ref || "To-dos";
+}
+
+function banner(s) {
+  if (s.error) return el("p", { class: "banner error" }, s.error);
+  if (readOnly) return el("p", { class: "banner" }, "This connection is read-only, so nothing can be ticked here.");
+  return null;
+}
+
+function today() {
+  try { return new Intl.DateTimeFormat("en-CA", { timeZone: hostContext.timeZone || undefined }).format(new Date()); } catch (_) { return new Date().toISOString().slice(0, 10); }
+}
+
+function addDays(day, n) {
+  const d = new Date(day + "T12:00:00Z");
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+function dueText(due) {
+  const t = today();
+  if (due === t) return "Today";
+  if (due === addDays(t, 1)) return "Tomorrow";
+  if (due === addDays(t, -1)) return "Yesterday";
+  try { return new Intl.DateTimeFormat(hostContext.locale || undefined, { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(due + "T12:00:00Z")); } catch (_) { return due; }
+}
+
+function due(t) {
+  if (!t.due_date) return null;
+  return el("span", { class: !t.completed && t.due_date < today() ? "overdue" : null }, dueText(t.due_date));
+}
+
+function checkbox(on, label, onclick, small) {
+  const ok = writable();
+  return el("button", {
+    class: "check" + (on ? " on" : "") + (small ? " small" : ""), role: "checkbox", "aria-checked": on ? "true" : "false",
+    "aria-label": label, title: ok ? null : readOnly ? "Read-only" : "Can't change it from here", disabled: !ok, onclick: ok ? onclick : null,
+  });
+}
+
+function openLink(url) {
+  if (!/^https?:/i.test(url || "")) return;
+  request("ui/open-link", { url }).catch(() => {});
+}
+
+// ── A list ─────────────────────────────────────────────────────────────────
+const kindIcons = { page: "✎", note: "✎", link: "↗", file: "⎘" };
+
+function listView(s) {
+  const todos = s.items.filter((t) => (t.kind || "todo") === "todo");
+  const open = todos.filter((t) => !t.completed).length;
+  const lists = new Set(s.items.map((t) => t.list_id));
+  return el("div", {},
+    el("header", {}, el("h1", {}, s.title), expandButton()),
+    el("div", { class: "meta" }, el("span", {}, `${open} open`), todos.length > open && el("span", {}, `${todos.length - open} done`)),
+    banner(s),
+    s.items.length === 0 ? el("p", { class: "empty" }, "No to-dos.") :
+      el("ul", {}, s.items.map((t) => listRow(t, lists.size > 1))));
+}
+
+function listRow(t, showList) {
+  const kind = t.kind || "todo";
+  const c = t.counts || {};
+  return el("li", { class: t.completed ? "done" : null },
+    kind === "todo" ? checkbox(t.completed, (t.completed ? "Reopen " : "Complete ") + t.title, () => toggleTask(t)) : el("span", { class: "icon" }, kindIcons[kind] || "•"),
+    el("div", { class: "body" },
+      el("span", { class: "title open", role: "button", tabindex: "0", onclick: () => openTask(t), onkeydown: (e) => { if (e.key === "Enter") openTask(t); } }, t.title),
+      el("div", { class: "sub" },
+        showList && t.list && el("span", {}, t.list),
+        due(t),
+        t.repeats && el("span", {}, "↻"),
+        t.assigned_to && el("span", {}, "→ " + t.assigned_to),
+        statusChip(t.agent_status),
+        c.subtasks > 0 && el("span", {}, `${c.subtasks_done || 0}/${c.subtasks}`),
+        c.comments > 0 && el("span", {}, c.comments === 1 ? "1 comment" : `${c.comments} comments`))),
+    t.starred && el("span", { class: "star on", "aria-label": "Starred" }, "★"));
+}
+
+// Changes a to-do wherever it shows: the list, and the open to-do (and the list behind it).
+function patchTask(id, fields) {
+  if (state.screen === "list") draw(Object.assign({}, state, { error: null, items: state.items.map((t) => (t.id === id ? Object.assign({}, t, fields) : t)) }));
+  else if (state.screen === "task") {
+    const back = state.back && Object.assign({}, state.back, { items: state.back.items.map((t) => (t.id === id ? Object.assign({}, t, fields) : t)) });
+    draw(Object.assign({}, state, { error: null, back, task: state.task.id === id ? Object.assign({}, state.task, fields) : state.task }));
+  }
+}
+
+function failed(error) {
+  draw(Object.assign({}, state, { error: (error && error.message) || "That didn't work." }));
+}
+
+async function toggleTask(t) {
+  const completed = !t.completed;
+  patchTask(t.id, { completed });
+  try {
+    const res = await callTool("update_task", { task: t.id, completed });
+    const u = res && res.updated;
+    patchTask(t.id, u ? { completed: u.completed, completed_at: u.completed_at, completed_by: u.completed_by } : { completed });
+    tellModel(`${completed ? "completed" : "reopened"} the to-do “${t.title}” (id ${t.id})`);
+  } catch (e) {
+    patchTask(t.id, { completed: !completed });
+    failed(e);
+  }
+}
+
+async function toggleStar(t) {
+  const starred = !t.starred;
+  patchTask(t.id, { starred });
+  try {
+    await callTool("update_task", { task: t.id, starred });
+    tellModel(`${starred ? "starred" : "unstarred"} the to-do “${t.title}” (id ${t.id})`);
+  } catch (e) {
+    patchTask(t.id, { starred: !starred });
+    failed(e);
+  }
+}
+
+async function openTask(t) {
+  if (state.screen !== "list") return;
+  const back = state;
+  // Show what's known at once; the rest comes from the task tool.
+  draw({ screen: "task", task: t, back, loading: true });
+  try {
+    const full = await callTool("task", { task: t.id });
+    if (state.screen === "task" && state.task.id === t.id) draw({ screen: "task", task: full, back });
+  } catch (e) {
+    if (state.screen === "task" && state.task.id === t.id) draw(Object.assign({}, state, { loading: false, error: e.message }));
+  }
+}
+
+// ── A to-do ────────────────────────────────────────────────────────────────
+function statusChip(s) {
+  if (!s) return null;
+  return el("span", { class: "chip " + s }, s === "working" ? "✦ Working" : "◷ Queued");
+}
+
+const checklistLine = /^\s*[-*] \[( |x|X)\] (.*)$/;
+
+function taskView(s) {
+  const t = s.task;
+  const subs = t.subtasks || [];
+  const done = subs.filter((x) => x.completed).length;
+  const comments = (t.comments || []).slice(-3);
+  const links = t.links || [];
+  const files = t.files || [];
+  const notes = t.notes || [];
+  const page = t.page && t.page.text && t.page.text.trim();
+  const kind = t.kind || "todo";
+  return el("div", {},
+    s.back && el("button", { class: "quiet", onclick: () => draw(Object.assign({}, s.back, { error: null })) }, "‹ " + s.back.title),
+    el("header", {},
+      kind === "todo" ? checkbox(t.completed, (t.completed ? "Reopen " : "Complete ") + t.title, () => toggleTask(t)) : el("span", { class: "icon" }, kindIcons[kind] || "•"),
+      el("h1", {}, el("span", { class: t.completed ? "title" : null, style: t.completed ? "text-decoration: line-through; color: var(--ink2)" : null }, t.title)),
+      kind === "todo" && el("button", { class: "star" + (t.starred ? " on" : ""), "aria-label": t.starred ? "Unstar" : "Star", disabled: !writable(), onclick: () => toggleStar(t) }, t.starred ? "★" : "☆"),
+      expandButton()),
+    el("div", { class: "meta" },
+      t.list && el("span", {}, t.list),
+      due(t),
+      t.repeats && el("span", {}, "↻ " + t.repeats),
+      t.assigned_to && el("span", {}, "→ " + t.assigned_to),
+      statusChip(t.agent_status),
+      t.url && el("a", { onclick: () => openLink(t.url) }, t.url)),
+    banner(s),
+    s.loading && el("p", { class: "empty" }, "…"),
+    subs.length > 0 && [
+      el("div", { class: "section" }, `Subtasks ${done}/${subs.length}`),
+      el("div", { class: "bar" }, el("i", { style: `width:${Math.round((done / subs.length) * 100)}%` })),
+      el("ul", {}, subs.map((x) => el("li", { class: x.completed ? "done" : null },
+        checkbox(x.completed, (x.completed ? "Untick " : "Tick ") + x.title, () => toggleSubtask(t, x), true),
+        el("span", { class: "body title" }, x.title))))],
+    page && [el("div", { class: "section" }, "Page"), el("div", { class: "text" }, page.length > 800 ? page.slice(0, 800) + "…" : page)],
+    notes.length > 0 && [el("div", { class: "section" }, notes.length === 1 ? "Note" : "Notes"), notes.map(noteView)],
+    links.length > 0 && [
+      el("div", { class: "section" }, "Links"),
+      el("ul", {}, links.map((l) => el("li", {}, el("span", { class: "icon" }, "↗"), el("a", { class: "body", onclick: () => openLink(l.url) }, l.title || l.url))))],
+    files.length > 0 && [
+      el("div", { class: "section" }, "Files"),
+      el("ul", {}, files.map((f) => el("li", {}, el("span", { class: "icon" }, "⎘"), el("span", { class: "body" }, f.name))))],
+    comments.length > 0 && [
+      el("div", { class: "section" }, "Comments"),
+      el("ul", {}, comments.map((c) => el("li", { class: "comment" }, el("span", { class: "body" }, el("b", {}, c.author + ": "), c.text))))]);
+}
+
+// A note from before pages: its text, checklist lines drawn ticked or not (read only: writing goes on the page now).
+function noteView(n) {
+  const lines = (n.text || "").split("\n").map((line) => {
+    const m = line.match(checklistLine);
+    if (!m) return el("div", { class: "line text" }, line || " ");
+    const on = m[1] !== " ";
+    return el("div", { class: "line" + (on ? " done" : "") }, el("span", { "aria-hidden": "true" }, on ? "☑" : "☐"), el("span", {}, m[2]));
+  });
+  return el("div", { class: "note" }, lines);
+}
+
+function patchOpen(fn) {
+  if (state.screen === "task") draw(Object.assign({}, state, { error: null, task: fn(state.task) }));
+}
+
+async function toggleSubtask(t, x) {
+  const completed = !x.completed;
+  const set = (value) => patchOpen((task) => Object.assign({}, task, { subtasks: task.subtasks.map((s) => (s.id === x.id ? Object.assign({}, s, { completed: value }) : s)) }));
+  set(completed);
+  try {
+    await callTool("update_subtask", { subtask: x.id, completed });
+    const subs = state.task.subtasks || [];
+    patchTaskCounts(t.id, subs);
+    tellModel(`${completed ? "ticked" : "unticked"} the subtask “${x.title}” on “${t.title}”`);
+  } catch (e) {
+    set(!completed);
+    failed(e);
+  }
+}
+
+// The list's row shows subtask progress; keep it in step with the open to-do.
+function patchTaskCounts(id, subs) {
+  if (!state.back) return;
+  const counts = (t) => Object.assign({}, t.counts, { subtasks: subs.length, subtasks_done: subs.filter((s) => s.completed).length });
+  draw(Object.assign({}, state, { back: Object.assign({}, state.back, { items: state.back.items.map((t) => (t.id === id ? Object.assign({}, t, { counts: counts(t) }) : t)) }) }));
+}
+
+// ── An agent's work queue ─────────────────────────────────────────────────
+function workQueueView(items) {
+  if (items.length === 0) return el("p", { class: "empty" }, "Nothing is waiting for you.");
+  return el("div", {}, items.map((i) => el("div", { class: "row" },
+    el("div", {},
+      el("div", {}, el("b", {}, i.title), i.list ? el("span", { class: "why" }, "  · " + i.list) : null),
+      el("div", { class: "why" }, i.comment ? `${i.comment.author}: ${i.comment.text}` : i.reason)))));
+}
+
+// ── Start ──────────────────────────────────────────────────────────────────
+new ResizeObserver(reportSize).observe(app);
+
+request("ui/initialize", {
+  protocolVersion: "2026-01-26",
+  appInfo: { name: "Wxnderlist", version: "1.1.0" },
+  appCapabilities: { availableDisplayModes: ["inline", "fullscreen"] },
+}).then((result) => {
+  hostCapabilities = (result && result.hostCapabilities) || null;
+  applyContext(result && result.hostContext);
+  notify("ui/notifications/initialized", {});
+}).catch(() => notify("ui/notifications/initialized", {}));
+</script>
+</body>
+</html>

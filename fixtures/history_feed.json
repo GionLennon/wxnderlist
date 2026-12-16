@@ -1,0 +1,610 @@
+{
+ "description": "A to-do's or list's history drawn as the activity is (fixtures/activity_feed.json): the server's history entries (GET /history, newest first) become activity items, then the same events and days. A to-do added, completed or deleted and a comment written are those kinds; anything else is a change (\"made a change in\", \"made 3 changes in\" the list), its line the to-do (or the list) with what changed as its detail. Entries keep themselves: a line can be restored unless it's the newest entry (how things are now) or not a to-do, list, note or comment. Nothing in history is unread. \"oauth:Claude\" is via Claude. WxCore (ActivityFeed.items(history:)) and the server (Wx.ActivityFeed.from_history/1) pass the same cases.",
+ "cases": [
+  {
+   "name": "Added, completed and deleted to-dos group like the activity: same person, same kind, same list, within ten minutes",
+   "now": "2026-12-11T15:00:00Z",
+   "time_zone": "UTC",
+   "history": [
+    {
+     "id": "e6",
+     "entity": "task",
+     "action": "updated",
+     "actor_id": "ann",
+     "via": null,
+     "at": "2026-12-11T14:58:00.250000Z",
+     "task_id": "t2",
+     "list_id": "l1",
+     "text": "completed “Oat milk”",
+     "change": "completed",
+     "title": "Oat milk",
+     "changes": [
+      {
+       "field": "completed",
+       "from": false,
+       "to": true
+      }
+     ],
+     "task_title": "Oat milk",
+     "list_title": "Groceries",
+     "task_done": true,
+     "task_comments": 0
+    },
+    {
+     "id": "e5",
+     "entity": "task",
+     "action": "updated",
+     "actor_id": "ann",
+     "via": null,
+     "at": "2026-12-11T14:57:00Z",
+     "task_id": "t1",
+     "list_id": "l1",
+     "text": "completed “Eggs”",
+     "change": "completed",
+     "title": "Eggs",
+     "changes": [
+      {
+       "field": "completed",
+       "from": false,
+       "to": true
+      }
+     ],
+     "task_title": "Eggs",
+     "list_title": "Groceries",
+     "task_done": true,
+     "task_comments": 0
+    },
+    {
+     "id": "e4",
+     "entity": "task",
+     "action": "deleted",
+     "actor_id": "bob",
+     "via": null,
+     "at": "2026-12-11T14:40:00Z",
+     "task_id": "t3",
+     "list_id": "l1",
+     "text": "deleted the to-do “Bread”",
+     "change": "deleted the to-do",
+     "title": "Bread",
+     "changes": [],
+     "task_title": "Bread",
+     "list_title": "Groceries",
+     "task_done": false,
+     "task_comments": 0
+    },
+    {
+     "id": "e3",
+     "entity": "task",
+     "action": "created",
+     "actor_id": "ann",
+     "via": null,
+     "at": "2026-12-11T14:32:00Z",
+     "task_id": "t3",
+     "list_id": "l1",
+     "text": "created the to-do “Bread”",
+     "change": "created the to-do",
+     "title": "Bread",
+     "changes": [],
+     "task_title": "Bread",
+     "list_title": "Groceries",
+     "task_done": false,
+     "task_comments": 0
+    },
+    {
+     "id": "e2",
+     "entity": "task",
+     "action": "created",
+     "actor_id": "ann",
+     "via": null,
+     "at": "2026-12-11T14:31:00Z",
+     "task_id": "t2",
+     "list_id": "l1",
+     "text": "created the to-do “Oat milk”",
+     "change": "created the to-do",
+     "title": "Oat milk",
+     "changes": [],
+     "task_title": "Oat milk",
+     "list_title": "Groceries",
+     "task_done": true,
+     "task_comments": 0
+    },
+    {
+     "id": "e1",
+     "entity": "task",
+     "action": "created",
+     "actor_id": "ann",
+     "via": null,
+     "at": "2026-12-11T14:30:00Z",
+     "task_id": "t1",
+     "list_id": "l1",
+     "text": "created the to-do “Eggs”",
+     "change": "created the to-do",
+     "title": "Eggs",
+     "changes": [],
+     "task_title": "Eggs",
+     "list_title": "Groceries",
+     "task_done": true,
+     "task_comments": 0
+    }
+   ],
+   "days": [
+    {
+     "day": "2026-12-11",
+     "label": "today",
+     "events": [
+      {
+       "actor": "ann",
+       "kind": "completed",
+       "verb": "completed 2 in",
+       "where": "Groceries",
+       "time": "1m",
+       "unread": false,
+       "lines": [
+        "Oat milk",
+        "Eggs"
+       ],
+       "more": 0,
+       "details": [
+        null,
+        null
+       ],
+       "restorable": [
+        false,
+        true
+       ],
+       "done": [
+        true,
+        true
+       ]
+      },
+      {
+       "actor": "bob",
+       "kind": "deleted",
+       "verb": "deleted from",
+       "where": "Groceries",
+       "time": "20m",
+       "unread": false,
+       "lines": [
+        "Bread"
+       ],
+       "more": 0,
+       "details": [
+        null
+       ],
+       "restorable": [
+        true
+       ]
+      },
+      {
+       "actor": "ann",
+       "kind": "created",
+       "verb": "added 3 in",
+       "where": "Groceries",
+       "time": "28m",
+       "unread": false,
+       "lines": [
+        "Bread",
+        "Oat milk",
+        "Eggs"
+       ],
+       "more": 0,
+       "details": [
+        null,
+        null,
+        null
+       ],
+       "restorable": [
+        true,
+        true,
+        true
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Anything else is a change: a line names the to-do (or the list) and says what changed; only to-dos, lists, notes and comments can be restored",
+   "now": "2026-12-11T10:10:00Z",
+   "time_zone": "UTC",
+   "history": [
+    {
+     "id": "e4",
+     "entity": "task",
+     "action": "updated",
+     "actor_id": "ann",
+     "via": null,
+     "at": "2026-12-11T10:05:00Z",
+     "task_id": "t1",
+     "list_id": "l1",
+     "text": "starred “Eggs”",
+     "change": "starred",
+     "title": "Eggs",
+     "changes": [
+      {
+       "field": "starred",
+       "from": false,
+       "to": true
+      }
+     ],
+     "task_title": "Eggs",
+     "list_title": "Groceries",
+     "task_done": false,
+     "task_comments": 0
+    },
+    {
+     "id": "e3",
+     "entity": "subtask",
+     "action": "created",
+     "actor_id": "ann",
+     "via": null,
+     "at": "2026-12-11T10:04:00Z",
+     "task_id": "t1",
+     "list_id": "l1",
+     "text": "created the subtask “Free range”",
+     "change": "created the subtask “Free range”",
+     "title": "Free range",
+     "changes": [],
+     "task_title": "Eggs",
+     "list_title": "Groceries",
+     "task_done": false,
+     "task_comments": 0
+    },
+    {
+     "id": "e2",
+     "entity": "list",
+     "action": "updated",
+     "actor_id": "ann",
+     "via": null,
+     "at": "2026-12-11T10:03:00Z",
+     "task_id": null,
+     "list_id": "l1",
+     "text": "renamed the list from “Shop” to “Groceries”",
+     "change": "renamed the list from “Shop” to “Groceries”",
+     "title": "Groceries",
+     "changes": [
+      {
+       "field": "title",
+       "from": "Shop",
+       "to": "Groceries"
+      }
+     ],
+     "task_title": null,
+     "list_title": "Groceries",
+     "task_done": false,
+     "task_comments": 0
+    },
+    {
+     "id": "e1",
+     "entity": "task",
+     "action": "updated",
+     "actor_id": "ann",
+     "via": null,
+     "at": "2026-12-11T10:02:00Z",
+     "task_id": "t2",
+     "list_id": "l1",
+     "text": "renamed the to-do from “Mlk” to “Milk”",
+     "change": "renamed the to-do from “Mlk” to “Milk”",
+     "title": "Milk",
+     "changes": [
+      {
+       "field": "title",
+       "from": "Mlk",
+       "to": "Milk"
+      }
+     ],
+     "task_title": "Milk",
+     "list_title": "Groceries",
+     "task_done": false,
+     "task_comments": 0
+    }
+   ],
+   "days": [
+    {
+     "day": "2026-12-11",
+     "label": "today",
+     "events": [
+      {
+       "actor": "ann",
+       "kind": "changed",
+       "verb": "made 4 changes in",
+       "where": "Groceries",
+       "time": "5m",
+       "unread": false,
+       "lines": [
+        "Eggs",
+        "Eggs",
+        "Groceries"
+       ],
+       "more": 1,
+       "details": [
+        "starred",
+        "created the subtask “Free range”",
+        "renamed the list from “Shop” to “Groceries”"
+       ],
+       "restorable": [
+        false,
+        false,
+        true
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "A comment draws as the activity's: its to-do, the comment, the to-do's comments; an assistant's says via whom",
+   "now": "2026-12-11T09:30:00Z",
+   "time_zone": "UTC",
+   "history": [
+    {
+     "id": "e3",
+     "entity": "task",
+     "action": "updated",
+     "actor_id": "bob",
+     "via": null,
+     "at": "2026-12-11T09:10:00Z",
+     "task_id": "t1",
+     "list_id": "l1",
+     "text": "reopened “Eggs”",
+     "change": "reopened",
+     "title": "Eggs",
+     "changes": [
+      {
+       "field": "completed",
+       "from": true,
+       "to": false
+      }
+     ],
+     "task_title": "Eggs",
+     "list_title": "Groceries",
+     "task_done": false,
+     "task_comments": 2
+    },
+    {
+     "id": "e2",
+     "entity": "comment",
+     "action": "created",
+     "actor_id": "ann",
+     "via": "oauth:Claude",
+     "at": "2026-12-11T09:00:00Z",
+     "task_id": "t1",
+     "list_id": "l1",
+     "text": "created a comment",
+     "change": "created a comment",
+     "title": "Bought the big one",
+     "changes": [],
+     "task_title": "Eggs",
+     "list_title": "Groceries",
+     "task_done": false,
+     "task_comments": 2
+    },
+    {
+     "id": "e1",
+     "entity": "comment",
+     "action": "created",
+     "actor_id": "bob",
+     "via": null,
+     "at": "2026-12-11T08:55:00Z",
+     "task_id": "t1",
+     "list_id": "l1",
+     "text": "created a comment",
+     "change": "created a comment",
+     "title": "Which size?",
+     "changes": [],
+     "task_title": "Eggs",
+     "list_title": "Groceries",
+     "task_done": false,
+     "task_comments": 2
+    }
+   ],
+   "days": [
+    {
+     "day": "2026-12-11",
+     "label": "today",
+     "events": [
+      {
+       "actor": "bob",
+       "kind": "changed",
+       "verb": "made a change in",
+       "where": "Groceries",
+       "time": "20m",
+       "unread": false,
+       "lines": [
+        "Eggs"
+       ],
+       "more": 0,
+       "details": [
+        "reopened"
+       ],
+       "restorable": [
+        false
+       ]
+      },
+      {
+       "actor": "ann",
+       "via": "Claude",
+       "kind": "commented",
+       "verb": "commented",
+       "where": "Eggs",
+       "time": "30m",
+       "unread": false,
+       "lines": [
+        "Bought the big one"
+       ],
+       "more": 0,
+       "details": [
+        null
+       ],
+       "restorable": [
+        true
+       ],
+       "comments": 2
+      },
+      {
+       "actor": "bob",
+       "kind": "commented",
+       "verb": "commented",
+       "where": "Eggs",
+       "time": "35m",
+       "unread": false,
+       "lines": [
+        "Which size?"
+       ],
+       "more": 0,
+       "details": [
+        null
+       ],
+       "restorable": [
+        true
+       ],
+       "comments": 2
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Days in the person's zone, as the activity: Today, Yesterday, then dates",
+   "now": "2026-12-11T15:00:00Z",
+   "time_zone": "America/New_York",
+   "history": [
+    {
+     "id": "e3",
+     "entity": "task",
+     "action": "created",
+     "actor_id": "ann",
+     "via": null,
+     "at": "2026-12-11T13:00:00Z",
+     "task_id": "t1",
+     "list_id": "l1",
+     "text": "created the to-do “Apples”",
+     "change": "created the to-do “Apples”",
+     "title": "Apples",
+     "changes": [],
+     "task_title": "Apples",
+     "list_title": "Groceries",
+     "task_done": false,
+     "task_comments": 0
+    },
+    {
+     "id": "e2",
+     "entity": "task",
+     "action": "created",
+     "actor_id": "ann",
+     "via": null,
+     "at": "2026-12-11T03:00:00Z",
+     "task_id": "t2",
+     "list_id": "l1",
+     "text": "created the to-do “Pears”",
+     "change": "created the to-do “Pears”",
+     "title": "Pears",
+     "changes": [],
+     "task_title": "Pears",
+     "list_title": "Groceries",
+     "task_done": false,
+     "task_comments": 0
+    },
+    {
+     "id": "e1",
+     "entity": "task",
+     "action": "created",
+     "actor_id": "ann",
+     "via": null,
+     "at": "2026-12-07T12:00:00Z",
+     "task_id": "t3",
+     "list_id": "l1",
+     "text": "created the to-do “Plums”",
+     "change": "created the to-do “Plums”",
+     "title": "Plums",
+     "changes": [],
+     "task_title": "Plums",
+     "list_title": "Groceries",
+     "task_done": false,
+     "task_comments": 0
+    }
+   ],
+   "days": [
+    {
+     "day": "2026-12-11",
+     "label": "today",
+     "events": [
+      {
+       "actor": "ann",
+       "kind": "created",
+       "verb": "added to",
+       "where": "Groceries",
+       "time": "2h",
+       "unread": false,
+       "lines": [
+        "Apples"
+       ],
+       "more": 0,
+       "details": [
+        null
+       ],
+       "restorable": [
+        false
+       ]
+      }
+     ]
+    },
+    {
+     "day": "2026-12-10",
+     "label": "yesterday",
+     "events": [
+      {
+       "actor": "ann",
+       "kind": "created",
+       "verb": "added to",
+       "where": "Groceries",
+       "time": "1d",
+       "unread": false,
+       "lines": [
+        "Pears"
+       ],
+       "more": 0,
+       "details": [
+        null
+       ],
+       "restorable": [
+        true
+       ]
+      }
+     ]
+    },
+    {
+     "day": "2026-12-07",
+     "label": "date",
+     "events": [
+      {
+       "actor": "ann",
+       "kind": "created",
+       "verb": "added to",
+       "where": "Groceries",
+       "time": "4d",
+       "unread": false,
+       "lines": [
+        "Plums"
+       ],
+       "more": 0,
+       "details": [
+        null
+       ],
+       "restorable": [
+        true
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Nothing yet",
+   "now": "2026-12-11T15:00:00Z",
+   "time_zone": "UTC",
+   "history": [],
+   "days": []
+  }
+ ]
+}

@@ -1,0 +1,198 @@
+#!/usr/bin/env python3
+"""The full run: every test and check, on one commit, twice a day (05:00 and
+17:00, a LaunchAgent). Slower, more thorough checks belong here; the everyday
+suites stay fast.
+
+    bin/full-run                  run now, on this checkout's HEAD
+    bin/full-run install          the LaunchAgent: a checkout of its own in
+                                  ~/.wxnderlist/full-run/checkout, updated to
+                                  origin/main before each run
+    bin/full-run uninstall
+
+Each run has its own server (bin/test-server on a free port, database wx_full_run),
+so it doesn't touch `make server` or the everyday test server. Results go to
+~/.wxnderlist/full-runs/<time>-<sha>/ (summary.json, a log per step, the Mac
+checks' timings and failure screenshots), and nowhere else.
+"""
+import datetime, json, os, plistlib, shutil, subprocess, sys, threading, time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+HOME = os.path.expanduser("~/.wxnderlist")
+RUNS = os.path.join(HOME, "full-runs")
+LABEL = "app.wxnderlist.full-run"
+PLIST = os.path.expanduser(f"~/Library/LaunchAgents/{LABEL}.plist")
+CHECKOUT = os.path.join(HOME, "full-run", "checkout")
+DB = "wx_full_run"
+# Homebrew, Elixir and the Xcode tools: launchd starts with a bare PATH.
+PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+
+
+def git(*args, cwd=ROOT):
+    return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=True).stdout.strip()
+
+
+def install():
+    remote = git("remote", "get-url", "origin")
+    if not os.path.isdir(os.path.join(CHECKOUT, ".git")):
+        os.makedirs(os.path.dirname(CHECKOUT), exist_ok=True)
+        subprocess.run(["git", "clone", "-q", remote, CHECKOUT], check=True)
+    # Before each run: the latest main, then its own bin/full-run.
+    command = f"cd {CHECKOUT} && git fetch -q origin && git checkout -q --force --detach origin/main && exec bin/full-run"
+    # plistlib escapes the command's "&&" (written by hand it made the plist invalid XML).
+    plist = plistlib.dumps({
+        "Label": LABEL,
+        "ProgramArguments": ["/bin/bash", "-lc", command],
+        "EnvironmentVariables": {"PATH": PATH},
+        "StartCalendarInterval": [{"Hour": h, "Minute": 0} for h in (5, 17)],
+        "StandardOutPath": f"{HOME}/full-run/launchd.log",
+        "StandardErrorPath": f"{HOME}/full-run/launchd.log",
+    })
+    os.makedirs(os.path.dirname(PLIST), exist_ok=True)
+    with open(PLIST, "wb") as f:
+        f.write(plist)
+    uid = str(os.getuid())
+    subprocess.run(["launchctl", "bootout", f"gui/{uid}/{LABEL}"], capture_output=True)
+    subprocess.run(["launchctl", "bootstrap", f"gui/{uid}", PLIST], check=True)
+    print(f"installed: {PLIST}\nruns at 05:00 and 17:00 from {CHECKOUT} (origin/main)")
+
+
+def uninstall():
+    subprocess.run(["launchctl", "bootout", f"gui/{os.getuid()}/{LABEL}"], capture_output=True)
+    if os.path.exists(PLIST):
+        os.remove(PLIST)
+    print("uninstalled")
+
+
+class Run:
+    def __init__(self):
+        self.sha = git("rev-parse", "HEAD")
+        self.started = datetime.datetime.now()
+        self.dir = os.path.join(RUNS, f"{self.started:%Y-%m-%d-%H%M}-{self.sha[:7]}")
+        os.makedirs(self.dir, exist_ok=True)
+        self.steps = []
+        self.failures = []
+        self.env = {**os.environ, "PATH": PATH + ":" + os.environ.get("PATH", ""),
+                    "WX_DEV_DB": DB,
+                    "WX_TEST_SERVER_HOME": os.path.join(HOME, "full-run", "server"),
+                    "WX_TEST_SERVER_DB": DB,
+                    # Its own test database, so a `mix test` elsewhere doesn't collide.
+                    "MIX_TEST_PARTITION": "_full_run"}
+
+    def step(self, name, cmd, cwd=ROOT, failed_lines=None):
+        """Runs one step, its output to <name>.log; failed_lines picks each failure's name from the log."""
+        log = os.path.join(self.dir, f"{name}.log")
+        start = time.time()
+        with open(log, "w") as f:
+            try:
+                ok = subprocess.run(cmd, cwd=cwd, env=self.env, stdout=f, stderr=subprocess.STDOUT).returncode == 0
+            except OSError as error:
+                # It couldn't even start: a failure like any other, not a run that stops here.
+                print(f"couldn't run {cmd[0]}: {error}", file=f)
+                ok = False
+        seconds = round(time.time() - start)
+        failures = []
+        if not ok:
+            text = open(log, errors="replace").read()
+            failures = (failed_lines(text) if failed_lines else []) or [f"{name} failed (see {name}.log)"]
+            self.failures += [(name, x) for x in failures]
+        self.steps.append({"step": name, "ok": ok, "seconds": seconds, "failures": failures})
+        print(f"{'✓' if ok else '✗'} {name} ({seconds}s)" + "".join(f"\n    {x}" for x in failures), flush=True)
+        return ok
+
+
+def lines_starting(prefix):
+    return lambda text: [l.strip() for l in text.splitlines() if l.strip().startswith(prefix)]
+
+
+def mix_failures(text):
+    return [l.strip() for l in text.splitlines() if l.strip()[:3].rstrip(")").isdigit() and ") test " in l]
+
+
+def test_server(r, what):
+    """The run's test server (bin/test-server): its URL, its output folder."""
+    return subprocess.run(["bin/test-server", what], cwd=ROOT, env=r.env, capture_output=True, text=True).stdout.strip()
+
+
+def run():
+    r = Run()
+    print(f"full run of {r.sha[:7]} → {r.dir}", flush=True)
+    # xcodebuild never runs twice at once: only the Mac checks run alongside other steps.
+    # The server first: WX_SERVER_URL also turns on WxCore's integration tests.
+    server_up = r.step("test-server", ["bin/test-server", "start", r.sha])
+    if server_up:
+        r.env["WX_SERVER_URL"] = test_server(r, "url")
+    out = test_server(r, "out")
+    timings = os.path.join(out, "mac-check", "timings.jsonl")
+    r.step("core", ["bin/swift", "test"], failed_lines=lines_starting("✘"))
+    r.step("server-deps", ["mix", "deps.get"], cwd=os.path.join(ROOT, "server"))
+    r.step("server", ["mix", "test"], cwd=os.path.join(ROOT, "server"), failed_lines=mix_failures)
+    r.step("cli", ["bin/swift", "build", "--product", "wx"])
+    r.step("bin", ["make", "test-bin"], failed_lines=lines_starting("FAIL"))
+    r.step("extension", ["sh", "-c", "node extension/auth.test.mjs && node extension/retry.test.mjs"])
+    if server_up:
+        # Sync: seeded random operations on many devices, then every store must equal the server.
+        # And proof that it can tell: with one store corrupted, it has to say it diverged.
+        converge = ["bin/swift", "run", "converge", "--server", r.env["WX_SERVER_URL"], "--seed", "1211"]
+        r.step("converge", converge + ["--runs", "20"], failed_lines=lambda t: [l for l in t.splitlines() if "DIVERGED" in l or ": ERROR" in l])
+        r.step("converge-sabotage", ["sh", "-c", '"$@" | tee /dev/stderr | grep -q DIVERGED', "sh", *converge, "--runs", "1", "--steps", "10", "--sabotage"])
+        r.step("extension-sign-in", ["bin/extension-sign-in-check", r.env["WX_SERVER_URL"]], failed_lines=lines_starting("FAIL"))
+        r.step("sign-in-link", ["bin/sign-in-link-check", r.env["WX_SERVER_URL"]], failed_lines=lines_starting("FAIL"))
+        r.step("web-comment", ["bin/web-comment-check", r.env["WX_SERVER_URL"]], failed_lines=lines_starting("FAIL"))
+        r.step("web-phone", ["bin/web-phone-check", r.env["WX_SERVER_URL"]], failed_lines=lines_starting("FAIL"))
+        # The builds and xcodebuild tests one after another (never two xcodebuilds at once), then the
+        # Mac checks (the built app, no xcodebuild) alongside the iPhone checks and touch tests.
+        r.step("mac-test", ["make", "mac-test"])
+        mac_built = r.step("mac-build", ["make", "mac"])
+        ios_built = r.step("ios-build", ["make", "ios"])
+
+        def mac():
+            if os.path.exists(timings):
+                os.remove(timings)
+            passed = r.step("mac-check", ["bin/mac-check"], failed_lines=lines_starting("✗"))
+            if os.path.exists(timings):
+                shutil.copy(timings, os.path.join(r.dir, "mac-check-timings.jsonl"))
+            if not passed:
+                # What the app showed, for the failures (named by launch, not by check).
+                shutil.copytree(os.path.join(out, "mac-check"), os.path.join(r.dir, "mac-check-screens"), ignore=shutil.ignore_patterns("*.log"))
+
+        def guarded():
+            # A thread's exception doesn't reach the run by itself.
+            try:
+                mac()
+            except Exception as error:
+                r.failures.append(("mac-check", f"stopped: {error!r}"))
+
+        mac_checks = threading.Thread(target=guarded) if mac_built else None
+        if mac_checks:
+            mac_checks.start()
+        if ios_built:
+            if not r.step("ios-check", ["bin/ios-check"], failed_lines=lines_starting("✗")):
+                # What the phone showed (the oracles' BMP copies left out: 12 MB each).
+                shutil.copytree(os.path.join(out, "ios-check"), os.path.join(r.dir, "ios-check-screens"), ignore=shutil.ignore_patterns("*.bmp", "cli"))
+            r.step("ios-touch", ["bin/ios-touch"], failed_lines=lambda t: [l.strip() for l in t.splitlines() if "failed" in l and "Test Case" in l])
+            # The whole xcodebuild log (each failure's debugDescription of the app), before another run writes over it.
+            if os.path.exists(os.path.join(out, "ios-touch.log")):
+                shutil.copy(os.path.join(out, "ios-touch.log"), os.path.join(r.dir, "ios-touch-full.log"))
+        if mac_checks:
+            mac_checks.join()
+        subprocess.run(["bin/test-server", "stop"], cwd=ROOT, env=r.env, capture_output=True)
+    finished = datetime.datetime.now()
+    summary = {"sha": r.sha, "started": r.started.isoformat(timespec="seconds"), "finished": finished.isoformat(timespec="seconds"),
+               "minutes": round((finished - r.started).total_seconds() / 60, 1), "passed": not r.failures, "steps": r.steps}
+    with open(os.path.join(r.dir, "summary.json"), "w") as f:
+        json.dump(summary, f, indent=2)
+    print(f"{'passed' if not r.failures else f'{len(r.failures)} failed'} in {summary['minutes']} min; {r.dir}", flush=True)
+    return 0 if not r.failures else 1
+
+
+if __name__ == "__main__":
+    command = sys.argv[1] if len(sys.argv) > 1 else "run"
+    if command == "install":
+        install()
+    elif command == "uninstall":
+        uninstall()
+    elif command == "run":
+        sys.exit(run())
+    else:
+        print(__doc__)
+        sys.exit(1)

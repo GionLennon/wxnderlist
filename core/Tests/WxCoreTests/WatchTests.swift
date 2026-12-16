@@ -1,0 +1,179 @@
+import Foundation
+import Testing
+@testable import WxCore
+
+@Suite struct WatchTests {
+    func task(_ id: String, _ title: String, list: String = "collab", by: String? = "juno") -> TaskRecord {
+        TaskRecord(id: id, revision: 1, listID: list, title: title, position: "a0", createdByID: by)
+    }
+
+    func comment(_ id: String, on taskID: String, by: String, _ text: String) -> CommentRecord {
+        CommentRecord(id: id, revision: 1, taskID: taskID, listID: "collab", authorID: by, text: text, editedAt: nil)
+    }
+
+    @Test func addedItemsAreNewByKind() {
+        var note = task("t2", "Ideas")
+        note.kind = .page
+        let events = WatchEvent.between(WatchSnapshot(tasks: [], comments: []), WatchSnapshot(tasks: [task("t1", "Fix the layout"), note], comments: []))
+        #expect(events.map(\.kind) == [.newTask, .newPage])
+        #expect(events[0] == WatchEvent(kind: .newTask, taskID: "t1", listID: "collab", title: "Fix the layout", byID: "juno"))
+    }
+
+    @Test func addedAlreadyAssignedIsAlsoAssigned() {
+        var t = task("t1", "Fix the layout")
+        t.assigneeID = "claude"
+        t.assignedByID = "juno"
+        let events = WatchEvent.between(WatchSnapshot(tasks: [], comments: []), WatchSnapshot(tasks: [t], comments: []))
+        #expect(events.map(\.kind) == [.newTask, .assigned])
+        #expect(events[1].byID == "juno" && events[1].assigneeID == "claude")
+    }
+
+    @Test func changesToKnownItems() {
+        let before = task("t1", "Fix the layout")
+        var after = before
+        after.title = "Fix the detail layout"
+        after.assigneeID = "claude"
+        after.assignedByID = "juno"
+        after.completed = true
+        after.completedByID = "claude"
+        let events = WatchEvent.between(WatchSnapshot(tasks: [before], comments: []), WatchSnapshot(tasks: [after], comments: []))
+        #expect(events.map(\.kind) == [.renamed, .assigned, .completed])
+        #expect(events.map(\.byID) == [nil, "juno", "claude"])
+        #expect(events.allSatisfy { $0.title == "Fix the detail layout" })
+    }
+
+    /// A new invitation (my pending membership) is an `invited` event, by who invited me;
+    /// naming lists doesn't leave it out (it's to a list I'm not in yet).
+    @Test func invitationsAreInvited() {
+        let trip = WatchSnapshot.Invitation(id: "m1", targetID: "trip", isFolder: false, title: "Trip", invitedByID: "juno")
+        let wx = WatchSnapshot.Invitation(id: "m2", targetID: "wx", isFolder: true, title: "Wx", invitedByID: "noel")
+        let before = WatchSnapshot(tasks: [], comments: [], invitations: [trip])
+        let events = WatchEvent.between(before, WatchSnapshot(tasks: [], comments: [], invitations: [trip, wx]))
+        #expect(events.count == 1)
+        #expect(events[0].kind == .invited && events[0].invitationID == "m2" && events[0].isFolder && events[0].listID == "wx"
+                && events[0].title == "Wx" && events[0].byID == "noel" && events[0].taskID == "")
+        #expect(WatchFilter(listIDs: ["collab"], kinds: [.invited]).matches(events[0]))
+        #expect(!WatchFilter(kinds: [.newTask]).matches(events[0]))
+        #expect(WatchEvent.Kind(rawValue: "invited") == .invited)
+    }
+
+    @Test func aSharedListIsAnInvitationInTheStore() async throws {
+        let store = try Store()
+        try store.setMeta("user_id", "me")
+        try store.write { db in
+            try ListRecord(id: "trip", revision: 1, title: "Trip", position: "a0").insert(db)
+            try MembershipRecord(id: "m1", revision: 1, userID: "me", listID: "trip", role: "editor", canInvite: false, status: "pending", invitedByID: "juno", sidebarPosition: "a0", privateFolderID: nil).insert(db)
+            try MembershipRecord(id: "m0", revision: 1, userID: "juno", listID: "trip", role: "owner", canInvite: true, status: "accepted", invitedByID: nil, sidebarPosition: "a0", privateFolderID: nil).insert(db)
+        }
+        let snapshot = try store.watchSnapshot()
+        #expect(snapshot.invitations == ["m1": .init(id: "m1", targetID: "trip", isFolder: false, title: "Trip", invitedByID: "juno")])
+    }
+
+    @Test func nothingChangedIsNothing() {
+        let snapshot = WatchSnapshot(tasks: [task("t1", "A")], comments: [comment("c1", on: "t1", by: "ann", "hi")])
+        #expect(WatchEvent.between(snapshot, snapshot).isEmpty)
+        var unassigned = task("t1", "A")
+        unassigned.assigneeID = "claude"
+        // Unassigning isn't an event.
+        #expect(WatchEvent.between(WatchSnapshot(tasks: [unassigned], comments: []), WatchSnapshot(tasks: [task("t1", "A")], comments: [])).isEmpty)
+    }
+
+    @Test func newCommentsCarryTheirToDo() {
+        var t = task("t1", "Fix the layout")
+        t.assigneeID = "claude"
+        let old = WatchSnapshot(tasks: [t], comments: [comment("c1", on: "t1", by: "ann", "first")])
+        let new = WatchSnapshot(tasks: [t], comments: [comment("c1", on: "t1", by: "ann", "first"), comment("c2", on: "t1", by: "juno", "the gap is too big")])
+        #expect(WatchEvent.between(old, new) == [
+            WatchEvent(kind: .comment, taskID: "t1", listID: "collab", title: "Fix the layout", byID: "juno", assigneeID: "claude", commentID: "c2", text: "the gap is too big"),
+        ])
+    }
+
+    /// `wx watch --exit-on-event` keeps a mark between runs: read back from disk, it finds exactly
+    /// what comparing the snapshots themselves finds, for every kind of event.
+    @Test func aSavedMarkFindsTheSameEvents() throws {
+        var mine = task("t1", "Fix the layout")
+        var done = task("t2", "Ship it")
+        let old = WatchSnapshot(tasks: [mine, done], comments: [comment("c1", on: "t1", by: "ann", "first")])
+        mine.title = "Fix the detail layout"
+        mine.assigneeID = "claude"
+        done.completed = true
+        let trip = WatchSnapshot.Invitation(id: "m1", targetID: "trip", isFolder: false, title: "Trip", invitedByID: "juno")
+        let new = WatchSnapshot(tasks: [mine, done, task("t3", "New")],
+                                comments: [comment("c1", on: "t1", by: "ann", "first"), comment("c2", on: "t1", by: "juno", "second")], invitations: [trip])
+        let saved = try JSONDecoder().decode(WatchMark.self, from: JSONEncoder().encode(WatchMark(old)))
+        #expect(WatchEvent.between(saved, new) == WatchEvent.between(old, new))
+        #expect(WatchEvent.between(saved, new).map(\.kind) == [.renamed, .assigned, .completed, .newTask, .invited, .comment])
+        #expect(WatchEvent.between(WatchMark(new), new).isEmpty)
+    }
+
+    /// Each set of filters has its own mark, the same one in every run (a fixed value: it names a file).
+    @Test func aFiltersKeyIsItsOwnAndStaysTheSame() {
+        let a = WatchFilter(listIDs: ["l1", "l2"], kinds: [.assigned, .comment], notByID: "me")
+        #expect(a.key == WatchFilter(listIDs: ["l2", "l1"], kinds: [.comment, .assigned], notByID: "me").key)
+        let all = [a, WatchFilter(), WatchFilter(kinds: []), WatchFilter(kinds: [.assigned]), WatchFilter(byIDs: ["me"]), WatchFilter(notByID: "me"), WatchFilter(assigneeIDs: ["me"]), WatchFilter(listIDs: ["me"])]
+        #expect(Set(all.map(\.key)).count == all.count)
+        #expect(WatchFilter().key == "6f5540d7f260216f")
+    }
+
+    @Test func filters() {
+        let juno = WatchEvent(kind: .newTask, taskID: "t1", listID: "collab", title: "A", byID: "juno", assigneeID: "claude")
+        let mine = WatchEvent(kind: .completed, taskID: "t2", listID: "collab", title: "B", byID: "noel")
+        let rename = WatchEvent(kind: .renamed, taskID: "t3", listID: "home", title: "C")
+        #expect(WatchFilter().matches(rename))
+        #expect(WatchFilter(listIDs: ["collab"]).matches(juno) && !WatchFilter(listIDs: ["collab"]).matches(rename))
+        #expect(WatchFilter(kinds: [.newTask]).matches(juno) && !WatchFilter(kinds: [.newTask]).matches(mine))
+        #expect(WatchFilter(byIDs: ["juno"]).matches(juno) && !WatchFilter(byIDs: ["juno"]).matches(rename))
+        #expect(!WatchFilter(notByID: "noel").matches(mine) && WatchFilter(notByID: "noel").matches(rename))
+        #expect(WatchFilter(assigneeIDs: ["claude"]).matches(juno) && !WatchFilter(assigneeIDs: ["claude"]).matches(mine))
+        #expect(!WatchFilter(kinds: []).matches(juno))
+    }
+}
+
+/// `wx watch --others` leaves out what this account did, whatever the kind. A
+/// change made by another `wx` on the same profile lands in the watcher's store
+/// before the server's copy does, so the row must already say who did it: an
+/// assignment kept naming whoever assigned it last (or nobody), a completion
+/// nobody, and the watcher woke for its own `wx edit --assign`.
+@Suite struct WatchOthersTests {
+    func engine() async throws -> (SyncEngine, Store, TaskRecord) {
+        let store = try Store()
+        try store.setMeta("user_id", "me")
+        let engine = try SyncEngine(store: store, transport: NoServer(), userID: "me")
+        let list = try await engine.createList(title: "Garden")
+        let task = try await engine.createTask(listID: list.id, title: "Fix the build")
+        // Last assigned by someone else, as the server said.
+        try store.write { db in
+            var t = try TaskRecord.fetchOne(db, key: task.id)!
+            t.assigneeID = "juno"
+            t.assignedByID = "juno"
+            try t.update(db)
+        }
+        return (engine, store, task)
+    }
+
+    @Test func myOwnAssignmentAndCompletionAreMine() async throws {
+        let (engine, store, task) = try await engine()
+        let before = try store.watchSnapshot()
+        try await engine.updateTask(task.id) { $0.assigneeID = "garden-claude" }
+        try await engine.completeTask(task.id)
+        let events = WatchEvent.between(before, try store.watchSnapshot())
+        #expect(events.map(\.kind) == [.assigned, .completed])
+        #expect(events.allSatisfy { $0.byID == "me" })
+        #expect(events.filter(WatchFilter(notByID: "me").matches).isEmpty)
+    }
+
+    @Test func unassigningAndUncompletingForgetWho() async throws {
+        let (engine, store, task) = try await engine()
+        try await engine.completeTask(task.id)
+        try await engine.updateTask(task.id) { $0.assigneeID = nil }
+        try await engine.completeTask(task.id, false)
+        let t = try #require(try store.fetch(TaskRecord.self, id: task.id))
+        #expect(t.assignedByID == nil && t.completedByID == nil)
+    }
+
+    @Test func otherEditsLeaveWhoAlone() async throws {
+        let (engine, store, task) = try await engine()
+        try await engine.updateTask(task.id) { $0.title = "Fix the build again" }
+        #expect(try store.fetch(TaskRecord.self, id: task.id)?.assignedByID == "juno")
+    }
+}

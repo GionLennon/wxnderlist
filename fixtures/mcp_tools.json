@@ -1,0 +1,1197 @@
+{
+  "_about": "The MCP tools (wx mcp and the server's remote MCP answer the same): tools/list without the server's _meta (MCP Apps card), the keys of each shape the tools answer with, and what each tool answers with (keys, a shape, or [shape] for a list of them). Times are ISO 8601 UTC to the millisecond; unknown is null. Checked by server/test/wx_web/mcp_test.exs and core/Tests/WxCoreTests/MCPAnswersTests.swift.",
+  "tools": [
+    {
+      "name": "lists",
+      "description": "Every list (the Inbox first, then by title), the smart lists with their counts, and how many invitations are waiting (see invitations). Each list: id, title, inbox, shared, member_count, owner (id, name), my_role (owner, editor, commenter or viewer), folder (id, title, shared), open and completed to-do counts, created_by/created_by_id, created_at, and updated_at (the last change to the list or anything in it). Times are ISO 8601 in UTC (like 2026-12-05T09:30:00.000Z); null means not set or not known.",
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "required": [],
+        "properties": {}
+      }
+    },
+    {
+      "name": "list",
+      "description": "One list in full: what lists shows for it, plus its members (id, name, kind person or agent, role, and via: list, or folder when they're in it through its shared folder). Times are ISO 8601 in UTC (like 2026-12-05T09:30:00.000Z); null means not set or not known.",
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "list"
+        ],
+        "properties": {
+          "list": {
+            "type": "string",
+            "description": "A list: its id or its exact title."
+          }
+        }
+      }
+    },
+    {
+      "name": "tasks",
+      "description": "The to-dos in a list (in its order) or a smart list. Each to-do: id, title, kind (todo, page, link or file; a link has its url), list and list_id, position (its order in the list), completed, completed_at and completed_by/completed_by_id, starred, due_date (YYYY-MM-DD, a calendar day), due_today and overdue (true only for an open to-do due today, or before today, in time_zone; a completed one is neither), time_zone (the IANA zone today is reckoned in, like America/New_York), repeats, reminder (yours), assigned_to/assignee_id, assigned_by/assigned_by_id and assigned_at, created_by/created_by_id, created_at, updated_at (the to-do's own fields; a new comment doesn't change it), and counts (subtasks, subtasks_done, comments, links, files). Times are ISO 8601 in UTC (like 2026-12-05T09:30:00.000Z); null means not set or not known.",
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "list"
+        ],
+        "properties": {
+          "list": {
+            "type": "string",
+            "description": "A list (id or title) or a smart list: today, tomorrow, starred, assigned, agents (to-dos assigned to your agents), all, completed."
+          },
+          "offset": {
+            "type": "integer",
+            "description": "Skip this many first (the next page, when you got limit of them)."
+          },
+          "limit": {
+            "type": "integer",
+            "description": "At most this many (default 500, at most 2000)."
+          },
+          "include_completed": {
+            "type": "boolean",
+            "description": "Include completed to-dos."
+          }
+        }
+      }
+    },
+    {
+      "name": "task",
+      "description": "One to-do in full: everything tasks shows, plus its page (the to-do's own writing), subtasks (completed, position, created_by, times), comments (the latest 100, oldest first: author/author_id, text, created_at, edited_at; comments_truncated when there are more), files (name, bytes, type, state, uploaded_by, created_at), links (url, title, description, site_name, created_by, created_at), related items, and agent_status. Times are ISO 8601 in UTC (like 2026-12-05T09:30:00.000Z); null means not set or not known.",
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "task"
+        ],
+        "properties": {
+          "task": {
+            "type": "string",
+            "description": "A to-do: its id, its link (wx://task/…, or its address on the web) or its exact title."
+          }
+        }
+      }
+    },
+    {
+      "name": "file",
+      "description": "A file's contents (ids come from task's files): a picture as an image, text as text, any other file up to 10 MB embedded. A bigger one answers with download_url, an address to fetch it from that works for an hour. Answers first with the file (id, name, bytes, type, task_id, list_id).",
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "The file's id."
+          }
+        }
+      }
+    },
+    {
+      "name": "search",
+      "description": "Find to-dos across your lists: by words in their titles, pages and comments (query), by filters (a #hashtag is tag), or both. Give query or at least one filter. Open to-dos only unless status says otherwise. At most 100 results, with the same fields as tasks. Times are ISO 8601 in UTC (like 2026-12-05T09:30:00.000Z); null means not set or not known.",
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "required": [],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "completed",
+              "all"
+            ],
+            "description": "open (the default), completed or all."
+          },
+          "tag": {
+            "type": "string",
+            "description": "Only to-dos with this hashtag in their title, page or comments: #groceries or groceries (see tags)."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "todo",
+              "page",
+              "link",
+              "file"
+            ],
+            "description": "Only this kind of item."
+          },
+          "query": {
+            "type": "string",
+            "description": "Words to find."
+          },
+          "list_id": {
+            "type": "string",
+            "description": "Only this list (its id, or its exact title)."
+          },
+          "starred": {
+            "type": "boolean",
+            "description": "Only starred (true) or unstarred (false) to-dos."
+          },
+          "assigned_to": {
+            "type": "string",
+            "description": "Only to-dos assigned to this person: a user id, or \"me\"."
+          },
+          "due_after": {
+            "type": "string",
+            "description": "Only to-dos due on or after this day (YYYY-MM-DD)."
+          },
+          "due_before": {
+            "type": "string",
+            "description": "Only to-dos due on or before this day (YYYY-MM-DD)."
+          }
+        }
+      }
+    },
+    {
+      "name": "tags",
+      "description": "Every #hashtag in use across your lists (in titles, pages and comments), lowercase and in alphabetical order. Find what has one with search and tag.",
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "required": [],
+        "properties": {}
+      }
+    },
+    {
+      "name": "activity",
+      "description": "What happened, newest first, to a to-do (and its notes, comments, files, subtasks, links and page) or to a list (and everything in it). Give task or list. Each entry: at, actor/actor_id, action (created, updated, deleted or restored), entity (task, list, note, comment, file, subtask, link or page), entity_id, task_id, changes (field, from, to; long text cut short) and text (a sentence). Times are ISO 8601 in UTC (like 2026-12-05T09:30:00.000Z); null means not set or not known.",
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "required": [],
+        "properties": {
+          "list": {
+            "type": "string",
+            "description": "A list: its id or its exact title."
+          },
+          "limit": {
+            "type": "integer",
+            "description": "At most this many entries (default 50, at most 300)."
+          },
+          "task": {
+            "type": "string",
+            "description": "A to-do: its id, its link (wx://task/…, or its address on the web) or its exact title."
+          }
+        }
+      }
+    },
+    {
+      "name": "invitations",
+      "description": "Invitations waiting for you: lists and shared folders someone invited you to, oldest first. Each invitation: id (for accept_invitation or decline_invitation), kind (list or folder), title, list_id (a list's) or folder_id (a folder's), role (what you'd be: owner, editor, commenter or viewer), invited_by/invited_by_id, and invited_at. Times are ISO 8601 in UTC (like 2026-12-05T09:30:00.000Z); null means not set or not known.",
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "required": [],
+        "properties": {}
+      }
+    },
+    {
+      "name": "add_task",
+      "description": "Add a to-do, or several at once (titles). Words in a title are understood (\"call mom tomorrow at 5pm\", \"every 2 weeks\", \"*\" stars). Set literal to keep it as is. Answers with the new to-dos (added), with the same fields as tasks.",
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "list"
+        ],
+        "properties": {
+          "list": {
+            "type": "string",
+            "description": "A list: its id or its exact title."
+          },
+          "title": {
+            "type": "string",
+            "description": "The to-do."
+          },
+          "literal": {
+            "type": "boolean",
+            "description": "Don't read dates or repeats from the titles."
+          },
+          "titles": {
+            "type": "array",
+            "description": "Several to-dos, in order (instead of title).",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "update_task",
+      "description": "Change a to-do. Only the fields given change. Answers with the to-do (updated), with the same fields as tasks.",
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "task"
+        ],
+        "properties": {
+          "list": {
+            "type": "string",
+            "description": "Move it to this list."
+          },
+          "title": {
+            "type": "string",
+            "description": "New title."
+          },
+          "task": {
+            "type": "string",
+            "description": "A to-do: its id, its link (wx://task/…, or its address on the web) or its exact title."
+          },
+          "completed": {
+            "type": "boolean",
+            "description": "Complete or reopen."
+          },
+          "due_date": {
+            "type": "string",
+            "description": "YYYY-MM-DD, or \"none\"."
+          },
+          "starred": {
+            "type": "boolean",
+            "description": "Star or unstar."
+          },
+          "repeat": {
+            "type": "string",
+            "description": "day, week, month or year, optionally :N (week:2), or \"none\"."
+          },
+          "assignee": {
+            "type": "string",
+            "description": "Assign it to a member of its list (a name, \"me\" for yourself, or \"none\"). An agent hands work back by assigning the person who assigned it."
+          },
+          "reminder": {
+            "type": "string",
+            "description": "ISO 8601 timestamp with zone or none."
+          },
+          "before": {
+            "type": "string",
+            "description": "Place before this to-do id."
+          },
+          "after": {
+            "type": "string",
+            "description": "Place after this to-do id."
+          }
+        }
+      }
+    },
+    {
+      "name": "work_queue",
+      "description": "Your work queue as an agent (not anyone's Inbox list; for that, use tasks with list Inbox): to-dos assigned to you, and comments asking you something, that you haven't answered yet. Each item: task_id, title, list/list_id, due_date, task_created_at, trigger, reason, at (when it was assigned, or the comment was written), comment (id, author/author_id, text, created_at) and session_url. Claim each one before you start on it. Times are ISO 8601 in UTC (like 2026-12-05T09:30:00.000Z); null means not set or not known.",
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "required": [],
+        "properties": {}
+      }
+    },
+    {
+      "name": "claim",
+      "description": "Start on an item from your work queue, so no one else starts it too. Fails if someone already has.",
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "task",
+          "trigger"
+        ],
+        "properties": {
+          "task": {
+            "type": "string",
+            "description": "A to-do: its id, its link (wx://task/…, or its address on the web) or its exact title."
+          },
+          "session_url": {
+            "type": "string",
+            "description": "Where you're working on it (your claude.ai session link), if you know."
+          },
+          "trigger": {
+            "type": "string",
+            "description": "The item's trigger, from the work queue."
+          }
+        }
+      }
+    },
+    {
+      "name": "add_link",
+      "description": "Add a link to a to-do (a web page, a pull request, your claude.ai session). Answers with its id (added_link) and the link.",
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "task",
+          "url"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "What it is."
+          },
+          "task": {
+            "type": "string",
+            "description": "A to-do: its id, its link (wx://task/…, or its address on the web) or its exact title."
+          },
+          "url": {
+            "type": "string",
+            "description": "The address."
+          }
+        }
+      }
+    },
+    {
+      "name": "delete_task",
+      "description": "Delete a to-do.",
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "task"
+        ],
+        "properties": {
+          "task": {
+            "type": "string",
+            "description": "A to-do: its id, its link (wx://task/…, or its address on the web) or its exact title."
+          }
+        }
+      }
+    },
+    {
+      "name": "create_list",
+      "description": "Create a list. Lists hold to-dos, and pages and links as items beside them. An agent making a list for someone (a packing list, groceries, steps to follow) gives for: it becomes theirs, and the agent can fill it in (in your own person's sidebar at once; anyone else is invited to it and accepts). Without for, an agent's list is for the person the agent belongs to. Answers with the list (created), with the same fields as lists.",
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "title"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "The list's name."
+          },
+          "for": {
+            "type": "string",
+            "description": "Agents: who it's for (the person who asked: a name, as the task tool shows it). Leave it out for the person you belong to."
+          }
+        }
+      }
+    },
+    {
+      "name": "add_item",
+      "description": "Add a page or a link as an item of its own in a list. Use add_task for to-dos. Answers with the item (added), with the same fields as tasks.",
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "list",
+          "kind",
+          "title"
+        ],
+        "properties": {
+          "list": {
+            "type": "string",
+            "description": "A list: its id or its exact title."
+          },
+          "title": {
+            "type": "string",
+            "description": "The item's title (for a link, what it is)."
+          },
+          "text": {
+            "type": "string",
+            "description": "A page's text, in Markdown, as write_page takes it."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "page",
+              "link"
+            ],
+            "description": "page (writing: its title and text) or link (a web page)."
+          },
+          "url": {
+            "type": "string",
+            "description": "A link's address."
+          }
+        }
+      }
+    },
+    {
+      "name": "comment",
+      "description": "Comment on a to-do. Answers with its id (added_comment) and the comment (author, text, created_at).",
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "task",
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "The comment."
+          },
+          "task": {
+            "type": "string",
+            "description": "A to-do: its id, its link (wx://task/…, or its address on the web) or its exact title."
+          }
+        }
+      }
+    },
+    {
+      "name": "write_page",
+      "description": "Write on a to-do's page (its own writing), at the end: after its last words, or after everything when it ends with a subtask, file or link. Makes the page if it has none. The text is Markdown, one item per line, with real line breaks between lines (a newline character, not a backslash and an n): \"# \"/\"## \" headings, **bold**, *italic*, `code`, \"- \"/\"1. \" lists, \"> \" quotes, \"[ ] title\" (or \"[x] \") a subtask, an address alone on its line a link, \"---\" a divider, ``` fences kept as written. Merges with anyone typing in it. Answers with the page (id, text, created_by, created_at, updated_at), as task shows it.",
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "task",
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "What to write, in Markdown: one item per line."
+          },
+          "task": {
+            "type": "string",
+            "description": "A to-do: its id, its link (wx://task/…, or its address on the web) or its exact title."
+          }
+        }
+      }
+    },
+    {
+      "name": "replace_in_page",
+      "description": "Replace words on a to-do's page: old must be in its writing exactly once, inside one block (it may span lines); an empty new deletes them. Nothing is written when old matches 0 or several times (the error says how many). Merges with anyone typing in it. Answers with the page (id, text, created_by, created_at, updated_at), as task shows it.",
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "task",
+          "old",
+          "new"
+        ],
+        "properties": {
+          "new": {
+            "type": "string",
+            "description": "What goes in their place (empty: delete them)."
+          },
+          "old": {
+            "type": "string",
+            "description": "The words to find, exactly as written."
+          },
+          "task": {
+            "type": "string",
+            "description": "A to-do: its id, its link (wx://task/…, or its address on the web) or its exact title."
+          }
+        }
+      }
+    },
+    {
+      "name": "add_subtask",
+      "description": "Add a subtask to a to-do (one level deep: a title and a checkbox), at the end of its page. Answers with the subtask (id, title, completed, position, created_by, created_at, updated_at).",
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "task",
+          "title"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "The subtask."
+          },
+          "task": {
+            "type": "string",
+            "description": "A to-do: its id, its link (wx://task/…, or its address on the web) or its exact title."
+          }
+        }
+      }
+    },
+    {
+      "name": "update_subtask",
+      "description": "Rename, tick or untick a subtask (get ids from the task tool). Answers with the subtask.",
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "subtask"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "A new title."
+          },
+          "completed": {
+            "type": "boolean",
+            "description": "Ticked or not."
+          },
+          "subtask": {
+            "type": "string",
+            "description": "The subtask's id."
+          }
+        }
+      }
+    },
+    {
+      "name": "delete_subtask",
+      "description": "Delete a subtask.",
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "subtask"
+        ],
+        "properties": {
+          "subtask": {
+            "type": "string",
+            "description": "The subtask's id."
+          }
+        }
+      }
+    },
+    {
+      "name": "accept_invitation",
+      "description": "Accept an invitation (from invitations): the list or shared folder joins your lists. Answers with the invitation (accepted).",
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "invitation"
+        ],
+        "properties": {
+          "invitation": {
+            "type": "string",
+            "description": "The invitation's id."
+          }
+        }
+      }
+    },
+    {
+      "name": "decline_invitation",
+      "description": "Decline an invitation (from invitations). Answers with the invitation (declined).",
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "invitation"
+        ],
+        "properties": {
+          "invitation": {
+            "type": "string",
+            "description": "The invitation's id."
+          }
+        }
+      }
+    },
+    {
+      "name": "update_list",
+      "description": "Rename a list or move it to a folder by id. Moving into or out of a shared folder changes access.",
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "list"
+        ],
+        "properties": {
+          "list": {
+            "type": "string",
+            "description": "List id or title."
+          },
+          "title": {
+            "type": "string",
+            "description": "New title."
+          },
+          "folder": {
+            "type": "string",
+            "description": "Destination folder id or none to leave the folder."
+          }
+        }
+      }
+    },
+    {
+      "name": "delete_list",
+      "description": "Delete a list and its contents.",
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "list"
+        ],
+        "properties": {
+          "list": {
+            "type": "string",
+            "description": "List id or title."
+          }
+        }
+      }
+    },
+    {
+      "name": "create_folder",
+      "description": "Create a private or shared folder.",
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "title"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "Folder name."
+          },
+          "shared": {
+            "type": "boolean",
+            "description": "Make a shared folder."
+          }
+        }
+      }
+    },
+    {
+      "name": "invite",
+      "description": "Invite someone by email to a list or shared folder. Give exactly one destination.",
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "properties": {
+          "list": {
+            "type": "string",
+            "description": "List id or title."
+          },
+          "folder": {
+            "type": "string",
+            "description": "Shared folder id."
+          },
+          "email": {
+            "type": "string",
+            "description": "Email address."
+          },
+          "role": {
+            "type": "string",
+            "description": "Role, default editor."
+          }
+        }
+      }
+    },
+    {
+      "name": "remove_member",
+      "description": "Remove a member from a list or shared folder.",
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "user"
+        ],
+        "properties": {
+          "list": {
+            "type": "string",
+            "description": "List id or title."
+          },
+          "folder": {
+            "type": "string",
+            "description": "Shared folder id."
+          },
+          "user": {
+            "type": "string",
+            "description": "Member user id."
+          }
+        }
+      }
+    },
+    {
+      "name": "set_role",
+      "description": "Change a member’s role in a list or shared folder.",
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "user",
+          "role"
+        ],
+        "properties": {
+          "list": {
+            "type": "string",
+            "description": "List id or title."
+          },
+          "folder": {
+            "type": "string",
+            "description": "Shared folder id."
+          },
+          "user": {
+            "type": "string",
+            "description": "Member user id."
+          },
+          "role": {
+            "type": "string",
+            "description": "owner, admin, editor, commenter or viewer."
+          }
+        }
+      }
+    },
+    {
+      "name": "update_comment",
+      "description": "Edit your own comment.",
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "comment",
+          "text"
+        ],
+        "properties": {
+          "comment": {
+            "type": "string",
+            "description": "Comment id."
+          },
+          "text": {
+            "type": "string",
+            "description": "New text."
+          }
+        }
+      }
+    },
+    {
+      "name": "delete_comment",
+      "description": "Delete your own comment.",
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "comment"
+        ],
+        "properties": {
+          "comment": {
+            "type": "string",
+            "description": "Comment id."
+          }
+        }
+      }
+    },
+    {
+      "name": "delete_link",
+      "description": "Remove a link from a to-do.",
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "link"
+        ],
+        "properties": {
+          "link": {
+            "type": "string",
+            "description": "Link id."
+          }
+        }
+      }
+    },
+    {
+      "name": "delete_file",
+      "description": "Remove an attachment from a to-do.",
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "File id."
+          }
+        }
+      }
+    },
+    {
+      "name": "attach_file",
+      "description": "Attach base64 data up to 4 MB. For larger files send byte_size instead, PUT bytes to upload_url, then call again with file to finish.",
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "required": [],
+        "properties": {
+          "task": {
+            "type": "string",
+            "description": "To-do id, link or title."
+          },
+          "name": {
+            "type": "string",
+            "description": "File name."
+          },
+          "content_type": {
+            "type": "string",
+            "description": "MIME type."
+          },
+          "data": {
+            "type": "string",
+            "description": "Base64 file contents."
+          },
+          "byte_size": {
+            "type": "integer",
+            "description": "Upload size in bytes."
+          },
+          "file": {
+            "type": "string",
+            "description": "Pending file id to finish."
+          }
+        }
+      }
+    }
+  ],
+  "shapes": {
+    "task": [
+      "id",
+      "title",
+      "kind",
+      "list",
+      "list_id",
+      "position",
+      "completed",
+      "completed_at",
+      "completed_by",
+      "completed_by_id",
+      "starred",
+      "due_date",
+      "due_today",
+      "overdue",
+      "time_zone",
+      "repeats",
+      "reminder",
+      "assigned_to",
+      "assignee_id",
+      "assigned_by",
+      "assigned_by_id",
+      "assigned_at",
+      "created_by",
+      "created_by_id",
+      "created_at",
+      "updated_at",
+      "counts",
+      "agent_status"
+    ],
+    "task_optional": [
+      "url"
+    ],
+    "counts": [
+      "subtasks",
+      "subtasks_done",
+      "comments",
+      "links",
+      "files"
+    ],
+    "task_detail": [
+      "page",
+      "subtasks",
+      "comments",
+      "files",
+      "links",
+      "related"
+    ],
+    "task_detail_optional": [
+      "comments_truncated"
+    ],
+    "page": [
+      "id",
+      "text",
+      "created_by",
+      "created_by_id",
+      "created_at",
+      "updated_at"
+    ],
+    "subtask": [
+      "id",
+      "title",
+      "completed",
+      "position",
+      "created_by",
+      "created_by_id",
+      "created_at",
+      "updated_at"
+    ],
+    "comment": [
+      "id",
+      "author",
+      "author_id",
+      "text",
+      "created_at",
+      "edited_at"
+    ],
+    "file": [
+      "id",
+      "name",
+      "bytes",
+      "type",
+      "state",
+      "uploaded_by",
+      "uploaded_by_id",
+      "created_at",
+      "updated_at"
+    ],
+    "link": [
+      "id",
+      "url",
+      "title",
+      "description",
+      "site_name",
+      "position",
+      "created_by",
+      "created_by_id",
+      "created_at",
+      "updated_at"
+    ],
+    "related": [
+      "id",
+      "title",
+      "kind",
+      "list_id",
+      "linked_at"
+    ],
+    "lists": [
+      "lists",
+      "smart_lists",
+      "invitations"
+    ],
+    "smart_list": [
+      "name",
+      "count"
+    ],
+    "list": [
+      "id",
+      "title",
+      "inbox",
+      "shared",
+      "member_count",
+      "owner",
+      "my_role",
+      "folder",
+      "open",
+      "completed",
+      "created_by",
+      "created_by_id",
+      "created_at",
+      "updated_at"
+    ],
+    "list_detail": [
+      "members"
+    ],
+    "owner": [
+      "id",
+      "name"
+    ],
+    "folder": [
+      "id",
+      "title",
+      "shared"
+    ],
+    "member": [
+      "id",
+      "name",
+      "kind",
+      "role",
+      "via"
+    ],
+    "activity": [
+      "at",
+      "actor",
+      "actor_id",
+      "action",
+      "entity",
+      "entity_id",
+      "task_id",
+      "text",
+      "changes"
+    ],
+    "change": [
+      "field",
+      "from",
+      "to"
+    ],
+    "work_item": [
+      "task_id",
+      "title",
+      "list",
+      "list_id",
+      "due_date",
+      "task_created_at",
+      "trigger",
+      "reason",
+      "at",
+      "comment",
+      "session_url"
+    ],
+    "invitation": [
+      "id",
+      "kind",
+      "title",
+      "list_id",
+      "folder_id",
+      "role",
+      "invited_by",
+      "invited_by_id",
+      "invited_at"
+    ]
+  },
+  "answers": {
+    "add_task": [
+      "added"
+    ],
+    "update_task": [
+      "updated"
+    ],
+    "delete_task": [
+      "deleted"
+    ],
+    "create_list": [
+      "created"
+    ],
+    "add_item": [
+      "added"
+    ],
+    "add_link": [
+      "added_link",
+      "link"
+    ],
+    "comment": [
+      "added_comment",
+      "comment"
+    ],
+    "write_page": "page",
+    "replace_in_page": "page",
+    "add_subtask": [
+      "added_subtask"
+    ],
+    "update_subtask": [
+      "updated_subtask"
+    ],
+    "delete_subtask": [
+      "deleted_subtask"
+    ],
+    "work_queue": [
+      "waiting"
+    ],
+    "claim": [
+      "claimed"
+    ],
+    "activity": [
+      "activity"
+    ],
+    "lists": "lists",
+    "list": "list+list_detail",
+    "tasks": "[task]",
+    "search": "[task]",
+    "task": "task+task_detail",
+    "invitations": [
+      "invitations"
+    ],
+    "accept_invitation": [
+      "accepted"
+    ],
+    "decline_invitation": [
+      "declined"
+    ],
+    "tags": [
+      "tags"
+    ]
+  },
+  "times": [
+    [
+      "2026-12-05T09:30:00.123456Z",
+      "2026-12-05T09:30:00.123Z"
+    ],
+    [
+      "2026-12-05T09:30:00.999999Z",
+      "2026-12-05T09:30:00.999Z"
+    ],
+    [
+      "2026-12-05T09:30:00Z",
+      "2026-12-05T09:30:00.000Z"
+    ],
+    [
+      "2026-12-05T09:30:00.5Z",
+      "2026-12-05T09:30:00.500Z"
+    ],
+    [
+      null,
+      null
+    ]
+  ]
+}

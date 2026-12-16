@@ -1,0 +1,89 @@
+#!/usr/bin/python3 -I
+"""The Chrome extension's sign-in, end to end: its own code (extension/auth.js, wx.js) in node,
+a real server, and a person in a browser (a script that keeps cookies and sends the page's own
+form), as bin/agent-sign-in-check does for wx.
+
+  bin/test-server start && bin/extension-sign-in-check [server]
+"""
+import http.cookiejar, json, os, re, subprocess, sys, urllib.parse, urllib.request, uuid
+
+repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+server = sys.argv[1] if len(sys.argv) > 1 else subprocess.check_output([repo + "/bin/test-server", "url"], text=True).strip()
+failed = []
+
+def check(what, ok, detail=""):
+    print(("ok    " if ok else "FAIL  ") + what + ("" if ok else f"\n      {detail}"), flush=True)
+    if not ok: failed.append(what)
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Follows the server's own redirects, but stops at the extension's address."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if "chromiumapp.org" in newurl:
+            self.back = newurl
+            return None
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+class Browser:
+    def __init__(self):
+        self.stop = NoRedirect()
+        self.open = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()), self.stop).open
+    def go(self, url, data=None):
+        try:
+            with self.open(url, data, timeout=20) as r: return r.geturl(), r.read().decode()
+        except urllib.error.HTTPError as e:
+            if getattr(self.stop, "back", None): return self.stop.back, ""
+            raise
+    def get(self, url): return self.go(url if url.startswith("http") else server + url)
+    def post(self, path, page, **fields):
+        fields["_csrf_token"] = re.search(r'name="_csrf_token"[^>]*value="([^"]+)"', page)[1]
+        return self.go(server + path, urllib.parse.urlencode(fields).encode())
+
+def sign_in(person, email):
+    where, page = person.get("/sign_in")
+    _, page = person.post("/sign_in", page, email=email)
+    code = re.search(r"\b(\d{6})\b", re.sub(r"<[^>]+>", " ", page.split("<main")[1]))[1]
+    where, page = person.post("/sign_in/verify", page, email=email, code=code)
+    # A new account is asked its name once, prefilled with the plausible name its address
+    # gives (Wx.SignInName), then goes on to where it was going.
+    check("a new account is asked its name, prefilled", where.endswith("/welcome") and "What should we call you?" in page and f'value="{name}"' in page, where)
+    where, page = person.post("/welcome", page, name="Ext Person")
+    return where, page
+
+def extension():
+    node = subprocess.Popen(["node", repo + "/extension/sign-in.check.mjs", server], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    return node, json.loads(node.stdout.readline())["approve"]
+
+def result(node, back):
+    node.stdin.write(back + "\n"); node.stdin.flush()
+    out = json.loads(node.stdout.readline()); node.wait(timeout=30)
+    return out
+
+# A new address each run that reads as a name (letters only, with vowels: Wx.SignInName
+# prefills only such a name; digits would leave the name step empty).
+word = "".join("bdfgklmnprstvz"[b % 14] + "aeiou"[b // 14 % 5] for b in uuid.uuid4().bytes[:4])
+email, name = f"ext.{word}@example.com", "Ext " + word.capitalize()
+
+# Allowed: it lists the lists, adds the page with its link on the to-do's page, and renews.
+node, approve = extension()
+person = Browser()
+where, page = person.get(approve)
+check("a signed-out browser is asked to sign in first", where.endswith("/sign_in"), where)
+where, page = sign_in(person, email)
+check("then sees the approval page, naming the extension", "Add to Wxnderlist (Chrome)" in page and 'value="allow"' in page, where)
+check("Write is offered, Sharing isn't (it never asks for it)", re.search(r'name="wx:write"\s+value="yes"\s+checked', page) and "hasn’t requested Sharing" in page)
+back, _ = person.post("/oauth/consent", page, ticket=re.search(r'name="ticket" value="([^"]+)"', page)[1], mode="self", **{"wx:write": "yes"}, decision="allow")
+check("allowing it sends the browser back to the extension with a code", back.startswith("https://abcdefghijklmnop.chromiumapp.org/?") and "code=" in back, back)
+out = result(node, back)
+check("the extension finishes signing in and sees the lists, Inbox first", out.get("lists", [None])[0] == "Inbox", out)
+check("it adds the page: the title's date understood, the link on its page", out.get("task") == "Read the sync article" and out.get("due") and "https://example.com/sync" in out.get("page", ""), out)
+check("its token renews", out.get("renewed") is True, out)
+
+# Cancelled: the extension says so, and has nothing.
+node, approve = extension()
+where, page = person.get(approve)
+back, _ = person.post("/oauth/consent", page, ticket=re.search(r'name="ticket" value="([^"]+)"', page)[1], decision="cancel")
+out = result(node, back)
+check("cancelled: it says you didn't allow it", out.get("error") == "You didn't allow it.", out)
+
+print(f"\n{len(failed)} failed" if failed else "\nAll passed")
+sys.exit(1 if failed else 0)

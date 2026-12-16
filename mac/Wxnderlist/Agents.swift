@@ -1,0 +1,109 @@
+import AppKit
+import WxCore
+
+/// Your agents (Settings ▸ Agents): Claude or ChatGPT as members of your lists.
+/// Nothing here works an agent's to-dos: a coding agent with `wx`, or a chat with
+/// the MCP URL, does (docs/your-claude.md).
+@MainActor
+final class Agents {
+    static var shared: Agents?
+    private static var observer: NSObjectProtocol?
+    static let didChange = Notification.Name("WxAgentsDidChange")
+
+    let model: AppModel
+    /// Every agent you own, from the server (nil until it answers).
+    private(set) var agents: [Agent]?
+    private(set) var connections: MCPConnections?
+
+    static func start(_ model: AppModel) {
+        let agents = Agents(model: model)
+        shared = agents
+        Task { await agents.refresh() }
+        // `wx` signed in as one, an app connected: the server says so, and the pane shows it.
+        if let observer { NotificationCenter.default.removeObserver(observer) }
+        observer = NotificationCenter.default.addObserver(forName: .wxAccountChanged, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { _ = Task { await shared?.refresh() } }
+        }
+    }
+
+    init(model: AppModel) { self.model = model }
+
+    private func changed() { NotificationCenter.default.post(name: Self.didChange, object: self) }
+
+    /// Reads your agents from the server.
+    func refresh() async {
+        Deferred.begin()
+        defer { Deferred.end() }
+        connections = try? await model.engine.mcpConnections()
+        if let fetched = try? await model.engine.agents(server: model.account.server) { agents = fetched }
+        changed()
+    }
+
+    func addAgent(_ assistant: Agent.Assistant) async throws -> Agent {
+        let made = try await model.engine.createAgent(assistant: assistant).agent
+        await model.coordinator.nudge()
+        await refresh()
+        return made
+    }
+
+    func signOut(_ agent: Agent, _ signInID: String) async throws {
+        try await model.engine.signOutAgent(agent.id, signIn: signInID)
+        await refresh()
+    }
+
+    func rename(_ agent: Agent, to name: String) async throws {
+        try await model.engine.renameAgent(agent, to: name)
+        await model.coordinator.nudge()
+        await refresh()
+    }
+
+    func setPickup(_ agent: Agent, _ from: Agent.PickupFrom) async throws {
+        try await model.engine.setAgentPickup(agent.id, from: from)
+        await refresh()
+    }
+
+    func setColor(_ agent: Agent, _ color: AgentColor) async throws {
+        try await model.engine.setAgentColor(agent.id, color)
+        await model.coordinator.nudge()
+        await refresh()
+    }
+
+    /// Add ▸ An agent: makes one with this name, in these shared folders.
+    func makeAgent(name: String, folders: [String]) async throws -> Agent {
+        let made = try await model.engine.createAgent(name: name, assistant: nil).agent
+        for folder in folders { try await model.engine.inviteAgent(made.id, toFolder: folder) }
+        await model.coordinator.nudge()
+        await refresh()
+        return made
+    }
+
+    func join(_ agent: Agent, folder: String) async throws {
+        try await model.engine.inviteAgent(agent.id, toFolder: folder)
+        await model.coordinator.nudge()
+        await refresh()
+    }
+
+    func leave(_ agent: Agent, folder: String) async throws {
+        try await model.engine.removeAgent(agent.id, fromFolder: folder)
+        await model.coordinator.nudge()
+        await refresh()
+    }
+
+    func remove(_ permission: MCPConnections.Permission, from connectionID: String) async throws {
+        try await model.engine.removeMCPPermission(permission, from: connectionID)
+        await refresh()
+    }
+
+    func disconnect(_ connectionID: String) async throws {
+        try await model.engine.disconnectMCP(connectionID)
+        await refresh()
+    }
+
+    /// Deletes an agent: it leaves every list, and its tokens and connections
+    /// stop working. (Its comments stay, by name.)
+    func delete(_ agent: Agent) async throws {
+        try await model.engine.deleteAgent(agent.id)
+        await model.coordinator.nudge()
+        await refresh()
+    }
+}

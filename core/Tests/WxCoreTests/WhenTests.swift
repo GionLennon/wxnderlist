@@ -1,0 +1,114 @@
+import Foundation
+import Testing
+@testable import WxCore
+
+/// The When editor's rules: the cases in fixtures/when.json (the server's Wx.WhenTest passes the same ones),
+/// and what the engine writes for each kind of reminder.
+@Suite struct WhenTests {
+    struct Fixture: Decodable {
+        struct Shortcut: Decodable { let name: String; let today: String; let tomorrow: String; let next_week: String }
+        struct Month: Decodable { let month: String; let start_week: String; let first_shown: String; let weeks: Int }
+        struct Rule: Decodable { let name: String; let due: String; let day_offset: Int; let local_time: String; let time_zone: String; let remind_at: String }
+        struct Summary: Decodable {
+            struct Reminder: Decodable { let mode: String; let day_offset: Int?; let local_time: String; let local_date: String? }
+            let name: String; let reminder: Reminder?; let due: String?; let today: String?
+            let recurrence_type: String?; let recurrence_interval: Int?; let text: String
+        }
+        let shortcuts: [Shortcut]
+        let months: [Month]
+        let reminder_rules: [Rule]
+        let summaries: [Summary]
+        struct SwitchOn: Decodable { let name: String; let due: String?; let today: String; let now: String; let reminder: Summary.Reminder }
+        let switch_on: [SwitchOn]
+    }
+
+    func fixture() throws -> Fixture { try Fixtures.load("when.json", as: Fixture.self) }
+
+    static func firstWeekday(_ setting: String) -> Int { ["sunday": 1, "saturday": 7][setting] ?? 2 }
+
+    @Test func shortcuts() throws {
+        for c in try fixture().shortcuts {
+            let s = When.shortcuts(today: c.today)
+            #expect(s.today == c.today, "\(c.name)")
+            #expect(s.tomorrow == c.tomorrow, "\(c.name)")
+            #expect(s.nextWeek == c.next_week, "\(c.name)")
+        }
+    }
+
+    @Test func months() throws {
+        for c in try fixture().months {
+            let first = Self.firstWeekday(c.start_week)
+            #expect(When.firstShown(month: c.month, firstWeekday: first) == c.first_shown, "\(c.month) \(c.start_week)")
+            let weeks = When.weeks(month: c.month + "-01", firstWeekday: first)
+            #expect(weeks.count == c.weeks, "\(c.month) \(c.start_week)")
+            #expect(weeks.allSatisfy { $0.count == 7 })
+            #expect(weeks.first?.first == c.first_shown)
+        }
+        #expect(When.month("2026-12-14", adding: 1) == "2027-01-01")
+        #expect(When.month("2026-01-31", adding: -1) == "2025-12-01")
+    }
+
+    @Test func reminderRules() throws {
+        for c in try fixture().reminder_rules {
+            let at = ReminderRule.resolve(due: c.due, dayOffset: c.day_offset, time: c.local_time, zone: TimeZone(identifier: c.time_zone)!)
+            #expect(ReminderRule.iso(at) == c.remind_at, "\(c.name)")
+        }
+    }
+
+    @Test func summaries() throws {
+        for c in try fixture().summaries {
+            let s: When.Summary = switch c.reminder {
+            case nil: .off
+            case let r? where r.mode == "relative": .relative(dayOffset: r.day_offset!, time: r.local_time)
+            case let r?: .fixed(day: r.local_date!, time: r.local_time)
+            }
+            let text = When.summary(s, due: c.due, recurrenceType: c.recurrence_type, recurrenceInterval: c.recurrence_interval, today: c.today ?? "2026-12-12")
+            #expect(text == c.text, "\(c.name)")
+        }
+    }
+
+    @Test func switchOn() throws {
+        for c in try fixture().switch_on {
+            let want: When.Summary = c.reminder.mode == "relative"
+                ? .relative(dayOffset: c.reminder.day_offset!, time: c.reminder.local_time)
+                : .fixed(day: c.reminder.local_date!, time: c.reminder.local_time)
+            #expect(When.switchOn(due: c.due, today: c.today, now: c.now) == want, "\(c.name)")
+        }
+    }
+
+    @Test func headingAndRepeatLabels() {
+        #expect(When.heading(due: nil, today: "2026-12-12") == "When")
+        #expect(When.heading(due: "2026-12-14", today: "2026-12-12") == "Due Mon, Dec 14")
+        #expect(When.heading(due: "2027-01-04", today: "2026-12-12") == "Due Mon, Jan 4, 2027")
+        #expect(When.repeatLabel(type: nil, interval: nil) == "Never")
+        #expect(When.repeatLabel(type: "week", interval: 2) == "Every 2 weeks")
+        #expect(When.repeatLabel(type: "month", interval: 3) == "Every 3 months")
+    }
+
+    @Test func changingTheDayKeepsTheReminderZone() async throws {
+        let store = try Store()
+        try store.setMeta("user_id", "me")
+        let engine = try SyncEngine(store: store, transport: NoServer(), userID: "me")
+        let list = try await engine.createList(title: "Errands")
+        let task = try await engine.createTask(listID: list.id, title: "Call")
+        try await engine.updateTask(task.id) { $0.dueDate = "2027-12-14" }
+        let newYork = TimeZone(identifier: "America/New_York")!
+        try await engine.setRelativeReminder(task: task.id, dayOffset: -1, time: "18:00", zone: newYork)
+        // Edited from a device in Berlin: still New York's 18:00.
+        try await engine.setRelativeReminder(task: task.id, dayOffset: 0, time: "18:00", zone: TimeZone(identifier: "Europe/Berlin")!)
+        let r = try #require(try store.reminder(forTask: task.id))
+        #expect(r.timeZone == "America/New_York")
+        #expect(r.remindAt == ReminderRule.iso(ReminderRule.resolve(due: "2027-12-14", dayOffset: 0, time: "18:00", zone: newYork)))
+    }
+
+    @Test func relativeReminderFollowsTheDueDateLocally() {
+        let r = ReminderRecord(id: "r", revision: 1, userID: "me", taskID: "t", remindAt: "2026-12-13T17:00:00Z",
+                               mode: "relative", dayOffset: -1, localTime: "18:00", timeZone: "Europe/Berlin")
+        #expect(ReminderRule.effectiveDate(r, due: "2026-12-21").map(ReminderRule.iso) == "2026-12-20T17:00:00Z")
+        // No due date: the instant it had.
+        #expect(ReminderRule.effectiveDate(r, due: nil).map(ReminderRule.iso) == "2026-12-13T17:00:00Z")
+        var fixed = r
+        fixed.mode = "fixed"
+        #expect(ReminderRule.effectiveDate(fixed, due: "2026-12-21").map(ReminderRule.iso) == "2026-12-13T17:00:00Z")
+    }
+}

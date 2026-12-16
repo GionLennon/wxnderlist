@@ -1,0 +1,2460 @@
+import AppKit
+import WxCore
+
+extension AppModel {
+    /// Adds a to-do from quick-add text. Smart lists add what they show:
+    /// Starred stars it, Today makes it due today (Tomorrow tomorrow), Assigned assigns you.
+    /// `dates`: the add field's are only the date clicked (Siri's are read from the words).
+    /// `starred` and `assigneeID`: the add field's Star and Assign chips.
+    func addTask(_ text: String, dates: QuickAdd.Dates, starred tapped: Bool = false, assigneeID chosen: String? = nil) {
+        guard let listID = listForNewTasks else { return }
+        // A mixed list reads what's typed as a to-do, page or link (MixedAdd).
+        if let mixed = currentMixedList, mixed.id == listID {
+            perform { engine in
+                let item = try await engine.addItem(text, toList: listID, dates: dates, starred: tapped, assigneeID: chosen)
+                // A bare address takes its page's title once it's read.
+                Task { await engine.titleLinkItemFromPage(item.id) }
+            }
+            return
+        }
+        let parsed = dates == .read && (try? store.setting("smart_dates")) == "false" ? QuickAdd(title: text) : QuickAdd.reading(text, dates: dates)
+        let atTop = (try? store.setting("new_todo_position")) == "top"
+        let selection = selection, me = me
+        // "@Helper plan the snacks" assigns it to that member (an agent works it).
+        let (title, mentioned) = (try? store.mention(parsed.title, inList: listID)) ?? (parsed.title, nil)
+        perform { engine in
+            let due = parsed.dueDate ?? { if case .smart(let kind)? = selection { kind.dueDate() } else { nil } }()
+            let starred = parsed.starred || tapped || selection == .smart(.starred)
+            let task = try await engine.createTask(listID: listID, title: title, starred: starred, dueDate: due)
+            if parsed.recurrenceType != nil || selection == .smart(.assigned) || mentioned != nil || chosen != nil {
+                try await engine.updateTask(task.id) { r in
+                    if let type = parsed.recurrenceType {
+                        r.recurrenceType = type
+                        r.recurrenceInterval = parsed.recurrenceInterval
+                    }
+                    if selection == .smart(.assigned) { r.assigneeID = me }
+                    if let mentioned { r.assigneeID = mentioned }
+                    if let chosen { r.assigneeID = chosen }
+                }
+            }
+            if let at = parsed.remindAt { try await engine.setReminder(task: task.id, at: at) }
+            if atTop { try await engine.reorderTask(task.id, .top) }
+        }
+    }
+}
+
+/// The middle pane: the quick-add field and the selected list's to-dos, with
+/// completed ones behind a "Show completed" row.
+final class TaskListViewController: NSViewController, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate {
+    /// Each row carries everything it draws, so comparing rows is comparing
+    /// what's on screen: a row redraws exactly when its value changes.
+    enum Row: Equatable {
+        case task(TaskRowContent)
+        case completedToggle(count: Int, shown: Bool)
+        case empty(String)
+        /// A section's heading; `owner`: by person or agent, whose agent it is (after the name, dimmer).
+        case header(String, owner: String? = nil)
+        /// A list you're invited to and haven't answered: who asked, Accept and Decline.
+        case invitation(Invitation)
+    }
+
+    struct Invitation: Equatable {
+        let membershipID: String
+        let from: String
+        let role: String
+        /// A shared folder (its folder membership), not a list.
+        var isFolder = false
+    }
+
+    /// The invitation for the selected list, if you haven't answered it.
+    var pendingInvitation: Invitation? {
+        if case .folderInvitation(let id)? = model.selection {
+            guard let m = ((try? model.store.myFolderMemberships()) ?? []).first(where: { $0.id == id && !$0.isAccepted }) else { return nil }
+            return Invitation(membershipID: m.id, from: model.userName(m.invitedByID), role: m.role, isFolder: true)
+        }
+        guard case .list(let id)? = model.selection,
+              let m = ((try? model.store.myMemberships()) ?? []).first(where: { $0.listID == id && !$0.isAccepted }) else { return nil }
+        return Invitation(membershipID: m.id, from: model.userName(m.invitedByID), role: m.role)
+    }
+
+    let model: AppModel
+    let table = TaskTableView()
+    let titleLabel = ListTitleField(labelWithString: "")
+    /// The list whose name the title is editing, taken when it was clicked into (session state):
+    /// what's typed renames that list and no other, whatever is shown when editing ends.
+    var titleEdit: NameEdit?
+    let addField = FocusField()
+    /// The add field's end: a mic (starts dictation). Files are in the + menu.
+    let micButton = NSButton()
+    /// The add field's chips, as Reminders' quick bar (AddChoices): a date (the one typed, or
+    /// Today and Tomorrow), Star, Assign. Clicked (Tab for a typed date), each is set (filled)
+    /// until the to-do is added or it's clicked again.
+    let chipBar = NSStackView()
+    /// What's been clicked: what the add uses (typing "tomorrow" alone sets nothing).
+    var addChoices = AddChoices()
+    /// The chips drawn, in order (a click finds its chip by the button's tag).
+    private(set) var drawnChips: [AddChoices.Chip] = []
+    lazy var fieldToMic = addField.trailingAnchor.constraint(equalTo: micButton.leadingAnchor, constant: -8)
+    lazy var fieldToChip = addField.trailingAnchor.constraint(equalTo: chipBar.leadingAnchor, constant: -6)
+    let addWell = FieldWell()
+    /// The add field's +: in a mixed list, a menu (To-do, Page, Files…).
+    let addIcon = NSButton()
+    let shareButton = GlassButton()
+    /// The list's ⋯: its menu (Group By, Sort By, History, Share, the list as text, Delete or Leave).
+    let menuButton = GlassButton()
+    let people = NSStackView()
+    let filterBar = NSStackView()
+    /// The pills scroll sideways when there are more than fit.
+    let filterScroll = SidewaysScrollView()
+    /// The filter pills run to the field's end.
+    lazy var filterToWell = filterScroll.trailingAnchor.constraint(equalTo: addWell.trailingAnchor)
+    /// The filter bar's height: the pills' when there's something to filter, 0 otherwise (always in the layout).
+    lazy var filterHeight = filterScroll.heightAnchor.constraint(equalToConstant: 0)
+    /// A link typed or pasted in the add field: its page as a card under the field, before it's added.
+    let linkCard = AddLinkCardView()
+    lazy var linkCardTop = linkCard.topAnchor.constraint(equalTo: addWell.bottomAnchor, constant: 0)
+    lazy var linkCardHeight = linkCard.heightAnchor.constraint(equalToConstant: 0)
+    lazy var filterTop = filterScroll.topAnchor.constraint(equalTo: linkCard.bottomAnchor, constant: 0)
+    let background = ListBackgroundView()
+    /// The rows the table shows. nil means nothing is drawn yet (a list was just picked);
+    /// [] means a list with nothing in it. Keeping the two apart is what makes picking an
+    /// empty list redraw: [] compared with [] would change nothing and leave the old rows.
+    private var drawn: [Row]?
+    var rows: [Row] { drawn ?? [] }
+    /// The to-dos being dragged, by id: each one's picture and frame, taken as the drag started (TaskActions).
+    var dragPictures: [String: (frame: NSRect, image: NSImage)] = [:]
+    /// A drag from the list is under way (TaskActions): the table keeps the rows it showed as the
+    /// drag began until it ends, then draws the store as it is then. NSTableView can't take rows
+    /// inserted, removed or moved while its dragged rows are hidden and its gap is open.
+    var draggingFromList = false
+    /// Where the pointer was as the drag began, in the table's coordinates (TaskActions).
+    var dragStart: NSPoint?
+    /// The look the dragged to-dos are heading for (DragLook.nextPlace), and how far the morph
+    /// there has come (0: rows, 1: cards).
+    var dragPlace: DragLook.Place = .list
+    var dragProgress: CGFloat = 0
+    /// Each dragged to-do's row and card in one frame (DragLook.Morph), by id.
+    var dragMorphs: [String: DragLook.Morph] = [:]
+    var dragSession: NSDraggingSession?
+    var morphTimer: Timer?
+    var lastMorphTick: CFTimeInterval = 0
+    var showCompleted: Bool {
+        get { UserDefaults.standard.bool(forKey: "showCompleted") }
+        set { UserDefaults.standard.set(newValue, forKey: "showCompleted") }
+    }
+    var applyingSelection = false
+    /// The theme the rows were drawn with.
+    var drawnAppearance: WxCore.Appearance?
+    /// Dark or light as last drawn: for System the setting stays the same when the Mac switches.
+    var drawnDark: Bool?
+    /// Who was here when the rows were drawn (the pills).
+    var drawnPresence: [ListPresence.Person] = []
+    /// What the row menu's commands act on (RowMenuTarget): set when it opens, kept until it
+    /// opens again (NSMenu sends the chosen action after menuDidClose). nil: the selection.
+    var menuTargetIDs: [String]?
+    /// The row right-clicked with nothing selected, while its menu is open: ringed, not selected.
+    var menuRingID: String? {
+        didSet { if menuRingID != oldValue { ringMenuTarget() } }
+    }
+
+    init(model: AppModel) {
+        self.model = model
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// The list's header is in the window's top row (beside the traffic lights' row, the toolbar's
+    /// list side being empty), or under it when the sidebar is hidden (its toggle, the bell and
+    /// the arrows are on the list's side then).
+    var titleTop: NSLayoutConstraint!
+    /// Told whether the sidebar is showing (the window moves back and forward to match).
+    var onSidebarShown: ((Bool) -> Void)?
+    /// The header's row (title, people, ⋯) centres on the detail pane's checkbox beside it: 18 from
+    /// the top, the 44 title's centre at 40.
+    static let titleInRow: CGFloat = DetailLayout.paneInset + DetailLayout.cardPadding + DetailLayout.checkInset
+        + DetailLayout.checkSide / 2 - titleHeight / 2
+    static let titleHeight: CGFloat = 44
+    /// The add field: 10 under the title.
+    static let addBelowTitle: CGFloat = 10
+    /// The header's stacked pictures (WxCore's AvatarStack.header, as on the iPhone).
+    static let headerStack = AvatarStack.header
+    static let headerAvatar = CGFloat(headerStack.size)
+
+    override func viewDidLayout() {
+        super.viewDidLayout()
+        // Nothing to its left in the window: the sidebar is hidden.
+        let alone = view.window != nil && view.convert(NSPoint.zero, to: nil).x < 1
+        let top = alone ? view.safeAreaInsets.top + 6 : Self.titleInRow
+        if let titleTop, titleTop.constant != top { titleTop.constant = top }
+        if view.window != nil { onSidebarShown?(!alone) }
+    }
+
+    override func loadView() {
+        let column = NSTableColumn(identifier: .init("task"))
+        table.addTableColumn(column)
+        table.headerView = nil
+        table.backgroundColor = .clear
+        table.style = .plain
+        table.intercellSpacing = NSSize(width: 0, height: 0)
+        table.rowHeight = 46
+        table.selectionHighlightStyle = .regular
+        table.usesAutomaticRowHeights = false
+        table.selectionHighlightStyle = .regular
+        table.allowsMultipleSelection = true
+        table.dataSource = self
+        table.delegate = self
+        table.target = self
+        table.doubleAction = #selector(doubleClicked)
+        table.model = model
+        table.registerForDraggedTypes([.wxTasks, .string, .URL])
+        // In the window a row moves (in the list, to another list) or links (dropped on a page).
+        table.setDraggingSourceOperationMask([.move, .link], forLocal: true)
+        table.setDraggingSourceOperationMask(.copy, forLocal: false)
+        table.draggingDestinationFeedbackStyle = .gap
+        table.menu = buildContextMenu()
+
+        let scroll = NSScrollView()
+        scroll.documentView = table
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = true
+        // The scroll view runs to the window's edges, so its scroller sits at the right edge;
+        // the rows keep their margins as content insets (the scroller moved back out of them).
+        scroll.automaticallyAdjustsContentInsets = false
+        scroll.contentInsets = NSEdgeInsets(top: 0, left: 20, bottom: 0, right: 24)
+        scroll.scrollerInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: -24)
+
+        titleLabel.font = .systemFont(ofSize: 30, weight: .bold)
+        titleLabel.lineBreakMode = .byTruncatingTail
+        // Click the list's name to edit it in place (drawChrome turns this on for lists you can rename).
+        titleLabel.delegate = self
+        titleLabel.onFocus = { [weak self] in self?.beginTitleEdit() }
+        titleLabel.focusRingType = .none
+        titleLabel.cell?.isScrollable = true
+        titleLabel.setAccessibilityIdentifier("listTitle")
+        titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+
+        addField.placeholderString = String(localized: "Add a to-do…")
+        addField.delegate = self
+        addWell.field = addField
+        // Rounded as the rows' cards.
+        addWell.radius = LinkRowMark.cardRadius
+        addField.onFocus = { [weak self] in self?.drawAddFieldFocus() }
+        addField.font = .systemFont(ofSize: 15)
+        addField.isBordered = false
+        addField.drawsBackground = false
+        addField.focusRingType = .none
+        addField.target = self
+        addField.action = #selector(addTask)
+        addField.cell?.usesSingleLineMode = true
+        addField.cell?.isScrollable = true
+        addIcon.image = NSImage(systemSymbolName: "plus", accessibilityDescription: String(localized: "Add"))
+        addIcon.isBordered = false
+        addIcon.imagePosition = .imageOnly
+        addIcon.target = self
+        addIcon.action = #selector(showAddMenu(_:))
+        addIcon.toolTip = String(localized: "Add a page, photo, scan or file")
+
+        shareButton.title = String(localized: "Share")
+        shareButton.image = NSImage(systemSymbolName: "person.badge.plus", accessibilityDescription: nil)
+        shareButton.imagePosition = .imageLeading
+        shareButton.imageHugsTitle = true
+        // Share and ⋯ are one height, like a Mac toolbar's buttons; the icon and words balance (14 points, regular).
+        shareButton.symbolConfiguration = .init(pointSize: 14, weight: .regular)
+        menuButton.symbolConfiguration = .init(pointSize: 14, weight: .regular)
+        // All 32 high, as the avatars are: Share a capsule, ⋯ a circle (a symbol's own insets made them 33 and 26).
+        shareButton.exactFrame = true
+        menuButton.isCircle = true
+        shareButton.target = self
+        shareButton.action = #selector(shareCurrentList)
+        shareButton.toolTip = String(localized: "Share this list")
+        menuButton.image = NSImage(systemSymbolName: "ellipsis", accessibilityDescription: String(localized: "List options"))
+        menuButton.imagePosition = .imageOnly
+        menuButton.target = self
+        menuButton.action = #selector(showListMenu(_:))
+        menuButton.toolTip = String(localized: "List options")
+        menuButton.setAccessibilityLabel(String(localized: "List options"))
+        menuButton.setAccessibilityIdentifier("list-menu")
+        people.orientation = .horizontal
+        people.spacing = -CGFloat(Self.headerStack.overlap)
+        let peopleClick = NSClickGestureRecognizer(target: self, action: #selector(shareCurrentList))
+        people.addGestureRecognizer(peopleClick)
+        people.toolTip = String(localized: "Members")
+
+        filterBar.spacing = 6
+        filterBar.isHidden = true
+        for (button, symbol, label, action) in [(micButton, "mic", String(localized: "Dictate"), #selector(dictateIntoAddField))] {
+            button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)
+            button.isBordered = false
+            button.imagePosition = .imageOnly
+            button.toolTip = label
+            button.target = self
+            button.action = action
+        }
+        chipBar.orientation = .horizontal
+        chipBar.spacing = 6
+        chipBar.setAccessibilityIdentifier("add-chips")
+        chipBar.isHidden = true
+        for v in [background, titleLabel, addWell, addIcon, addField, micButton, chipBar, scroll, shareButton, menuButton, people, filterBar, filterScroll] {
+            v.translatesAutoresizingMaskIntoConstraints = false
+        }
+        let root = NSView()
+        root.addSubview(background)
+        root.addSubview(titleLabel)
+        root.addSubview(people)
+        root.addSubview(shareButton)
+        root.addSubview(menuButton)
+        root.addSubview(addWell)
+        root.addSubview(addIcon)
+        root.addSubview(addField)
+        root.addSubview(micButton)
+        root.addSubview(chipBar)
+        root.addSubview(scroll)
+        filterScroll.documentView = filterBar
+        root.addSubview(filterScroll)
+        linkCard.translatesAutoresizingMaskIntoConstraints = false
+        linkCard.isHidden = true
+        root.addSubview(linkCard)
+        // A click on the pane's own empty space (beside or below the to-dos) leaves nothing selected.
+        let marginClick = NSClickGestureRecognizer(target: self, action: #selector(clickedMargin(_:)))
+        marginClick.delaysPrimaryMouseButtonEvents = false
+        root.addGestureRecognizer(marginClick)
+        titleTop = titleLabel.topAnchor.constraint(equalTo: root.topAnchor, constant: Self.titleInRow)
+        NSLayoutConstraint.activate([
+            background.topAnchor.constraint(equalTo: root.topAnchor),
+            background.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+            background.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            background.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            titleTop,
+            titleLabel.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 22),
+            titleLabel.heightAnchor.constraint(equalToConstant: Self.titleHeight),
+            menuButton.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -24),
+            menuButton.centerYAnchor.constraint(equalTo: titleLabel.centerYAnchor),
+            menuButton.widthAnchor.constraint(equalToConstant: 32),
+            menuButton.heightAnchor.constraint(equalToConstant: 32),
+            shareButton.trailingAnchor.constraint(equalTo: menuButton.leadingAnchor, constant: -8),
+            shareButton.centerYAnchor.constraint(equalTo: titleLabel.centerYAnchor),
+            shareButton.heightAnchor.constraint(equalToConstant: 32),
+            people.trailingAnchor.constraint(equalTo: menuButton.leadingAnchor, constant: -10),
+            people.centerYAnchor.constraint(equalTo: titleLabel.centerYAnchor),
+            titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: people.leadingAnchor, constant: -12),
+            titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: shareButton.leadingAnchor, constant: -12),
+            addWell.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: Self.addBelowTitle),
+            addWell.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 20),
+            addWell.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -24),
+            addWell.heightAnchor.constraint(equalToConstant: 44),
+            // The + centres on the rows' checkbox column and the text starts where their titles do
+            // (the well and the rows share a left edge; TaskCell: a 44 column, then 4).
+            addIcon.centerXAnchor.constraint(equalTo: addWell.leadingAnchor, constant: 22),
+            addIcon.centerYAnchor.constraint(equalTo: addWell.centerYAnchor),
+            addField.leadingAnchor.constraint(equalTo: addWell.leadingAnchor, constant: 48),
+            fieldToMic,
+            chipBar.trailingAnchor.constraint(equalTo: micButton.leadingAnchor, constant: -6),
+            chipBar.centerYAnchor.constraint(equalTo: addWell.centerYAnchor),
+            chipBar.heightAnchor.constraint(equalToConstant: 24),
+            micButton.centerYAnchor.constraint(equalTo: addWell.centerYAnchor),
+            micButton.trailingAnchor.constraint(equalTo: addWell.trailingAnchor, constant: -14),
+            addField.centerYAnchor.constraint(equalTo: addWell.centerYAnchor),
+            linkCardTop, linkCardHeight,
+            linkCard.leadingAnchor.constraint(equalTo: addWell.leadingAnchor),
+            linkCard.trailingAnchor.constraint(equalTo: addWell.trailingAnchor),
+            filterTop,
+            filterScroll.leadingAnchor.constraint(equalTo: addWell.leadingAnchor),
+            filterToWell,
+            filterHeight,
+            filterBar.leadingAnchor.constraint(equalTo: filterScroll.contentView.leadingAnchor),
+            filterBar.topAnchor.constraint(equalTo: filterScroll.contentView.topAnchor),
+            filterBar.heightAnchor.constraint(equalTo: filterScroll.contentView.heightAnchor),
+            scroll.topAnchor.constraint(equalTo: filterScroll.bottomAnchor, constant: 8),
+            scroll.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            scroll.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+        ])
+        view = root
+    }
+
+    /// The add field while you type in it: the row colour, a ring in the primary colour and a primary +.
+    func drawAddFieldFocus() {
+        let palette = model.palette
+        let focused = addField.currentEditor() != nil
+        addWell.fill = focused ? palette.bgRaised : palette.bgSunken
+        addWell.ring = focused ? palette.borderSelected : nil
+        addIcon.contentTintColor = focused ? palette.buttons : palette.fgSecondary
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        NotificationCenter.default.addObserver(self, selector: #selector(reload), name: .storeDidChange, object: model)
+        NotificationCenter.default.addObserver(self, selector: #selector(reload), name: .localPaletteChanged, object: model)
+        NotificationCenter.default.addObserver(self, selector: #selector(pendingCompletionsChanged), name: .pendingCompletionsDidChange, object: model)
+        NotificationCenter.default.addObserver(self, selector: #selector(selectionChanged), name: .selectionDidChange, object: model)
+        NotificationCenter.default.addObserver(self, selector: #selector(applyModelTaskSelection), name: .taskSelectionDidChange, object: model)
+        selectionChanged()
+    }
+
+    @objc func selectionChanged() {
+        // Another place is shown: the name being typed in the title is finished first, for the list
+        // it was typed for (it never stays in the field to rename whatever list is shown next).
+        if titleLabel.currentEditor() != nil, titleEdit?.belongs(to: renamableList?.id) != true {
+            view.window?.makeFirstResponder(table)
+        }
+        background.listID = { if case .list(let id) = model.selection { id } else { nil } }()
+        // Link items still titled by their address's host take their pages' titles.
+        if case .list(let id) = model.selection, model.currentMixedList != nil {
+            let engine = model.engine
+            Task { await engine.titleLinkItemsFromPages(inList: id) }
+        }
+        Motion.crossfade(background)
+        drawn = nil
+        reload()
+        table.scrollRowToVisible(0)
+    }
+
+    /// The title, the add field and the background, from state (a rename or a
+    /// new theme shows at once, not at the next selection change).
+    func drawChrome() {
+        // While it's being edited, the field keeps what's typed.
+        if titleLabel.currentEditor() == nil { titleLabel.stringValue = model.title }
+        titleLabel.isEditable = renamableList != nil
+        titleLabel.isSelectable = renamableList != nil
+        // The list's name is in the header already: the field doesn't repeat it.
+        addField.placeholderString = model.currentMixedList != nil
+            ? String(localized: "Add a to-do, page, link, or file")
+            : String(localized: "Add a to-do…")
+        drawFilters()
+        // The pill row only when there's something to filter (ItemFilter.bar has pills, or the Agents switcher).
+        let pillRow = !filterBar.isHidden
+        filterScroll.isHidden = filterBar.isHidden
+        filterHeight.constant = pillRow ? PillButton.height : 0
+        filterTop.constant = pillRow ? 10 : 0
+        filterToWell.isActive = true
+        if case .search = model.selection { addField.isHidden = true } else { addField.isHidden = pendingInvitation != nil }
+        background.theme = model.palette.appearance.theme
+        background.dark = model.palette.dark
+        let palette = model.palette
+        titleLabel.font = palette.font(30, .bold)
+        titleLabel.textColor = palette.title
+        titleLabel.shadow = nil
+        table.ruleColor = palette.borderSubtle.withAlphaComponent(0.6)
+        addField.font = palette.font(15)
+        addField.textColor = palette.fgPrimary
+        micButton.contentTintColor = palette.fgSecondary
+        drawAddFieldFocus()
+        if let placeholder = addField.placeholderString {
+            addField.placeholderAttributedString = NSAttributedString(string: placeholder, attributes: [.foregroundColor: palette.fgSecondary, .font: palette.font(15)])
+        }
+        addWell.isHidden = addField.isHidden
+        addIcon.isHidden = addField.isHidden
+        micButton.isHidden = addField.isHidden
+        drawAddChips()
+        for b in [shareButton, menuButton] {
+            b.glass = palette.glass
+            b.border = palette.borderBase
+            b.ink = palette.fgPrimary
+        }
+        shareButton.attributedTitle = NSAttributedString(string: " " + String(localized: "Share"), attributes: [.foregroundColor: palette.fgPrimary, .font: palette.font(14)])
+        // A list of your own (not the Inbox): Share, or who it's shared with; ⋯ for its history.
+        let list: ListRecord? = { if case .list(let id) = model.selection, let l = model.list(id), !l.isInbox { l } else { nil } }()
+        // Its people: a shared folder's members for a list in one (as on the iPhone), else its own.
+        let members = list.map { l in (try? model.store.people(inList: l.id)) ?? [] } ?? []
+        let others = members.filter { $0 != model.me }
+        // ⋯: every list (the Inbox too) and every smart list with something to group by; none while invited.
+        menuButton.isHidden = pendingInvitation != nil || listMenuSections().isEmpty
+        shareButton.isHidden = list == nil || !others.isEmpty || pendingInvitation != nil
+        people.isHidden = list == nil || others.isEmpty
+        // The list's people: here and active first (a green ring), then here but idle (yellow), then the rest.
+        let here = Dictionary(model.present.map { ($0.userID, $0.idle) }, uniquingKeysWith: { a, b in a && b })
+        func rank(_ id: String) -> Int { here[id].map { $0 ? 1 : 0 } ?? 2 }
+        let shown = Array(others.sorted { (rank($0), $0) < (rank($1), $1) }.prefix(3))
+        let key = shown.map { "\($0):\(here[$0].map { $0 ? "idle" : "here" } ?? "away")" }
+        if people.identifier?.rawValue != key.joined(separator: ",") {
+            people.identifier = .init(key.joined(separator: ","))
+            people.arrangedSubviews.forEach { $0.removeFromSuperview() }
+            for id in shown {
+                let avatar = AvatarView(model: model, size: Self.headerAvatar)
+                avatar.initialsSize = CGFloat(Self.headerStack.initialsSize)
+                avatar.userID = id
+                avatar.toolTip = switch here[id] {
+                case false?: String(localized: "\(model.member(id).plain) is here")
+                case true?: String(localized: "\(model.member(id).plain) is here (idle)")
+                case nil: model.member(id).plain
+                }
+                let box = NSView()
+                avatar.translatesAutoresizingMaskIntoConstraints = false
+                box.addSubview(avatar)
+                NSLayoutConstraint.activate([
+                    avatar.topAnchor.constraint(equalTo: box.topAnchor), avatar.bottomAnchor.constraint(equalTo: box.bottomAnchor),
+                    avatar.leadingAnchor.constraint(equalTo: box.leadingAnchor), avatar.trailingAnchor.constraint(equalTo: box.trailingAnchor),
+                ])
+                if let idle = here[id] {
+                    // A ring just outside the picture, with a gap of the background between.
+                    let ring = PresenceRing()
+                    ring.color = idle ? PresenceRing.idle : PresenceRing.active
+                    ring.setAccessibilityElement(true)
+                    ring.setAccessibilityLabel(idle ? "\(model.member(id).plain) is here (idle)" : "\(model.member(id).plain) is here")
+                    ring.translatesAutoresizingMaskIntoConstraints = false
+                    box.addSubview(ring)
+                    NSLayoutConstraint.activate([
+                        ring.centerXAnchor.constraint(equalTo: avatar.centerXAnchor), ring.centerYAnchor.constraint(equalTo: avatar.centerYAnchor),
+                        ring.widthAnchor.constraint(equalTo: avatar.widthAnchor, constant: 7), ring.heightAnchor.constraint(equalTo: avatar.heightAnchor, constant: 7),
+                    ])
+                }
+                people.addArrangedSubview(box)
+            }
+            // Each picture cut out of the one before it by a gap: a cut, not a ring of a
+            // colour, so it reads on any theme; little enough overlap
+            // that the initials of one partly under the next stay whole.
+            // The cut follows the next picture's shape: a hexagon in front of an agent.
+            for (box, nextID) in zip(people.arrangedSubviews, shown.dropFirst()) {
+                box.wantsLayer = true
+                let agent = (try? model.store.fetch(UserRecord.self, id: nextID))??.isAgent == true
+                box.layer?.mask = Self.cutout(Self.headerStack, next: agent ? .hexagon : .circle)
+            }
+        }
+    }
+
+    /// A mask for a stacked picture's box: everything (its presence ring too, a few points
+    /// outside) less the next picture's shape, `gap` wider all round: its disc, or an
+    /// agent's hexagon grown by the same gap (stroked, so the gap is even all round).
+    static func cutout(_ stack: AvatarStack, next shape: AvatarStack.Shape = .circle) -> CALayer {
+        let mask = CAShapeLayer()
+        let outside: CGFloat = 6, size = CGFloat(stack.size), c = stack.cut
+        mask.frame = CGRect(x: -outside, y: -outside, width: size + 2 * outside, height: size + 2 * outside)
+        let all = CGPath(rect: mask.bounds, transform: nil)
+        let cut: CGPath
+        switch shape {
+        case .circle:
+            cut = CGPath(ellipseIn: CGRect(x: outside + c.x, y: outside + c.y, width: c.side, height: c.side), transform: nil)
+        case .hexagon:
+            let hexagon = AgentFaceDrawing.path(stack.nextOutline(.hexagon), dx: outside, dy: outside)
+            cut = hexagon.union(hexagon.copy(strokingWithWidth: 2 * stack.gap, lineCap: .round, lineJoin: .round, miterLimit: 1))
+        }
+        mask.path = all.subtracting(cut)
+        return mask
+    }
+
+    @objc func shareCurrentList() { (view.window?.windowController as? MainWindowController)?.shareList(nil) }
+
+    /// Show History: the list's history, drawn as the activity is, in a popover from the ⋯ that
+    /// opens at once and fills in as the server answers (`HistoryPanel.popover`).
+    @objc func showCurrentListHistory() {
+        guard case .list(let id) = model.selection, model.list(id) != nil else { return }
+        HistoryPanel.popover(model: model, list: id, from: menuButton)
+    }
+
+    /// The filter pills above a list (ItemFilter.bar): its tags, or its kinds (All, To-dos,
+    /// Pages, Links, PDF…). None when there's nothing to filter. With both, All is a split button:
+    /// its words pick All, its ▾ opens a menu ("All tags", "All types") that switches between them.
+    func drawFilters() {
+        if case .smart(.agents)? = model.selection {
+            drawAgentsScope()
+            return
+        }
+        guard let list = model.currentMixedList else {
+            filterBar.isHidden = true
+            return
+        }
+        let palette = model.palette
+        let items = (try? model.store.tasks(inList: list.id)) ?? []
+        let bar = ItemFilter.bar(for: items, chosen: model.itemFilter, store: model.store)
+        guard !bar.pills.isEmpty else {
+            filterBar.isHidden = true
+            return
+        }
+        let signature = bar.pills.map { "\($0.filter.id)=\($0.label)=\($0.count)" }.joined(separator: ",") + "|" + bar.selected.id + "|" + palette.signature
+        if filterBar.identifier?.rawValue != signature {
+            filterBar.identifier = .init(signature)
+            filterBar.setViews(bar.pills.enumerated().map { i, pill -> NSView in
+                let on = pill.filter == bar.selected
+                let title = { (words: String) in NSAttributedString(string: words, attributes: [
+                    .foregroundColor: on ? palette.onFilterOn : palette.fgSecondary, .font: palette.font(PillButton.fontSize, .semibold)]) }
+                // With tags and kinds, All is a split button: its words pick All, its ▾ opens the menu.
+                if i == 0 && bar.switchable {
+                    let button = SplitPillButton()
+                    button.fill = on ? palette.filterOn : palette.bgSunken
+                    button.attributedTitle = title("\(pill.label)  \(pill.count)")
+                    button.identifier = .init(pill.filter.id)
+                    button.state = on ? .on : .off
+                    button.target = self
+                    button.action = #selector(pickFilter(_:))
+                    button.showMenu = { [weak self] in self?.showAllMenu($0) }
+                    return button
+                }
+                let button = PillButton()
+                button.fill = on ? palette.filterOn : palette.bgSunken
+                button.attributedTitle = title("\(pill.label)  \(pill.count)")
+                button.identifier = .init(pill.filter.id)
+                button.state = on ? .on : .off
+                button.setButtonType(.toggle)
+                button.target = self
+                button.action = #selector(pickFilter(_:))
+                return button
+            }, in: .leading)
+        }
+        filterBar.isHidden = false
+    }
+
+    /// The Agents smart list's switcher, where the filter pills are: My agents, Everyone's.
+    func drawAgentsScope() {
+        let palette = model.palette, scope = model.agentsScope
+        let signature = "scope|\(scope.rawValue)|\(palette.signature)"
+        if filterBar.identifier?.rawValue != signature {
+            filterBar.identifier = .init(signature)
+            filterBar.setViews(AgentsList.Scope.allCases.map { s -> NSView in
+                let on = s == scope
+                let button = PillButton()
+                button.fill = on ? palette.filterOn : palette.bgSunken
+                button.attributedTitle = NSAttributedString(string: s.label, attributes: [
+                    .foregroundColor: on ? palette.onFilterOn : palette.fgSecondary, .font: palette.font(PillButton.fontSize, .semibold)])
+                button.identifier = .init("scope:" + s.rawValue)
+                button.setButtonType(.toggle)
+                button.state = on ? .on : .off
+                button.target = self
+                button.action = #selector(pickAgentsScope(_:))
+                return button
+            }, in: .leading)
+        }
+        filterBar.isHidden = false
+    }
+
+    @objc func pickAgentsScope(_ sender: NSButton) {
+        let raw = String(sender.identifier?.rawValue.dropFirst(6) ?? "mine")
+        model.agentsScope = AgentsList.Scope(rawValue: raw) ?? .mine
+        // The click toggled it; on is the scope, redrawn from state.
+        filterBar.identifier = nil
+        drawChrome()
+    }
+
+    @objc func pickFilter(_ sender: NSButton) {
+        model.itemFilter = ItemFilter(id: sender.identifier?.rawValue ?? "all")
+    }
+
+    /// The All pill's ▾, in a list with tags and kinds: show the tags or the kinds.
+    func showAllMenu(_ sender: NSButton) {
+        let shown = sender.identifier?.rawValue ?? "all"
+        let menu = NSMenu()
+        for (title, filter) in [(String(localized: "All tags"), ItemFilter.all), (String(localized: "All types"), .allTypes)] {
+            let item = NSMenuItem(title: title, action: #selector(pickAll(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = filter.id
+            item.state = shown == filter.id ? .on : .off
+            menu.addItem(item)
+        }
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
+    }
+
+    @objc func pickAll(_ sender: NSMenuItem) {
+        model.itemFilter = ItemFilter(id: sender.representedObject as? String ?? "all")
+    }
+
+    /// What the open view's ⋯ menu is about (WxCore ListMenu): a list, or a smart list; nil for a search.
+    var listMenuSubject: ListMenu.Subject? {
+        switch model.selection {
+        case .list(let id)?:
+            guard let list = model.list(id) else { return nil }
+            let leaving = ListLeaving.choice(me: model.me, list: list, listMemberships: (try? model.store.memberships(ofList: list.id)) ?? [],
+                                             folderMemberships: list.sharedFolderID.flatMap { try? model.store.memberships(ofFolder: $0) } ?? [])
+            return .list(inbox: list.isInbox, leaving: leaving)
+        case .smart(let kind)?: return .smart(kind)
+        default: return nil
+        }
+    }
+
+    /// The ⋯ menu's items, a group per section (WxCore ListMenu: the iPhone's are the same). Built
+    /// from state each time it opens, so it's what a fresh launch would show.
+    func listMenuSections() -> [[NSMenuItem]] {
+        guard let subject = listMenuSubject else { return [] }
+        return ListMenu.sections(subject).map { section in section.map(menuItem) }
+    }
+
+    func menuItem(_ item: ListMenu.Item) -> NSMenuItem {
+        let action: Selector? = switch item {
+        case .groupBy, .sortBy: nil
+        case .showHistory: #selector(showCurrentListHistory)
+        case .share: #selector(shareCurrentList)
+        case .copyAsText: #selector(copyListAsText(_:))
+        case .shareAsText: #selector(shareListAsText(_:))
+        case .leave: #selector(deleteOrLeaveList(_:))
+        }
+        let menuItem = NSMenuItem(title: String(localized: String.LocalizationValue(item.title)), action: action, keyEquivalent: "")
+        menuItem.target = self
+        menuItem.image = NSImage(systemSymbolName: item.symbol, accessibilityDescription: nil)
+        func pick(_ title: String, _ action: Selector, _ value: String, on: Bool) -> NSMenuItem {
+            let pick = NSMenuItem(title: title, action: action, keyEquivalent: "")
+            pick.target = self
+            pick.representedObject = value
+            pick.state = on ? .on : .off
+            return pick
+        }
+        switch item {
+        case .groupBy:
+            let sub = NSMenu(title: menuItem.title)
+            for choice in model.groupingChoices {
+                sub.addItem(pick(String(localized: String.LocalizationValue(choice.label)), #selector(pickGrouping(_:)), choice.rawValue, on: choice == model.grouping))
+            }
+            menuItem.submenu = sub
+        case .sortBy:
+            let sub = NSMenu(title: menuItem.title)
+            let checked = ListMenu.checkedSort(currentSort, inbox: isInbox)
+            for choice in ListMenu.sortChoices(inbox: isInbox) {
+                sub.addItem(pick(String(localized: String.LocalizationValue(choice.title)), #selector(setSort(_:)), choice.value, on: choice.value == checked))
+            }
+            menuItem.submenu = sub
+        default:
+            break
+        }
+        return menuItem
+    }
+
+    /// The ⋯ menu: its sections with a separator between each two.
+    func listMenu() -> NSMenu {
+        let menu = NSMenu()
+        for (i, section) in listMenuSections().enumerated() {
+            if i > 0 { menu.addItem(.separator()) }
+            section.forEach(menu.addItem)
+        }
+        return menu
+    }
+
+    /// The ⋯, clicked: its menu, under the button.
+    @objc func showListMenu(_ sender: NSButton) {
+        let menu = openingListMenu()
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
+    }
+
+    /// The ⋯ menu as it opens: what hangs off the ⋯ (the list's History popover) closes first, so
+    /// one thing is open there at a time. A History dragged off into a window of its own stays.
+    func openingListMenu() -> NSMenu {
+        // At once, not animated: the menu's tracking would hold an animated close until it ends.
+        if let history = HistoryPanel.shown, history.isShown, !history.isDetached {
+            history.animates = false
+            history.close()
+        }
+        return listMenu()
+    }
+
+    @objc func pickGrouping(_ sender: NSMenuItem) {
+        guard let key = model.groupingKey, let raw = sender.representedObject as? String, let choice = Grouping(rawValue: raw) else { return }
+        model.groupings[key] = choice
+    }
+
+    /// Share as Text…: the list as plain text (`Store.listAsText`), to the share menu, from the ⋯.
+    @objc func shareListAsText(_ sender: Any?) {
+        guard case .list(let id) = model.selection, let text = try? model.store.listAsText(id) else { return }
+        NSSharingServicePicker(items: [text]).show(relativeTo: menuButton.bounds, of: menuButton, preferredEdge: .minY)
+    }
+
+    /// Delete List… or Leave List… (Leave Folder…): asked first, as the sidebar asks (`deleteOrLeave`).
+    @objc func deleteOrLeaveList(_ sender: Any?) {
+        guard case .list(let id) = model.selection, let list = model.list(id) else { return }
+        (view.window?.windowController as? MainWindowController)?.sidebar.deleteOrLeave(list)
+    }
+
+    /// The ⋯ menu as it would open now: its items' titles ("Group By>Tag ✓" for a submenu's), "-" a separator.
+    /// Whether the list's History popover is open on the ⋯ (for the checks' report).
+    var listHistoryShown: Bool { HistoryPanel.shown?.isShown == true }
+
+    var listMenuReport: [String] {
+        guard !menuButton.isHidden else { return [] }
+        var out: [String] = []
+        for item in listMenu().items {
+            if item.isSeparatorItem { out.append("-"); continue }
+            out.append(item.title)
+            for sub in item.submenu?.items ?? [] { out.append(item.title + ">" + sub.title + (sub.state == .on ? " ✓" : "")) }
+        }
+        return out
+    }
+
+    /// The open rows in order as words: "# Today" for a section's heading, a to-do's title.
+    var rowLines: [String] {
+        rows.compactMap { row in
+            switch row {
+            case .header(let title, let owner): "# " + title + (owner.map { " " + $0 } ?? "")
+            case .task(let t): t.task.completed ? nil : t.task.title
+            default: nil
+            }
+        }
+    }
+
+    /// The selected rows as "heading › title" (the heading above each; "" when not grouped), for checks:
+    /// which of a to-do's two rows is the selected one.
+    var selectedRowLines: [String] {
+        table.selectedRowIndexes.compactMap { i in
+            guard i < rows.count, case .task(let t) = rows[i] else { return nil }
+            let heading = rows[..<i].last { if case .header = $0 { true } else { false } }
+            if case .header(let title, _)? = heading { return title + " › " + t.task.title }
+            return t.task.title
+        }
+    }
+
+    /// What the filter bar shows: each pill's words ("All tags  3 ▾") and which is on.
+    var filterReport: [String: Any] {
+        // The row's height: 0 when there's nothing to filter (the row takes no space).
+        guard !filterBar.isHidden else { return ["pills": [String](), "on": "", "row_height": Double(filterHeight.constant)] }
+        let buttons = filterBar.views.compactMap { $0 as? NSButton }
+        // A split pill's words, then its ▾ ("All tags  3 ▾").
+        let words = { (b: NSButton) in b.attributedTitle.string + (b is SplitPillButton ? " ▾" : "") }
+        return ["pills": buttons.map(words), "on": buttons.first { $0.state == .on }.map(words) ?? "",
+                "height": Double(buttons.first?.frame.height ?? 0),
+                "font": Double((buttons.first?.attributedTitle.attribute(.font, at: 0, effectiveRange: nil) as? NSFont)?.pointSize ?? 0),
+                // The strip's width (the add field's), and the pills' (wider when they scroll sideways).
+                "strip": Double(filterScroll.frame.width), "pills_width": Double(filterBar.fittingSize.width),
+                "well": Double(addWell.frame.width), "row_height": Double(filterHeight.constant)]
+    }
+
+    /// Rows show the list's name everywhere but in the list itself.
+    var showsListNames: Bool { if case .list = model.selection { false } else { true } }
+    /// Today and Tomorrow leave out their own day (WxCore's listDay): the list's name says where it's from.
+    var smartKind: Store.SmartList? { if case .smart(let kind) = model.selection { kind } else { nil } }
+
+    func row(_ task: TaskRecord) -> Row {
+        .task(TaskRowContent.make(task, store: model.store, pending: model.pendingCompletions, showList: showsListNames, smart: smartKind))
+    }
+
+    /// The selected to-dos, each once (grouped by tag one can be in two rows).
+    var visibleSelectionIDs: [String] {
+        var seen = Set<String>()
+        return table.selectedRowIndexes.compactMap { i in
+            if i < rows.count, case .task(let t) = rows[i] { t.id } else { nil }
+        }.filter { seen.insert($0).inserted }
+    }
+
+    /// The rows that show a selection of to-dos (Grouping.selectedRows): the rows picked, or each one's first.
+    func selectionIndexes(_ ids: [String]) -> IndexSet {
+        let keyed = rows.map { row -> (id: String, key: String)? in if case .task(let t) = row { (t.id, t.rowKey) } else { nil } }
+        return IndexSet(Grouping.selectedRows(ids, rows: keyed, picked: pickedRowKeys))
+    }
+
+    /// Redraw when a tick begins or ends, and again once it could expire.
+    @objc func pendingCompletionsChanged() {
+        reload()
+        DispatchQueue.main.asyncAfter(deadline: .now() + PendingCompletions.lifetime + 0.05) { [weak self] in
+            self?.reload()
+        }
+    }
+
+    private var heldStarStart: Date?
+    /// The rows last picked (TaskRowContent.rowKey): which of a to-do's two rows is the selected one.
+    var pickedRowKeys: Set<String> = []
+
+    /// Keep the updated content in its original slot briefly. The write and sync
+    /// proceed immediately, and the next reload always reads the current store.
+    private func holdStarredRow(_ new: inout [Row]) {
+        guard let id = model.singleStarID,
+              !Motion.reduced, Motion.animates(in: table.window),
+              let updated = new.first(where: { if case .task(let t) = $0 { t.id == id && t.task.starred } else { false } }),
+              let move = Motion.starMove(from: rows.map(\.key), to: new.map(\.key), key: updated.key),
+              table.rows(in: table.visibleRect).contains(move.source),
+              case .task(let original) = rows[move.source], let start = model.starStart(id) else { return }
+        let remaining = Motion.starHold - Date().timeIntervalSince(start)
+        guard remaining > 0 else { return }
+        if heldStarStart != start {
+            guard !original.task.starred else { return }
+            heldStarStart = start
+            DispatchQueue.main.asyncAfter(deadline: .now() + remaining) { [weak self] in
+                guard let self, heldStarStart == start else { return }
+                heldStarStart = nil
+                reload()
+            }
+        }
+        let starred = new.remove(at: move.destination)
+        new.insert(starred, at: move.source)
+    }
+
+    @objc func reload() {
+        drawChrome()
+        // Drawn again as the drag ends (draggingEnded).
+        if draggingFromList { return }
+        let (open, completed) = model.visibleTasks()
+        var new: [Row] = groupedRows(open)
+        if case .smart(.completed) = model.selection {
+            new = completed.map(row)
+        } else if !completed.isEmpty {
+            new.append(.completedToggle(count: completed.count, shown: showCompleted))
+            if showCompleted { new += completed.map(row) }
+        }
+        table.ruleGap = showCompleted && !completed.isEmpty ? 24 : 0
+        // The empty state is the ruled lines; a search says it found nothing, and the
+        // Inbox and smart lists say what shows up there (EmptyState, the same words
+        // on every client). An ordinary list is the ruled lines alone.
+        if let invitation = pendingInvitation {
+            new = [.invitation(invitation)]
+        }
+        if new.isEmpty, case .search? = model.selection {
+            new = [.empty(String(localized: "Nothing found."))]
+        }
+        if new.isEmpty, let text = emptyText { new = [.empty(text)] }
+        holdStarredRow(&new)
+        let appearance = model.palette.appearance, dark = model.palette.dark
+        if appearance != drawnAppearance || dark != drawnDark || model.present != drawnPresence {
+            drawnAppearance = appearance
+            drawnDark = dark
+            drawnPresence = model.present
+            if new == drawn { table.reloadData(); reselect() }
+        }
+        if new != drawn {
+            let selected = model.selectedTaskIDs
+            let old = rows
+            drawn = new
+            applyingSelection = true
+            apply(from: old, to: new)
+            table.selectRowIndexes(selectionIndexes(selected), byExtendingSelection: false)
+            applyingSelection = false
+        }
+        let bottom = Self.bottomSpace(after: new)
+        if let scroll = table.enclosingScrollView, scroll.contentInsets.bottom != bottom { scroll.contentInsets.bottom = bottom }
+        keepScrolledWithinRows()
+        // The selection is what's selected and still on screen, whatever changed
+        // (not only when rows changed): a to-do that isn't shown isn't selected.
+        let stillHere = visibleSelectionIDs
+        if stillHere != model.selectedTaskIDs { model.selectedTaskIDs = stillHere }
+    }
+
+    /// The list scrolled no further than its rows go (ScrollClamp), told at once. Removing rows with
+    /// the table's animation while it's scrolled to its end would leave it scrolled past its new end,
+    /// the rows that should come down into view undrawn. The rows' places are already where they end up
+    /// (`rect(ofRow:)`); the table's own height follows only once its animation ends.
+    func keepScrolledWithinRows() {
+        guard let scroll = table.enclosingScrollView else { return }
+        let clip = scroll.contentView
+        let height = table.numberOfRows > 0 ? table.rect(ofRow: table.numberOfRows - 1).maxY : 0
+        guard let top = ScrollClamp.top(clip.bounds.origin.y, contentHeight: height, viewHeight: clip.bounds.height,
+                                        insetTop: clip.contentInsets.top, insetBottom: clip.contentInsets.bottom) else { return }
+        clip.scroll(to: NSPoint(x: clip.bounds.origin.x, y: top))
+        scroll.reflectScrolledClipView(clip)
+    }
+
+    /// Room under the last row, so a scrolled list never ends flush on the window's edge. A list
+    /// with completed to-dos ends on its
+    /// "Show completed" row; every other list (a smart list, a list showing its completed ones)
+    /// ends with the same space empty.
+    static func bottomSpace(after rows: [Row]) -> CGFloat {
+        if case .completedToggle? = rows.last { 0 } else { completedToggleHeight }
+    }
+    static let completedToggleHeight: CGFloat = 40
+
+    func reselect() {
+        applyingSelection = true
+        table.selectRowIndexes(selectionIndexes(model.selectedTaskIDs), byExtendingSelection: false)
+        applyingSelection = false
+    }
+
+    /// Animates the table from the old rows to the new: rows that went away
+    /// slide up and fade, new ones slide down, changed ones redraw in place.
+    /// A switch to another list cross-fades instead (nothing in common).
+    func apply(from old: [Row], to new: [Row]) {
+        let oldKeys = old.map(\.key), newKeys = new.map(\.key)
+        let shared = Set(oldKeys).intersection(newKeys)
+        // Animate only where someone's looking: row animations in a window that
+        // isn't key (a change from another device arriving in the background)
+        // could leave a row drawn out of place (mac-check, mixed-off scenario).
+        guard Motion.animates(in: table.window) else {
+            table.reloadData()
+            return
+        }
+        guard table.window != nil, !old.isEmpty, !shared.isEmpty, old.count + new.count < 800 else {
+            if !old.isEmpty { Motion.crossfade(table) }
+            table.reloadData()
+            return
+        }
+        let diff = newKeys.difference(from: oldKeys)
+        var removals = IndexSet(), insertions = IndexSet()
+        for change in diff {
+            switch change {
+            case .remove(let offset, _, _): removals.insert(offset)
+            case .insert(let offset, _, _): insertions.insert(offset)
+            }
+        }
+        let oldByKey = Dictionary(old.map { ($0.key, $0) }, uniquingKeysWith: { a, _ in a })
+        let changed = IndexSet(new.indices.filter { !insertions.contains($0) && oldByKey[new[$0].key] != new[$0] })
+        // A change above the rows in view happens at once (RowMotion): sliding, the row it brings
+        // into view from above is never drawn.
+        let slides = RowMotion.slides(removals: Array(removals), insertions: Array(insertions), firstInView: table.rows(in: table.visibleRect).location)
+        table.beginUpdates()
+        if !removals.isEmpty { table.removeRows(at: removals, withAnimation: slides ? Motion.removeRows : []) }
+        if !insertions.isEmpty { table.insertRows(at: insertions, withAnimation: slides ? Motion.insertRows : []) }
+        table.endUpdates()
+        if !changed.isEmpty { table.reloadData(forRowIndexes: changed, columnIndexes: [0]) }
+    }
+
+    /// Search results group by list; everywhere else, as Group by says (Grouping: Starred,
+    /// All and Assigned by list until something else is picked).
+    func groupedRows(_ open: [TaskRecord]) -> [Row] {
+        if case .search? = model.selection {
+            let groups = (try? model.store.groupedByList(open)) ?? []
+            return groups.flatMap { group in
+                [Row.header(group.list.isInbox ? "Inbox" : group.list.title)] + group.tasks.map(row)
+            }
+        }
+        guard let sections = (try? model.store.sections(open, by: model.grouping)) ?? nil else { return open.map(row) }
+        // Each row knows its section: by tag one to-do can be in two (rows are its section and it).
+        return sections.flatMap { section in
+            [Row.header(section.title, owner: Grouping.member(ofSection: section.id).flatMap(model.store.agentOwner))] + section.tasks.map { task in
+                guard case .task(let content) = row(task) else { return row(task) }
+                return .task(content.inSection(section.id))
+            }
+        }
+    }
+
+    @objc func applyModelTaskSelection() {
+        guard visibleSelectionIDs != model.selectedTaskIDs else { return }
+        applyingSelection = true
+        table.selectRowIndexes(selectionIndexes(model.selectedTaskIDs), byExtendingSelection: false)
+        applyingSelection = false
+    }
+
+    @objc func addTask() {
+        let text = addField.stringValue.trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty else { return }
+        let choices = addChoices
+        addChoices = AddChoices()
+        addField.stringValue = ""
+        model.addTask(text, dates: .tapped(choices.date?.quick), starred: choices.starred, assigneeID: choices.assigneeID)
+        drawAddChips()
+        Sounds.play(.add)
+    }
+
+    /// The list a new to-do's Assign chooses from (a list, not a smart list).
+    var assignListID: String? { if case .list(let id) = model.selection { id } else { nil } }
+
+    /// The chips for what's typed (only those that apply): none for a page or link, none with nothing typed.
+    var addChips: [AddChoices.Chip] {
+        let text = addField.stringValue
+        if model.currentMixedList != nil, MixedAdd.parse(text, dates: .tapped(nil)).kind != .todo { return [] }
+        return addChoices.chips(for: text, smartDates: (try? model.store.setting("smart_dates")) != "false", canAssign: assignListID != nil)
+    }
+
+    /// The … menu's choices: all of them (dates, star, who it's for).
+    var addMenu: [AddChoices.Chip] {
+        let text = addField.stringValue
+        if model.currentMixedList != nil, MixedAdd.parse(text, dates: .tapped(nil)).kind != .todo { return [] }
+        return addChoices.menu(for: text, smartDates: (try? model.store.setting("smart_dates")) != "false", canAssign: assignListID != nil)
+    }
+
+    /// What a … menu choice says.
+    func menuTitle(_ chip: AddChoices.Chip) -> String {
+        switch chip {
+        case .date(let s, let set): set ? String(localized: "Remove Date (\(s.label))") : s.label
+        case .star(let on): on ? String(localized: "Unstar") : String(localized: "Star")
+        case .assign: String(localized: "Assign To")
+        }
+    }
+
+    /// The … menu: every choice; Assign To has the list's people.
+    func addMenuItems() -> NSMenu {
+        let menu = NSMenu()
+        for (i, chip) in addMenu.enumerated() {
+            let item = NSMenuItem(title: menuTitle(chip), action: #selector(menuChip(_:)), keyEquivalent: "")
+            item.target = self
+            item.tag = i
+            switch chip {
+            case .date(_, let set): item.image = NSImage(systemSymbolName: set ? "xmark.circle" : "calendar", accessibilityDescription: nil)
+            case .star(let on): item.image = NSImage(systemSymbolName: on ? "star.slash" : "star", accessibilityDescription: nil)
+            case .assign:
+                item.image = NSImage(systemSymbolName: "person.crop.circle", accessibilityDescription: nil)
+                item.action = nil
+                item.submenu = assignMenu()
+            }
+            if case .star = chip { menu.addItem(.separator()) }
+            menu.addItem(item)
+        }
+        return menu
+    }
+
+    /// The people a new to-do can be for (No One once someone's chosen).
+    func assignMenu() -> NSMenu {
+        let menu = NSMenu()
+        guard let listID = assignListID else { return menu }
+        for person in TaskDetailViewController.assignable(inList: listID, model: model) {
+            let item = menu.addItem(withTitle: person.name, action: #selector(assignNew(_:)), keyEquivalent: "")
+            item.attributedTitle = person.member.owner == nil ? nil : person.member.attributed(font: .menuFont(ofSize: 0), color: .labelColor, ownerColor: .secondaryLabelColor)
+            item.representedObject = person.id
+            item.target = self
+            item.state = addChoices.assigneeID == person.id ? .on : .off
+        }
+        if addChoices.assigneeID != nil {
+            menu.addItem(.separator())
+            menu.addItem(withTitle: String(localized: "No One"), action: #selector(assignNew(_:)), keyEquivalent: "").target = self
+        }
+        return menu
+    }
+
+    @objc func menuChip(_ sender: NSMenuItem) {
+        let menu = addMenu
+        guard menu.indices.contains(sender.tag) else { return }
+        click(menu[sender.tag])
+    }
+
+    @objc func showChoicesMenu(_ sender: NSButton) {
+        addMenuItems().popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.maxY + 4), in: sender)
+    }
+
+    /// What each chip says.
+    func chipLabel(_ chip: AddChoices.Chip) -> (title: String, symbol: String, set: Bool, tip: String) {
+        switch chip {
+        case .date(let s, let set):
+            return (s.label, set ? "checkmark" : "plus", set,
+                    set ? String(localized: "Remove the date") : s.quick.title == addField.stringValue ? String(localized: "Set this date") : String(localized: "Set this date (Tab)"))
+        case .star(let on):
+            return (on ? String(localized: "Starred") : String(localized: "Star"), on ? "star.fill" : "plus", on, on ? String(localized: "Don't star it") : String(localized: "Star it"))
+        case .assign(let who):
+            let name = who.flatMap { id in TaskDetailViewController.assignable(inList: assignListID ?? "", model: model).first { $0.id == id }?.name }
+            return (name ?? String(localized: "Assign"), who != nil ? "person.crop.circle.fill" : "plus", who != nil, String(localized: "Assign it to…"))
+        }
+    }
+
+    /// The chips, from what's typed and what's been clicked, then the … menu.
+    func drawAddChips() {
+        drawLinkCard()
+        let chips = addField.isHidden ? [] : addChips
+        let more = !addField.isHidden && !addMenu.isEmpty
+        chipBar.isHidden = chips.isEmpty && !more
+        fieldToChip.isActive = !chipBar.isHidden
+        fieldToMic.isActive = chipBar.isHidden
+        drawnChips = chips
+        chipBar.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        let palette = model.palette
+        for (i, chip) in chips.enumerated() {
+            let look = chipLabel(chip)
+            // Chosen (it will happen): filled with the theme's color, in its own ink (onPrimary: white
+            // on it can't be read in dark mode, where the color is light), with a ✓. Offered (it
+            // won't, unless clicked): no fill, a dashed outline, dimmer, with a +.
+            let ink = look.set ? palette.onButtons : palette.fgSecondary
+            let button = AddChipButton()
+            button.isBordered = false
+            button.wantsLayer = true
+            button.layer?.cornerRadius = 12
+            button.layer?.backgroundColor = (look.set ? palette.buttons : .clear).cgColor
+            button.dashed = look.set ? nil : palette.fgTertiary
+            button.attributedTitle = NSAttributedString(string: " \(look.title) ", attributes: [.foregroundColor: ink, .font: NSFont.systemFont(ofSize: 12, weight: .medium)])
+            button.image = NSImage(systemSymbolName: look.symbol, accessibilityDescription: nil)
+            button.imagePosition = .imageLeading
+            button.imageHugsTitle = true
+            button.contentTintColor = ink
+            button.refusesFirstResponder = true
+            button.toolTip = look.tip
+            button.setAccessibilityLabel(look.tip + " " + look.title)
+            button.tag = i
+            button.target = self
+            button.action = #selector(clickChip(_:))
+            button.heightAnchor.constraint(equalToConstant: 24).isActive = true
+            chipBar.addArrangedSubview(button)
+        }
+        if more {
+            let button = NSButton(image: NSImage(systemSymbolName: "ellipsis.circle", accessibilityDescription: String(localized: "More choices"))!,
+                                  target: self, action: #selector(showChoicesMenu(_:)))
+            button.isBordered = false
+            button.contentTintColor = palette.fgSecondary
+            button.refusesFirstResponder = true
+            button.toolTip = String(localized: "A date, star or who it's for")
+            button.setAccessibilityIdentifier("add-more")
+            button.widthAnchor.constraint(equalToConstant: 24).isActive = true
+            button.heightAnchor.constraint(equalToConstant: 24).isActive = true
+            chipBar.addArrangedSubview(button)
+        }
+    }
+
+    /// A chip clicked: a date or the star toggles (a typed date's words leave the field); Assign opens its people.
+    @objc func clickChip(_ sender: NSButton) {
+        guard drawnChips.indices.contains(sender.tag) else { return }
+        click(drawnChips[sender.tag], from: sender)
+    }
+
+    func click(_ chip: AddChoices.Chip, from button: NSView? = nil) {
+        if case .assign = chip {
+            guard assignListID != nil else { return }
+            let menu = assignMenu()
+            let anchor = button ?? chipBar
+            menu.popUp(positioning: nil, at: NSPoint(x: 0, y: anchor.bounds.maxY + 4), in: anchor)
+            return
+        }
+        let text = addChoices.tap(chip, text: addField.stringValue)
+        if text != addField.stringValue {
+            addField.stringValue = text
+            addField.currentEditor()?.selectedRange = NSRange(location: (text as NSString).length, length: 0)
+        }
+        drawAddChips()
+    }
+
+    /// The Assign chip's menu: who the new to-do is for (No One: nobody).
+    @objc func assignNew(_ sender: NSMenuItem) {
+        addChoices.assigneeID = sender.representedObject as? String
+        drawAddChips()
+    }
+
+    @objc func newTask(_ sender: Any?) { view.window?.makeFirstResponder(addField) }
+
+    @objc func doubleClicked() {
+        guard table.clickedRow >= 0, table.clickedRow < rows.count else { return }
+        if case .completedToggle = rows[table.clickedRow] { return toggleShowCompleted(nil) }
+        // Double-click: the item's detail as a window of its own (Return renames).
+        guard model.selectedTaskIDs.count == 1 else { return }
+        (NSApp.delegate as? AppDelegate)?.openDetailWindow(taskID: model.selectedTaskIDs[0])
+    }
+
+    @objc func toggleShowCompleted(_ sender: Any?) {
+        showCompleted.toggle()
+        reload()
+    }
+
+    // MARK: Data source and delegate
+
+    func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
+
+    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        switch rows[row] {
+        case .task(let content):
+            let cell = tableView.makeView(withIdentifier: .init("TaskCell"), owner: self) as? TaskCell ?? TaskCell(model: model)
+            cell.configure(content)
+            return cell
+        case .completedToggle(let count, let shown):
+            let palette = model.palette
+            let button = NSButton(title: shown ? String(localized: "Hide completed") : String(localized: "Show completed"), target: self, action: #selector(toggleShowCompleted))
+            button.isBordered = false
+            button.attributedTitle = NSAttributedString(string: button.title, attributes: [.foregroundColor: palette.buttons, .font: palette.font(13, .medium)])
+            let container = NSView()
+            button.translatesAutoresizingMaskIntoConstraints = false
+            container.addSubview(button)
+            NSLayoutConstraint.activate([
+                button.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 10),
+                button.centerYAnchor.constraint(equalTo: container.centerYAnchor),
+            ])
+            return container
+        case .header(let title, let owner):
+            let palette = model.palette
+            let label = NSTextField(labelWithString: title)
+            label.textColor = palette.fgSecondary
+            label.font = palette.font(13, .bold)
+            // An agent's section: whose it is after its name, dimmer.
+            if let owner {
+                let text = NSMutableAttributedString(string: title, attributes: [.font: palette.font(13, .bold), .foregroundColor: palette.fgSecondary])
+                text.append(NSAttributedString(string: " " + owner, attributes: [.font: palette.font(13), .foregroundColor: palette.fgSecondary.withAlphaComponent(0.7)]))
+                label.attributedStringValue = text
+                label.setAccessibilityLabel("\(title), \(owner)'s agent")
+            }
+            let container = NSView()
+            label.translatesAutoresizingMaskIntoConstraints = false
+            container.addSubview(label)
+            NSLayoutConstraint.activate([
+                label.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 4),
+                label.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -4),
+            ])
+            return container
+        case .invitation(let invitation):
+            let palette = model.palette
+            let ask = NSTextField(wrappingLabelWithString: invitation.isFolder
+                ? String(localized: "\(invitation.from) invited you to this shared folder.")
+                : String(localized: "\(invitation.from) invited you to this list."))
+            ask.font = palette.font(17, .semibold)
+            ask.textColor = palette.fgPrimary
+            ask.alignment = .center
+            let role = NSTextField(labelWithString: invitation.isFolder
+                ? String(localized: "You'd see every list in it, as \(invitation.role).")
+                : String(localized: "You'd join as \(invitation.role)."))
+            role.font = palette.font(13, .medium)
+            role.textColor = palette.fgSecondary
+            let accept = NSButton(title: String(localized: "Accept"), target: self, action: #selector(acceptInvitation))
+            accept.bezelStyle = .push
+            accept.keyEquivalent = "\r"
+            let decline = NSButton(title: String(localized: "Decline"), target: self, action: #selector(declineInvitation))
+            decline.bezelStyle = .push
+            let buttons = NSStackView(views: [decline, accept])
+            buttons.spacing = 10
+            // Report or Block… the person who sent it (docs/features.md, Report and block).
+            let report = NSButton(title: String(localized: "Report or Block…"), target: self, action: #selector(reportInvitation))
+            report.isBordered = false
+            report.font = palette.font(12, .medium)
+            report.contentTintColor = palette.fgSecondary
+            report.setAccessibilityIdentifier("report-invitation")
+            let stack = NSStackView(views: [ask, role, buttons, report])
+            stack.orientation = .vertical
+            stack.spacing = 10
+            stack.setCustomSpacing(18, after: role)
+            let container = NSView()
+            stack.translatesAutoresizingMaskIntoConstraints = false
+            container.addSubview(stack)
+            NSLayoutConstraint.activate([
+                stack.centerXAnchor.constraint(equalTo: container.centerXAnchor),
+                stack.centerYAnchor.constraint(equalTo: container.centerYAnchor),
+                stack.widthAnchor.constraint(lessThanOrEqualTo: container.widthAnchor, constant: -40),
+            ])
+            return container
+        case .empty(let message):
+            let palette = model.palette
+            let label = NSTextField(wrappingLabelWithString: message)
+            label.textColor = palette.fgSecondary
+            label.alignment = .center
+            label.font = palette.font(14, .medium)
+            label.identifier = NSUserInterfaceItemIdentifier("empty-state")
+            let container = NSView()
+            label.translatesAutoresizingMaskIntoConstraints = false
+            container.addSubview(label)
+            NSLayoutConstraint.activate([
+                label.centerXAnchor.constraint(equalTo: container.centerXAnchor),
+                label.centerYAnchor.constraint(equalTo: container.centerYAnchor),
+                label.widthAnchor.constraint(lessThanOrEqualTo: container.widthAnchor, constant: -40),
+            ])
+            return container
+        }
+    }
+
+    /// The line an empty Inbox or smart list shows (EmptyState); nil elsewhere.
+    var emptyText: String? {
+        switch model.selection {
+        case .smart(let kind)?: EmptyState.text(for: kind)
+        case .list(let id)?: EmptyState.text(isInbox: model.list(id)?.isInbox == true)
+        default: nil
+        }
+    }
+
+    @objc func acceptInvitation() {
+        guard let invitation = pendingInvitation else { return }
+        let id = invitation.membershipID
+        guard invitation.isFolder else {
+            model.perform { try await $0.acceptInvite(membershipID: id) }
+            return
+        }
+        // A folder isn't something to show: once its lists arrive, open the first (else the Inbox).
+        let model = model
+        Task {
+            do {
+                try await model.engine.acceptFolderInvite(membershipID: id)
+                try await model.engine.sync()
+                let folder = ((try? model.store.myFolderMemberships()) ?? []).first { $0.id == id }?.sharedFolderID
+                let first = ((try? model.store.sidebar()) ?? []).lazy.compactMap { item -> String? in
+                    if case .sharedFolder(let f, _, let lists) = item, f.id == folder { lists.first?.id } else { nil }
+                }.first
+                if let first { model.selection = .list(first) } else if let inbox = (try? model.store.lists())?.first(where: \.isInbox) { model.selection = .list(inbox.id) }
+                await model.coordinator.nudge()
+            } catch {
+                model.present(error)
+            }
+        }
+    }
+
+    /// Report or Block… on the open invitation; after blocking, it's declined, so the Inbox opens.
+    @objc func reportInvitation() {
+        guard let invitation = pendingInvitation, let prompt = Self.invitationPrompt(invitation.membershipID, model: model) else { return }
+        let model = model, id = invitation.membershipID
+        ReportDialog.run(prompt, model: model) { model.leaveInvitation(id) }
+    }
+
+    /// The Report or Block prompt for an unanswered invitation (a list's or a folder's membership).
+    static func invitationPrompt(_ membershipID: String, model: AppModel) -> ReportPrompt? {
+        if let m = ((try? model.store.myMemberships()) ?? []).first(where: { $0.id == membershipID }) {
+            return ReportPrompt.listInvitation(m, store: model.store, me: model.me)
+        }
+        if let m = ((try? model.store.myFolderMemberships()) ?? []).first(where: { $0.id == membershipID }) {
+            return ReportPrompt.folderInvitation(m, store: model.store, me: model.me)
+        }
+        return nil
+    }
+
+    /// The list or folder goes from the sidebar; the Inbox opens instead.
+    @objc func declineInvitation() {
+        guard let invitation = pendingInvitation else { return }
+        let id = invitation.membershipID
+        if let inbox = (try? model.store.lists())?.first(where: \.isInbox) { model.selection = .list(inbox.id) }
+        if invitation.isFolder { model.perform { try await $0.removeFolderMembership(id) } } else { model.perform { try await $0.removeMembership(id) } }
+    }
+
+    func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+        guard case .task(let t) = rows[row] else { return ClearRowView() }
+        let view = TaskRowView(completed: t.completed, palette: model.palette)
+        view.menuTarget = t.id == menuRingID
+        return view
+    }
+
+    func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
+        if rows.indices.contains(row), case .task = rows[row] { true } else { false }
+    }
+
+    func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
+        switch rows[row] {
+        case .task: 46
+        case .completedToggle: Self.completedToggleHeight
+        case .empty: 80
+        case .header: 30
+        case .invitation: 200
+        }
+    }
+
+    func tableViewSelectionDidChange(_ notification: Notification) {
+        guard !applyingSelection else { return }
+        // The rows picked, so a to-do in two sections stays selected in the one you're on.
+        pickedRowKeys = Set(table.selectedRowIndexes.compactMap { i in
+            if i < rows.count, case .task(let t) = rows[i] { t.rowKey } else { nil }
+        })
+        model.selectedTaskIDs = visibleSelectionIDs
+    }
+}
+
+extension Notification.Name {
+    static let editTaskTitle = Notification.Name("WxEditTaskTitle")
+}
+
+extension TaskListViewController.Row {
+    /// Identity for animating changes: a to-do is the same row until it's
+    /// completed or reopened (then it moves to the other section).
+    var key: String {
+        switch self {
+        case .task(let t): "t:\(t.rowKey):\(t.completed)"
+        case .completedToggle: "completed-toggle"
+        case .empty: "empty"
+        case .header(let title, let owner): "h:\(title)|\(owner ?? "")"
+        case .invitation(let i): "invite:\(i.membershipID)"
+        }
+    }
+}
+
+/// The table, with keyboard handling for the selected to-dos.
+final class TaskTableView: NSTableView {
+    weak var model: AppModel?
+
+    /// The drag from here moved: its to-dos take the look of the place under the pointer (DragLook).
+    override func draggingSession(_ session: NSDraggingSession, movedTo screenPoint: NSPoint) {
+        // NSTableView declares it but may not implement it: calling one that isn't there raises,
+        // and AppKit's drag loop swallows that and stops the drag.
+        if NSTableView.instancesRespond(to: #selector(NSDraggingSource.draggingSession(_:movedTo:))) {
+            super.draggingSession(session, movedTo: screenPoint)
+        }
+        (delegate as? TaskListViewController)?.draggingMoved(session, to: screenPoint)
+    }
+    private var pendingDeselect: DispatchWorkItem?
+
+    /// To have nothing selected: click the selected to-do
+    /// again, or the empty space below the rows. (Esc does it too.)
+    override func mouseDown(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        var clicked = row(at: point)
+        // The margins beside a row's card (the space either side of the to-dos) are empty space too.
+        if clicked >= 0, let card = (rowView(atRow: clicked, makeIfNecessary: false) as? TaskRowView)?.cardFrame(in: self), !card.contains(point) { clicked = -1 }
+        let plain = event.modifierFlags.intersection([.command, .shift, .option, .control]).isEmpty
+        let wasOnlySelection = plain && event.clickCount == 1 && clicked >= 0 && selectedRowIndexes == IndexSet(integer: clicked)
+        if clicked < 0, plain { return click(row: -1) }
+        pendingDeselect?.cancel()
+        super.mouseDown(with: event)
+        // After a click (not a drag) on the only selected row.
+        guard wasOnlySelection, let up = window?.currentEvent, up.type == .leftMouseUp,
+              hypot(up.locationInWindow.x - event.locationInWindow.x, up.locationInWindow.y - event.locationInWindow.y) < 4 else { return }
+        click(row: clicked, afterSelecting: true)
+    }
+
+    /// What a plain click does (the mouse, and mac-check): empty space deselects;
+    /// the only selected row deselects once no second click follows (a
+    /// double-click opens it); another row is selected.
+    func click(row clicked: Int, afterSelecting: Bool = false) {
+        pendingDeselect?.cancel()
+        pendingDeselect = nil
+        if clicked < 0 {
+            window?.makeFirstResponder(self)
+            deselectAll(nil)
+            return
+        }
+        guard afterSelecting || selectedRowIndexes == IndexSet(integer: clicked) else {
+            selectRowIndexes(IndexSet(integer: clicked), byExtendingSelection: false)
+            return
+        }
+        let item = DispatchWorkItem { [weak self] in
+            guard let self, self.selectedRowIndexes == IndexSet(integer: clicked) else { return }
+            self.deselectAll(nil)
+        }
+        pendingDeselect = item
+        Deferred.after(NSEvent.doubleClickInterval, item)
+    }
+    /// The ruled lines below the last row (the design's empty state); nil hides them.
+    var ruleColor: NSColor? { didSet { if ruleColor != oldValue { needsDisplay = true } } }
+    /// Extra room above the first line (after completed to-dos, which sit close otherwise).
+    var ruleGap: CGFloat = 0 { didSet { if ruleGap != oldValue { needsDisplay = true } } }
+
+    /// How thick a ruled line is: 1.5, with round ends.
+    static let ruleThickness: CGFloat = 1.5
+
+    /// One ruled line centred on `y`, 8 in from either side, its ends round.
+    static func rule(at y: CGFloat, width: CGFloat) -> NSBezierPath {
+        let t = ruleThickness
+        return NSBezierPath(roundedRect: NSRect(x: 8, y: y - t / 2, width: width - 16, height: t), xRadius: t / 2, yRadius: t / 2)
+    }
+
+    override func drawBackground(inClipRect clipRect: NSRect) {
+        super.drawBackground(inClipRect: clipRect)
+        guard let ruleColor else { return }
+        // One line per empty row slot, on the slot's bottom edge (where a card's gap would be),
+        // so the lines keep the rows' rhythm instead of falling through the middle of a slot.
+        let pitch: CGFloat = 46
+        let last = numberOfRows > 0 ? rect(ofRow: numberOfRows - 1).maxY : 0
+        ruleColor.setFill()
+        var y = last + pitch + ruleGap
+        while y < clipRect.maxY + pitch {
+            if y + Self.ruleThickness > clipRect.minY { Self.rule(at: y, width: bounds.width).fill() }
+            y += pitch
+        }
+    }
+}
+
+/// A to-do row: a flat 44-point card in the theme's row colour, 2 points
+/// apart; selected rows take the primary tint (the design's "option A").
+final class TaskRowView: NSTableRowView {
+    let completed: Bool
+    let palette: Palette
+    var hovering = false {
+        didSet { if hovering != oldValue { needsDisplay = true } }
+    }
+    /// Right-clicked with nothing selected: its menu is open, and it acts on this row alone.
+    var menuTarget = false {
+        didSet { if menuTarget != oldValue { needsDisplay = true } }
+    }
+
+    init(completed: Bool, palette: Palette) {
+        self.completed = completed
+        self.palette = palette
+        super.init(frame: .zero)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// The card: the row less a point above and below.
+    var card: NSRect { bounds.insetBy(dx: 0, dy: 1) }
+
+    /// The card in the table's coordinates (clicks outside it are empty space).
+    func cardFrame(in table: NSView) -> NSRect { convert(card, to: table) }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
+    }
+
+    override func mouseEntered(with event: NSEvent) { hovering = true }
+    override func mouseExited(with event: NSEvent) { hovering = false }
+
+    override func drawBackground(in dirtyRect: NSRect) {
+        let path = NSBezierPath(roundedRect: card, xRadius: LinkRowMark.cardRadius, yRadius: LinkRowMark.cardRadius)
+        // No hover highlight: only the selection changes a row's colour.
+        (completed ? palette.rowDone : palette.bgRaised).setFill()
+        path.fill()
+    }
+
+    override func drawSelection(in dirtyRect: NSRect) {
+        let path = NSBezierPath(roundedRect: card, xRadius: LinkRowMark.cardRadius, yRadius: LinkRowMark.cardRadius)
+        palette.bgSelected.setFill()
+        path.fill()
+    }
+
+    /// The right-clicked row's ring (AppKit's own is drawn under the card, so hidden):
+    /// the theme's colour around the card, over everything in the row.
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        guard menuTarget else { return }
+        let path = NSBezierPath(roundedRect: card.insetBy(dx: 1, dy: 1), xRadius: LinkRowMark.cardRadius - 1, yRadius: LinkRowMark.cardRadius - 1)
+        path.lineWidth = 2
+        palette.buttons.setStroke()
+        path.stroke()
+    }
+
+    override var interiorBackgroundStyle: NSView.BackgroundStyle { .normal }
+}
+
+final class ClearRowView: NSTableRowView {
+    override func drawBackground(in dirtyRect: NSRect) {}
+    override func drawSelection(in dirtyRect: NSRect) {}
+}
+
+/// Sweep across the displayed width, including truncated and multi-scalar titles.
+/// Avoid changing the attributed string or relaying out the row on each frame.
+final class TaskTitleLabel: NSTextField {
+    private var playback: Task<Void, Never>?
+    private var strike: CGFloat?
+
+    func setTitle(_ title: NSAttributedString, start: Date?) {
+        playback?.cancel()
+        strike = nil
+        guard let start, !Motion.reduced else {
+            attributedStringValue = title
+            return
+        }
+        let plain = NSMutableAttributedString(attributedString: title)
+        plain.removeAttribute(.strikethroughStyle, range: NSRange(location: 0, length: plain.length))
+        attributedStringValue = plain
+        playback = Motion.playback(from: start) { [weak self] frame in
+            guard let self else { return }
+            strike = frame.strike
+            needsDisplay = true
+            if frame.strike >= 1 {
+                attributedStringValue = title
+                strike = nil
+            }
+        }
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        guard let strike, strike > 0, attributedStringValue.length > 0 else { return }
+        let color = attributedStringValue.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor
+        (color ?? .secondaryLabelColor).setFill()
+        let width = min(attributedStringValue.size().width, bounds.width)
+        NSRect(x: 0, y: bounds.midY - 0.5, width: width * strike, height: 1).fill()
+    }
+}
+
+/// Checkbox, title, details (list, due date, checklist, comments), star.
+final class TaskCell: NSTableCellView, ThemeDrawn {
+    let model: AppModel
+    var drawnTheme: String?
+    let check = ThemeCheckbox()
+    /// What a non-to-do is: the design's tinted tile (a PDF badge, an image, the page glyph, ↗).
+    let kindTile: KindTile = { let t = KindTile(); t.showsLinkPreview = true; return t }()
+    let title = TaskTitleLabel(labelWithString: "")
+    /// The second text: the list (in smart lists), a link's host, a file's type and size, a page item's text.
+    let meta = NSTextField(labelWithString: "")
+    let date = NSTextField(labelWithString: "")
+    /// The subtask count ("1/4").
+    let chip = CountChip()
+    /// The comment count: a bubble and a number, centred like the subtask chip (no fill).
+    let comments = CountChip()
+    /// Links on the to-do (web pages, emails).
+    let links = CountChip()
+    /// Whoever it's assigned to: a person round, an agent a hexagon whose eyes show its
+    /// status (queued glances, working swaps); whose agent and its status in the tooltip.
+    let assignee: AvatarView
+    let herePill = ChipLabel()
+    /// The row's right side before the star, in WxCore's order (RowIndicator: presence and
+    /// the counts, then the date, the assignee next to the star); hidden ones take no room.
+    lazy var indicators = NSStackView(views: RowIndicator.allCases.map { indicatorView($0) })
+
+    private func indicatorView(_ indicator: RowIndicator) -> NSView {
+        switch indicator {
+        case .assignee: assignee
+        case .date: date
+        case .here: herePill
+        case .subtasks: chip
+        case .links: links
+        case .comments: comments
+        }
+    }
+    let star = HoverImageButton()
+    /// The tile's place: 22, centred in the box's column; a web link's preview is 28, 8 in
+    /// from the card's edges (the card is 44: 8 above and below), corners nested in the card's 12.
+    private lazy var tileCentred = kindTile.centerXAnchor.constraint(equalTo: check.centerXAnchor)
+    private lazy var tileInset = kindTile.leadingAnchor.constraint(equalTo: leadingAnchor, constant: LinkRowMark.padding)
+    private lazy var tileWidth = kindTile.widthAnchor.constraint(equalToConstant: 22)
+    private lazy var tileHeight = kindTile.heightAnchor.constraint(equalToConstant: 22)
+    /// What the cell is drawn from (set only by `configure`).
+    private(set) var content: TaskRowContent?
+    var record: TaskRecord? { content?.task }
+
+    init(model: AppModel) {
+        self.model = model
+        assignee = AvatarView(model: model, size: 20)
+        super.init(frame: .zero)
+        identifier = .init("TaskCell")
+        indicators.spacing = CGFloat(RowMeta.gap)
+        indicators.alignment = .centerY
+        check.target = self
+        check.action = #selector(toggleCompleted)
+        title.lineBreakMode = .byTruncatingTail
+        title.font = .systemFont(ofSize: 14)
+        title.setContentCompressionResistancePriority(.init(260), for: .horizontal)
+        title.maximumNumberOfLines = 1
+        meta.lineBreakMode = .byTruncatingTail
+        meta.maximumNumberOfLines = 1
+        meta.cell?.usesSingleLineMode = true
+        meta.cell?.truncatesLastVisibleLine = true
+        // The title wins: the second text truncates first.
+        meta.setContentCompressionResistancePriority(.init(240), for: .horizontal)
+        date.setContentHuggingPriority(.required, for: .horizontal)
+        date.setContentCompressionResistancePriority(.required, for: .horizontal)
+        star.isBordered = false
+        star.setButtonType(.momentaryChange)
+        star.imagePosition = .imageOnly
+        star.imageScaling = .scaleNone
+        star.target = self
+        star.action = #selector(toggleStarred)
+        textField = title
+        for v in [check, kindTile, title, meta, indicators, star] {
+            v.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(v)
+        }
+        NSLayoutConstraint.activate([
+            // The box sits as far from the card's left edge as from its top and bottom: a 44-wide
+            // column from the edge centres the 18-point box 13 in, like (44 - 18) / 2 above and below.
+            check.leadingAnchor.constraint(equalTo: leadingAnchor),
+            check.centerYAnchor.constraint(equalTo: centerYAnchor),
+            check.widthAnchor.constraint(equalToConstant: 44),
+            check.heightAnchor.constraint(equalToConstant: 44),
+            kindTile.centerYAnchor.constraint(equalTo: centerYAnchor),
+            tileCentred, tileWidth, tileHeight,
+            title.leadingAnchor.constraint(equalTo: check.trailingAnchor, constant: 4),
+            title.centerYAnchor.constraint(equalTo: centerYAnchor),
+            meta.leadingAnchor.constraint(equalTo: title.trailingAnchor, constant: 10),
+            meta.firstBaselineAnchor.constraint(equalTo: title.firstBaselineAnchor),
+            indicators.leadingAnchor.constraint(greaterThanOrEqualTo: meta.trailingAnchor, constant: 8),
+            indicators.centerYAnchor.constraint(equalTo: centerYAnchor),
+
+            // The star's column: 38 × 44 at the card's right edge and top (the card is the
+            // row inset 1 top and bottom); its images place the star and ribbon within it.
+            star.leadingAnchor.constraint(equalTo: indicators.trailingAnchor, constant: 4),
+            star.trailingAnchor.constraint(equalTo: trailingAnchor),
+            star.topAnchor.constraint(equalTo: topAnchor, constant: 1),
+            star.widthAnchor.constraint(equalToConstant: StarImage.rowColumn.width),
+            star.heightAnchor.constraint(equalToConstant: StarImage.rowColumn.height),
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    // MARK: #tags: the pointing hand over them, and a click searches the tag.
+
+    var tagRects: [(tag: String, rect: NSRect)] {
+        guard let content, !content.state.struck else { return [] }
+        return Hashtags.rects(in: title)
+    }
+
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        for t in tagRects { addCursorRect(t.rect, cursor: .pointingHand) }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        if let hit = tagRects.first(where: { $0.rect.contains(point) }) {
+            NotificationCenter.default.post(name: .searchFor, object: model, userInfo: ["query": hit.tag])
+            return
+        }
+        super.mouseDown(with: event)
+    }
+
+    override func layout() {
+        super.layout()
+        fitMeta()
+        window?.invalidateCursorRects(for: self)
+    }
+
+    /// What the meta can give way to (RowMeta.steps, set by `configure`), and the step drawn.
+    private var metaSteps: [[RowIndicator: RowMeta.Form]] = []
+    private var metaForms: [RowIndicator: RowMeta.Form] = [:]
+    private var hereFull = NSAttributedString(), hereIcon = NSAttributedString()
+
+    /// The first of the content's steps that fits beside the title's share of the row
+    /// (RowMeta.titleMinimum): drawn from the content and the row's width, nothing kept.
+    private func fitMeta() {
+        guard let first = metaSteps.first, star.frame.width > 0 else { return }
+        let titleMin = CGFloat(RowMeta.titleMinimum(rowWidth: Double(bounds.width), titleWidth: Double(title.intrinsicContentSize.width)))
+        let room = star.frame.minX - 4 - title.frame.minX - titleMin - 8
+        apply(metaSteps.first { width(of: $0) <= room } ?? metaSteps.last ?? first)
+    }
+
+    /// The indicators' width drawn in these forms (measured, nothing changed).
+    private func width(of forms: [RowIndicator: RowMeta.Form]) -> CGFloat {
+        var widths: [CGFloat] = []
+        if !date.isHidden { widths.append(date.intrinsicContentSize.width) }
+        if !assignee.isHidden { widths.append(assignee.fittingSize.width) }
+        for (indicator, form) in forms where form != .hidden {
+            switch indicator {
+            case .here: widths.append((form == .icon ? hereIcon : hereFull).size().width.rounded(.up) + 18)  // ChipLabel: the text, 14, and the label's own 4
+            case .subtasks: widths.append(chip.width(showingText: form == .full))
+            case .links: widths.append(links.width(showingText: form == .full))
+            case .comments: widths.append(comments.width(showingText: form == .full))
+            case .date, .assignee: break
+            }
+        }
+        return widths.reduce(0, +) + indicators.spacing * CGFloat(max(0, widths.count - 1))
+    }
+
+    private func apply(_ forms: [RowIndicator: RowMeta.Form]) {
+        guard forms != metaForms else { return }
+        metaForms = forms
+        for (indicator, form) in forms {
+            switch indicator {
+            case .here:
+                herePill.isHidden = form == .hidden
+                herePill.attributedStringValue = form == .icon ? hereIcon : hereFull
+            case .subtasks: chip.isHidden = form == .hidden; chip.showsText = form == .full
+            case .links: links.isHidden = form == .hidden; links.showsText = form == .full
+            case .comments: comments.isHidden = form == .hidden; comments.showsText = form == .full
+            case .date, .assignee: break
+            }
+        }
+    }
+
+    /// Draws the row from its content and nothing else.
+    func configure(_ content: TaskRowContent) {
+        self.content = content
+        let palette = model.palette
+        drawnTheme = palette.signature
+        let task = content.task, state = content.state
+        check.empty = palette.emptyCheckbox
+        check.fill = palette.solidBase
+        check.tick = palette.onSolid
+        check.state = state.checked ? .on : .off
+        let start = state.completing ? model.actionStarts.start(.check(task.id)) : nil
+        check.animate(from: start)
+        // Only to-dos have a checkbox; other items show what they are.
+        let fileType = ItemFilter.fileType(task, store: model.store)
+        check.isHidden = task.kind != .todo
+        kindTile.isHidden = task.kind == .todo
+        let preview = task.isWebLink
+        let side = preview ? LinkRowMark.side : 22
+        tileWidth.constant = side
+        tileHeight.constant = side
+        tileCentred.isActive = !preview
+        tileInset.isActive = preview
+        kindTile.radius = preview ? LinkRowMark.radius : 5
+        kindTile.frame.size = NSSize(width: side, height: side)
+        kindTile.draw(task: task, fileType: fileType, palette: palette, model: model) { [weak self] in
+            // A thumbnail arrived: redraw if this cell still shows the same item.
+            if let self, let content = self.content, content.id == task.id { self.configure(content) }
+        }
+        let font = palette.font(15)
+        let attributes: [NSAttributedString.Key: Any] = state.struck
+            ? [.strikethroughStyle: NSUnderlineStyle.single.rawValue, .foregroundColor: palette.fgTertiary, .font: font]
+            : [.foregroundColor: state.completing ? palette.fgSecondary : palette.fgPrimary, .font: font]
+        let titleText = NSMutableAttributedString(string: task.title, attributes: attributes)
+        if !state.struck { Hashtags.highlight(titleText, color: palette.link) }
+        title.setTitle(titleText, start: start)
+        window?.invalidateCursorRects(for: self)
+
+        var parts: [NSAttributedString] = []
+        let small = palette.font(13)
+        let plain: [NSAttributedString.Key: Any] = [.foregroundColor: palette.fgSecondary, .font: small]
+        if let list = content.listName { parts.append(NSAttributedString(string: list, attributes: plain)) }
+        if let detail = content.detail { parts.append(NSAttributedString(string: detail, attributes: plain)) }
+        chip.isHidden = content.subtasksTotal == 0
+        chip.text = "\(content.subtasksDone)/\(content.subtasksTotal)"
+        chip.font = palette.font(12, .semibold)
+        chip.ink = palette.fgSecondary
+        chip.setAccessibilityLabel("\(content.subtasksDone) of \(content.subtasksTotal) subtasks done")
+        chip.fill = .clear  // no pills on row indicators: icon and count only
+        // Someone else has this item open: their initial and "···" (presence); short of room, "···" alone.
+        let here = model.present.filter { $0.open == task.id }.map { model.userName($0.userID) }
+        herePill.isHidden = here.isEmpty
+        let hereInk: [NSAttributedString.Key: Any] = [.foregroundColor: NSColor(srgbRed: 0.72, green: 0.38, blue: 0.16, alpha: 1), .font: palette.font(11, .bold)]
+        hereFull = NSAttributedString(string: here.map { String($0.prefix(1)) }.joined(separator: " ") + " ···", attributes: hereInk)
+        hereIcon = NSAttributedString(string: "···", attributes: hereInk)
+        herePill.attributedStringValue = hereFull
+        herePill.setAccessibilityLabel(here.map { "\($0) has it open" }.joined(separator: ", "))
+        links.isHidden = content.links == 0
+        links.symbol = "link"
+        links.text = "\(content.links)"
+        links.font = palette.font(12, .semibold)
+        links.ink = palette.fgSecondary
+        links.fill = .clear
+        links.setAccessibilityLabel(content.links == 1 ? "1 link" : "\(content.links) links")
+        comments.isHidden = content.comments == 0
+        // New comments: a filled bubble in the link colour (it stays, as an icon, when there's no room).
+        comments.symbol = content.unreadComments > 0 ? "bubble.left.fill" : "bubble.left"
+        comments.text = "\(content.comments)"
+        comments.font = palette.font(12, content.unreadComments > 0 ? .bold : .semibold)
+        comments.ink = content.unreadComments > 0 ? palette.link : palette.fgSecondary
+        comments.fill = .clear
+        comments.setAccessibilityLabel(content.unreadComments > 0 ? "\(content.comments) comments, \(content.unreadComments) new" : "\(content.comments) comments")
+        metaSteps = RowMeta.steps(content, here: !here.isEmpty)
+        metaForms = [:]
+        needsLayout = true
+        assignee.isHidden = task.assigneeID == nil
+        assignee.userID = task.assigneeID
+        assignee.agentStatus = content.agent?.status
+        assignee.agentLiveUntil = content.agent?.liveUntil
+        assignee.agentTaskID = task.id
+        assignee.toolTip = content.agent?.label ?? task.assigneeID.map { "Assigned to \(model.userName($0))" }
+        model.announceAgentStatus(task: task.id, face: content.agent)
+        let joined = NSMutableAttributedString()
+        for (i, p) in parts.enumerated() {
+            if i > 0 { joined.append(NSAttributedString(string: "  ", attributes: plain)) }
+            joined.append(p)
+        }
+        meta.attributedStringValue = joined
+        meta.alphaValue = state.completing ? 0.4 : 1
+        // The due date, right-aligned before the star (overdue in the theme's danger colour).
+        // Then a bell when I have a reminder on it, and a repeat icon when it repeats, in the date's colour.
+        if content.showsDate {
+            let color: NSColor = state.completing ? palette.fgSecondary : (content.due?.tone == .overdue ? palette.fgDanger : palette.due)
+            date.attributedStringValue = Self.dateText(content.dueText, marks: content.dateMarks, color: color, font: small)
+            date.setAccessibilityLabel(content.dateDescription)
+            date.isHidden = false
+        } else {
+            date.stringValue = ""
+            date.isHidden = true
+        }
+        // Hovering previews the click: an empty star takes the primary colour, a ribbon lightens.
+        star.set(task.starred ? StarImage.ribbon(palette.ribbon, star: palette.onRibbon) : StarImage.plain(palette.fillBase),
+                 hover: task.starred ? StarImage.ribbon(palette.ribbon.withAlphaComponent(0.75), star: palette.onRibbon) : StarImage.plain(palette.fillHover))
+        star.animate(from: task.starred ? model.starStart(task.id) : nil) { frame in
+            StarImage.ribbon(palette.ribbon, star: palette.onRibbon, motion: frame)
+        }
+        star.toolTip = task.starred ? String(localized: "Unstar (⌘S)") : String(localized: "Star (⌘S)")
+        check.toolTip = String(localized: String.LocalizationValue(state.actionTitle)) + " (⌘D)"
+        check.setAccessibilityLabel(String(localized: String.LocalizationValue(state.actionTitle)))
+    }
+
+    /// The date's place: the due label (if any), then each mark's icon: `RowMeta.markGap` after the label, `RowMeta.markIconGap` between icons.
+    static func dateText(_ label: String?, marks: [DateMark], color: NSColor, font: NSFont) -> NSAttributedString {
+        let text = NSMutableAttributedString(string: label ?? "", attributes: [.foregroundColor: color, .font: font])
+        let config = NSImage.SymbolConfiguration(pointSize: 11, weight: .regular).applying(.init(paletteColors: [color]))
+        for mark in marks {
+            guard let image = NSImage(systemSymbolName: mark.symbol, accessibilityDescription: mark.rawValue)?.withSymbolConfiguration(config) else { continue }
+            if text.length > 0 {
+                // The gap: an empty attachment markGap wide (kern on an attachment is ignored, which would
+                // leave the bell and the repeat icon touching).
+                let width = text.length == (label ?? "").utf16.count ? RowMeta.markGap : RowMeta.markIconGap
+                let gap = NSTextAttachment()
+                gap.image = NSImage(size: NSSize(width: width, height: 1))
+                gap.bounds = NSRect(x: 0, y: 0, width: width, height: 1)
+                text.append(NSAttributedString(attachment: gap))
+            }
+            let attachment = NSTextAttachment()
+            attachment.image = image
+            // Centred on the label's cap height (an attachment sits on the baseline).
+            attachment.bounds = NSRect(x: 0, y: ((font.capHeight - image.size.height) / 2).rounded(), width: image.size.width, height: image.size.height)
+            text.append(NSAttributedString(attachment: attachment))
+            text.addAttributes([.foregroundColor: color, .font: font], range: NSRange(location: text.length - 1, length: 1))
+        }
+        return text
+    }
+
+    /// The checkbox: the model decides (tick, untick, reopen) and the row
+    /// redraws from the new state. The click's own toggle of the box is undone
+    /// here at once, so the box only ever shows the state.
+    @objc func toggleCompleted() {
+        guard let content else { return }
+        let task = model.task(content.id) ?? content.task
+        if model.tapComplete(task, pause: Motion.completionPause) == .complete { Sounds.play(.complete) }
+        // The pending notification can synchronously reconfigure or reuse this cell.
+        // Never reapply the content captured before the tap.
+        check.state = self.content?.state.checked == true ? .on : .off
+    }
+
+    /// The star: written, then drawn from the store when the change arrives
+    /// (never set here, so a failed write can't leave it showing).
+    @objc func toggleStarred() {
+        guard let content else { return }
+        let (id, value) = (content.id, !content.task.starred)
+        model.changeStars([id], to: value)
+    }
+}
+
+/// Due dates: Today, Tomorrow, Yesterday, a weekday this week, or a date.
+enum DueDate {
+    static let parser: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd"
+        return f
+    }()
+
+    /// For Week's day headings: Today, Tomorrow, then "Sunday, November 30" (DueLabel).
+    static func long(_ due: String) -> String { DueLabel.long(due, today: Store.localDate()) }
+
+    static func short(_ due: String) -> String { DueLabel.short(due, today: Store.localDate()) }
+}
+
+
+/// A web link row's preview: 8 in from the card's edges, so as
+/// tall as the 44 card less 16 (the card is the 46 row less 1 above and below), and its
+/// corners nested in the card's (12 − 8).
+enum LinkRowMark {
+    /// A row card's corners: 12, so a preview 8 in nests at 4.
+    static let cardRadius: CGFloat = 12
+    static let padding: CGFloat = 8
+    static let side: CGFloat = 44 - 2 * padding
+    static let radius: CGFloat = cardRadius - padding
+}
+
+/// The design's mark for an item that isn't a to-do: a small tinted tile with a
+/// "PDF" badge, the image itself, the page glyph (a folded corner) or ↗.
+final class KindTile: NSView {
+    private let label = NSTextField(labelWithString: "")
+    private let image = NSImageView()
+    private var glyph: Glyph = .none
+    private var ink: NSColor = .labelColor
+    enum Glyph { case none, page }
+    /// Its corner radius (the detail's header icon is rounded as its checkbox, 5.83).
+    var radius: CGFloat = 5 { didSet { layer?.cornerRadius = radius } }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.cornerRadius = 5
+        layer?.masksToBounds = true
+        label.alignment = .center
+        image.imageScaling = .scaleProportionallyUpOrDown
+        for v in [label, image] {
+            v.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(v)
+        }
+        NSLayoutConstraint.activate([
+            label.centerXAnchor.constraint(equalTo: centerXAnchor), label.centerYAnchor.constraint(equalTo: centerYAnchor),
+            image.topAnchor.constraint(equalTo: topAnchor), image.bottomAnchor.constraint(equalTo: bottomAnchor),
+            image.leadingAnchor.constraint(equalTo: leadingAnchor), image.trailingAnchor.constraint(equalTo: trailingAnchor),
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// A web link shows its preview (list rows only; the detail and related items keep ↗).
+    var showsLinkPreview = false
+    /// A link's mark being loaded (cancelled when the tile is drawn for another address).
+    private var loading: Task<Void, Never>?
+    private var loadingAddress: String?
+
+    /// A link's mark: the page's picture or the site's icon fills the tile.
+    private func show(_ mark: LinkMarks.Mark, palette: Palette) {
+        let side = max(bounds.width, 22)
+        image.image = NSImage(cgImage: mark.image, size: NSSize(width: side, height: side))
+        image.isHidden = false
+        // No edge: a link's preview sits on its tile as it is.
+        pictureEdge = false
+    }
+    private var pictureEdge = false
+
+    /// Draws the tile for an item; `loaded` runs if an image's thumbnail had to be fetched.
+    func draw(task: TaskRecord, fileType: String?, palette: Palette, model: AppModel, loaded: @escaping @MainActor () -> Void) {
+        layer?.backgroundColor = palette.bgSelected.cgColor
+        ink = palette.buttons
+        glyph = .none
+        image.image = nil
+        image.isHidden = true
+        pictureEdge = false
+        label.stringValue = ""
+        if task.kind != .link || task.url != loadingAddress { loading?.cancel(); loading = nil; loadingAddress = nil }
+        let name: String
+        switch task.kind {
+        case .todo:
+            label.attributedStringValue = NSAttributedString(string: "☐", attributes: [.foregroundColor: palette.buttons, .font: NSFont.systemFont(ofSize: 12, weight: .bold)])
+            name = String(localized: "To-do")
+        case .page:
+            glyph = .page
+            name = String(localized: "Page")
+        case .link:
+            name = String(localized: "Link")
+            // A web link shows its page's image, else its site's icon (LinkMarks); ↗ until
+            // that's known, and for good when there's neither. Drawn from memory only: the
+            // first time, the mark loads off the main thread and `loaded` redraws the row.
+            if showsLinkPreview, task.isWebLink, let address = task.url {
+                switch LinkMarks.shared.known(address) {
+                case .mark(let mark):
+                    show(mark, palette: palette)
+                case .none:
+                    break
+                case .unknown:
+                    if loadingAddress != address {
+                        loading?.cancel()
+                        loadingAddress = address
+                        loading = Task { @MainActor [weak self] in
+                            let state = await LinkMarks.shared.load(address)
+                            guard let self, self.loadingAddress == address else { return }
+                            self.loadingAddress = nil
+                            if case .mark = state { loaded() }
+                        }
+                    }
+                }
+            }
+            if image.isHidden {
+                label.attributedStringValue = NSAttributedString(string: "↗", attributes: [.foregroundColor: palette.buttons, .font: NSFont.systemFont(ofSize: 12, weight: .bold)])
+            }
+        case .file:
+            name = fileType.map { String(localized: "\($0) file") } ?? String(localized: "File")
+            let file = (try? model.store.files(forTask: task.id))?.first
+            if let file, file.contentType.hasPrefix("image/") {
+                if let local = FileCache.shared.cachedFile(file) {
+                    // Here already: the picture, or the type badge if it doesn't decode.
+                    if let picture = Thumbnail.image(at: local, maxPixelSize: 66) {
+                        image.image = NSImage(cgImage: picture, size: .zero)
+                        image.isHidden = false
+                    }
+                } else {
+                    let engine = model.engine
+                    Task { @MainActor in if (try? await FileCache.shared.file(file, engine: engine)) != nil { loaded() } }
+                }
+            }
+            if image.isHidden {
+                label.attributedStringValue = NSAttributedString(string: (fileType ?? "FILE").prefix(4).uppercased(), attributes: [
+                    .foregroundColor: palette.buttons, .font: NSFont.systemFont(ofSize: 6.5, weight: .heavy)])
+            }
+            pictureEdge = !image.isHidden
+        }
+        // A picture gets a faint inner edge (14% black), so a white one keeps its shape (a link's preview: none).
+        layer?.borderWidth = pictureEdge ? 0.5 : 0
+        layer?.borderColor = NSColor.black.withAlphaComponent(0.14).cgColor
+        setAccessibilityElement(true)
+        setAccessibilityRole(.image)
+        setAccessibilityLabel(name)
+        needsDisplay = true
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard glyph == .page else { return }
+        // The page glyph: a page with its top-right corner folded down.
+        let r = bounds.insetBy(dx: 6, dy: 5)
+        ink.setFill()
+        let fold = NSBezierPath()
+        fold.move(to: NSPoint(x: r.maxX - 6, y: isFlipped ? r.minY : r.maxY))
+        fold.line(to: NSPoint(x: r.maxX, y: isFlipped ? r.minY + 6 : r.maxY - 6))
+        fold.line(to: NSPoint(x: r.maxX - 6, y: isFlipped ? r.minY + 6 : r.maxY - 6))
+        fold.close()
+        fold.fill()
+        ink.withAlphaComponent(0.55).setStroke()
+        let page = NSBezierPath()
+        page.lineWidth = 1.2
+        let top = isFlipped ? r.minY : r.maxY, bottom = isFlipped ? r.maxY : r.minY
+        page.move(to: NSPoint(x: r.maxX - 6, y: top))
+        page.line(to: NSPoint(x: r.minX, y: top))
+        page.line(to: NSPoint(x: r.minX, y: bottom))
+        page.line(to: NSPoint(x: r.maxX, y: bottom))
+        page.line(to: NSPoint(x: r.maxX, y: isFlipped ? top + 6 : top - 6))
+        page.stroke()
+    }
+}
+
+extension NSImage {
+    /// A copy of a template image filled with one colour (for symbols inside text).
+    func tinted(_ color: NSColor) -> NSImage {
+        let image = copy() as! NSImage
+        image.isTemplate = false
+        image.lockFocus()
+        color.set()
+        NSRect(origin: .zero, size: image.size).fill(using: .sourceAtop)
+        image.unlockFocus()
+        return image
+    }
+}
+
+
+extension TaskListViewController {
+    /// The mic: system dictation into the add field.
+    @objc func dictateIntoAddField() {
+        view.window?.makeFirstResponder(addField)
+        // Edit ▸ Start Dictation sends this to the first responder (the field editor).
+        NSApp.sendAction(Selector(("startDictation:")), to: nil, from: self)
+    }
+}
+
+
+extension TaskListViewController {
+    /// The add field's +: what to add. In a to-do list, a to-do or files.
+    @objc func showAddMenu(_ sender: NSButton) {
+        let menu = NSMenu()
+        menu.addItem(withTitle: String(localized: "To-Do"), action: #selector(focusAddField), keyEquivalent: "").target = self
+        if model.currentMixedList != nil {
+            menu.addItem(withTitle: String(localized: "Page"), action: #selector(newPage(_:)), keyEquivalent: "").target = self
+        }
+        menu.addItem(withTitle: String(localized: "Choose File…"), action: #selector(pickFilesToAdd(_:)), keyEquivalent: "").target = self
+        // Continuity Camera: AppKit fills this with "Take Photo" and "Scan Documents"
+        // from a nearby iPhone; what comes back arrives in readSelection(from:).
+        let fromPhone = NSMenuItem(title: String(localized: "Import from iPhone"), action: nil, keyEquivalent: "")
+        fromPhone.identifier = NSMenuItem.importFromDeviceIdentifier
+        menu.addItem(fromPhone)
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.maxY + 4), in: sender)
+    }
+
+    /// The list whose name edits in place: a list, not the Inbox, not locked, not an unanswered invitation.
+    var renamableList: ListRecord? {
+        guard case .list(let id)? = model.selection, let list = model.list(id),
+              !list.isInbox, pendingInvitation == nil else { return nil }
+        return list
+    }
+
+    /// The title clicked into: the list it names now is the one what's typed will rename.
+    func beginTitleEdit() {
+        titleEdit = renamableList.map { NameEdit(id: $0.id, original: $0.title) }
+    }
+
+    func controlTextDidBeginEditing(_ obj: Notification) {
+        if (obj.object as? NSTextField) === titleLabel, titleEdit == nil { beginTitleEdit() }
+    }
+
+    /// Editing the name ended (Return, Tab or a click away): a changed, non-empty name renames
+    /// the list the title was clicked into for (by id), never the one selected by now.
+    func controlTextDidEndEditing(_ obj: Notification) {
+        guard (obj.object as? NSTextField) === titleLabel else { return }
+        let edit = titleEdit
+        titleEdit = nil
+        if let edit, let name = edit.rename(to: titleLabel.stringValue) {
+            model.perform { try await $0.renameList(edit.id, title: name) }
+            // Shown elsewhere by now: the title draws the list shown, not what was typed for another.
+            if !edit.belongs(to: renamableList?.id) { titleLabel.stringValue = model.title }
+        } else {
+            titleLabel.stringValue = model.title
+        }
+    }
+
+    /// "/" as the first thing typed opens the + menu. A date typed is offered (emptied, a set one goes).
+    func controlTextDidChange(_ obj: Notification) {
+        if (obj.object as? NSTextField) === titleLabel { titleLabel.invalidateIntrinsicContentSize(); return }
+        guard (obj.object as? NSTextField) === addField else { return }
+        if addField.stringValue.trimmingCharacters(in: .whitespaces).isEmpty { addChoices = AddChoices() }
+        drawAddChips()
+        guard addField.stringValue == "/" else { return }
+        addField.stringValue = ""
+        showAddMenu(addIcon)
+    }
+
+    // Continuity Camera: a photo or scan from the iPhone becomes a file item.
+    override func validRequestor(forSendType sendType: NSPasteboard.PasteboardType?, returnType: NSPasteboard.PasteboardType?) -> Any? {
+        if let returnType, sendType == nil, [.png, .tiff, .pdf].contains(returnType) { return self }
+        return super.validRequestor(forSendType: sendType, returnType: returnType)
+    }
+
+    @objc func focusAddField() { view.window?.makeFirstResponder(addField) }
+
+    /// File ▸ New Page (and the add field's + ▸ Page): a page item from what's typed
+    /// (or "Untitled page"), selected with its title ready to change. What's typed is
+    /// its title, unless a ";" or a new line splits it: then what's after is its page.
+    @objc func newPage(_ sender: Any?) {
+        guard let listID = model.listForNewTasks else { return }
+        let typed = addField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        addField.stringValue = ""
+        let model = self.model
+        model.perform { engine in
+            let (title, page) = MixedAdd.split(typed, at: [";", "\n"])
+            let item = try await engine.createTask(listID: listID, title: title.isEmpty ? String(localized: "Untitled page") : title)
+            try await engine.setKind(item.id, .page)
+            if let page { _ = try await engine.editPage(taskID: item.id, [.append([.text(page)])]) }
+            await MainActor.run {
+                model.selectedTaskIDs = [item.id]
+                NotificationCenter.default.post(name: .editTaskTitle, object: model)
+            }
+        }
+    }
+}
+
+
+extension TaskListViewController {
+    /// Clicks on the pane's background (not a row, a field or a button) deselect.
+    @objc func clickedMargin(_ gesture: NSClickGestureRecognizer) {
+        clicked(at: gesture.location(in: view))
+    }
+
+    /// A click at this point of the pane (its own coordinates).
+    func clicked(at point: NSPoint) {
+        guard let hit = view.hitTest(view.superview.map { view.convert(point, to: $0) } ?? point) else { return }
+        let empty = hit === view || hit === background || hit is NSClipView || hit is NSScrollView
+        if empty, !model.selectedTaskIDs.isEmpty {
+            table.click(row: -1)
+        }
+    }
+}
+
+
+extension TaskListViewController {
+    /// Esc in the add field leaves it (the list takes the keys again); what's typed stays.
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        // Tab in the add field sets the date offered.
+        if control === addField, selector == #selector(NSResponder.insertTab(_:)),
+           case .date(let s, false)? = addChips.first, s.quick.title != addField.stringValue {
+            click(.date(s, set: false))
+            return true
+        }
+        // Return in the list's name: it's named, and the title is left (AppKit would select it
+        // again and keep editing, a field still open when you go to another list).
+        if control === titleLabel, selector == #selector(NSResponder.insertNewline(_:)) {
+            view.window?.makeFirstResponder(table)
+            return true
+        }
+        guard selector == #selector(NSResponder.cancelOperation(_:)) else { return false }
+        if control === titleLabel {
+            // Esc in the list's name: put the name back and stop editing (nothing is written).
+            titleEdit = nil
+            titleLabel.stringValue = model.title
+            view.window?.makeFirstResponder(table)
+            return true
+        }
+        guard control === addField else { return false }
+        view.window?.makeFirstResponder(table)
+        return true
+    }
+}
+
+// MARK: - Continuity Camera (+ ▸ Import from iPhone)
+
+extension TaskListViewController: NSServicesMenuRequestor {
+    /// A scan arrives as a PDF, a photo as an image. Each is saved as a file
+    /// ("Scan Dec 4 at 5.30 PM.pdf") and added like a dropped file.
+    func readSelection(from pasteboard: NSPasteboard) -> Bool {
+        let when = Date.now.formatted(.dateTime.month(.abbreviated).day().hour().minute()).replacingOccurrences(of: ":", with: ".")
+        let data: Data, name: String
+        if let pdf = pasteboard.data(forType: .pdf) {
+            data = pdf; name = "Scan \(when).pdf"
+        } else if let image = NSImage(pasteboard: pasteboard), let tiff = image.tiffRepresentation,
+                  let jpeg = NSBitmapImageRep(data: tiff)?.representation(using: .jpeg, properties: [.compressionFactor: 0.85]) {
+            data = jpeg; name = "Photo \(when).jpg"
+        } else {
+            return false
+        }
+        // Kept where the upload reads it at sync time, in a folder of its own so the name stays.
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Uploads").appendingPathComponent(UUIDv7.generate())
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appendingPathComponent(name)
+        guard (try? data.write(to: url)) != nil else { return false }
+        return addFiles([url])
+    }
+}
+
+/// The list's name in the header. It edits in place, and an editable text field
+/// reports no width of its own, so Auto Layout is free to squeeze it to nothing.
+/// It's as wide as its text, like a label;
+/// the header's trailing constraints still truncate it when there isn't room.
+final class ListTitleField: NSTextField {
+    override var intrinsicContentSize: NSSize {
+        let size = super.intrinsicContentSize
+        guard let cell else { return size }
+        // While editing, measure what's typed (the field editor holds it).
+        let text = currentEditor()?.string ?? stringValue
+        let measure = cell.copy() as! NSCell
+        measure.stringValue = text
+        let huge = CGFloat.greatestFiniteMagnitude
+        return NSSize(width: ceil(measure.cellSize(forBounds: NSRect(x: 0, y: 0, width: huge, height: huge)).width), height: size.height)
+    }
+    override var stringValue: String { didSet { invalidateIntrinsicContentSize() } }
+    override var font: NSFont? { didSet { invalidateIntrinsicContentSize() } }
+    /// Clicked into (or focused): the controller takes which list it's naming.
+    var onFocus: (() -> Void)?
+    override func becomeFirstResponder() -> Bool {
+        let became = super.becomeFirstResponder()
+        if became { onFocus?() }
+        return became
+    }
+}
+
+/// An add-field chip: an offered one (not chosen) has a dashed outline, which follows its size.
+final class AddChipButton: NSButton {
+    private let dash = CAShapeLayer()
+    var dashed: NSColor? {
+        didSet {
+            dash.fillColor = nil
+            dash.lineWidth = 1
+            dash.lineDashPattern = [3, 2]
+            dash.strokeColor = dashed?.cgColor
+            if dashed != nil, dash.superlayer == nil { layer?.addSublayer(dash) }
+            if dashed == nil { dash.removeFromSuperlayer() }
+        }
+    }
+    /// Room either side of the words.
+    override var intrinsicContentSize: NSSize {
+        let size = super.intrinsicContentSize
+        return NSSize(width: size.width + 12, height: size.height)
+    }
+
+    override func layout() {
+        super.layout()
+        let box = bounds.insetBy(dx: 0.5, dy: 0.5)
+        dash.frame = bounds
+        dash.path = CGPath(roundedRect: box, cornerWidth: box.height / 2, cornerHeight: box.height / 2, transform: nil)
+    }
+}
+
+/// A one-line strip that scrolls sideways (a list's filter pills): a trackpad's sideways
+/// swipe scrolls it as usual; a mouse wheel's up and down scrolls it sideways when it
+/// overflows; a trackpad's up and down goes on to the list.
+final class SidewaysScrollView: NSScrollView {
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        drawsBackground = false
+        hasHorizontalScroller = false
+        hasVerticalScroller = false
+        verticalScrollElasticity = .none
+        horizontalScrollElasticity = .allowed
+        contentView.drawsBackground = false
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func scrollWheel(with event: NSEvent) {
+        if abs(event.scrollingDeltaX) >= abs(event.scrollingDeltaY) { return super.scrollWheel(with: event) }
+        let overflow = max(0, (documentView?.frame.width ?? 0) - contentView.bounds.width)
+        guard !event.hasPreciseScrollingDeltas, overflow > 0 else { return nextResponder?.scrollWheel(with: event) ?? () }
+        var origin = contentView.bounds.origin
+        origin.x = min(max(0, origin.x - event.scrollingDeltaY * 10), overflow)
+        contentView.scroll(to: origin)
+        reflectScrolledClipView(contentView)
+    }
+}
+
+extension TaskListViewController {
+    /// The card under the add field for the link being typed (none: no link, or the field's hidden).
+    func drawLinkCard() {
+        let address = addField.isHidden ? nil : MixedAdd.previewAddress(addField.stringValue)
+        linkCard.palette = model.palette
+        linkCard.show(address)
+        linkCard.isHidden = address == nil
+        linkCardHeight.constant = address == nil ? 0 : AddLinkCardView.height
+        linkCardTop.constant = address == nil ? 0 : 8
+    }
+}
+
+/// The add field's link before it's added: its page's picture, title and site, read on the
+/// Mac and kept by address (LinkPreviews). Shows only what was read for the address it has now.
+final class AddLinkCardView: NSView {
+    static let height: CGFloat = 56
+    private(set) var address: String?
+    var palette: Palette? { didSet { draw() } }
+    let picture = NSImageView()
+    let title = NSTextField(labelWithString: "")
+    let site = NSTextField(labelWithString: "")
+    private var loaded: (address: String, preview: LinkPreview, image: NSImage?)?
+    private var reading: Task<Void, Never>?
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.cornerRadius = 10
+        picture.imageScaling = .scaleProportionallyUpOrDown
+        picture.wantsLayer = true
+        picture.layer?.cornerRadius = 6
+        picture.layer?.masksToBounds = true
+        title.font = .systemFont(ofSize: 13, weight: .semibold)
+        title.lineBreakMode = .byTruncatingTail
+        site.font = .systemFont(ofSize: 11)
+        site.lineBreakMode = .byTruncatingTail
+        for v in [picture, title, site] as [NSView] {
+            v.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(v)
+        }
+        NSLayoutConstraint.activate([
+            picture.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
+            picture.centerYAnchor.constraint(equalTo: centerYAnchor),
+            picture.widthAnchor.constraint(equalToConstant: 40),
+            picture.heightAnchor.constraint(equalToConstant: 40),
+            title.leadingAnchor.constraint(equalTo: picture.trailingAnchor, constant: 10),
+            title.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -10),
+            title.bottomAnchor.constraint(equalTo: centerYAnchor, constant: 1),
+            site.leadingAnchor.constraint(equalTo: title.leadingAnchor),
+            site.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -10),
+            site.topAnchor.constraint(equalTo: centerYAnchor, constant: 2),
+        ])
+        setAccessibilityElement(true)
+        setAccessibilityIdentifier("add-link-card")
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// The address to show (nil: none). Its page is read after a pause in typing.
+    func show(_ address: String?) {
+        guard address != self.address else { return }
+        self.address = address
+        reading?.cancel()
+        draw()
+        guard let address else { return }
+        reading = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled else { return }
+            let found = await LinkPreviews.shared.preview(address)
+            guard !Task.isCancelled, let self, self.address == address else { return }
+            self.loaded = (address, found.preview, found.image.flatMap { NSImage(contentsOf: $0) })
+            self.draw()
+        }
+    }
+
+    func draw() {
+        let shown = loaded?.address == address ? loaded : nil
+        layer?.backgroundColor = palette?.bgSunken.cgColor
+        title.textColor = palette?.fgPrimary ?? .labelColor
+        site.textColor = palette?.fgSecondary ?? .secondaryLabelColor
+        picture.image = shown?.image ?? NSImage(systemSymbolName: "link", accessibilityDescription: nil)
+        picture.contentTintColor = palette?.fgSecondary
+        let address = address ?? ""
+        title.stringValue = shown?.preview.title ?? (shown == nil ? String(localized: "Reading the page…") : LinkRecord.shortAddress(address))
+        site.stringValue = URL(string: address)?.host() ?? address
+        setAccessibilityLabel(title.stringValue + ", " + site.stringValue)
+    }
+}

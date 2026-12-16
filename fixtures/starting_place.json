@@ -1,0 +1,13 @@
+{
+  "_doc": "Where a new account starts on the clients with a sidebar (web, Mac): the first selection after signing up, drawn from the account's lists (WxCore's StartingPlace, core/Tests/WxCoreTests/StartingPlaceTests.swift; the web's Wx.StartingPlace, server/test/wx/starting_place_test.exs). 'lists' are in sidebar order with how many open to-dos each has; 'expect' is the list to open, or null for none yet (the Inbox hasn't arrived: wait). The Inbox when it has something in it, else the first other list with to-dos (the Welcome list), else the Inbox. The iPhone starts on its home screen, which shows them all.",
+  "cases": [
+    { "name": "a new account: the Welcome list", "lists": [ { "id": "inbox", "is_inbox": true, "open": 0 }, { "id": "welcome", "is_inbox": false, "open": 8 } ], "expect": "welcome" },
+    { "name": "the Inbox first in no particular order", "lists": [ { "id": "welcome", "is_inbox": false, "open": 8 }, { "id": "inbox", "is_inbox": true, "open": 0 } ], "expect": "welcome" },
+    { "name": "something already in the Inbox (shared, mailed in, added from Safari)", "lists": [ { "id": "inbox", "is_inbox": true, "open": 1 }, { "id": "welcome", "is_inbox": false, "open": 8 } ], "expect": "inbox" },
+    { "name": "the Welcome list deleted or done", "lists": [ { "id": "inbox", "is_inbox": true, "open": 0 }, { "id": "welcome", "is_inbox": false, "open": 0 } ], "expect": "inbox" },
+    { "name": "only the Inbox so far", "lists": [ { "id": "inbox", "is_inbox": true, "open": 0 } ], "expect": "inbox" },
+    { "name": "an invited list before the Welcome list: the first with to-dos", "lists": [ { "id": "inbox", "is_inbox": true, "open": 0 }, { "id": "empty", "is_inbox": false, "open": 0 }, { "id": "welcome", "is_inbox": false, "open": 8 } ], "expect": "welcome" },
+    { "name": "nothing arrived yet", "lists": [], "expect": null },
+    { "name": "lists but no Inbox yet", "lists": [ { "id": "welcome", "is_inbox": false, "open": 8 } ], "expect": null }
+  ]
+}

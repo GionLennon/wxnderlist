@@ -1,0 +1,124 @@
+{
+  "description": "Today and Tomorrow, the smart lists of days. `now` (UTC) in `time_zone` is the person's `today`; Today holds open to-dos due that day or before (overdue), Tomorrow open ones due the day after it and nothing overdue; completed and undated to-dos are in neither (`in` is null). WxCore (Store.holds, Store.smartList) and the server (Wx.Web.today, Wx.Web.tasks) pass the same cases.",
+  "cases": [
+    {
+      "name": "Just before midnight",
+      "now": "2026-12-06T23:59:59Z",
+      "time_zone": "UTC",
+      "today": "2026-12-06",
+      "tomorrow": "2026-12-07",
+      "todos": [
+        {"due_date": "2026-12-03", "completed": false, "in": "today"},
+        {"due_date": "2026-12-05", "completed": false, "in": "today"},
+        {"due_date": "2026-12-06", "completed": false, "in": "today"},
+        {"due_date": "2026-12-07", "completed": false, "in": "tomorrow"},
+        {"due_date": "2026-12-07", "completed": true, "in": null},
+        {"due_date": "2026-12-06", "completed": true, "in": null},
+        {"due_date": "2026-12-08", "completed": false, "in": null},
+        {"due_date": null, "completed": false, "in": null}
+      ]
+    },
+    {
+      "name": "Just after midnight: yesterday's Tomorrow is Today",
+      "now": "2026-12-07T00:00:00Z",
+      "time_zone": "UTC",
+      "today": "2026-12-07",
+      "tomorrow": "2026-12-08",
+      "todos": [
+        {"due_date": "2026-12-04", "completed": false, "in": "today"},
+        {"due_date": "2026-12-06", "completed": false, "in": "today"},
+        {"due_date": "2026-12-07", "completed": false, "in": "today"},
+        {"due_date": "2026-12-08", "completed": false, "in": "tomorrow"},
+        {"due_date": "2026-12-08", "completed": true, "in": null},
+        {"due_date": "2026-12-07", "completed": true, "in": null},
+        {"due_date": "2026-12-09", "completed": false, "in": null},
+        {"due_date": null, "completed": false, "in": null}
+      ]
+    },
+    {
+      "name": "Evening in New York: still the 6th there, though UTC is on the 7th",
+      "now": "2026-12-07T03:30:00Z",
+      "time_zone": "America/New_York",
+      "today": "2026-12-06",
+      "tomorrow": "2026-12-07",
+      "todos": [
+        {"due_date": "2026-12-03", "completed": false, "in": "today"},
+        {"due_date": "2026-12-05", "completed": false, "in": "today"},
+        {"due_date": "2026-12-06", "completed": false, "in": "today"},
+        {"due_date": "2026-12-07", "completed": false, "in": "tomorrow"},
+        {"due_date": "2026-12-07", "completed": true, "in": null},
+        {"due_date": "2026-12-06", "completed": true, "in": null},
+        {"due_date": "2026-12-08", "completed": false, "in": null},
+        {"due_date": null, "completed": false, "in": null}
+      ]
+    },
+    {
+      "name": "Morning in Auckland: already the 7th there, though UTC is on the 6th",
+      "now": "2026-12-06T12:00:00Z",
+      "time_zone": "Pacific/Auckland",
+      "today": "2026-12-07",
+      "tomorrow": "2026-12-08",
+      "todos": [
+        {"due_date": "2026-12-04", "completed": false, "in": "today"},
+        {"due_date": "2026-12-06", "completed": false, "in": "today"},
+        {"due_date": "2026-12-07", "completed": false, "in": "today"},
+        {"due_date": "2026-12-08", "completed": false, "in": "tomorrow"},
+        {"due_date": "2026-12-08", "completed": true, "in": null},
+        {"due_date": "2026-12-07", "completed": true, "in": null},
+        {"due_date": "2026-12-09", "completed": false, "in": null},
+        {"due_date": null, "completed": false, "in": null}
+      ]
+    },
+    {
+      "name": "New Year's Eve: tomorrow is in the next year",
+      "now": "2026-12-31T23:30:00Z",
+      "time_zone": "UTC",
+      "today": "2026-12-31",
+      "tomorrow": "2027-01-01",
+      "todos": [
+        {"due_date": "2026-12-28", "completed": false, "in": "today"},
+        {"due_date": "2026-12-30", "completed": false, "in": "today"},
+        {"due_date": "2026-12-31", "completed": false, "in": "today"},
+        {"due_date": "2027-01-01", "completed": false, "in": "tomorrow"},
+        {"due_date": "2027-01-01", "completed": true, "in": null},
+        {"due_date": "2026-12-31", "completed": true, "in": null},
+        {"due_date": "2027-01-02", "completed": false, "in": null},
+        {"due_date": null, "completed": false, "in": null}
+      ]
+    },
+    {
+      "name": "A leap year's February 28th: tomorrow is the 29th",
+      "now": "2028-02-28T10:00:00Z",
+      "time_zone": "UTC",
+      "today": "2028-02-28",
+      "tomorrow": "2028-02-29",
+      "todos": [
+        {"due_date": "2028-02-25", "completed": false, "in": "today"},
+        {"due_date": "2028-02-27", "completed": false, "in": "today"},
+        {"due_date": "2028-02-28", "completed": false, "in": "today"},
+        {"due_date": "2028-02-29", "completed": false, "in": "tomorrow"},
+        {"due_date": "2028-02-29", "completed": true, "in": null},
+        {"due_date": "2028-02-28", "completed": true, "in": null},
+        {"due_date": "2028-03-01", "completed": false, "in": null},
+        {"due_date": null, "completed": false, "in": null}
+      ]
+    },
+    {
+      "name": "The night before the clocks change in New York",
+      "now": "2027-03-14T04:59:00Z",
+      "time_zone": "America/New_York",
+      "today": "2027-03-13",
+      "tomorrow": "2027-03-14",
+      "todos": [
+        {"due_date": "2027-03-10", "completed": false, "in": "today"},
+        {"due_date": "2027-03-12", "completed": false, "in": "today"},
+        {"due_date": "2027-03-13", "completed": false, "in": "today"},
+        {"due_date": "2027-03-14", "completed": false, "in": "tomorrow"},
+        {"due_date": "2027-03-14", "completed": true, "in": null},
+        {"due_date": "2027-03-13", "completed": true, "in": null},
+        {"due_date": "2027-03-15", "completed": false, "in": null},
+        {"due_date": null, "completed": false, "in": null}
+      ]
+    }
+  ]
+}

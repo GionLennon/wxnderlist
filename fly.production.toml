@@ -1,0 +1,80 @@
+# wx-production on Fly.io: the server built from the Dockerfile here.
+# Postgres is DigitalOcean Managed Postgres (DATABASE_URL, over TLS checked
+# against priv/certs/wx-production-db.pem) and storage is Tigris, both set as
+# secrets (docs/self-hosting.md and docs/operations.md).
+#
+#   fly deploy --config fly.production.toml       # from the repository root
+
+app = "wx-production"
+primary_region = "ams"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  # deleted_at sweeping: permanently delete what was deleted 30 days ago (docs/deleted-at-sweeping.md). On from the start.
+  SWEEP_DELETED_AT = "on"
+  TRY_WITHOUT_ACCOUNT = "on"
+  # Reports of invitations, comments and people go here (Wx.Reports, docs/features.md, Report and block).
+  SUPPORT_EMAIL = "support@wxnderlist.app"
+  # Apple's web sign-in (the web app and the Mac download): the Services ID from the Apple developer site.
+  APPLE_SERVICES_ID = "app.wxlist.signin"
+  CLIENT_IP_HEADER = "fly-client-ip"
+  PHX_HOST = "app.wxnderlist.app"
+  # Also served here (the apps' new name): sockets from it are let in, Apple's web sign-in returns to it.
+  PHX_OTHER_HOSTS = "app.wxlist.app"
+  PHX_SCHEME = "https"
+  PORT = "4000"
+  # Prometheus metrics on their own port, scraped by Fly over its private network (Wx.Metrics, [metrics] below).
+  METRICS_PORT = "9091"
+  # The database pool, per machine. The database (db-s-2vcpu-4gb) allows about 97 connections: three machines
+  # at 28 take 84, leaving room for a console and migrations (docs/operations.md, "More machines when it's busy").
+  POOL_SIZE = "28"
+  # A query waits up to about this long for a connection under a burst, rather than failing fast (Ecto's default is 50).
+  DB_QUEUE_TARGET_MS = "1000"
+  DB_QUEUE_INTERVAL_MS = "5000"
+  STORAGE_HOST = "fly.storage.tigris.dev"
+  STORAGE_REGION = "auto"
+  # Email goes through Cloudflare Email Service (secrets: CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_EMAIL_TOKEN).
+  MAIL_FROM = "hello@wxnderlist.app"
+  # DigitalOcean is reached over IPv4, with TLS.
+  DATABASE_CA_CERT = "wx-production-db.pem"
+  # Fly's internal network is IPv6; this also lets machines find each other.
+  ERL_AFLAGS = "-proto_dist inet6_tcp"
+
+[metrics]
+  # Fly scrapes these into its Prometheus; its Grafana (fly-metrics.net) draws them. Not public.
+  port = 9091
+  path = "/metrics"
+
+[http_service]
+  internal_port = 4000
+  force_https = true
+  # Two machines always run (live updates and the nightly sweepers need one awake; two so one can fail or
+  # restart). A third is made and left stopped: the proxy starts it when the two are past soft_limit, and stops
+  # it again when they'd manage without it (its sockets connect again to the others). Wx.ClusterWatch tells
+  # ALERT_USER_ID each time. docs/operations.md, "More machines when it's busy".
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 2
+
+  [http_service.concurrency]
+    type = "connections"
+    # Each app holds a socket of about 0.13 MB, so 4 GB holds about 25,000 at rest; busy moments
+    # add about 0.5 GB. Fly's proxy refuses the ones past hard_limit (502).
+    # The open-files limit is raised to match (bin/container-entrypoint).
+    soft_limit = 15000
+    hard_limit = 21000
+
+  [[http_service.checks]]
+    grace_period = "30s"
+    interval = "30s"
+    method = "GET"
+    path = "/_health"
+    timeout = "5s"
+
+[[vm]]
+  # Dedicated CPUs: shared ones are held to 6% of a CPU once their burst runs out (docs/load-testing.md).
+  # Two: 1,500 busy people use all of one.
+  size = "performance-2x"
+  memory = "4gb"

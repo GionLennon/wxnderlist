@@ -1,0 +1,31 @@
+#!/bin/bash
+# The Swift package on Linux (docs/linux.md), in a container (Apple's `container`; Docker works the same).
+#   bin/linux build      wx, converge and the tests, with Automerge's Rust core (cargo)
+#   bin/linux test       the Swift tests on Linux (the shared fixtures mounted beside core/)
+#   bin/linux shell      a shell in the same container
+# Builds go in core/.build-linux, never mixing with the Mac's core/.build. On a Linux machine
+# itself (a droplet), run the same steps without a container: LINUX_NATIVE=1 bin/linux build.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+# Swift on Ubuntu, pinned (tag and digest: the same image every time). To update, the tag's
+# digest is on hub.docker.com/_/swift.
+image=${SWIFT_IMAGE:-swift:6.4.3@sha256:10df901a5bd38aaffcf9e321bf7370b7cba12dc1d7c4e878bc79f3b074b79ca7}
+steps='
+  set -e
+  command -v cargo >/dev/null || { apt-get update -qq && apt-get install -y -qq cargo >/dev/null; }
+  dpkg -s libsqlite3-dev >/dev/null 2>&1 || { apt-get update -qq && apt-get install -y -qq libsqlite3-dev >/dev/null; }
+  cd core
+  CARGO_TARGET_DIR=.build-linux/automerge-rust cargo build --quiet --release --manifest-path Vendor/automerge-swift/rust/Cargo.toml
+'
+case "${1:-build}" in
+  build) run="$steps swift build --scratch-path .build-linux -c release --product wx && swift build --scratch-path .build-linux -c release --product converge && swift build --scratch-path .build-linux --build-tests" ;;
+  test) run="$steps swift build --scratch-path .build-linux --build-tests && swift test --scratch-path .build-linux --skip-build" ;;
+  shell) run="$steps exec bash" ;;
+  *) sed -n '2,8p' "$0"; exit 1 ;;
+esac
+if [ -n "${LINUX_NATIVE:-}" ]; then
+  exec bash -c "$run"
+fi
+flags=(--rm -m "${LINUX_MEMORY:-8g}" -c "${LINUX_CPUS:-8}" -v "$PWD:/repo" -w /repo)
+[ "${1:-}" = shell ] && flags+=(-it)
+exec container run "${flags[@]}" "$image" bash -c "$run"

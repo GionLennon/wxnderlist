@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Terms of Service · Wxnderlist</title>
+  <meta name="description" content="The rules for using Wxnderlist, in plain language.">
+  <meta name="theme-color" content="#F4F1EC" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#121214" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <style>
+    :root {
+      --ground: #F4F1EC;
+      --text: #1C1B1A;
+      --text2: #6B6863;
+      --a: #E8341C;
+      --b: #FF8A5C;
+      --card: rgba(255, 255, 255, 0.55);
+      --rule: rgba(28, 27, 26, 0.12);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --ground: #121214;
+        --text: #F2F0ED;
+        --text2: #9C9893;
+        --card: rgba(255, 255, 255, 0.05);
+        --rule: rgba(242, 240, 237, 0.14);
+      }
+    }
+    * { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0;
+      background: var(--ground);
+      color: var(--text);
+      font: 17px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    /* A still, soft wash of the landing page's colours at the top. */
+    .glow { position: absolute; inset: 0 0 auto 0; height: 420px; pointer-events: none; overflow: hidden; opacity: 0.35;
+            -webkit-mask-image: linear-gradient(black 40%, transparent); mask-image: linear-gradient(black 40%, transparent); }
+    .glow::before, .glow::after { content: ""; position: absolute; width: 60vmax; height: 60vmax; border-radius: 50%; filter: blur(90px); }
+    .glow::before { background: var(--a); left: -20vmax; top: -45vmax; }
+    .glow::after { background: var(--b); right: -20vmax; top: -40vmax; }
+    main { position: relative; max-width: 700px; margin: 0 auto; padding: 40px 24px 24px; }
+    header { display: flex; align-items: center; gap: 12px; margin-bottom: 36px; }
+    header a { display: flex; align-items: center; gap: 12px; color: var(--text); text-decoration: none; font-weight: 600; }
+    header img { width: 40px; height: 40px; }
+    h1 { font-size: 34px; line-height: 1.15; margin: 0 0 6px; letter-spacing: -0.01em; }
+    .meta { color: var(--text2); font-size: 15px; margin: 0 0 28px; }
+    .summary { background: var(--card); border: 1px solid var(--rule); border-radius: 16px; padding: 6px 22px; margin: 0 0 36px; }
+    .summary h2 { margin-top: 18px; }
+    h2 { font-size: 22px; line-height: 1.25; margin: 40px 0 10px; }
+    h3 { font-size: 17px; margin: 24px 0 6px; }
+    p, ul { margin: 0 0 14px; }
+    ul { padding-left: 22px; }
+    li { margin: 0 0 6px; }
+    a { color: var(--a); }
+    code { font: 15px ui-monospace, "SF Mono", Menlo, monospace; }
+    table { width: 100%; border-collapse: collapse; margin: 0 0 16px; font-size: 15px; }
+    th, td { text-align: left; vertical-align: top; padding: 8px 10px 8px 0; border-bottom: 1px solid var(--rule); }
+    th { color: var(--text2); font-weight: 600; }
+    nav.toc { font-size: 15px; columns: 2; column-gap: 24px; margin: 0 0 8px; }
+    nav.toc a { display: block; margin: 0 0 4px; break-inside: avoid; }
+    footer { max-width: 700px; margin: 48px auto 0; padding: 20px 24px calc(32px + env(safe-area-inset-bottom)); border-top: 1px solid var(--rule); color: var(--text2); font-size: 15px; display: flex; gap: 18px; flex-wrap: wrap; }
+    footer a { color: var(--text2); }
+    @media (max-width: 520px) { h1 { font-size: 28px; } nav.toc { columns: 1; } }
+  </style>
+</head>
+
+<body>
+<!--email_off-->
+  <div class="glow" aria-hidden="true"></div>
+  <main>
+    <header><a href="/"><img src="/icon.svg" alt="" width="40" height="40">Wxnderlist</a></header>
+
+    <h1>Terms of Service</h1>
+    <p class="meta">Effective December 16, 2026</p>
+
+    <section class="summary">
+      <h2>The short version</h2>
+      <ul>
+        <li>Wxnderlist is free.</li>
+        <li>What you put in Wxnderlist is yours. We only use it to run the service for you.</li>
+        <li>Don't use it to break the law, hurt people, or attack the service.</li>
+        <li>People you share a list with can see it, and change it if their role allows.</li>
+        <li>We work hard to keep it running, but we can't promise it will never break. Keep a backup of anything you can't lose.</li>
+        <li>You can export everything and move it to your own Wxnderlist server any time. If we ever shut down, we'll tell you well ahead.</li>
+      </ul>
+    </section>
+
+    <nav class="toc" aria-label="On this page">
+      <a href="#about">About these terms</a>
+      <a href="#account">Your account</a>
+      <a href="#content">Your content is yours</a>
+      <a href="#sharing">Sharing</a>
+      <a href="#tools">Your AI and other tools</a>
+      <a href="#rules">Rules for using Wxnderlist</a>
+      <a href="#free">Free, with an optional tip jar</a>
+      <a href="#changes-service">Changes, and if we shut down</a>
+      <a href="#ending">Ending your account</a>
+      <a href="#apple">Apps from the App Store</a>
+      <a href="#ours">Our name and software</a>
+      <a href="#warranty">No promises it's perfect</a>
+      <a href="#liability">Limits on our responsibility</a>
+      <a href="#disputes">Disputes</a>
+      <a href="#changes">Changes to these terms</a>
+      <a href="#contact">Contact</a>
+    </nav>
+
+    <h2 id="about">About these terms</h2>
+    <p>These terms are an agreement between you and Nathan Herald ("we", "us"), who runs Wxnderlist. They cover our hosted service: our server, this website, and the apps when they're connected to our server. The apps are the Mac and iPhone apps, the web app, the <code>wx</code> command line tool and the browser extension.</p>
+    <p>By using Wxnderlist, you agree to these terms and to our <a href="/privacy">Privacy Policy</a>, which explains what we do with your data. If you don't agree, please don't use the service.</p>
+    <p><strong>Running your own server?</strong> These terms don't cover a Wxnderlist server that you or someone else runs. Whoever runs that server sets the rules for it.</p>
+
+    <h2 id="account">Your account</h2>
+    <ul>
+      <li><strong>Age.</strong> You must be at least 13, or older if your country sets a higher age for agreeing to this on your own. If you're under 18, a parent or guardian must agree to these terms for you.</li>
+      <li><strong>One person per account.</strong> An account is for one person. Any AI agents you add belong to your account, and you're responsible for them.</li>
+      <li><strong>Use an email address you control.</strong> We sign you in by sending a code to it. Anyone who can read that inbox can get into your account, so keep it safe.</li>
+      <li><strong>Keep your devices and secret URLs safe.</strong> Signed-in devices, Remote MCP URLs, calendar feed URLs and mail-in addresses can all reach your lists. If one gets out, sign it out or revoke it in Settings.</li>
+      <li><strong>Tell us</strong> at <a href="mailto:support@wxnderlist.app">support@wxnderlist.app</a> if you think someone else got into your account.</li>
+    </ul>
+
+    <h2 id="content">Your content is yours</h2>
+    <p>You own everything you put in Wxnderlist: lists, to-dos, notes, pages, comments, files and links. We don't claim any of it.</p>
+    <p>To run the service, we need your permission to do a few things with your content:</p>
+    <ul>
+      <li>store it;</li>
+      <li>copy it to your devices and to the people you share it with;</li>
+      <li>show it to them;</li>
+      <li>use it for features like email notifications, link previews, history, the calendar feed and more.</li>
+    </ul>
+    <p>By using Wxnderlist, you give us that permission. We use it only to run Wxnderlist for you. It ends when you delete the content. Two things can outlast that: copies other people already have, and our backups until they're overwritten.</p>
+    <p>We don't sell your content, show ads next to it, or use it to train AI.</p>
+    <p>You're responsible for what you put in. You must have the right to share it, and it must follow the <a href="#rules">rules</a> below.</p>
+
+    <h2 id="sharing">Sharing</h2>
+    <ul>
+      <li>When you share a list or folder, its members can see everything in it. Each member has a role: owner, admin, editor, commenter or viewer. The role decides whether they can change things, comment, or invite others.</li>
+      <li>People you share with can copy what they see. Removing someone from a list stops them seeing new changes. It doesn't take back what they already saw.</li>
+      <li>Anyone who has a list's invite link can join it. Share invite links carefully.</li>
+      <li>If you delete your account, each list you own that has other members goes to one of them, so it doesn't vanish for them. What you wrote in those lists stays there, with your name.</li>
+    </ul>
+
+    <h2 id="tools">Your AI and other tools</h2>
+    <p>You can connect other tools to Wxnderlist. For example, you can add your own AI (like Claude) as a member of your lists and use it from a chat, a scheduled task or your computer, or give a Remote MCP URL to an AI assistant or another app.</p>
+    <ul>
+      <li>These tools are your choice. They run on your own computer, or on your own account with the company that makes them, under that company's terms.</li>
+      <li>A tool you connect can do anything you let it do in the lists it can reach, including changing or deleting to-dos. You're responsible for what your tools do in Wxnderlist.</li>
+      <li>We don't control those companies or their AI. We're not responsible for what they do with what you send them. Check what an AI made before you rely on it.</li>
+      <li>Links in your lists lead to other websites. We don't control those either.</li>
+    </ul>
+
+    <h2 id="rules">Rules for using Wxnderlist</h2>
+    <p>Don't use Wxnderlist to:</p>
+    <ul>
+      <li>break the law, or help someone else break it;</li>
+      <li>harass, threaten or abuse people, or spam them with invitations;</li>
+      <li>share content that sexually exploits children, or content you don't have the right to share;</li>
+      <li>spread malware, or run a public file-sharing service on top of it;</li>
+      <li>get into accounts, lists or data that aren't yours;</li>
+      <li>attack or overload the service, or get around its security (for example, with automated sign-up or sign-in attempts);</li>
+      <li>scrape it, or resell it as your own service.</li>
+    </ul>
+    <p>Using the API, <code>wx</code>, MCP and agents for your own lists is fine. That's what they're for. Just don't put so much load on the service that it slows down for everyone else.</p>
+    <p>If you break these rules, we may remove content, limit your account, or close it. We'll tell you first and give you a chance to download your data, unless it's urgent or the law or someone's safety stops us.</p>
+    <p>You also confirm that you're not in a country under a US government embargo, and not on a US government list of banned or restricted people. US law doesn't let us offer Wxnderlist there.</p>
+    <h3 id="report">Reporting and blocking</h3>
+    <ul>
+      <li>You can block anyone. Their invitations to lists and folders stop reaching you, and any invitations from them that are waiting are declined. We don't tell them. Unblock them in Settings whenever you like.</li>
+      <li>You can report an invitation, a comment or a person from the apps or the web, with a note if you want. A report sends us who reported, who was reported, and what was reported (the list or folder's name, or the comment). We use it only to look into the report.</li>
+      <li>Wxnderlist is free and run by volunteers, so reports are looked at on a best-effort basis, not within a set time. When something breaks these rules, we may remove it and limit or close the account.</li>
+    </ul>
+    <p>To report abuse, use Report in the apps or on the web, or email <a href="mailto:support@wxnderlist.app">support@wxnderlist.app</a>.</p>
+
+    <h2 id="free">Free, with an optional tip jar</h2>
+    <p>Wxnderlist is free to use. There are no ads and no paid plans.</p>
+    <p>If you want to say thanks, you can leave a tip. In the Mac and iPhone apps, you tip through Apple. On the web, you tip through Stripe. A tip is a gift:</p>
+    <ul>
+      <li>It doesn't buy anything or unlock any feature.</li>
+      <li>It doesn't change how we treat your account.</li>
+      <li>It doesn't promise that the service will keep running for any length of time.</li>
+    </ul>
+    <p>Apple's or Stripe's rules cover the payment and any refunds. Apart from that, tips can't be refunded, except where the law says they must be.</p>
+
+    <h2 id="changes-service">Changes, and if we shut down</h2>
+    <p>We'll keep improving Wxnderlist. That means features will change, and sometimes go away.</p>
+    <p>If we decide to shut down the hosted service, we'll do our best to tell you at least 90 days ahead, by email and in the app. That's a promise to try, not a guarantee: Wxnderlist is run by volunteers, and something could happen that stops it suddenly. Until then, you'll be able to download everything and move it to a server of your own.</p>
+
+    <h2 id="ending">Ending your account</h2>
+    <ul>
+      <li>You can stop using Wxnderlist and delete your account at any time, in the apps or on the web. The <a href="/privacy#delete">Privacy Policy</a> explains exactly what's deleted and what stays in lists you shared.</li>
+      <li>We can close your account if you seriously or repeatedly break these terms, or if the law requires it (see <a href="#rules">Rules</a>).</li>
+      <li>Some parts of these terms still apply after your account ends: <a href="#warranty">No promises it's perfect</a>, <a href="#liability">Limits on our responsibility</a> and <a href="#disputes">Disputes</a>.</li>
+    </ul>
+
+    <h2 id="apple">Apps from the App Store</h2>
+    <p>If you got Wxnderlist from Apple's App Store, these extra points apply:</p>
+    <ul>
+      <li>These terms are between you and us, not Apple. Apple isn't responsible for the app or its support.</li>
+      <li>Apple isn't responsible for any claims about the app. That includes claims that it breaks a law or someone else's rights.</li>
+      <li>If the app doesn't work as promised, you can tell Apple. Apple may refund what you paid for the app (which is nothing). Apple has no other duty to fix or replace it.</li>
+      <li>Apple and its subsidiaries can enforce these terms against you.</li>
+      <li>Apple's own standard license for App Store apps (the "Licensed Application End User License Agreement") also applies, and you must follow the App Store's rules.</li>
+    </ul>
+
+    <h2 id="ours">Our name and software</h2>
+    <p>The Wxnderlist name, icon and look belong to us. Don't use them in a way that makes people think you're us, or that we support something we don't.</p>
+    <p>Wxnderlist isn't connected to Wunderlist or its owners.</p>
+    <p>You may use our apps and service for yourself, under these terms. If you send us ideas or feedback, we may use them freely, without owing you anything.</p>
+
+    <h2 id="warranty">No promises it's perfect</h2>
+    <p>We work hard to keep Wxnderlist fast, safe and running. But we provide it "as is" and "as available". We can't promise it will always be available, free of bugs, or never lose data. As far as the law allows, we make no other promises about it (lawyers call these "warranties"). That includes any promise that it fits a particular purpose.</p>
+    <p>Keep your own backup of anything you can't afford to lose. The export in Settings makes that easy.</p>
+    <p>Don't rely on Wxnderlist alone for anything where a missed reminder could cause harm, like taking medicine.</p>
+
+    <h2 id="liability">Limits on our responsibility</h2>
+    <p>As far as the law allows:</p>
+    <ul>
+      <li>We're not responsible for indirect losses that come from Wxnderlist, like lost profits, lost data, or losses nobody could have foreseen.</li>
+      <li>Our total responsibility for anything to do with Wxnderlist is limited to US$50.</li>
+    </ul>
+    <p>Some places don't allow these limits, so they may not apply to you. Nothing in these terms takes away your rights as a consumer where you live, or limits responsibility that the law says can't be limited.</p>
+    <p>If someone makes a claim against us because you broke these terms or the law, you agree to cover our reasonable costs.</p>
+
+    <h2 id="disputes">Disputes</h2>
+    <p>If something's wrong, please email us first at <a href="mailto:support@wxnderlist.app">support@wxnderlist.app</a>. Most problems can be fixed that way.</p>
+    <p>The laws of the State of Virginia, USA, govern these terms. Disputes go to the courts in Virginia, unless the law where you live lets you go to your own local courts.</p>
+
+    <h2 id="changes">Changes to these terms</h2>
+    <p>We may update these terms. When we do, we'll change the date at the top. For big changes, we'll tell you by email or in the app before they take effect. If you keep using Wxnderlist after that, you're agreeing to the new terms. If you don't agree, you can download your data and delete your account.</p>
+    <p>A few last points:</p>
+    <ul>
+      <li>If a court finds part of these terms can't be enforced, the rest still applies.</li>
+      <li>If we don't enforce a part straight away, we can still enforce it later.</li>
+      <li>These terms and the Privacy Policy are the whole agreement between us about Wxnderlist.</li>
+    </ul>
+
+    <h2 id="contact">Contact</h2>
+    <p>Questions about these terms: <a href="mailto:support@wxnderlist.app">support@wxnderlist.app</a><br>
+      By post: Nathan Herald, 440 Monticello Ave Ste 1802, PMB 49240, Norfolk, VA 23510-2670, USA</p>
+  </main>
+  <footer>
+    <a href="/">Wxnderlist</a>
+    <a href="/support">Support</a>
+    <a href="/privacy">Privacy</a>
+    <a href="/terms" aria-current="page">Terms</a>
+  </footer>
+<!--/email_off-->
+</body>
+</html>

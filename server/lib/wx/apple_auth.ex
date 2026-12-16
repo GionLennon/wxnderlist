@@ -1,0 +1,161 @@
+defmodule Wx.AppleAuth do
+  @moduledoc """
+  Sign in with Apple for the native apps. The app gets an identity token (a
+  JWT signed by Apple) and sends it here; we check it against Apple's
+  published keys and trade it for a device token like any sign-in.
+
+  Checks: RS256 with a key from Apple's JWKS (by `kid`), issuer
+  `https://appleid.apple.com`, audience one of our bundle ids, not expired.
+  Native sign-in needs no client secret.
+
+  The web app and the Mac download use Apple's web sign-in instead
+  (`WxWeb.AppleWebController`; the Mac download can't use the built-in kind,
+  Apple allows it only in App Store apps). That needs a Services ID
+  (`APPLE_SERVICES_ID`). Its tokens carry the Services ID as their audience,
+  so it's accepted here too.
+  """
+
+  import Ecto.Query
+  alias Wx.{Accounts, Repo, User}
+
+  @issuer "https://appleid.apple.com"
+
+  def audiences do
+    # com.myobie.wxnderlist is the apps' older bundle ID.
+    Application.get_env(:wxnderlist, :apple_audiences, ["app.wxlist", "com.myobie.wxnderlist"]) ++
+      List.wrap(services_id())
+  end
+
+  @doc "The Services ID for Apple's web sign-in, or nil when this server doesn't offer it."
+  def services_id do
+    case Application.get_env(:wxnderlist, :apple_services_id) do
+      id when is_binary(id) and id != "" -> id
+      _ -> nil
+    end
+  end
+
+  @doc "Whether this server has Sign in with Apple at all: not a self-hosted one (Wx.SelfHosted)."
+  def on?, do: not Wx.SelfHosted.on?()
+
+  def web_on?, do: on?() and services_id() != nil
+
+  @off "This server doesn't have Sign in with Apple. Sign in with your email."
+  def off_message, do: @off
+
+  @doc """
+  What to tell someone whose identity token didn't pass `verify/1`, with the reason
+  (`bad_audience`, `expired`…), so a failure can be told apart without the server's logs.
+  """
+  def unchecked_message({:error, :off}), do: @off
+
+  def unchecked_message({:error, reason}) when is_atom(reason),
+    do: "Apple's sign-in couldn't be checked (#{reason}); try again."
+
+  def unchecked_message(_), do: "Apple's sign-in couldn't be checked; try again."
+
+  @doc """
+  The address in a token's claims, lowercased, or nil when there's none or Apple doesn't say
+  it's verified: otherwise anyone could claim someone's address through an Apple ID.
+  """
+  def verified_email(%{"email" => email} = claims) when is_binary(email),
+    do: if(claims["email_verified"] in [true, "true"], do: String.downcase(email))
+
+  def verified_email(_claims), do: nil
+
+  @doc """
+  Signs in (or up) with an identity token. Returns the same shape as an email sign-in:
+  `new_account` is true for a new account Apple gave no name for (its name is a guess).
+  `nonce:` (web sign-in) must match the token's nonce.
+  """
+  def sign_in(identity_token, opts \\ []) do
+    with {:ok, claims} <- verify(identity_token),
+         true <- (is_nil(opts[:nonce]) or claims["nonce"] == opts[:nonce]) || {:error, :bad_nonce} do
+      sub = claims["sub"]
+      email = verified_email(claims)
+
+      by_sub = Repo.one(from u in User, where: u.apple_sub == ^sub and is_nil(u.deleted_at))
+      by_email = email && Accounts.get_user_by_email(email)
+
+      {user, new?, guessed?} =
+        cond do
+          by_sub ->
+            {by_sub, false, false}
+
+          by_email && is_nil(by_email.deleted_at) ->
+            Repo.update_all(where(User, id: ^by_email.id), set: [apple_sub: sub])
+            {by_email, false, false}
+
+          email ->
+            given = blank(opts[:name])
+            {:ok, user} = Accounts.create_user(%{"email" => email, "name" => given || Wx.SignIn.guess_name(email)})
+            Repo.update_all(where(User, id: ^user.id), set: [apple_sub: sub])
+            {:ok, _} = Wx.SampleList.create(user)
+            {user, true, is_nil(given)}
+
+          true ->
+            {nil, false, false}
+        end
+
+      if user, do: Wx.Security.signed_in(user, opts[:device], "apple", new?)
+
+      if user,
+        do:
+          {:ok, %{user: user, token: Accounts.issue_token(user, opts[:device]), new_user: new?, new_account: guessed?}},
+        else: {:error, :no_email}
+    end
+  end
+
+  defp blank(nil), do: nil
+  defp blank(s), do: if(String.trim(s) == "", do: nil, else: String.trim(s))
+
+  @doc "Checks an Apple identity token. Returns its claims. `{:error, :off}` on a server without Sign in with Apple."
+  def verify(token, now \\ System.system_time(:second)) do
+    if on?(), do: check(token, now), else: {:error, :off}
+  end
+
+  defp check(token, now) do
+    with [h, p, s] <- String.split(token || "", "."),
+         {:ok, header} <- decode_json(h),
+         {:ok, claims} <- decode_json(p),
+         {:ok, signature} <- Base.url_decode64(s, padding: false),
+         "RS256" <- header["alg"] || {:error, :bad_alg},
+         {:ok, key} <- key_for(header["kid"]),
+         true <-
+           :public_key.verify("#{h}.#{p}", :sha256, signature, key) || {:error, :bad_signature},
+         true <- claims["iss"] == @issuer || {:error, :bad_issuer},
+         true <- audience_ok?(claims["aud"]) || {:error, :bad_audience},
+         true <- (is_integer(claims["exp"]) and claims["exp"] > now) || {:error, :expired},
+         true <- is_binary(claims["sub"]) || {:error, :no_subject} do
+      {:ok, claims}
+    else
+      {:error, _} = error -> error
+      _ -> {:error, :invalid}
+    end
+  end
+
+  defp audience_ok?(aud) when is_binary(aud), do: aud in audiences()
+  defp audience_ok?(aud) when is_list(aud), do: Enum.any?(aud, &(&1 in audiences()))
+  defp audience_ok?(_), do: false
+
+  defp decode_json(part) do
+    with {:ok, bin} <- Base.url_decode64(part, padding: false),
+         {:ok, map} <- Jason.decode(bin),
+         do: {:ok, map},
+         else: (_ -> {:error, :invalid})
+  end
+
+  # Apple's keys come from Wx.AppleKeys, kept fresh in the background: a sign-in
+  # never waits on Apple. A kid we don't have nudges it to fetch (Apple rotated them).
+  defp key_for(kid) do
+    case Enum.find(Wx.AppleKeys.keys(), &(&1["kid"] == kid)) do
+      %{"kty" => "RSA", "n" => n, "e" => e} ->
+        {:ok,
+         {:RSAPublicKey, :binary.decode_unsigned(Base.url_decode64!(n, padding: false)),
+          :binary.decode_unsigned(Base.url_decode64!(e, padding: false))}}
+
+      _ ->
+        Wx.AppleKeys.nudge()
+        {:error, :unknown_key}
+    end
+  end
+end

@@ -1,0 +1,102 @@
+// @-mention auto-complete for the comment field: the rules are WxCore's Mention.typing,
+// offers and complete (core/Sources/WxCore/Mention.swift), so a pick writes "@Whole Name ",
+// which is the mention a comment finds (Wx.Mention.in_comment).
+
+// The mention being typed at the caret: an "@" at a word's start, then up to 40 characters on the line.
+export function typing(text, caret) {
+  const chars = Array.from(text.slice(0, caret))
+  for (let i = chars.length - 1; i >= 0 && chars.length - i <= 41; i--) {
+    const c = chars[i]
+    if (c === "\n") return null
+    if (c === "@") {
+      if (i > 0 && /[\p{L}\p{N}]/u.test(chars[i - 1])) return null
+      return {start: chars.slice(0, i).join("").length, query: chars.slice(i + 1).join("")}
+    }
+  }
+  return null
+}
+
+// The names a query could be: a name it starts, or (no space yet) a name with a word it starts.
+export function offers(query, names) {
+  const q = query.toLowerCase()
+  return names.filter(name => {
+    const n = name.toLowerCase()
+    return n.startsWith(q) || (!q.includes(" ") && n.split(" ").some(w => w.startsWith(q)))
+  })
+}
+
+// The text with the mention typed replaced by "@Name ", and where the caret goes.
+export function complete(text, t, name) {
+  const end = t.start + 1 + t.query.length
+  const rest = text.slice(end)
+  const inserted = "@" + name + (rest.startsWith(" ") ? "" : " ")
+  return {text: text.slice(0, t.start) + inserted + rest, caret: t.start + inserted.length + (rest.startsWith(" ") ? 1 : 0)}
+}
+
+// Wires a textarea (data-mentions: the names, JSON; data-mention-owners: for an agent's name, whose
+// it is and what a screen reader says, Wx.MemberName) to its list (an element to fill).
+// Returns a keydown handler that takes Up, Down, Return, Tab and Esc while the list shows.
+export function attach(field, list) {
+  let shown = [], at = 0, t = null
+  const names = () => { try { return JSON.parse(field.dataset.mentions || "[]") } catch { return [] } }
+  const owners = () => { try { return JSON.parse(field.dataset.mentionOwners || "{}") } catch { return {} } }
+  // The focus stays in the field; `aria-activedescendant` says which name is chosen (a screen reader reads it).
+  const say = () => shown.length === 0 ? field.removeAttribute("aria-activedescendant") : field.setAttribute("aria-activedescendant", `${list.id}-${at}`)
+  const hide = () => { shown = []; list.hidden = true; list.replaceChildren(); say() }
+  const draw = () => {
+    const whose = owners()
+    list.replaceChildren(...shown.map((name, i) => {
+      const li = document.createElement("li")
+      li.textContent = name
+      // An agent: whose it is after its name, dimmer ("Claude for Wx" Ann).
+      const m = whose[name]
+      if (m && m.owner) {
+        const owner = document.createElement("span")
+        owner.className = "wx-owner"
+        owner.textContent = " " + m.owner
+        li.append(owner)
+      }
+      if (m && m.spoken) li.setAttribute("aria-label", m.spoken)
+      li.id = `${list.id}-${i}`
+      li.setAttribute("role", "option")
+      li.setAttribute("aria-selected", String(i === at))
+      li.className = i === at ? "wx-on" : ""
+      li.addEventListener("mousedown", e => { e.preventDefault(); pick(name) })
+      return li
+    }))
+    list.hidden = shown.length === 0
+    say()
+  }
+  const pick = name => {
+    const done = complete(field.value, t, name)
+    field.value = done.text
+    field.setSelectionRange(done.caret, done.caret)
+    hide()
+    field.dispatchEvent(new Event("input"))
+  }
+  const look = () => {
+    t = typing(field.value, field.selectionStart)
+    shown = t ? offers(t.query, names()).slice(0, 6) : []
+    at = 0
+    draw()
+  }
+  field.addEventListener("input", look)
+  field.addEventListener("click", look)
+  field.addEventListener("blur", hide)
+  return e => {
+    if (shown.length === 0) return false
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      at = (at + (e.key === "ArrowDown" ? 1 : shown.length - 1)) % shown.length
+      draw()
+    } else if ((e.key === "Enter" || e.key === "Tab") && !e.isComposing) {
+      pick(shown[at])
+    } else if (e.key === "Escape") {
+      hide()
+    } else {
+      return false
+    }
+    e.preventDefault()
+    e.stopPropagation()
+    return true
+  }
+}

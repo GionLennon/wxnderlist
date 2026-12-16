@@ -1,0 +1,419 @@
+#!/usr/bin/env python3
+"""The App Store screenshots of the iPhone and iPad app (the screens are SCREENS and SCREENS_IPAD below).
+
+Seeds a demo account (Robin Hale, with Sam Okafor and Lena Fischer sharing some
+lists) on this checkout's test server through the `wx` CLI, then launches the app
+on a simulator of each size with launch-time automation (ios/Wxnderlist/Automation.swift)
+and saves a screenshot of each screen once it has stopped changing.
+
+    bin/app-store-screenshots              seed, then every size
+    bin/app-store-screenshots seed         only seed (to look around in the app)
+    bin/app-store-screenshots shots 6.9    only take one size's shots (already seeded)
+
+Needs: bin/test-server start, make ios (a Debug build: a release ignores automation),
+bin/swift build --product wx. Writes .build/app-store-screenshots/<size>/NN-name.png (gitignored).
+The simulators are its own ("Wx Screens …"), made the first time; other sessions'
+simulators are never touched.
+"""
+import datetime, json, os, plistlib, select, subprocess, sys, time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+APP = os.path.join(ROOT, "ios/.build/Build/Products/Debug-iphonesimulator/Wxnderlist.app")
+WX = os.path.join(ROOT, "core/.build/debug/wx")
+SHOTS = os.path.join(ROOT, ".build/app-store-screenshots")
+RUNTIME_PLATFORM = "iOS"
+
+# Size name → (simulator name, device type, pixels it must produce).
+SIZES = {
+    "6.9": ("Wx Screens iPhone 6.9", "com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro-Max", (1320, 2868)),
+    "6.3": ("Wx Screens iPhone 6.3", "com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro", (1206, 2622)),
+    "ipad-13": ("Wx Screens iPad 13", "com.apple.CoreSimulator.SimDeviceType.iPad-Pro-13-inch-M5-12GB", (2064, 2752)),
+}
+
+ROBIN = ("robin@example.com", "Robin Hale")
+SAM = ("sam@example.com", "Sam Okafor")
+LENA = ("lena@example.com", "Lena Fischer")
+MIA = ("mia@example.com", "Mia Okafor")
+
+HOME, GROCERIES, TRIP, WORK, LAUNCH = "🏡 Home", "🛒 Groceries", "✈️ Lisbon in May", "💼 Work", "🚀 Website relaunch"
+
+# The screens, in the order the App Store shows them: (file name, route, theme).
+# Each launch opens the Work folder first (WX_ACTIONS open-folder): closed, its row's › stood
+# where the other rows have an emoji, and its two lists were hidden.
+SCREENS = [
+    ("01-lists", "home", "Classic"),
+    ("02-shared-list", f"list:{HOME}", "Classic"),
+    ("03-todo-page", "task:Repaint the hallway", "Classic"),
+    ("04-today", "smart:today", "Classic"),
+    ("05-trip", f"list:{TRIP}", "Mint"),
+    ("06-sharing", f"sharing:{HOME}", "Classic"),
+]
+# The iPad in portrait shows a list and the open to-do side by side (the sidebar folds away),
+# so its screens each open a to-do: a list alone would leave half the screen empty.
+SCREENS_IPAD = [
+    ("01-todo-page", "task:Repaint the hallway", "Classic"),
+    ("02-trip", "task:Book the flat in Alfama", "Mint"),
+    ("03-work", "task:Review the homepage copy", "Classic"),
+    # Over the to-do open beside the list (with none open, the empty detail's words peeked out at the sheet's edge).
+    ("04-sharing", f"sharing:{HOME}|Repaint the hallway", "Classic"),
+]
+
+
+PEOPLE = ["robin", "sam", "lena", "mia"]
+
+
+def run(*args, env=None, check=True):
+    r = subprocess.run(args, capture_output=True, text=True, env={**os.environ, **(env or {})})
+    if check and r.returncode != 0:
+        raise SystemExit(f"command failed: {' '.join(args)}\n{r.stdout}\n{r.stderr}")
+    return r.stdout
+
+
+def test_server(what):
+    return run(os.path.join(ROOT, "bin/test-server"), what).strip()
+
+
+SERVER = os.environ.get("WX_SERVER_URL") or test_server("url")
+CLI_HOME = os.path.join(test_server("out"), "app-store-cli")
+
+
+def wx(profile, *args):
+    return run(WX, *args, "-p", profile, env={"WX_HOME": CLI_HOME})
+
+
+def wxj(profile, *args):
+    return json.loads(wx(profile, *args, "--json") or "null")
+
+
+# ── The demo account ─────────────────────────────────────────────────────────
+
+def login(profile, who):
+    email, name = who
+    wx(profile, "login", "--dev", "--server", SERVER, "--email", email, "--name", name)
+    wx(profile, "me", "--name", name)
+
+
+def clear(profile):
+    """What an earlier run left: lists (deleted if theirs, left if not), folders, the Inbox's to-dos."""
+    me = wxj(profile, "me")["id"]
+    for l in wxj(profile, "lists") or []:
+        if l.get("is_inbox"):
+            continue
+        if l["created_by_id"] == me:
+            wx(profile, "list", "rm", l["id"], "--yes")
+        else:
+            wx(profile, "leave", l["id"])
+    # `wx folders` has no --json: each line starts with the folder's short id.
+    for line in wx(profile, "folders").splitlines():
+        if line.strip():
+            wx(profile, "folder", "rm", line.split()[0])
+    ids = [t["id"] for t in wxj(profile, "tasks", "Inbox", "--all") or []]
+    if ids:
+        wx(profile, "rm", *ids)
+
+
+def share(lst, who, profile):
+    out = wx("robin", "share", lst, who[0])
+    membership = out.strip().split("membership ")[-1].rstrip(")")
+    wx(profile, "accept", membership)
+
+
+def add(lst, title, *flags, by="robin"):
+    wx(by, "add", lst, title, "--literal", *flags)
+
+
+def seed():
+    login("robin", ROBIN)
+    login("sam", SAM)
+    login("lena", LENA)
+    login("mia", MIA)
+    for p in PEOPLE:
+        clear(p)
+        # New to-dos at the end, so each list reads in the order it's written here.
+        wx(p, "set", "new_todo_position", "bottom")
+    for key, value in [("theme", "Classic"), ("appearance", "light"),
+                       ("smart_list.today", "show"), ("smart_list.starred", "show"),
+                       ("smart_list.assigned", "auto"), ("smart_list.tomorrow", "auto"),
+                       ("smart_list.all", "hide"), ("smart_list.completed", "hide"),
+                       ("sounds", "false")]:
+        wx("robin", "set", key, value)
+
+    # Inbox: what came to mind.
+    add("Inbox", "Call the dentist about Thursday", "--due", "today")
+    add("Inbox", "Return the library books", "--due", str(datetime.date.today() - datetime.timedelta(days=1)))
+    add("Inbox", "Renew passport", "--star")
+    add("Inbox", "Birthday present for Mum", "--due", "fri")
+
+    # Home, shared with Sam.
+    wx("robin", "list", "add", HOME)
+    share(HOME, SAM, "sam")
+    share(HOME, MIA, "mia")
+    add(HOME, "Repaint the hallway", "--star", "--due", "sat")
+    add(HOME, "Book the boiler service", "--due", "today")
+    add(HOME, "Fix the kitchen tap", "--due", "tomorrow", "--assign", SAM[0])
+    add(HOME, "Take the recycling out", "--due", "today")
+    wx("robin", "edit", "Take the recycling out", "--repeat", "week")
+    add(HOME, "Order new curtains for the bedroom")
+    add(HOME, "Clear the gutters before winter", "--assign", SAM[0])
+    add(HOME, "Water the plants", "--due", "today", by="mia")
+    add(HOME, "Bleed the radiators")
+    add(HOME, "Get a spare key cut for the neighbours", by="mia")
+    add(HOME, "Plant the tulip bulbs")
+    wx("robin", "page", "write", "Repaint the hallway", "--text",
+       "Colour: warm white, eggshell finish. Two coats on the long wall, one on the ceiling.\n"
+       "The tin says 12 m² per litre, so two 2.5 litre tins should do it.\n"
+       "[x] Pick up paint samples\n[x] Choose the colour\n[ ] Buy brushes, rollers and tape\n"
+       "[ ] Move the bookshelf into the study\n[ ] First coat\n[ ] Second coat")
+    wx("sam", "comment", "add", "Repaint the hallway", "I can do the ceiling on Saturday morning if you take the walls.")
+    wx("robin", "comment", "add", "Repaint the hallway", "Deal. I'll get the tape and dust sheets on Friday.")
+    wx("sam", "comment", "add", "Repaint the hallway", "Perfect. Coffee's on me 🙂")
+    wx("robin", "complete", "Plant the tulip bulbs")
+
+    # Groceries, shared with Sam.
+    wx("robin", "list", "add", GROCERIES)
+    share(GROCERIES, SAM, "sam")
+    share(GROCERIES, MIA, "mia")
+    for title in ["Oat milk", "Sourdough", "Lemons", "Fresh basil", "Parmesan", "Coffee beans", "Eggs", "Tomatoes"]:
+        add(GROCERIES, title, by="sam" if title in ("Parmesan", "Coffee beans") else "robin")
+    wx("robin", "complete", "Eggs")
+    wx("sam", "complete", "Tomatoes")
+
+    # The trip, shared with Sam.
+    wx("robin", "list", "add", TRIP)
+    share(TRIP, SAM, "sam")
+    add(TRIP, "Book flights")
+    add(TRIP, "Book the flat in Alfama", "--star")
+    add(TRIP, "Check passports are still valid", "--due", "mon")
+    add(TRIP, "Day trip to Sintra", by="sam")
+    add(TRIP, "Tram 28 early, before the crowds", by="sam")
+    add(TRIP, "Pastéis de nata in Belém")
+    add(TRIP, "Dinner table for Friday night", "--assign", SAM[0])
+    add(TRIP, "Buy travel adapters")
+    wx("robin", "page", "write", "Book the flat in Alfama", "--text",
+       "Two bedrooms, near a tram stop, with a balcony if we can.\n[x] Shortlist three places\n[ ] Ask about late check-in\n[ ] Pay the deposit")
+    wx("sam", "comment", "add", "Book the flat in Alfama", "The second one has the best view, I think.")
+    wx("robin", "complete", "Book flights")
+
+    # Work, in a folder: the relaunch is shared with Lena.
+    wx("robin", "folder", "add", "Work")
+    wx("robin", "list", "add", WORK, "--folder", "Work")
+    add(WORK, "Send November invoices", "--due", "today", "--star")
+    add(WORK, "Prepare slides for Monday's demo", "--due", "mon")
+    add(WORK, "Expenses from the Berlin trip")
+    add(WORK, "Call the accountant", "--due", "today")
+    add(WORK, "Reply to Jo about the contract")
+    wx("robin", "list", "add", LAUNCH, "--folder", "Work")
+    share(LAUNCH, LENA, "lena")
+    add(LAUNCH, "Write the launch announcement", "--due", "today", "--star")
+    add(LAUNCH, "Review the homepage copy", "--assign", LENA[0], "--due", "tomorrow")
+    add(LAUNCH, "Fix the broken sign-up link", by="lena")
+    add(LAUNCH, "New screenshots for the pricing page", "--assign", LENA[0])
+    add(LAUNCH, "Check the site on a phone")
+    wx("lena", "comment", "add", "Review the homepage copy", "First pass done. Two small questions on the pricing section.")
+
+    # Reading, on its own.
+    wx("robin", "list", "add", "📚 Reading")
+    for title in ["The Remains of the Day", "Braiding Sweetgrass", "A Gentleman in Moscow", "Piranesi"]:
+        add("📚 Reading", title)
+    wx("robin", "complete", "Piranesi")
+    for p in PEOPLE:
+        wx(p, "sync")
+
+
+# ── The simulators and the shots ─────────────────────────────────────────────
+
+def simctl(*args):
+    return subprocess.run(["xcrun", "simctl", *args], capture_output=True, text=True).stdout
+
+
+def simulator(size):
+    name, device_type, _ = SIZES[size]
+    devices = json.loads(simctl("list", "devices", "available", "--json"))["devices"]
+    for runtime, list_ in devices.items():
+        for d in list_:
+            if d["name"] == name:
+                udid = d["udid"]
+                break
+        else:
+            continue
+        break
+    else:
+        runtimes = json.loads(simctl("list", "runtimes", "available", "--json"))["runtimes"]
+        ios = [r for r in runtimes if r.get("platform") == RUNTIME_PLATFORM and any(t["identifier"] == device_type for t in r.get("supportedDeviceTypes", []))]
+        newest = max(ios, key=lambda r: [int(x) for x in r["version"].split(".")])
+        udid = simctl("create", name, device_type, newest["identifier"]).strip()
+    simctl("boot", udid)
+    simctl("bootstatus", udid, "-b")
+    if size.startswith("ipad") and full_screen_apps(udid):
+        # SpringBoard reads the mode when it starts.
+        simctl("shutdown", udid)
+        simctl("boot", udid)
+        simctl("bootstatus", udid, "-b")
+    return udid
+
+
+def full_screen_apps(udid):
+    """An iPad in Settings ▸ Multitasking & Gestures ▸ Full Screen Apps, as most people's are (the
+    simulator starts in Windowed Apps, which draws a window's resize handle in the bottom-right
+    corner of every screen). The keys Settings writes for it. True when it changed something."""
+    changed = False
+    for key in ["SBMedusaMultitaskingEnabled", "SBChamoisWindowingEnabled"]:
+        now = subprocess.run(["xcrun", "simctl", "spawn", udid, "defaults", "read", "com.apple.springboard", key], capture_output=True, text=True)
+        if now.returncode != 0 or now.stdout.strip() != "0":
+            simctl("spawn", udid, "defaults", "write", "com.apple.springboard", key, "-bool", "false")
+            changed = True
+    return changed
+
+
+def watch_for(path, timeout):
+    folder = os.path.dirname(path)
+    os.makedirs(folder, exist_ok=True)
+    fd = os.open(folder, os.O_RDONLY)
+    kq = select.kqueue()
+    try:
+        kq.control([select.kevent(fd, select.KQ_FILTER_VNODE, select.KQ_EV_ADD | select.KQ_EV_CLEAR, select.KQ_NOTE_WRITE)], 0)
+        deadline = time.time() + timeout
+        while not os.path.exists(path):
+            left = deadline - time.time()
+            if left <= 0:
+                return False
+            kq.control(None, 1, left)
+        return True
+    finally:
+        kq.close()
+        os.close(fd)
+
+
+def screenshot_when_still(sim, path, most=15):
+    """The screen once two screenshots in a row are the same (the app's drawn; the system's glass has settled)."""
+    previous = path + ".previous.png"
+    simctl("io", sim, "screenshot", previous)
+    for _ in range(most):
+        time.sleep(0.4)
+        simctl("io", sim, "screenshot", path)
+        if open(path, "rb").read() == open(previous, "rb").read():
+            os.remove(previous)
+            return
+        os.replace(path, previous)
+    os.replace(previous, path)
+    print(f"  (the screen kept changing: kept the last one, {path})")
+
+
+def fill_black_corners(png):
+    """The simulator draws a 3×3 black dot in a corner of some screens (springboard too): paint
+    each such corner with the colour just inside it."""
+    import struct
+    bmp = png[:-4] + ".tmp.bmp"
+    run("sips", "-s", "format", "bmp", png, "--out", bmp)
+    d = bytearray(open(bmp, "rb").read())
+    off, = struct.unpack_from("<I", d, 10)
+    w, h = struct.unpack_from("<ii", d, 18)
+    bpp, = struct.unpack_from("<H", d, 28)
+    n, stride, rows = bpp // 8, ((w * bpp + 31) // 32) * 4, abs(h)
+    def at(x, y):
+        return off + ((rows - 1 - y) if h > 0 else y) * stride + x * n
+    changed = False
+    for cx, cy, dx, dy in [(0, 0, 1, 1), (w - 1, 0, -1, 1), (0, rows - 1, 1, -1), (w - 1, rows - 1, -1, -1)]:
+        block = [(cx + dx * i, cy + dy * j) for i in range(3) for j in range(3)]
+        inside = d[at(cx + dx * 6, cy + dy * 6):at(cx + dx * 6, cy + dy * 6) + 3]
+        if all(d[at(x, y):at(x, y) + 3] == b"\0\0\0" for x, y in block) and inside != b"\0\0\0":
+            for i in range(5):
+                for j in range(5):
+                    k = at(cx + dx * i, cy + dy * j)
+                    d[k:k + 3] = inside
+            changed = True
+    if changed:
+        open(bmp, "wb").write(d)
+        run("sips", "-s", "format", "png", bmp, "--out", png)
+    os.remove(bmp)
+
+
+def no_alpha(png):
+    """App Store Connect refuses screenshots with an alpha channel: flatten to RGB."""
+    if b"IHDR" in open(png, "rb").read(64):
+        data = open(png, "rb").read(64)
+        colour_type = data[data.index(b"IHDR") + 13]
+        if colour_type in (4, 6):  # grey+alpha, RGBA
+            jpg = png[:-4] + ".tmp.jpg"
+            run("sips", "-s", "format", "jpeg", "-s", "formatOptions", "best", png, "--out", jpg)
+            run("sips", "-s", "format", "png", jpg, "--out", png)
+            os.remove(jpg)
+
+
+def shots(size, screens=None, out=None, appearance="light"):
+    """`screens`, `out` and `appearance`: other pictures in the same way (bin/site-screenshots'
+    Agents screen, and its dark pass: the simulator in dark, with the account set to dark by the caller)."""
+    with open(os.path.join(APP, "Info.plist"), "rb") as f:
+        bundle = plistlib.load(f)["CFBundleIdentifier"]
+    sim = simulator(size)
+    out = out or os.path.join(SHOTS, size)
+    os.makedirs(out, exist_ok=True)
+    simctl("ui", sim, "appearance", appearance)
+    simctl("status_bar", sim, "override", "--time", "9:41", "--batteryState", "charged", "--batteryLevel", "100",
+           "--wifiBars", "3", "--cellularMode", "active", "--cellularBars", "4", "--dataNetwork", "wifi", "--operatorName", "")
+    # A clean install each time: nothing from another account or an earlier build.
+    simctl("uninstall", sim, bundle)
+    simctl("install", sim, APP)
+    try:
+        theme = None
+        for name, route, screen_theme in screens or (SCREENS_IPAD if size.startswith("ipad") else SCREENS):
+            if screen_theme != theme:
+                wx("robin", "set", "theme", screen_theme)
+                theme = screen_theme
+            simctl("terminate", sim, bundle)
+            # The data container is made (and moved) by the first launch: ask for it each time.
+            data = simctl("get_app_container", sim, bundle, "data").strip()
+            if data:
+                for leftover in ["automation-drawn", "automation-report.json"]:
+                    if os.path.exists(os.path.join(data, "Documents", leftover)):
+                        os.remove(os.path.join(data, "Documents", leftover))
+            env = {"SIMCTL_CHILD_WX_SERVER_URL": SERVER, "SIMCTL_CHILD_WX_SIGN_IN_EMAIL": ROBIN[0],
+                   "SIMCTL_CHILD_WX_SIGN_IN_NAME": ROBIN[1], "SIMCTL_CHILD_WX_ROUTE": route,
+                   "SIMCTL_CHILD_WX_ACTIONS": "open-folder:Work; wait:2500", "SIMCTL_CHILD_WX_NO_ANIMATIONS": "1"}
+            # Right after a simulator's first boot, a launch can be dropped without a word: launch again.
+            for attempt in range(3):
+                launched = subprocess.run(["xcrun", "simctl", "launch", sim, bundle], capture_output=True, text=True, env={**os.environ, **env})
+                drawn = os.path.join(simctl("get_app_container", sim, bundle, "data").strip(), "Documents", "automation-drawn")
+                if launched.returncode == 0 and watch_for(drawn, 90):
+                    break
+                print(f"  {name}: no app drawn after launching ({launched.stderr.strip() or 'no error'}); again")
+                simctl("terminate", sim, bundle)
+            else:
+                raise SystemExit(f"{size} {name}: the app never said it had drawn {route}")
+            path = os.path.join(out, f"{name}.png")
+            screenshot_when_still(sim, path)
+            fill_black_corners(path)
+            no_alpha(path)
+            w, h = (int(x) for x in run("sips", "-g", "pixelWidth", "-g", "pixelHeight", path).split()[-3::2])
+            expected = SIZES[size][2]
+            if (w, h) != expected:
+                raise SystemExit(f"{path} is {w}×{h}, not {expected[0]}×{expected[1]}")
+            print(f"  {size}/{name}.png")
+    finally:
+        if theme != "Classic":
+            wx("robin", "set", "theme", "Classic")
+        simctl("terminate", sim, bundle)
+        simctl("status_bar", sim, "clear")
+        simctl("ui", sim, "appearance", "light")
+
+
+def main():
+    sys.stdout.reconfigure(line_buffering=True)
+    args = sys.argv[1:]
+    if not os.path.exists(APP):
+        raise SystemExit(f"no app at {APP}: run make ios first")
+    if not os.path.exists(WX):
+        raise SystemExit("no wx CLI: bin/swift build --product wx")
+    if not args or args[0] == "seed":
+        print(f"seeding the demo account on {SERVER}")
+        seed()
+        if args:
+            return
+    sizes = args[1:] if args and args[0] == "shots" and len(args) > 1 else list(SIZES)
+    for size in sizes:
+        print(f"{size}:")
+        shots(size)
+
+
+if __name__ == "__main__":
+    main()

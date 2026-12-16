@@ -1,0 +1,155 @@
+#!/usr/bin/env bash
+# Ours: releases Wxnderlist's own builds; read it for how, change the names for
+# yours (the names are at the top of the code, below these comments).
+#
+# Builds the iPhone app for TestFlight: a Release archive exported for App Store Connect as a signed .ipa.
+#   bin/ios-release            archive and export into ios/.release/<version>-<build>/
+#   bin/ios-release --upload   the same, then upload it (the release user's apple-upload; it holds the key),
+#                              wait for Apple to process it, and add it to the TestFlight group ($TESTFLIGHT_GROUP below)
+#     --notes "…"              its "What to Test" (or --notes-file FILE)
+#     --group NAME             another group; --no-group to only upload
+#   bin/ios-release --add-to-group BUILD [--notes …] [--group …]   only that last step, for a build already uploaded
+# The build number is the time (YYYYMMDDHHMM), so each upload is newer than the last. Release builds
+# start on the hosted server (WX_SERVER_URL is empty). The App Store Connect key belongs to the
+# `release` user (/usr/local/libexec/apple-upload and apple-testflight-group,
+# set up like bin/release-helpers/r2-upload, docs/mac-updates.md); nobody else reads it. Output goes to logs in
+# the release folder.
+set -uo pipefail
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+# Ours: change these for your own releases.
+TESTFLIGHT_GROUP=Friends                  # the TestFlight group a build is added to
+RELEASE_USER=release                      # the account that holds the App Store Connect key
+HELPERS=/usr/local/libexec                # its apple-upload and apple-testflight-group
+DROP=/Users/Shared/apple-release          # where we hand the .ipa to RELEASE_USER
+
+upload=no group=$TESTFLIGHT_GROUP notes="" only_group=""
+usage() { sed -n '5,11p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --upload) upload=yes ;;
+    --group) [[ $# -ge 2 ]] || usage; group="$2"; shift ;;
+    --no-group) group="" ;;
+    --notes) [[ $# -ge 2 ]] || usage; notes="$2"; shift ;;
+    --notes-file) [[ $# -ge 2 && -f "$2" ]] || usage; notes="$(cat "$2")"; shift ;;
+    --add-to-group) [[ $# -ge 2 ]] || usage; only_group="$2"; shift ;;
+    *) usage ;;
+  esac
+  shift
+done
+
+# The bundle id from the signing settings (Signing.local.xcconfig overrides Signing.xcconfig), never hard-coded.
+setting() {
+  local v=""
+  [[ -f "$root/Signing.local.xcconfig" ]] && v="$(sed -n "s/^$1 *= *//p" "$root/Signing.local.xcconfig" | head -1)"
+  [[ -n "$v" ]] || v="$(sed -n "s/^$1 *= *//p" "$root/Signing.xcconfig" | head -1)"
+  echo "$v"
+}
+# A release is signed by a real team as real bundle IDs: never Signing.xcconfig's placeholders
+# (no team, com.example.…) or the example file's, so nobody uploads one by accident.
+"$root/bin/link-signing"
+team="$(setting DEVELOPMENT_TEAM)"
+bundle="$(setting WX_BUNDLE_ID)"
+if [[ -z "$team" || "$team" == ABCDE12345 || "$bundle" == com.example.* || "$bundle" == com.yourname.* ]]; then
+  echo "No Apple team and bundle ID of your own (team \"$team\", bundle ID \"$bundle\"): set them in Signing.local.xcconfig (docs/developing.md, \"Your own bundle IDs\") first." >&2
+  exit 1
+fi
+version="${WX_IOS_VERSION:-$(sed -n 's/^ *MARKETING_VERSION: *"\{0,1\}\([0-9.]*\)"\{0,1\}/\1/p' "$root/ios/project.yml" | head -1)}"
+
+# Adds a processed build to the TestFlight group, with What to Test (waits for processing, up to an hour).
+add_to_group() {
+  local helper=$HELPERS/apple-testflight-group
+  [[ -x "$helper" ]] && sudo -n -l 2>/dev/null | grep -q "$helper" || {
+    echo "Not added to $group: $helper isn't set up for you (see the comments at the top of bin/ios-release)." >&2
+    return 1; }
+  # Just after processing, Apple can answer that the build doesn't exist when it's added to a
+  # group: try again, 3 times.
+  local try
+  for try in 1 2 3 4; do
+    printf '%s' "$notes" | sudo -n -u "$RELEASE_USER" "$helper" "$1" "$2" "$3" "$group" && return 0
+    [[ $try == 4 ]] || { echo "Trying again in 3 minutes."; sleep 180; }
+  done
+  return 1
+}
+if [[ -n "$only_group" ]]; then
+  [[ -n "$group" ]] || usage
+  add_to_group "$bundle" "$version" "$only_group"; exit $?
+fi
+
+build="$(date -u +%Y%m%d%H%M)"
+out="$root/ios/.release/$version-$build"
+dd="$root/ios/.build-release"
+archive="$out/Wxnderlist.xcarchive"
+mkdir -p "$out"
+commit="$(git -C "$root" rev-parse --short HEAD)"
+git -C "$root" diff --quiet HEAD -- ios core ':!core/Package.resolved' || commit="$commit+changes"
+echo "Wxnderlist $version ($build) for iOS from $commit"
+
+die() { echo "$1" >&2; [[ -n "${2:-}" ]] && { grep -E "error:|failed|FAILED" "$2" | sort -u | head -30 >&2; echo "log: $2" >&2; }; exit 1; }
+
+# Xcode drops the Mac app's own packages (Sparkle) from the Swift package's lock file: put it back after.
+cp "$root/core/Package.resolved" "$out/Package.resolved"
+trap 'cp "$out/Package.resolved" "$root/core/Package.resolved"' EXIT
+
+(cd "$root/ios" && xcodegen generate > "$out/xcodegen.log" 2>&1) || die "xcodegen failed." "$out/xcodegen.log"
+
+# The archive goes to our own folder, never Xcode's Archives location (which may be on an external drive).
+# Xcode still lists that location after archiving, and an external drive this process can't open (a
+# removable-volume permission waiting on a locked screen) hangs it: so point that at our folder too.
+cd "$root/ios"
+xcodebuild -project WxnderlistiOS.xcodeproj -scheme Wxnderlist -configuration Release \
+  -destination "generic/platform=iOS" -derivedDataPath "$dd" -archivePath "$archive" \
+  -allowProvisioningUpdates DEVELOPMENT_TEAM="$team" CODE_SIGN_STYLE=Automatic \
+  -IDECustomDistributionArchivesLocation="$out" \
+  MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="$build" \
+  archive > "$out/archive.log" 2>&1 || die "The archive failed." "$out/archive.log"
+
+info="$archive/Products/Applications/Wxnderlist.app/Info.plist"
+[[ -f "$info" ]] || info="$(find "$archive/Products/Applications" -maxdepth 2 -name Info.plist | head -1)"
+[[ "$(plutil -extract CFBundleVersion raw -o - "$info")" == "$build" ]] || die "The archive's build number is not $build (see $info)."
+[[ "$(plutil -extract CFBundleShortVersionString raw -o - "$info")" == "$version" ]] || die "The archive's version is not $version (see $info)."
+bundle="$(plutil -extract CFBundleIdentifier raw -o - "$info")"
+
+# What's inside: the app and its extensions as Apple wants them, and nothing only development has.
+app="$(dirname "$info")"
+wrong="$("$root/bin/release-helpers/ios-app-check" "$app")" || die "Not fit to release:
+$wrong"
+
+# Export rather than upload: the upload needs the App Store Connect key, which only the release user reads.
+cat > "$out/export.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>method</key><string>app-store-connect</string>
+    <key>destination</key><string>export</string>
+    <key>signingStyle</key><string>automatic</string>
+    <key>manageAppVersionAndBuildNumber</key><false/>
+    <key>uploadSymbols</key><true/>
+</dict>
+</plist>
+PLIST
+# The system's rsync first: exporting an iOS app copies with it, and Homebrew's newer one fails with "Copy failed".
+env PATH="/usr/bin:/bin:/usr/sbin:/sbin:$PATH" xcodebuild -exportArchive -archivePath "$archive" -IDECustomDistributionArchivesLocation="$out" \
+  -exportPath "$out/export" -exportOptionsPlist "$out/export.plist" -allowProvisioningUpdates \
+  > "$out/export.log" 2>&1 || die "The export failed." "$out/export.log"
+
+ipa="$(find "$out/export" -maxdepth 1 -name "*.ipa" | head -1)"
+[[ -n "$ipa" ]] || die "The export finished without an .ipa in $out/export."
+echo "ipa: $ipa"
+
+[[ "$upload" == yes ]] || { echo "Not uploaded (pass --upload)."; exit 0; }
+
+# The upload command takes a file only from the drop folder, and must answer with a Delivery UUID.
+dropped="$DROP/Wxnderlist-$version-$build.ipa"
+cp "$ipa" "$dropped"
+# Through a pipe: the release user can't open our files by path.
+sudo -n -u "$RELEASE_USER" "$HELPERS/apple-upload" "$dropped" 2>&1 | cat > "$out/upload.log"
+[[ ${PIPESTATUS[0]} == 0 ]] || die "The upload failed." "$out/upload.log"
+delivery="$(grep -Eio 'Delivery UUID: *[0-9a-f-]+' "$out/upload.log" | head -1 | sed -E 's/.*: *//')"
+[[ -n "$delivery" ]] || die "The upload finished without a Delivery UUID, so it can't be confirmed." "$out/upload.log"
+echo "Uploaded Wxnderlist $version ($build): Delivery UUID $delivery"
+echo "It shows in App Store Connect › TestFlight after Apple processes it (usually 5–30 minutes)."
+if [[ -n "$group" ]]; then
+  add_to_group "$bundle" "$version" "$build" || die "Uploaded, but not added to $group: bin/ios-release --add-to-group $build"
+fi

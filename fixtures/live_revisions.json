@@ -1,0 +1,147 @@
+{
+  "about": "Live updates and the walk (docs/architecture.md, Live updates). Each case: what the device holds (type id -> revision; absent means not held), rows with local changes, the message (objects and revisions), and the plan: apply (which objects to store, which revisions to set) or walk. The server's side (which revisions each person gets) is server/test/wx/api/live_revisions_test.exs.",
+  "root": "R",
+  "cases": [
+    {
+      "name": "the only change since: apply, no walk",
+      "held": {"root R": 10, "user U": 4, "list_membership M": 7, "list L": 20, "task T": 3},
+      "objects": [{"type": "task", "id": "T", "revision": 4, "title": "Rye"}],
+      "revisions": [["root", "R", 11], ["user", "U", 5], ["list_membership", "M", 8], ["list", "L", 21], ["task", "T", 4]],
+      "plan": "apply", "store": [0],
+      "set": {"root R": 11, "user U": 5, "list_membership M": 8, "list L": 21, "task T": 4}
+    },
+    {
+      "name": "missed one: the list and root are two ahead, walk and store nothing",
+      "held": {"root R": 10, "user U": 4, "list_membership M": 7, "list L": 20, "task T": 3, "task T2": 1},
+      "objects": [{"type": "task", "id": "T", "revision": 4, "title": "Rye"}],
+      "revisions": [["root", "R", 12], ["user", "U", 6], ["list_membership", "M", 9], ["list", "L", 22], ["task", "T", 4]],
+      "plan": "walk"
+    },
+    {
+      "name": "missed one in another list: only the root shows it, walk",
+      "held": {"root R": 10, "user U": 4, "list_membership M": 7, "list L": 20, "task T": 3},
+      "objects": [{"type": "task", "id": "T", "revision": 4}],
+      "revisions": [["root", "R", 12], ["user", "U", 6], ["list_membership", "M", 8], ["list", "L", 21], ["task", "T", 4]],
+      "plan": "walk"
+    },
+    {
+      "name": "out of order, the later one first: it walks",
+      "held": {"root R": 10, "user U": 4, "list_membership M": 7, "list L": 20, "task T": 3, "task T2": 5},
+      "objects": [{"type": "task", "id": "T2", "revision": 6}],
+      "revisions": [["root", "R", 12], ["user", "U", 6], ["list_membership", "M", 9], ["list", "L", 22], ["task", "T2", 6]],
+      "plan": "walk"
+    },
+    {
+      "name": "out of order, the earlier one after the walk: already newer, nothing to do",
+      "held": {"root R": 12, "user U": 6, "list_membership M": 9, "list L": 22, "task T": 4, "task T2": 6},
+      "objects": [{"type": "task", "id": "T", "revision": 4}],
+      "revisions": [["root", "R", 11], ["user", "U", 5], ["list_membership", "M", 8], ["list", "L", 21], ["task", "T", 4]],
+      "plan": "apply", "store": [], "set": {}
+    },
+    {
+      "name": "my own change coming back: the reply stored the to-do, the path is one behind",
+      "held": {"root R": 10, "user U": 4, "list_membership M": 7, "list L": 20, "task T": 4},
+      "objects": [{"type": "task", "id": "T", "revision": 4}],
+      "revisions": [["root", "R", 11], ["user", "U", 5], ["list_membership", "M", 8], ["list", "L", 21], ["task", "T", 4]],
+      "plan": "apply", "store": [], "set": {"root R": 11, "user U": 5, "list_membership M": 8, "list L": 21}
+    },
+    {
+      "name": "a new to-do: not held and not bumped, stored at its first revision",
+      "held": {"root R": 10, "user U": 4, "list_membership M": 7, "list L": 20},
+      "objects": [{"type": "task", "id": "NEW", "revision": 1, "title": "Bread"}],
+      "revisions": [["root", "R", 11], ["user", "U", 5], ["list_membership", "M", 8], ["list", "L", 21]],
+      "plan": "apply", "store": [0], "set": {"root R": 11, "user U": 5, "list_membership M": 8, "list L": 21}
+    },
+    {
+      "name": "my own new to-do coming back: the reply stored it at 1 already, nothing to store",
+      "held": {"root R": 10, "user U": 4, "list_membership M": 7, "list L": 20, "task NEW": 1},
+      "objects": [{"type": "task", "id": "NEW", "revision": 1, "title": "Bread"}],
+      "revisions": [["root", "R", 11], ["user", "U", 5], ["list_membership", "M", 8], ["list", "L", 21]],
+      "plan": "apply", "store": [], "set": {"root R": 11, "user U": 5, "list_membership M": 8, "list L": 21}
+    },
+    {
+      "name": "a list I don't hold yet (just shared with me): walk",
+      "held": {"root R": 10, "user U": 4},
+      "objects": [{"type": "task", "id": "T", "revision": 4}],
+      "revisions": [["root", "R", 11], ["user", "U", 5], ["list_membership", "M", 8], ["list", "L", 21], ["task", "T", 4]],
+      "plan": "walk"
+    },
+    {
+      "name": "a row I hold behind the object, changed without a bump: walk",
+      "held": {"root R": 10, "user U": 4, "list_membership M": 7, "list L": 20, "task T": 3},
+      "objects": [{"type": "task", "id": "T", "revision": 5}],
+      "revisions": [["root", "R", 11], ["user", "U", 5], ["list_membership", "M", 8], ["list", "L", 21]],
+      "plan": "walk"
+    },
+    {
+      "name": "the object's revision isn't the bumped one: walk",
+      "held": {"root R": 10, "user U": 4, "list_membership M": 7, "list L": 20, "task T": 3},
+      "objects": [{"type": "task", "id": "T", "revision": 3}],
+      "revisions": [["root", "R", 11], ["user", "U", 5], ["list_membership", "M", 8], ["list", "L", 21], ["task", "T", 4]],
+      "plan": "walk"
+    },
+    {
+      "name": "the path marked wet (-1) by an earlier update: walk",
+      "held": {"root R": -1, "user U": 4, "list_membership M": -1, "list L": -1, "task T": 3},
+      "objects": [{"type": "task", "id": "T", "revision": 4}],
+      "revisions": [["root", "R", 11], ["user", "U", 5], ["list_membership", "M", 8], ["list", "L", 21], ["task", "T", 4]],
+      "plan": "walk"
+    },
+    {
+      "name": "local changes waiting on the to-do: walk (applying would skip the merge)",
+      "held": {"root R": 10, "user U": 4, "list_membership M": 7, "list L": 20, "task T": 3},
+      "pending": ["task T"],
+      "objects": [{"type": "task", "id": "T", "revision": 4}],
+      "revisions": [["root", "R", 11], ["user", "U", 5], ["list_membership", "M", 8], ["list", "L", 21], ["task", "T", 4]],
+      "plan": "walk"
+    },
+    {
+      "name": "no revisions (an older server): walk",
+      "held": {"root R": 10},
+      "objects": [{"type": "task", "id": "T", "revision": 4}],
+      "plan": "walk"
+    },
+    {
+      "name": "revisions without my root: walk",
+      "held": {"root R": 10, "list L": 20},
+      "objects": [],
+      "revisions": [["list", "L", 21]],
+      "plan": "walk"
+    },
+    {
+      "name": "a membership changed: walk",
+      "held": {"root R": 10, "user U": 4, "list_membership M": 7, "list L": 20},
+      "objects": [{"type": "list_membership", "id": "M2", "revision": 1}],
+      "revisions": [["root", "R", 11], ["user", "U", 5], ["list_membership", "M", 8], ["list", "L", 21]],
+      "plan": "walk"
+    },
+    {
+      "name": "a to-do deleted: walk",
+      "held": {"root R": 10, "user U": 4, "list_membership M": 7, "list L": 20, "task T": 3},
+      "objects": [{"type": "task", "id": "T", "revision": 4, "deleted_at": "2026-12-11T19:00:00Z"}],
+      "revisions": [["root", "R", 11], ["user", "U", 5], ["list_membership", "M", 8], ["list", "L", 21], ["task", "T", 4]],
+      "plan": "walk"
+    },
+    {
+      "name": "a to-do moved away from me: walk",
+      "held": {"root R": 10, "user U": 4, "list_membership M": 7, "list L": 20, "task T": 3},
+      "objects": [{"type": "task", "id": "T", "gone": true}],
+      "revisions": [["root", "R", 11], ["user", "U", 5], ["list_membership", "M", 8], ["list", "L", 21]],
+      "plan": "walk"
+    },
+    {
+      "name": "in a shared folder: the folder and my folder membership one behind too",
+      "held": {"root R": 10, "user U": 4, "folder_membership F M": 2, "shared_folder S": 30, "list L": 20, "comment C": 1},
+      "objects": [{"type": "comment", "id": "C2", "revision": 1, "text": "which brand?"}],
+      "revisions": [["root", "R", 11], ["user", "U", 5], ["folder_membership", "F M", 3], ["shared_folder", "S", 31], ["list", "L", 21]],
+      "plan": "apply", "store": [0], "set": {"root R": 11, "user U": 5, "folder_membership F M": 3, "shared_folder S": 31, "list L": 21}
+    },
+    {
+      "name": "the list renamed: the list object at its bumped revision",
+      "held": {"root R": 10, "user U": 4, "list_membership M": 7, "list L": 20},
+      "objects": [{"type": "list", "id": "L", "revision": 21, "title": "Shopping"}],
+      "revisions": [["root", "R", 11], ["user", "U", 5], ["list_membership", "M", 8], ["list", "L", 21]],
+      "plan": "apply", "store": [0], "set": {"root R": 11, "user U": 5, "list_membership M": 8, "list L": 21}
+    }
+  ]
+}

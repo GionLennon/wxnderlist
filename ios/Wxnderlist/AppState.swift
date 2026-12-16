@@ -1,0 +1,747 @@
+import Foundation
+import Observation
+import UIKit
+import UserNotifications
+import WidgetKit
+import WxCore
+
+/// The signed-in account, saved in the app's Application Support folder. Readable once the phone
+/// has been unlocked after a restart: a background refresh reads it with the screen locked.
+struct Account: Codable {
+    var server: String
+    var email: String
+    var token: String
+    var userID: String
+
+    static var directory: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Wxnderlist")
+    }
+
+    static var storePath: String { directory.appendingPathComponent("store.sqlite").path }
+    static var file: URL { directory.appendingPathComponent("account.json") }
+
+    static func load() -> Account? {
+        guard let data = try? Data(contentsOf: file) else { return nil }
+        return try? JSONDecoder().decode(Account.self, from: data)
+    }
+
+    func save() throws {
+        try FileManager.default.createDirectory(at: Account.directory, withIntermediateDirectories: true)
+        try JSONEncoder().encode(self).write(to: Account.file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
+
+    static func forget() { try? FileManager.default.removeItem(at: directory) }
+}
+
+/// The app's state: signed in or not, the engine, and a `version` that ticks
+/// on every store change so views re-read what they show.
+@Observable
+final class AppState {
+    var session: Session?
+    var signInError: String?
+    /// Which server the sign-in screen is for (WxCore's rule): session state, so Settings ▸ Sign In
+    /// to Another Server… can open it with the address field showing.
+    var signInServer = AppState.freshSignInServer()
+    static func freshSignInServer() -> SignInServer {
+        SignInServer(preset: Bundle.main.object(forInfoDictionaryKey: "WXServerURL") as? String, development: SignInView.isDevelopment,
+                     thisMac: SignInView.thisMacReachable, lastUsed: LastServer.saved(in: .standard))
+    }
+    /// A sign-in link opened in the app (SignInLinks.swift): what's asked or said about it.
+    var signInLink: SignInLinkStep? {
+        didSet { if signInLink != oldValue { SignInLinkAlert.draw(signInLink, self) } }
+    }
+    /// For App Intents, which run in the app but outside the view tree.
+    nonisolated(unsafe) static weak var shared: AppState?
+    /// The one AppState: the app's scene and a background refresh (which can
+    /// run with no scene at all, iOS having launched the app for it) share it.
+    static let instance = AppState()
+
+    private init() {
+        #if DEBUG
+        // Automation asking for another account (WX_SIGN_IN_EMAIL) starts from nothing: what the
+        // last one left would be under it otherwise.
+        if let email = Automation.env["WX_SIGN_IN_EMAIL"], email != "guest", let old = Account.load(), old.email != email {
+            Account.forget()
+        }
+        // The sign-in screen, whoever was signed in before.
+        if Automation.env["WX_SIGNED_OUT"] != nil {
+            Account.forget()
+            LastServer.forget(in: .standard)
+            signInServer = Self.freshSignInServer()
+        }
+        #endif
+        if let account = Account.load() {
+            session = try? Session(account: account)
+            ExtensionFiles.begin(userID: account.userID)
+        }
+        AppState.shared = self
+    }
+
+    /// `askName`: a new account's guessed name, so the name step asks once (`SignedIn.newAccount`).
+    func signedIn(_ account: Account, askName: String? = nil) throws {
+        try account.save()
+        LastServer.save(account.server, in: .standard)
+        session = try Session(account: account)
+        session?.askName = askName
+        ExtensionFiles.begin(userID: account.userID)
+        BackgroundSync.schedule()
+    }
+
+    /// Signs out on this device at once, then tells the server and stops sync
+    /// in the background: on a slow network, waiting for either first made
+    /// Sign Out look like it did nothing. `toAnotherServer`: the sign-in screen asks for its address.
+    func signOut(toAnotherServer: Bool = false) async {
+        let old = session
+        Account.forget()
+        signInServer = Self.freshSignInServer()
+        if toAnotherServer { signInServer.useAnother() }
+        old?.askingToLeave = nil
+        await Self.closeWhatsOpen()
+        session = nil
+        if let old {
+            Task {
+                await old.stop()
+                try? await EmailAuth.signOut(baseURL: URL(string: old.account.server)!, token: old.account.token)
+            }
+        }
+        BackgroundSync.cancel()
+        // Nothing of this account stays on the device: its reminders, the folders it had open.
+        UNUserNotificationCenter.current().removeAllPendingNotificationRequests()
+        UNUserNotificationCenter.current().removeAllDeliveredNotifications()
+        UserDefaults.standard.removeObject(forKey: "expandedFolders")
+        SpotlightIndex.shared.clear()
+        ExtensionFiles.clear()
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+}
+
+extension AppState {
+    /// Closes every sheet and question over the app. One whose view is taken away while it's up stays
+    /// on the screen, over the sign-in screen and the next account. While one is still opening it can't
+    /// be closed, so this asks again for up to a second.
+    @MainActor static func closeWhatsOpen() async {
+        let roots = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).compactMap(\.rootViewController)
+        for _ in 0..<50 {
+            let open = roots.filter { $0.presentedViewController != nil }
+            if open.isEmpty { return }
+            for root in open { root.dismiss(animated: false) }
+            if roots.allSatisfy({ $0.presentedViewController == nil }) { return }
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+    }
+}
+
+/// One signed-in account: store, engine, sync coordinator, change ticks.
+@Observable
+final class Session {
+    let account: Account
+    let store: Store
+    let engine: SyncEngine
+    let coordinator: SyncCoordinator
+    /// The socket (for push: how this copy is used, and its device).
+    @ObservationIgnored let transport: SocketTransport
+    var version = 0
+    /// Whether the iPhone is in Dark Mode: the System appearance draws the theme's dark set then.
+    /// Read from the window scenes, which the app's own Light or Dark (set on their windows) doesn't change.
+    var systemDark = false
+    @ObservationIgnored private var sceneTraits: [any UITraitChangeRegistration] = []
+    /// `appearance` as of a version (ThemeStyle.swift): read once per change to the store, not on every row's draw.
+    @ObservationIgnored var appearanceRead: (version: Int, appearance: WxCore.Appearance)?
+    @ObservationIgnored var swatchRead: (version: Int, systemDark: Bool, swatch: Swatch)?
+    /// The navigation stack on the home screen (automation can set it).
+    var path: [Destination] = [] {
+        didSet {
+            guard path != oldValue else { return }
+            tellPresence()
+            // Asking to leave a list is about that list on screen: going elsewhere drops the question.
+            if let id = askingToLeave, !path.contains(.list(id)) { askingToLeave = nil }
+        }
+    }
+    /// A new account's name step (session state, not kept across launches): the guessed name
+    /// to start the field with, until Continue or Skip. Nil for an existing account: never asked.
+    var askName: String?
+    /// The Report or Block sheet's subject (session state; nil when it's closed).
+    var reporting: ReportPrompt?
+    var reportingHost: ReportHost = .root
+    /// What the last report or block ended with (its thanks, or why not), for the checks' report.
+    var reportOutcome: String?
+    /// Presence (ephemeral): who else has the open list open, and which item.
+    var present: [ListPresence.Person] = []
+    @ObservationIgnored var presence: ListPresence?
+
+    /// Joins a list or shared folder with an invite link, then opens it.
+    func join(inviteLink text: String) {
+        let engine = engine
+        Task { @MainActor in
+            do {
+                switch try await engine.join(inviteLink: text) {
+                case .list(let id): path = [.list(id)]
+                case .folder(let id):
+                    if let first = try? store.lists().first(where: { $0.sharedFolderID == id }) { path = [.list(first.id)] }
+                }
+            } catch {
+                showToast("Couldn’t join: " + Session.describe(error))
+            }
+        }
+    }
+
+    /// Tells the list's other copies what this one has open (from the path).
+    func tellPresence() {
+        var listID: String?
+        var taskID: String?
+        for d in path {
+            switch d {
+            case .list(let id): listID = id
+            case .task(let id): taskID = id; if listID == nil { listID = task(id)?.listID }
+            case .smart, .folderInvitation: break
+            }
+        }
+        let presence = presence
+        Task { await presence?.open(listID: listID, taskID: taskID) }
+    }
+    /// The search on the home screen (a tapped #tag fills it in).
+    var searchQuery = ""
+    /// The home screen's open folders, by sidebar item id ("folder:…", "shared:…"): session state,
+    /// saved for the next launch (and forgotten at sign-out). Automation opens one with open-folder.
+    var openFolders: Set<String> = Set((UserDefaults.standard.string(forKey: "expandedFolders") ?? "").split(separator: ",").map(String.init)) {
+        didSet { UserDefaults.standard.set(openFolders.sorted().joined(separator: ","), forKey: "expandedFolders") }
+    }
+    /// The activity sheet, and the events opened with "Show N more" while it's up.
+    var showActivity = false {
+        didSet { if !showActivity { activityExpanded = [] } }
+    }
+    var activityExpanded: Set<String> = []
+    /// A list's history showing (its ⋯ ▸ Show History), by the list's id.
+    var showListHistory: String?
+    /// A list's Delete or Leave being asked (its ⋯ ▸ Delete List… / Leave List… / Leave Folder…), by the list's id.
+    var askingToLeave: String?
+    /// The sharing sheet showing (a list's or a shared folder's), from anywhere.
+    var sharing: InviteTarget?
+    /// The app's Settings sheet. Closing it ends what Settings ▸ Agents showed once.
+    var showSettings = false {
+        didSet { if !showSettings { agentsPane = AgentsPaneModel() } }
+    }
+    /// Settings ▸ Agents' shown-once secrets, confirmations in place and errors, while Settings is open.
+    var agentsPane = AgentsPaneModel()
+    /// Keeping a guest account (KeepAccount.swift): what's typed, and what's showing.
+    var keepEmail = ""
+    var keepCode = ""
+    var keepCodeSent = false
+    var keepMessage: String?
+    var keepProblem: String?
+    /// Settings ▸ Emails (AccountEmails.swift): the account's emails and Apple ID
+    /// (nil until the server answers), and what the last remove or link said.
+    var accountEmails: AccountEmails?
+    /// What this account's server says about signing in (nil until it answers): whether Settings offers an Apple ID.
+    var signInOptions: SignInOptions?
+    var offersApple: Bool { SignInOffer(signInOptions, server: account.server, builtInApple: true).apple }
+    var emailsMessage: String?
+    /// Settings ▸ Add Another Email: what's typed, what the server said, and the
+    /// link itself when a development server sends it back.
+    var newEmail = ""
+    var newEmailMessage: String?
+    var newEmailDevLink: String?
+    /// A guest's "Sign out and lose everything?" is showing.
+    var askToLeave = false
+    /// Deleting the account: the "Delete your account?" question is showing.
+    var askToDeleteAccount = false
+    /// Where the deletion code went, once emailed (the code prompt shows while set);
+    /// a development server sends the code itself too.
+    var deletionCodeSent: (email: String, devCode: String?)?
+    /// What's typed in the code prompt.
+    var deletionCode = ""
+    /// Why the last step of deleting the account didn't work.
+    var deletionProblem: String?
+    /// The account is gone; the app signs out.
+    var accountDeleted = false
+    /// Settings ▸ Send Diagnostic Report (DiagnosticReportSheet): the report as shown, made once
+    /// when it opens (nil: closed); sending it, the code it got, or why it couldn't go, and where to write.
+    var diagnosticText: String?
+    var diagnosticSending = false
+    var diagnosticCode: String?
+    var diagnosticProblem: String?
+    /// The server's support address from its answer (nil: it gave none; "whoever runs your server").
+    var diagnosticSupport: String?
+    /// Automation: the sheet is on screen (its onAppear/onDisappear), so a check proves it's drawn.
+    @ObservationIgnored var diagnosticSheetShown = false
+    /// Launch-time automation (Automation.run) has done its steps and opened its route: touch
+    /// tests wait for it, so the route doesn't move them off a screen they opened themselves.
+    var automationDone = false
+    /// The step it's on until then ("first sync", "add-to:Errands=stamps", "route"…), for a
+    /// test that waited for it in vain: its failure shows where the automation stopped.
+    var automationStep = "" {
+        didSet {
+            #if DEBUG
+            Automation.Channel.note(step: automationStep)
+            #endif
+        }
+    }
+    /// The open to-do's due plan sheet is showing.
+    var showDuePlan = false
+    /// Your own agents, as last fetched: the Who menus offer them (AssignMenuItems).
+    var ownAgents: [Agent] = []
+    /// The to-do whose history sheet is showing.
+    var showHistoryFor: String?
+
+    /// A day picked in the due plan's month: due then; the due day again clears it.
+    func pickDueDay(_ taskID: String, _ day: String) {
+        let due = task(taskID)?.dueDate
+        perform { try await $0.updateTask(taskID) { $0.dueDate = due == day ? nil : day } }
+    }
+    /// The ⌘K command bar (hardware keyboard).
+    var showCommandBar = false
+    /// The filter pill chosen above each mixed list (session state).
+    var itemFilters: [String: ItemFilter] = [:]
+    /// Group by, picked per list ("list:<id>") and smart list ("smart:today"): session state,
+    /// like the filter pills. Nothing picked is the view's standard (Grouping.standard).
+    var groupings: [String: Grouping] = [:]
+    /// The Agents smart list's switcher: my agents' to-dos or everyone's (session state).
+    var agentsScope: AgentsList.Scope = .mine
+    /// A section of the to-do detail to scroll to ("files", "comments").
+    var scrollTarget: String?
+    /// Automation: words for the open to-do's comment field, sent as Send does (bin/ios-check).
+    var sendCommentRequest: String?
+    /// A short message at the bottom ("Deleted “Milk”"), with Undo when it applies.
+    var toast: (message: String, undo: Bool)?
+    @ObservationIgnored private var toastHide: Task<Void, Never>?
+    var status: SyncCoordinator.Status = .syncing
+    /// When the latest sync began (a fresh session is syncing from the start: the first sign-in shows it).
+    var syncStarted: Date? = Date()
+    /// Bumped when a finished sync's indicator has been up long enough, so it's drawn again (and goes).
+    var syncTick = 0
+    /// What the home bar shows of syncing (WxCore's rule, as on the Mac).
+    var syncIndicator: SyncIndicator? {
+        _ = syncTick
+        return SyncIndicator.look(status, lastStarted: syncStarted, minimumShown: Automation.noAnimations ? 0 : SyncIndicator.minimumShown)
+    }
+    var error: String?
+    @ObservationIgnored private var observer: StoreObserver?
+    @ObservationIgnored private var tickQueued = false
+
+    init(account: Account, storePath: String? = Account.storePath) throws {
+        self.account = account
+        store = try Store(path: storePath)
+        let transport = SocketTransport(baseURL: URL(string: account.server)!, token: account.token, userID: account.userID)
+        self.transport = transport
+        engine = try SyncEngine(store: store, transport: transport, userID: account.userID)
+        coordinator = SyncCoordinator(engine: engine, transport: transport)
+        presence = ListPresence(transport: transport, me: account.userID) { [weak self] people in
+            DispatchQueue.main.async { self?.present = people }
+        }
+        observer = try store.observe { [weak self] in
+            DispatchQueue.main.async { self?.tick() }
+        }
+        Task {
+            await coordinator.onStatus { [weak self] status in
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    if status == .syncing, self.status != .syncing { self.syncStarted = Date() }
+                    self.status = status
+                    if case .idle = status {
+                        self.adoptTimeZone()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + SyncIndicator.minimumShown) { [weak self] in self?.syncTick += 1 }
+                    }
+                }
+            }
+            await coordinator.start()
+        }
+        Notifications.shared.start(self)
+        // Push (docs/push.md): in front is active; a device token only once the server says it sends pushes.
+        Task {
+            await transport.setInUse(.iPhone(foreground: UIApplication.shared.applicationState != .background))
+            // Full permission then (asked once): the quiet provisional kind puts pushes
+            // in Notification Center without a banner or sound.
+            await transport.onPushOn {
+                DispatchQueue.main.async {
+                    Notifications.requestPermission()
+                    // Unless it's off on this iPhone (Settings ▸ Push notifications).
+                    if PushSetting.wanted { UIApplication.shared.registerForRemoteNotifications() }
+                    NotificationCenter.default.post(name: .pushDidChange, object: nil)
+                }
+            }
+        }
+        startClock()
+        watchDarkMode()
+    }
+
+    /// Keeps `systemDark` current from every window scene, those connected now and those to come.
+    private func watchDarkMode() {
+        watchNewScenes()
+        NotificationCenter.default.addObserver(forName: UIScene.didActivateNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.watchNewScenes() }
+        }
+    }
+
+    @ObservationIgnored private var watchedScenes: Set<ObjectIdentifier> = []
+
+    private func watchNewScenes() {
+        for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) where watchedScenes.insert(ObjectIdentifier(scene)).inserted {
+            systemDark = scene.traitCollection.userInterfaceStyle == .dark
+            sceneTraits.append(scene.registerForTraitChanges([UITraitUserInterfaceStyle.self]) { [weak self] (scene: UIWindowScene, _: UITraitCollection) in
+                self?.systemDark = scene.traitCollection.userInterfaceStyle == .dark
+            })
+        }
+    }
+
+    /// After a finished sync (so a zone another device wrote is in the store):
+    /// the device's time zone becomes the synced `time_zone` setting when it
+    /// differs, so the server reckons "today" (MCP, repeats) where you are.
+    private func adoptTimeZone() {
+        let engine = engine, coordinator = coordinator
+        Task {
+            if (try? await engine.adoptTimeZone()) == true { await coordinator.nudge() }
+        }
+    }
+
+    @ObservationIgnored private var clock: Timer?
+
+    /// Due labels, Today, the badge and relative times depend on the time:
+    /// a new minute or day is a change like any other (views compare their
+    /// values, so only what differs redraws).
+    private func startClock() {
+        NotificationCenter.default.addObserver(forName: UIApplication.significantTimeChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.tick() }
+        }
+        let nextMinute = (Date().timeIntervalSinceReferenceDate / 60).rounded(.down) * 60 + 60
+        let timer = Timer(fire: Date(timeIntervalSinceReferenceDate: nextMinute + 0.5), interval: 60, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.tick() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        clock = timer
+    }
+
+    private func tick() {
+        guard !tickQueued else { return }
+        tickQueued = true
+        DispatchQueue.main.async { [weak self] in
+            self?.tickQueued = false
+            self?.version += 1
+            Notifications.shared.reconcile()
+            self?.publishSoon()
+        }
+    }
+
+    @ObservationIgnored private var publishQueued = false
+
+    /// Spotlight and the Today widget follow the store, a second after changes settle.
+    private func publishSoon() {
+        guard !publishQueued else { return }
+        publishQueued = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            guard let self else { return }
+            publishQueued = false
+            SpotlightIndex.shared.update(store)
+            // Off the main thread: on a big account it takes longer than a frame.
+            let store = store, account = account
+            Task.detached(priority: .utility) {
+                if Self.publishExtensions(store, account) { WidgetCenter.shared.reloadAllTimelines() }
+            }
+        }
+    }
+
+    nonisolated private static func publishExtensions(_ store: Store, _ account: Account) -> Bool {
+        ExtensionFiles.publish(store, userID: account.userID, auth: .init(server: account.server, token: account.token))
+    }
+
+    func publishNow() {
+        SpotlightIndex.shared.update(store)
+        if Self.publishExtensions(store, account) { WidgetCenter.shared.reloadAllTimelines() }
+    }
+
+    func stop() async {
+        clock?.invalidate()
+        observer?.cancel()
+        await coordinator.stop()
+    }
+
+    /// Runs an edit on the engine, then asks for a sync soon. `then` runs
+    /// afterwards on the main actor, whether the edit worked or not.
+    func perform(_ edit: @escaping @Sendable (SyncEngine) async throws -> Void, then: (() -> Void)? = nil) {
+        let engine = engine, coordinator = coordinator
+        Task {
+            do {
+                try await edit(engine)
+                await coordinator.nudge()
+            } catch {
+                DiagnosticLog.shared.record("edit", error: error)
+                self.error = Self.describe(error)
+                self.showToast(Self.describe(error))
+            }
+            then?()
+        }
+    }
+
+    /// What a to-do row shows (see TaskRowContent). Reading it in a view's body
+    /// observes everything it depends on: the store (via `version`, which also
+    /// ticks each minute and at midnight) and the pending ticks.
+    func rowContent(_ task: TaskRecord, showList: Bool, smart: Store.SmartList? = nil) -> TaskRowContent {
+        _ = version
+        return TaskRowContent.make(task, store: store, pending: pendingCompletions, showList: showList, smart: smart)
+    }
+
+    /// A Group by section: its heading and its rows.
+    struct RowGroup: Identifiable {
+        let id: String
+        let title: String
+        let rows: [TaskRowContent]
+        /// By person or agent: whose agent it is, after the heading's name (dimmer).
+        var owner: String? = nil
+    }
+
+    /// The sections Group by makes, each row drawn as it is ungrouped (Today and Tomorrow leave out
+    /// their own day) and knowing its section (by tag one to-do can be in two). By list, rows don't
+    /// repeat the list's name. Nil: not grouped. The list draws these; the checks read them.
+    func groupedRows(_ open: [TaskRecord], by grouping: Grouping, isList: Bool, smart: Store.SmartList?) -> [RowGroup]? {
+        guard let sections = (try? store.sections(open, by: grouping)) ?? nil else { return nil }
+        let showList = grouping != .list && !isList
+        return sections.map { s in RowGroup(id: s.id, title: s.title, rows: s.tasks.map { rowContent($0, showList: showList, smart: smart).inSection(s.id) },
+                                            owner: Grouping.member(ofSection: s.id).flatMap(store.agentOwner)) }
+    }
+
+    @ObservationIgnored private var actionStarts = ActionMotion.Starts()
+
+    func actionStart(_ action: ActionMotion.Action) -> Date? { actionStarts.start(action) }
+
+    private func feedback(_ action: ActionMotion.Action) {
+        if !UIAccessibility.isReduceMotionEnabled { actionStarts.begin(action) }
+        switch action {
+        case .check: UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+        case .star: UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        }
+    }
+
+    func toggleStar(_ task: TaskRecord) {
+        let (id, value) = (task.id, !task.starred)
+        if value { feedback(.star(id)) }
+        perform { try await $0.updateTask(id) { $0.starred = value } }
+    }
+
+    func toggleSubtask(_ id: String, completed: Bool) {
+        if completed {
+            feedback(.check(id))
+            let look = store.appearance()
+            if look.soundOn { ThemeSoundPlayer.shared.play(look.sound) }
+        }
+        perform { try await $0.setSubtask(id, completed: completed) }
+    }
+
+    /// To-dos ticked and about to be written. With the stored to-dos, the only
+    /// input to how a row looks (`TaskRowState`); rows keep no state of their own.
+    var pendingCompletions = PendingCompletions()
+
+    /// A tap on a to-do's checkbox, from a row or automation: tick and write
+    /// after `pause`, untick a tick not written yet, or reopen.
+    @discardableResult
+    func tapComplete(_ task: TaskRecord, pause: TimeInterval) -> CompletionTap {
+        let id = task.id
+        let tap = CompletionTap(task: task, pending: pendingCompletions)
+        switch tap {
+        case .notATodo:
+            break
+        case .reopen:
+            pendingCompletions.end(id)
+            perform { try await $0.completeTask(id, false) }
+        case .cancel:
+            pendingCompletions.end(id)
+        case .complete:
+            feedback(.check(id))
+            let look = store.appearance()
+            if look.soundOn { ThemeSoundPlayer.shared.play(look.sound) }
+            let token = pendingCompletions.begin(id)
+            // A tick that's never ended still stops showing once it expires.
+            DispatchQueue.main.asyncAfter(deadline: .now() + PendingCompletions.lifetime + 0.05) { [weak self] in self?.version += 1 }
+            DispatchQueue.main.asyncAfter(deadline: .now() + pause) { [weak self] in
+                guard let self, pendingCompletions.isCurrent(id, token: token) else { return }
+                perform({ try await $0.completeTask(id, true) }, then: { [weak self] in self?.pendingCompletions.end(id) })
+            }
+        }
+        return tap
+    }
+
+    func syncNow() async { await coordinator.syncNow() }
+
+    /// One background sync (a background refresh, or going to the background):
+    /// the coordinator's own sync, then the socket closes; out of time, the
+    /// socket closes at once so what's in flight stops (BackgroundSyncRun).
+    func backgroundRun() -> BackgroundSyncRun {
+        let coordinator = coordinator
+        return BackgroundSyncRun(
+            work: { try await coordinator.syncInBackground() },
+            stop: { await coordinator.transport.disconnect() })
+    }
+
+    /// The sync on the way to the background (automation waits for it).
+    @ObservationIgnored var leavingSync: Task<Void, Never>?
+
+    /// The app went to the background: ask for the next background refresh,
+    /// and sync once now (what was just done goes up, and what came in
+    /// meanwhile is in the widget), in the time iOS gives to finish up.
+    /// Automation: told first thing on the way to the background (Automation.backgroundRefresh).
+    @ObservationIgnored var willLeave: (() -> Void)?
+
+    func wentToBackground() {
+        willLeave?()
+        BackgroundSync.schedule()
+        let run = backgroundRun(), coordinator = coordinator, presence = presence
+        final class Ending { var id = UIBackgroundTaskIdentifier.invalid }
+        let ending = Ending()
+        func end() {
+            guard ending.id != .invalid else { return }
+            UIApplication.shared.endBackgroundTask(ending.id)
+            ending.id = .invalid
+        }
+        ending.id = UIApplication.shared.beginBackgroundTask(withName: "Sync") {
+            // iOS's time is up: stop the sync (it reports once it has stopped) and let the app be suspended.
+            Task { await run.expire() }
+            end()
+        }
+        BackgroundSync.log.notice("background: went")
+        leavingSync = Task {
+            await coordinator.enterBackground()
+            // Idle first: telling the list after the socket closed would open it again.
+            await presence?.setIdle(true)
+            let outcome = await run.run()
+            BackgroundSync.log.notice("background: sync \(String(describing: outcome), privacy: .public)")
+            publishNow()
+            BackgroundSync.log.notice("background: widget and Spotlight updated")
+            end()
+        }
+    }
+
+    /// Back in front (or opened after iOS launched it in the background): a fresh socket and a sync now.
+    func cameToForeground() {
+        let coordinator = coordinator
+        Task { await coordinator.enterForeground() }
+    }
+
+    /// Set by wxnderlist://add (the Add widget, Control Center): the list's add field gets focus.
+    var focusAdd = false
+
+    /// Completions made in widgets, applied to the store (and synced).
+    func applyWidgetActions() {
+        perform { engine in _ = try await engine.applyWidgetActions() }
+    }
+
+    /// Shows a to-do (from Spotlight, the widget or a link).
+    func open(taskID: String) {
+        guard let t = task(taskID) else { return }
+        path = [.list(t.listID), .task(t.id)]
+    }
+
+    /// Adds what was shared from other apps (the share sheet) to the Inbox.
+    func importShared() async {
+        let pending = SharedInbox.pending(for: account.userID)
+        guard !pending.isEmpty else { return }
+        // An item for a list this device hasn't synced yet (made elsewhere): sync first,
+        // or it would land in the Inbox.
+        func unknown() -> Bool { pending.contains { item in item.listID.map { ((try? store.fetch(ListRecord.self, id: $0)) ?? nil) == nil } ?? false } }
+        if inbox == nil || unknown() {
+            // A sync already under way (the one at launch) makes syncNow return at once: wait for it, a few seconds at most.
+            for _ in 0..<12 {
+                await syncNow()
+                if inbox != nil && !unknown() { break }
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+        }
+        guard let inboxID = inbox?.id else { return }
+        do {
+            let added = try await engine.importShared(into: inboxID)
+            await engine.describeLinks(of: added)
+            if !added.isEmpty {
+                await coordinator.nudge()
+                showToast(added.count == 1 ? "Added “\(added[0].title)” from the share sheet" : "Added \(added.count) to-dos from the share sheet")
+            }
+        } catch {
+            self.error = Self.describe(error)
+        }
+    }
+
+    /// WxCore's one rule for what people are told (the Mac uses it too).
+    static func describe(_ error: Error) -> String { UserFacingError.words(for: error) }
+
+    func showToast(_ message: String, undo: Bool = false) {
+        toast = (message, undo)
+        toastHide?.cancel()
+        toastHide = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(6))
+            if !Task.isCancelled { self?.toast = nil }
+        }
+    }
+
+    /// Deletes a to-do and offers Undo (the engine remembers deletes).
+    func deleteWithUndo(_ task: TaskRecord) {
+        let id = task.id
+        perform { try await $0.deleteTask(id) }
+        showToast("Deleted “\(task.title)”", undo: true)
+    }
+
+    func undoLastDelete() {
+        toast = nil
+        perform { try await $0.undoDelete() }
+    }
+
+    // MARK: Reads (views call these in `body`, after touching `version`)
+
+    var me: String { account.userID }
+
+    func userName(_ id: String?) -> String {
+        guard let id else { return "" }
+        if id == me { return "Me" }
+        return ((try? store.fetch(UserRecord.self, id: id)) ?? nil)?.name ?? "Someone"
+    }
+
+    /// A member's name as drawn (MemberName): an agent's with whose it is after it; "Someone" when unknown.
+    func member(_ id: String) -> MemberName {
+        store.memberName(id) ?? MemberName(name: userName(id), isAgent: false, ownerName: nil)
+    }
+
+    func list(_ id: String) -> ListRecord? { (try? store.fetch(ListRecord.self, id: id)) ?? nil }
+    func task(_ id: String) -> TaskRecord? { (try? store.fetch(TaskRecord.self, id: id)) ?? nil }
+
+    var inbox: ListRecord? { (try? store.lists())?.first(where: \.isInbox) }
+
+    func openCount(_ listID: String) -> Int { sidebarCounts.open[listID] ?? 0 }
+
+    /// Shared with someone else (more than one person in it), as the Mac's sidebar marks it.
+    func isShared(_ listID: String) -> Bool { (sidebarCounts.members[listID] ?? 0) > 1 }
+
+    /// Every list's open to-dos and members, in two queries, read once per change to the
+    /// store (as the Mac's sidebar does). Each row asked the store for its own (all its
+    /// to-dos, and every list's members) as it scrolled into view: the home screen hitched.
+    @ObservationIgnored private var sidebarCountsRead: (version: Int, open: [String: Int], members: [String: Int])?
+    private var sidebarCounts: (open: [String: Int], members: [String: Int]) {
+        let version = version
+        if let read = sidebarCountsRead, read.version == version { return (read.open, read.members) }
+        let open = (try? store.openCounts()) ?? [:], members = (try? store.memberCounts()) ?? [:]
+        sidebarCountsRead = (version, open, members)
+        return (open, members)
+    }
+
+    /// `dates`: the add field's are only the date tapped (Siri's are read from the words);
+    /// `starred` and `assigneeID`: its Star and Assign chips.
+    func addTask(_ text: String, to listID: String?, smart: Store.SmartList? = nil, dates: QuickAdd.Dates,
+                 starred tapped: Bool = false, assigneeID chosen: String? = nil) {
+        guard let listID = listID ?? inbox?.id else { return }
+        let parsed = dates == .read && (try? store.setting("smart_dates")) == "false" ? QuickAdd(title: text) : QuickAdd.reading(text, dates: dates)
+        let me = me
+        // "@Helper plan the snacks" assigns it to that member (an agent works it).
+        let (title, mentioned) = (try? store.mention(parsed.title, inList: listID)) ?? (parsed.title, nil)
+        perform { engine in
+            let due = parsed.dueDate ?? smart?.dueDate()
+            let task = try await engine.createTask(listID: listID, title: title, starred: parsed.starred || tapped || smart == .starred, dueDate: due)
+            if parsed.recurrenceType != nil || smart == .assigned || mentioned != nil || chosen != nil {
+                try await engine.updateTask(task.id) { r in
+                    if let type = parsed.recurrenceType {
+                        r.recurrenceType = type
+                        r.recurrenceInterval = parsed.recurrenceInterval
+                    }
+                    if smart == .assigned { r.assigneeID = me }
+                    if let mentioned { r.assigneeID = mentioned }
+                    if let chosen { r.assigneeID = chosen }
+                }
+            }
+            if let at = parsed.remindAt { try await engine.setReminder(task: task.id, at: at) }
+        }
+    }
+}
+

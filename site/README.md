@@ -1,0 +1,32 @@
+# wxnderlist.app
+
+The landing page, on Cloudflare Pages. No build step.
+
+- `public/`: the page. `index.html` is the homepage, with the iPhone's TestFlight link and the Mac download. `mac.html` (`/mac`) is the Mac download itself. Also the app icon (`icon.svg`, with light and dark versions).
+- `wrangler.toml`: the project (`wx-site`).
+- `public/_redirects`: `/beta` goes to the homepage.
+
+## The pictures
+
+The homepage's pictures are in `public/shots/`, as WebP, each in light and dark (`prefers-color-scheme` picks one):
+
+- Mac windows at 2448 wide (2×, lossless: it looks sharper than lossy on a Retina screen, and is smaller for app screens) and 1000 wide at quality 80 for phones.
+- iPhone screens at 660 wide, quality 80.
+
+`public/og-home.png`, its link preview, is made from `public/og-home.html`.
+
+`bin/site-screenshots` remakes all of them, with a made-up person's account (Robin Hale) on the test server. `bin/site-screenshots iphone` redoes the iPhone's (run `bin/app-store-screenshots` and `make ios` first), and `bin/site-screenshots web` only the web files and the preview. Without a test server, give it the app's pictures: `WX_SITE_SHOTS_OUT=<folder> WX_SERVER_URL=http://localhost:1`.
+
+## Deploying
+
+The Cloudflare Pages project `wx-site` is connected to this repository. A push to main that changes `site/` deploys it. Its settings: production branch `main`, root directory `site`, no build command, output `public`, watch path `site/*` (Cloudflare's `*` matches across `/`; `site/**` matches nothing). Cloudflare's dashboard (Pages ▸ wx-site ▸ Deployments) can retry a deploy.
+
+From a Mac, `cd site && wrangler pages deploy --project-name wx-site --branch main` does the same.
+
+## Support, privacy and terms
+
+`public/support.html`, `public/privacy.html` and `public/terms.html` are served at `/support`, `/privacy` and `/terms` (Cloudflare Pages serves `x.html` at `/x`). The landing page's footer links to all three.
+
+**Dates:** privacy and terms each say when they took effect. Change the date when the page changes.
+
+**Email addresses:** Cloudflare's Email Address Obfuscation (wxnderlist.app ▸ Security ▸ Settings) rewrites addresses into "[email protected]" plus a script. Every page with an address wraps its body in `<!--email_off-->` … `<!--/email_off-->`, which Cloudflare leaves alone whatever that setting says; do the same in a new page.

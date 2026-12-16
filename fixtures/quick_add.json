@@ -1,0 +1,298 @@
+{
+  "description": "Quick add parsing. `now` is Thursday 2026-11-26 12:00 in UTC. Missing fields mean nil / false / []. Swift today; the Elixir port (LiveView, MCP) must pass the same cases.",
+  "now": "2026-11-26T12:00:00Z",
+  "time_zone": "UTC",
+  "cases": [
+    {
+      "input": "Buy milk",
+      "title": "Buy milk"
+    },
+    {
+      "input": "call mom tomorrow at 5pm #family",
+      "title": "call mom #family",
+      "due_date": "2026-11-27",
+      "remind_at": "2026-11-27T17:00:00Z",
+      "tags": [
+        "family"
+      ]
+    },
+    {
+      "input": "Pay rent today",
+      "title": "Pay rent",
+      "due_date": "2026-11-26"
+    },
+    {
+      "input": "take out trash tonight",
+      "title": "take out trash",
+      "due_date": "2026-11-26",
+      "remind_at": "2026-11-26T20:00:00Z"
+    },
+    {
+      "input": "dentist on monday",
+      "title": "dentist",
+      "due_date": "2026-11-30"
+    },
+    {
+      "input": "standup thursday",
+      "title": "standup",
+      "due_date": "2026-11-26"
+    },
+    {
+      "input": "retro next thursday",
+      "title": "retro",
+      "due_date": "2026-12-03"
+    },
+    {
+      "input": "plan sprint next week",
+      "title": "plan sprint",
+      "due_date": "2026-11-30"
+    },
+    {
+      "input": "renew passport in 3 weeks",
+      "title": "renew passport",
+      "due_date": "2026-12-17"
+    },
+    {
+      "input": "follow up in a month",
+      "title": "follow up",
+      "due_date": "2026-12-26"
+    },
+    {
+      "input": "party dec 5",
+      "title": "party",
+      "due_date": "2026-12-05"
+    },
+    {
+      "input": "Check electricity setup thu 3 dec",
+      "title": "Check electricity setup",
+      "due_date": "2026-12-03"
+    },
+    {
+      "input": "dinner friday, dec 4",
+      "title": "dinner",
+      "due_date": "2026-12-04"
+    },
+    {
+      "input": "birthday 3rd march",
+      "title": "birthday",
+      "due_date": "2027-03-03"
+    },
+    {
+      "input": "taxes by April 15th",
+      "title": "taxes",
+      "due_date": "2027-04-15"
+    },
+    {
+      "input": "launch 2027-01-10",
+      "title": "launch",
+      "due_date": "2027-01-10"
+    },
+    {
+      "input": "lunch at noon",
+      "title": "lunch",
+      "due_date": "2026-11-27",
+      "remind_at": "2026-11-27T12:00:00Z"
+    },
+    {
+      "input": "call bank at 9am",
+      "title": "call bank",
+      "due_date": "2026-11-27",
+      "remind_at": "2026-11-27T09:00:00Z"
+    },
+    {
+      "input": "meeting friday at 14:30",
+      "title": "meeting",
+      "due_date": "2026-11-27",
+      "remind_at": "2026-11-27T14:30:00Z"
+    },
+    {
+      "input": "water plants every 2 weeks",
+      "title": "water plants",
+      "recurrence_type": "week",
+      "recurrence_interval": 2
+    },
+    {
+      "input": "pay rent every month on the 1st",
+      "title": "pay rent",
+      "due_date": "2026-12-01",
+      "recurrence_type": "month",
+      "recurrence_interval": 1
+    },
+    {
+      "input": "gym every monday",
+      "title": "gym",
+      "due_date": "2026-11-30",
+      "recurrence_type": "week",
+      "recurrence_interval": 1
+    },
+    {
+      "input": "vitamins daily",
+      "title": "vitamins",
+      "recurrence_type": "day",
+      "recurrence_interval": 1
+    },
+    {
+      "input": "review budget every other month",
+      "title": "review budget",
+      "recurrence_type": "month",
+      "recurrence_interval": 2
+    },
+    {
+      "input": "file report * tomorrow",
+      "title": "file report",
+      "due_date": "2026-11-27",
+      "starred": true
+    },
+    {
+      "input": "#work #urgent fix login !",
+      "title": "#work #urgent fix login",
+      "starred": true,
+      "tags": [
+        "work",
+        "urgent"
+      ]
+    },
+    {
+      "input": "read Today magazine article",
+      "title": "read magazine article",
+      "due_date": "2026-11-26"
+    },
+    {
+      "input": "may the force",
+      "title": "may the force"
+    },
+    {
+      "input": "tomorrow",
+      "title": "tomorrow",
+      "due_date": "2026-11-27"
+    },
+    {
+      "input": "pay rent every month on the 31st",
+      "title": "pay rent",
+      "due_date": "2026-11-30",
+      "recurrence_type": "month",
+      "recurrence_interval": 1
+    },
+    {
+      "input": "water plants every month on the 20th",
+      "title": "water plants",
+      "due_date": "2026-12-20",
+      "recurrence_type": "month",
+      "recurrence_interval": 1
+    },
+    {
+      "input": "renew passport feb 30",
+      "title": "renew passport",
+      "due_date": "2027-02-28"
+    },
+    {
+      "input": "file taxes 2026-02-30",
+      "title": "file taxes",
+      "due_date": "2026-02-28"
+    },
+    {
+      "input": "pay 2026-13-01",
+      "title": "pay"
+    },
+    {
+      "input": "stretch every 99999999999999999999 days",
+      "title": "stretch every 99999999999999999999 days"
+    }
+  ],
+  "suggestions_description": "The add fields offer a date to tap instead of reading it: `label` is what they show, `title` what's left once it's tapped (a star or tags stay as typed). No `label`: nothing to offer.",
+  "suggestions": [
+    {
+      "input": "call mom tomorrow at 5pm #family",
+      "label": "Tomorrow at 5 PM",
+      "title": "call mom #family"
+    },
+    {
+      "input": "Pay rent today",
+      "label": "Today",
+      "title": "Pay rent"
+    },
+    {
+      "input": "standup thursday",
+      "label": "Today",
+      "title": "standup"
+    },
+    {
+      "input": "take out trash tonight",
+      "label": "Today at 8 PM",
+      "title": "take out trash"
+    },
+    {
+      "input": "dentist on monday",
+      "label": "Monday",
+      "title": "dentist"
+    },
+    {
+      "input": "retro next thursday",
+      "label": "Dec 3",
+      "title": "retro"
+    },
+    {
+      "input": "renew passport feb 30",
+      "label": "Feb 28, 2027",
+      "title": "renew passport"
+    },
+    {
+      "input": "water plants every month on the 20th",
+      "label": "Dec 20 · Monthly",
+      "title": "water plants"
+    },
+    {
+      "input": "stretch every 2 weeks",
+      "label": "Every 2 weeks",
+      "title": "stretch"
+    },
+    {
+      "input": "standup daily",
+      "label": "Daily",
+      "title": "standup"
+    },
+    {
+      "input": "call the bank at 9am",
+      "label": "Tomorrow at 9 AM",
+      "title": "call the bank"
+    },
+    {
+      "input": "lunch at 12:30pm",
+      "label": "Today at 12:30 PM",
+      "title": "lunch"
+    },
+    {
+      "input": "star this tomorrow *",
+      "label": "Tomorrow",
+      "title": "star this *"
+    },
+    {
+      "input": "Buy milk"
+    },
+    {
+      "input": "tomorrow"
+    },
+    {
+      "input": "stretch every 99999999999999999999 days"
+    }
+  ],
+  "adding_description": "What an add field adds when no suggestion was tapped: the words as typed, a star and tags read, no dates.",
+  "adding": [
+    {
+      "input": "call mom tomorrow at 5pm #family",
+      "title": "call mom tomorrow at 5pm #family",
+      "tags": [
+        "family"
+      ]
+    },
+    {
+      "input": "buy milk tomorrow *",
+      "title": "buy milk tomorrow",
+      "starred": true
+    },
+    {
+      "input": "daily standup",
+      "title": "daily standup"
+    }
+  ]
+}

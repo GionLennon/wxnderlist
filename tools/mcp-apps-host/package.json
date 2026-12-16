@@ -1,0 +1,16 @@
+{
+  "name": "wx-mcp-apps-host",
+  "private": true,
+  "description": "A headless MCP Apps host (the official AppBridge) that drives server/priv/mcp/app.html. See docs/mcp-apps.md.",
+  "type": "module",
+  "scripts": {
+    "check": "esbuild host.js --bundle --format=iife --outfile=host.bundle.js --log-level=warning && node run.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/client": "2.4.0",
+    "@modelcontextprotocol/ext-apps": "2.1.0",
+    "esbuild": "0.28.2",
+    "playwright-core": "1.65.2",
+    "zod": "4.6.7"
+  }
+}

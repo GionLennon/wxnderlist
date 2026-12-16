@@ -1,0 +1,4375 @@
+defmodule WxWeb.AppLive do
+  @moduledoc """
+  The web app: sidebar, the selected list (or smart list, or search), and the
+  selected to-do. Reads come from `Wx.Web`; writes go through the API router,
+  so they broadcast to everyone's apps like any other write. This page
+  listens on the user's topic and reloads when anything they can see changes.
+
+  On a phone it's one thing at a time, as the iPhone app is: the lists (`/app`),
+  then a list, then a to-do. Which one is `screen/2`, from the address and the
+  data; every screen is in the page whatever its width, and app.css shows one
+  (the end of the file: On a phone).
+  """
+
+  use WxWeb, :live_view
+  import Ecto.Query, only: [from: 2]
+  alias Wx.Web
+
+  @impl true
+  def mount(_params, _session, socket) do
+    user = socket.assigns.current_user
+    if connected?(socket), do: Phoenix.PubSub.subscribe(Wx.PubSub, Wx.Api.Broadcast.topic(user.id))
+    offset = if(connected?(socket), do: get_connect_params(socket)["tz_offset"], else: nil) || 0
+    zone = if(connected?(socket), do: get_connect_params(socket)["time_zone"], else: nil)
+    if connected?(socket), do: save_time_zone(user, zone)
+
+    {:ok,
+     socket
+     |> assign(time_zone: when_zone(user, zone))
+     # The When popover's session state: the month browsed (nil: the due month or this one),
+     # and a refused reminder time's message.
+     |> assign(when_month: nil, when_problem: nil)
+     |> assign(tz_offset: offset * 60, show_completed: false, error: nil, sharing: nil, renaming: nil, refresh_queued: false)
+     |> assign(folder_sharing: nil, moving: nil, page_pending: MapSet.new(), inviting: nil, invite_problems: [], invite_not_here: [])
+     # Report or block (WxWeb.Reporting): what's being reported, nil when the dialog is closed.
+     |> assign(reporting: nil)
+     # The add field's date to tap ({label, quick}) and the one tapped (it's what the add uses).
+     |> assign(add_suggestion: nil, add_accepted: nil, add_dates: [], add_typed: false, add_starred: false, add_assignee: nil)
+     |> assign(selected: MapSet.new(), last_clicked: nil, undo_ids: [], confirm_delete: nil, activity_open: false, activity_expanded: MapSet.new(), help_open: false, history: nil)
+     |> assign(epoch: 0, midnight: nil, view: nil, home: false, item_filter: "all", page_edit: nil, link_others: nil)
+     # Group by, picked per list and smart list while the page is open (Wx.Grouping): %{view => by}.
+     |> assign(groupings: %{})
+     # The Agents smart list's switcher: my agents' to-dos or everyone's ("mine", "everyone").
+     |> assign(agents_scope: "mine")
+     |> assign(cmd_open: false, cmd_query: "", cmd_index: 0, cmd_drill: nil, cmd_add: nil, cmd_sections: [], sidebar_hidden: false, presence_topic: nil, present: [], idle: false)
+     |> allow_upload(:item_file, accept: :any, max_entries: 20, max_file_size: 100_000_000, external: &presign_item_upload/2, auto_upload: true, progress: &item_upload_progress/3)
+     |> allow_upload(:file, accept: :any, max_entries: 5, max_file_size: 100_000_000, external: &presign_upload/2, auto_upload: true, progress: &upload_progress/3)}
+  end
+
+  @impl true
+  # A to-do's own address (Copy Link): /app/tasks/<id> opens it in its list.
+  def handle_params(%{"task_id" => id}, uri, socket) do
+    socket = assign(socket, origin: origin(uri))
+
+    case Web.task_detail(socket.assigns.current_user, Wx.TaskLink.id(id)) do
+      %{task: task} -> {:noreply, push_patch(socket, to: "/app/lists/#{task.list_id}?task=#{task.id}", replace: true)}
+      _ -> {:noreply, socket |> put_flash(:error, "That to-do isn't in your lists.") |> push_patch(to: "/app", replace: true)}
+    end
+  end
+
+  def handle_params(params, uri, socket) do
+    user = socket.assigns.current_user
+    socket = assign(socket, origin: origin(uri))
+
+    view =
+      cond do
+        q = params["q"] -> if(String.trim(q) == "", do: :inbox, else: {:search, String.trim(q)})
+        id = params["list_id"] -> {:list, id}
+        kind = params["kind"] -> {:smart, kind}
+        true -> :inbox
+      end
+
+    # /app itself: the lists on a phone, the Inbox beside them on a wide screen.
+    home = view == :inbox
+
+    view =
+      if view == :inbox do
+        case Web.sidebar(user).inbox do
+          {inbox, _} -> {:list, inbox.id}
+          nil -> {:smart, "all"}
+        end
+      else
+        view
+      end
+
+    # A selection belongs to the list it was made in.
+    selected = if view == socket.assigns.view, do: socket.assigns.selected, else: MapSet.new()
+    # The filter pill belongs to the list it was chosen in.
+    filter = if view == socket.assigns.view, do: socket.assigns.item_filter, else: "all"
+    socket = if params["task"] != socket.assigns[:task_id], do: assign(socket, when_month: nil, when_problem: nil), else: socket
+    # So does a delete being asked about.
+    socket = if view == socket.assigns.view, do: socket, else: assign(socket, confirm_delete: nil)
+    # Only the open item changed (a to-do opened or closed in the list that's shown): only what hangs on it reloads.
+    detail_only = connected?(socket) and view == socket.assigns.view and Map.has_key?(socket.assigns, :open)
+    socket = socket |> assign(view: view, home: home, task_id: params["task"], selected: selected, item_filter: filter) |> track_presence()
+    # Opening a to-do marks everything about it seen.
+    if params["task"] && connected?(socket), do: Web.mark_seen(user, params["task"])
+    {:noreply, if(detail_only, do: load_detail(socket, true), else: load(socket))}
+  end
+
+  # Everything on screen, from the database: no database reads at render time, so
+  # what's on screen after any change is what a fresh load would show.
+  defp load(socket), do: Web.reading(fn -> load_all(socket) end)
+
+  defp load_all(socket) do
+    # The user too (their name changes from other devices).
+    user = Wx.Repo.get(Wx.User, socket.assigns.current_user.id) || socket.assigns.current_user
+    socket = assign(socket, current_user: user)
+    today = local_date(socket)
+    theme = Web.setting(user, "theme", Wx.Theme.default_name())
+    sidebar = Web.sidebar(user)
+    tasks =
+      if socket.assigns.view == {:smart, "agents"} and socket.assigns.agents_scope == "everyone",
+        do: Web.agents_tasks(user, "everyone"),
+        else: Web.tasks(user, socket.assigns.view, today)
+    # Every list holds pages, links and files beside to-dos (smart lists show only to-dos).
+    mixed = match?({:list, _}, socket.assigns.view)
+    file_types = Web.file_types(tasks)
+    # Each web link row's mark, as state: rows redraw when it changes.
+    link_marks = for t <- tasks, web_link?(t), into: %{}, do: {t.id, link_mark_image(t.url)}
+    # Only open items count for the pills: completed ones are always to-dos, tucked away.
+    bar = if mixed, do: Web.item_bar(Enum.reject(tasks, & &1.completed), file_types, socket.assigns.item_filter), else: %{pills: [], selected: "all", switchable: false}
+    filter = bar.selected
+    all_tasks = tasks
+    tasks = Enum.filter(tasks, &Web.item_matches?(&1, filter, file_types))
+    {open, done} = Enum.split_with(tasks, &(not &1.completed))
+    detail = socket.assigns.task_id && Web.task_detail(user, socket.assigns.task_id)
+    lists = Web.readable_lists(user)
+    lists_by_id = Map.new(lists, &{&1.id, &1})
+    shown = MapSet.new(open ++ done, & &1.id)
+    # The sharing panel closes when its list goes away (deleted, or you were removed).
+    sharing = socket.assigns.sharing && Map.has_key?(lists_by_id, socket.assigns.sharing) && socket.assigns.sharing
+    sharing_members = (sharing && members(user, sharing)) || []
+    activity_open = socket.assigns.activity_open
+    # A shared folder's members panel closes when the folder goes away (deleted, or you left).
+    folder = Enum.find_value(sidebar.items, fn {:shared_folder, f, _} -> f.id == socket.assigns.folder_sharing && f; _ -> nil end)
+    move_change = move_change(user, socket.assigns.moving)
+    users = Web.users_by_id(user)
+
+    # Group by (nil in a search: results group by list).
+    grouping = grouping(socket.assigns.view, socket.assigns.groupings)
+
+    # An invitation you haven't answered, for the list that's open: shown instead of its to-dos.
+    invitation =
+      case socket.assigns.view do
+        {:list, id} -> Enum.find_value(sidebar.invitations, fn {:list, m, title} when m.list_id == id -> {m, title}; _ -> nil end)
+        _ -> nil
+      end
+
+    socket
+    |> assign(
+      today: today,
+      start_week: if(detail, do: Web.setting(user, "start_week", "monday"), else: "monday"),
+      sidebar: sidebar,
+      invitation: invitation,
+      mixed: mixed,
+      pills: bar.pills,
+      filter_on: filter,
+      pills_menu: bar.switchable,
+      file_types: file_types,
+      link_marks: link_marks,
+      open: open,
+      done: Enum.sort_by(done, &(&1.completed_at || &1.updated_at), {:desc, DateTime}),
+      detail: detail,
+      page: page_view(user, detail, lists_by_id, socket.assigns[:page_pending] || MapSet.new()),
+      link_preview: link_preview(detail),
+      # "Link an item": this list's items, then other lists' (all at once when the list is
+      # private to you; after "Other lists" when it's shared). Wx.Web.link_candidates/3.
+      link_candidates: detail && Web.link_candidates(user, detail, socket.assigns.link_others == detail.task.id),
+      lists: lists_by_id,
+      users: users,
+      title: if(invitation, do: elem(invitation, 1), else: title(socket.assigns.view, lists)),
+      theme_style: Wx.Theme.stylesheet("#wx-app", theme, Web.setting(user, "font", "theme"), Web.setting(user, "appearance", Wx.Theme.default_appearance(theme))),
+      theme_sound: Wx.Theme.get(theme).sound,
+      # Smart lists in the sidebar follow the same settings as the apps: show, auto (when not empty), hide.
+      smart: Web.visible_smart_lists(user, today),
+      groups: groups(user, socket.assigns.view, open, today, grouping, lists, users, socket.assigns.tz_offset),
+      group_by: grouping,
+      agents_view: socket.assigns.view == {:smart, "agents"},
+      # The Group by pill: where the view offers grouping and has open items to group.
+      group_choices: if(grouping && open != [] && !invitation, do: Wx.Grouping.choices(smart_kind(socket.assigns.view)), else: []),
+      row_meta: Web.row_meta(open ++ done, user),
+      # For load_detail/1: what the rows and the list's text are made from.
+      all_tasks: all_tasks,
+      # The list's sort (mine) and the list as text for the ⋯ menu's copy (not filtered by the pills).
+      sort: (mixed && Web.list_sort(user, current_list_id(socket))) || "shared",
+      list_text: (mixed && lists_by_id[current_list_id(socket)] && Wx.ListText.for_tasks(lists_by_id[current_list_id(socket)].title, all_tasks)) || nil,
+      unread_activity: Web.unread_activity(user),
+      sounds: Web.setting(user, "sounds", "true") == "true",
+      # Selected to-dos that are no longer shown aren't selected.
+      selected: MapSet.intersection(socket.assigns.selected, shown),
+      # "Delete …?" asks about to-dos that are shown; gone when none of them is.
+      confirm_delete: confirming(socket.assigns.confirm_delete, shown),
+      sharing: sharing || nil,
+      sharing_members: sharing_members,
+      # Mine among them: whether I may invite, and whose role I may change (Wx.Permissions).
+      sharing_me: Wx.Permissions.membership_for(sharing_members, user.id),
+      # The sharing sheets (Wx.SharingSheet, as the apps draw them): the open list's, a shared folder's.
+      share_list: sharing && share_view(user, {:list, sharing}, users),
+      share_folder: folder && share_view(user, {:folder, folder.id}, users),
+      folder_sharing: folder && folder.id,
+      sharing_folder: folder,
+      moving: move_change && socket.assigns.moving,
+      move_change: move_change,
+      activity: activity_open && Wx.Web.activity_feed(user),
+      history: reload_history(socket.assigns.history, user),
+      cmd: command_matches(socket.assigns, detail, lists, user),
+      # Others with this list open (and what they have open): the header and row pills.
+      present: present(socket.assigns.presence_topic, user)
+    )
+    |> then(&assign(&1, header_people: header_people(&1.assigns, user)))
+    |> split_cmd()
+    |> schedule_midnight()
+  end
+
+  # What hangs on the open item, and what writing on its page or opening it
+  # changes: the item and its page, the rows' meta (unread, checklist counts,
+  # the page's first line), the list as text (it holds subtasks), and when
+  # it's opened, Activity's unread count (opening marks things seen). Opening an item and editing its
+  # page reload only this; any write also comes back as a live change
+  # (handle_info, queue_refresh), and that reloads everything.
+  defp load_detail(socket, opened \\ false), do: Web.reading(fn -> load_detail_now(socket, opened) end)
+
+  defp load_detail_now(socket, opened) do
+    user = socket.assigns.current_user
+    detail = socket.assigns.task_id && Web.task_detail(user, socket.assigns.task_id)
+    lists_by_id = socket.assigns.lists
+    lists = Web.readable_lists(user)
+    mixed = socket.assigns.mixed
+    list = mixed && lists_by_id[current_list_id(socket)]
+
+    socket
+    |> assign(
+      detail: detail,
+      page: page_view(user, detail, lists_by_id, socket.assigns[:page_pending] || MapSet.new()),
+      link_preview: link_preview(detail),
+      link_candidates: detail && Web.link_candidates(user, detail, socket.assigns.link_others == detail.task.id),
+      row_meta: Web.row_meta(socket.assigns.open ++ socket.assigns.done, user),
+      list_text: (list && Wx.ListText.for_tasks(list.title, socket.assigns.all_tasks)) || nil,
+      cmd: command_matches(socket.assigns, detail, lists, user)
+    )
+    |> split_cmd()
+    |> then(&if(opened, do: assign(&1, unread_activity: Web.unread_activity(user)), else: &1))
+  end
+
+  # ⌘K's results (flat, for ↑↓ and ↩) and the same in titled sections (for drawing).
+  defp split_cmd(%{assigns: %{cmd: {commands, sections}}} = socket), do: assign(socket, commands: commands, cmd_sections: sections)
+
+  defp confirming(nil, _shown), do: nil
+
+  defp confirming(ids, shown) do
+    case Enum.filter(ids, &MapSet.member?(shown, &1)) do
+      [] -> nil
+      left -> left
+    end
+  end
+
+  # The user's local date (their browser's time zone).
+  defp local_date(socket), do: socket |> local_today() |> Date.from_iso8601!()
+
+  # This server as the browser reached it (https://app.wxnderlist.app): Copy Link's address.
+  defp origin(uri) do
+    %URI{scheme: scheme, host: host, port: port} = URI.parse(uri)
+    default = (scheme == "https" and port == 443) or (scheme == "http" and port == 80)
+    "#{scheme}://#{host}#{if port && !default, do: ":#{port}"}"
+  end
+
+  # Days change at midnight without any write: refresh then (Today, due labels, counts).
+  defp schedule_midnight(socket) do
+    if connected?(socket) and socket.assigns.midnight != socket.assigns.today do
+      now = DateTime.utc_now() |> DateTime.add(socket.assigns.tz_offset)
+      next = socket.assigns.today |> Date.add(1) |> DateTime.new!(~T[00:00:01], "Etc/UTC")
+      Process.send_after(self(), :refresh, max(DateTime.diff(next, now, :millisecond), 1000))
+      assign(socket, midnight: socket.assigns.today)
+    else
+      socket
+    end
+  end
+
+  # An open history follows its subject: recomputed on every change. It draws
+  # as the activity does (Wx.ActivityFeed.from_history/1): days of events.
+  defp reload_history(nil, _user), do: nil
+
+  defp reload_history(%{subject: {kind, id}} = history, user) do
+    result = if kind == "task", do: Wx.History.for_task(user, id), else: Wx.History.for_list(user, id)
+
+    case result do
+      {:ok, entries} -> Map.merge(history, %{entries: entries, feed: Wx.Web.history_feed(user, entries)})
+      _ -> nil
+    end
+  end
+
+  # Search results group by list; elsewhere as Group by says (Starred, All and Assigned by list until something else is picked).
+  defp groups(user, {:search, _}, open, _today, _grouping, _lists, _users, _offset),
+    do: for({l, ts} <- Web.grouped_by_list(user, open), do: {if(l.is_inbox, do: "Inbox", else: l.title), ts, "list:" <> l.id})
+
+  defp groups(_user, _view, open, today, grouping, lists, users, offset) do
+    by_id = Map.new(open, &{&1.id, &1})
+    # By status, each agent's to-do's section (Working, Queued, Quiet: Wx.AgentWork.sections).
+    sections = if grouping == "status", do: Wx.AgentWork.sections(open), else: %{}
+
+    case Wx.Grouping.sections(Wx.Grouping.items(open, lists, users, sections, offset), grouping || "none", today) do
+      nil -> nil
+      sections -> for {id, title, ids} <- sections, do: {title, Enum.map(ids, &by_id[&1]), id}
+    end
+  end
+
+  # The open rows in the order they're drawn: grouped, section by section (a to-do under two
+  # tags counts where it first shows), so j and k go down the screen.
+  defp drawn_ids(%{groups: groups}) when is_list(groups), do: groups |> Enum.flat_map(fn g -> Enum.map(elem(g, 1), & &1.id) end) |> Enum.uniq()
+  defp drawn_ids(assigns), do: Enum.map(assigns.open, & &1.id)
+
+  # A grouped row's DOM id: unique per section, since by tag one to-do can be in two ("t-<n>-<id>").
+  defp row_dom_id(section, id), do: "t-#{section}-#{id}"
+
+  defp smart_kind({:smart, kind}), do: kind
+  defp smart_kind(_), do: nil
+
+  defp grouping_key({:list, id}), do: "list:" <> id
+  defp grouping_key({:smart, kind}), do: "smart:" <> kind
+  defp grouping_key(_), do: nil
+
+  defp grouping({:search, _}, _groupings), do: nil
+  defp grouping(nil, _groupings), do: nil
+  defp grouping(view, groupings), do: Wx.Grouping.applied(groupings[grouping_key(view)], smart_kind(view))
+
+
+  defp title({:list, id}, lists) do
+    case Enum.find(lists, &(&1.id == id)) do
+      %{is_inbox: true} -> "Inbox"
+      %{title: t} -> t
+      nil -> "Not found"
+    end
+  end
+
+  defp title({:smart, kind}, _), do: Web.smart_title(kind)
+  defp title({:search, q}, _), do: "Search: #{q}"
+
+  # Live updates: coalesce bursts (a move touches many rows) into one reload.
+  @impl true
+  def handle_info({:wx_change, _}, socket), do: {:noreply, queue_refresh(socket)}
+  def handle_info({:link_preview, url}, socket) do
+    if socket.assigns[:task_id], do: describe_links(socket.assigns.current_user, socket.assigns.task_id, url)
+    # A long list's link rows each bring one: coalesced into one reload, like live changes.
+    {:noreply, queue_refresh(socket)}
+  end
+  def handle_info({:wx_reminder, payload}, socket), do: {:noreply, put_flash(socket, :info, "Reminder: #{payload.title}")}
+  def handle_info(:refresh, socket), do: {:noreply, socket |> assign(refresh_queued: false) |> load()}
+  # Someone opened or left the list, or opened another item.
+  # Only who's here changes: the header's people and the rows' pills.
+  def handle_info(%Phoenix.Socket.Broadcast{event: "presence_diff"}, socket) do
+    socket = assign(socket, present: present(socket.assigns.presence_topic, socket.assigns.current_user))
+    {:noreply, assign(socket, header_people: header_people(socket.assigns, socket.assigns.current_user))}
+  end
+  def handle_info(_, socket), do: {:noreply, socket}
+
+  defp queue_refresh(%{assigns: %{refresh_queued: true}} = socket), do: socket
+
+  defp queue_refresh(socket) do
+    Process.send_after(self(), :refresh, 80)
+    assign(socket, refresh_queued: true)
+  end
+
+  # A list's open to-dos in their shared order (position compared bytewise, then id).
+  defp open_in_order(list_id) do
+    import Ecto.Query
+
+    from(t in Wx.Task,
+      where: t.list_id == ^list_id and not t.completed and is_nil(t.deleted_at),
+      order_by: [fragment("? COLLATE \"C\"", t.position), t.id],
+      select: %{id: t.id, position: t.position, starred: t.starred}
+    )
+    |> Wx.Repo.all()
+  end
+
+  # The add field's chips forgotten (added, or emptied).
+  defp clear_add(socket), do: assign(socket, add_suggestion: nil, add_accepted: nil, add_dates: [], add_typed: false, add_starred: false, add_assignee: nil)
+
+  # Who Assign offers for a new to-do in this list: you, the list's people, and, in a list that's
+  # only yours, your agents not on it yet (WxCore's Store.assignChoices), as `{id, name}`.
+  defp add_people(user, users, {:list, list_id}) do
+    on = for m <- members(user, list_id), m.status == "accepted", m.user_id != user.id, do: m.user_id
+    agents = if only_yours?(user, list_id, on), do: for(a <- Wx.Agents.list(user), a.id not in on, do: {a.id, a.name}), else: []
+    [{user.id, "Me"}] ++ Enum.map(on, &{&1, member_of(users, &1).plain}) ++ for({id, n} <- agents, do: {id, member_of(users, id, n, user).plain})
+  end
+
+  defp add_people(_user, _users, _view), do: []
+
+  # A list only you (and your own agents) are in, not in a shared folder: where Assign offers
+  # your other agents too (assigning adds them).
+  defp only_yours?(user, list_id, others) do
+    in_folder = Wx.Repo.one(from l in Wx.List, where: l.id == ^list_id, select: l.shared_folder_id) != nil
+    mine = MapSet.new(Wx.Agents.list(user), & &1.id)
+    not in_folder and Enum.all?(others, &MapSet.member?(mine, &1))
+  end
+
+  # How the add field reads dates: only the suggestion tapped (nil: none).
+  # ⌘K's quick add reads them from the words (there's no suggestion to tap).
+  defp tapped(%{assigns: %{cmd_reading: true}}), do: :read
+  defp tapped(socket), do: {:tapped, socket.assigns.add_accepted && elem(socket.assigns.add_accepted, 1)}
+
+  # ── Events ───────────────────────────────────────────────────────────────
+
+  @impl true
+  def handle_event("add", %{"title" => text}, socket) when socket.assigns.mixed do
+    user = socket.assigns.current_user
+    list_id = list_for_new(socket)
+
+    case String.trim(text) do
+      "" ->
+        {:noreply, socket}
+
+      _ when is_nil(list_id) ->
+        {:noreply, socket}
+
+      text ->
+        m = Wx.MixedAdd.parse(text, DateTime.utc_now(), socket.assigns.tz_offset, tapped(socket))
+        q = m.quick || %Wx.QuickAdd{}
+        chosen = {socket.assigns.add_starred, socket.assigns.add_assignee}
+        socket = clear_add(socket)
+        id = Web.new_id()
+        view = socket.assigns.view
+        todo = m.kind == "todo"
+        # "@Helper plan the snacks" assigns a to-do to the member (an agent works it).
+        {title, mentioned} = if todo, do: Wx.Mention.for_list(user, list_id, m.title), else: {m.title, nil}
+
+        starred = m.starred or elem(chosen, 0) or view == {:smart, "starred"}
+
+        params =
+          %{"id" => id, "list_id" => list_id, "title" => Wx.Task.fit_title(title), "kind" => m.kind, "url" => m.url,
+            "starred" => starred,
+            "due_date" => q.due_date || if(todo, do: smart_due(socket, view)),
+            "recurrence_type" => q.recurrence_type, "recurrence_interval" => q.recurrence_interval,
+            "assignee_id" => elem(chosen, 1) || mentioned || if(todo and view == {:smart, "assigned"}, do: user.id),
+            # The add field is at the top: new items go there (after the starred ones) unless the setting says bottom.
+            "position" => Wx.Tasks.new_position(user, list_id, starred)}
+          |> Enum.reject(fn {_, v} -> is_nil(v) end)
+          |> Map.new()
+
+        with {:ok, _} <- Web.api(user, "POST", "tasks", params) do
+          # A page item's text is its page (every item's detail is its page).
+          if m.page, do: Wx.Pages.create(user, id, [%{"id" => Web.new_id(), "kind" => "text", "text" => m.page}])
+          if q.remind_at, do: Web.api(user, "POST", "reminders", %{"id" => Web.new_id(), "task_id" => id, "remind_at" => q.remind_at})
+          write(socket, {:ok, nil})
+        else
+          error -> write(socket, error)
+        end
+    end
+  end
+
+  def handle_event("add", %{"title" => text}, socket) do
+    user = socket.assigns.current_user
+    text = String.trim(text)
+    list_id = list_for_new(socket)
+
+    if text == "" or is_nil(list_id) do
+      {:noreply, socket}
+    else
+      # Dates only from the suggestion tapped (typing "tomorrow" keeps it in the title).
+      parsed = Wx.QuickAdd.reading(text, tapped(socket), DateTime.utc_now(), socket.assigns.tz_offset)
+      parsed = %{parsed | starred: parsed.starred or socket.assigns.add_starred}
+      chosen = socket.assigns.add_assignee
+      socket = clear_add(socket)
+
+      view = socket.assigns.view
+      id = Web.new_id()
+      # "@Helper plan the snacks" assigns it to the member (an agent works it).
+      {title, mentioned} = Wx.Mention.for_list(user, list_id, parsed.title)
+
+      params =
+        %{
+          "id" => id,
+          "list_id" => list_id,
+          "title" => Wx.Task.fit_title(title),
+          "starred" => parsed.starred or view == {:smart, "starred"},
+          "due_date" => parsed.due_date || smart_due(socket, view),
+          "recurrence_type" => parsed.recurrence_type,
+          "recurrence_interval" => parsed.recurrence_interval,
+          "assignee_id" => chosen || mentioned || if(view == {:smart, "assigned"}, do: user.id),
+          # The add field is at the top: new to-dos go there (after the starred ones) unless the setting says bottom.
+          "position" => Wx.Tasks.new_position(user, list_id, parsed.starred or view == {:smart, "starred"})
+        }
+        |> Enum.reject(fn {_, v} -> is_nil(v) end)
+        |> Map.new()
+
+      with {:ok, _} <- Web.api(user, "POST", "tasks", params),
+           :ok <- maybe_remind(user, id, parsed.remind_at) do
+        {:noreply, socket |> assign(error: nil) |> load()}
+      else
+        {:error, message} -> {:noreply, assign(socket, error: message)}
+      end
+    end
+  end
+
+  # Typing in the add field: chips to tap, as Reminders' quick bar (WxCore AddChoices). Only what
+  # applies is a chip (a date in the words, smart dates on; the date, star and who once chosen);
+  # the … menu has every choice (Today and Tomorrow, Star, Assign in a list). None for a page or
+  # link, or with nothing typed (emptied, what was tapped goes).
+  def handle_event("add_typing", %{"title" => text}, socket) do
+    user = socket.assigns.current_user
+    now = DateTime.utc_now()
+    typed = String.trim(text) != ""
+    todo = not socket.assigns.mixed or Wx.MixedAdd.parse(text, now, socket.assigns.tz_offset, {:tapped, nil}).kind == "todo"
+    socket = if typed, do: socket, else: clear_add(socket)
+    accepted = socket.assigns.add_accepted
+
+    suggestion =
+      if is_nil(accepted) and todo and Web.setting(user, "smart_dates", "true") != "false",
+        do: Wx.QuickAdd.suggestion(String.trim(text), now, socket.assigns.tz_offset)
+
+    dates =
+      if typed and todo and is_nil(accepted),
+        do: Wx.QuickAdd.quick_dates(String.trim(text), now, socket.assigns.tz_offset) |> Enum.reject(fn {label, _} -> suggestion && label == elem(suggestion, 0) end),
+        else: []
+
+    {:noreply, assign(socket, add_suggestion: suggestion, add_accepted: accepted, add_dates: dates, add_typed: typed and todo)}
+  end
+
+  # Tapped: the date's words leave the field (the browser's ResetOnSubmit puts the rest back)
+  # and it shows as a pill until it's added or dropped.
+  def handle_event("accept_suggestion", _params, socket) do
+    case socket.assigns.add_suggestion do
+      nil ->
+        {:noreply, socket}
+
+      {_label, quick} = suggestion ->
+        {:noreply, socket |> assign(add_suggestion: nil, add_dates: [], add_accepted: suggestion) |> push_event("add_text", %{text: quick.title})}
+    end
+  end
+
+  # Today or Tomorrow tapped (no date typed): set, the words as they are.
+  def handle_event("accept_date", %{"day" => day}, socket) do
+    case Enum.at(socket.assigns.add_dates, String.to_integer(day)) do
+      nil -> {:noreply, socket}
+      date -> {:noreply, assign(socket, add_dates: [], add_accepted: date)}
+    end
+  end
+
+  # The set date's ×: offered again (Today and Tomorrow, or the date typed, which left the field).
+  def handle_event("drop_suggestion", _params, socket) do
+    dates =
+      case socket.assigns.add_accepted do
+        {_, %{title: title}} -> Wx.QuickAdd.quick_dates(title, DateTime.utc_now(), socket.assigns.tz_offset)
+        _ -> []
+      end
+
+    {:noreply, assign(socket, add_accepted: nil, add_dates: dates)}
+  end
+
+  def handle_event("toggle_add_star", _params, socket), do: {:noreply, assign(socket, add_starred: not socket.assigns.add_starred)}
+
+  # Assign's menu: who the new to-do is for ("" is no one).
+  def handle_event("add_assign", %{"assignee" => who}, socket), do: {:noreply, assign(socket, add_assignee: if(who == "", do: nil, else: who))}
+
+  def handle_event("toggle_complete", %{"id" => id}, socket) do
+    case Wx.Repo.get(Wx.Task, id) do
+      nil ->
+        {:noreply, load(socket)}
+
+      # Only to-dos complete (x, the command bar and a stray click on a page, link or file do nothing).
+      %{kind: kind} when kind != "todo" ->
+        {:noreply, socket}
+
+      task ->
+        result = Web.update(socket.assigns.current_user, Wx.Task, "tasks", id, %{"completed" => not task.completed})
+        action_write(socket, result, id, !task.completed && "complete")
+    end
+  end
+
+  # Clicks on rows (from the Rows hook, with modifier keys): ⌘ toggles one in
+  # the selection, ⇧ selects a range, a plain click opens the to-do.
+  def handle_event("row_click", %{"id" => id} = params, socket) do
+    ids = drawn_ids(socket.assigns) ++ Enum.map(if(socket.assigns.show_completed, do: socket.assigns.done, else: []), & &1.id)
+    selected = socket.assigns.selected
+
+    cond do
+      params["meta"] ->
+        selected = if MapSet.member?(selected, id), do: MapSet.delete(selected, id), else: MapSet.put(selected, id)
+        selected = if socket.assigns.task_id, do: MapSet.put(selected, socket.assigns.task_id), else: selected
+        # Only rows that are shown can be selected (the same rule load/1 applies).
+        {:noreply, assign(socket, selected: MapSet.intersection(selected, MapSet.new(ids)), last_clicked: id)}
+
+      params["shift"] && socket.assigns.last_clicked ->
+        [a, b] = Enum.sort([Enum.find_index(ids, &(&1 == id)) || 0, Enum.find_index(ids, &(&1 == socket.assigns.last_clicked)) || 0])
+        {:noreply, assign(socket, selected: MapSet.new(Enum.slice(ids, a..b)), last_clicked: id)}
+
+      # A click on the open to-do closes its detail (as on the Mac).
+      true ->
+        open = if socket.assigns.task_id == id, do: nil, else: id
+        {:noreply, socket |> assign(selected: MapSet.new(), last_clicked: id) |> push_patch(to: app_path(socket, task: open))}
+    end
+  end
+
+  def handle_event("clear_selection", _, socket), do: {:noreply, assign(socket, selected: MapSet.new())}
+
+  def handle_event("bulk", %{"action" => action}, socket) do
+    user = socket.assigns.current_user
+    ids = MapSet.to_list(socket.assigns.selected)
+    tasks = Enum.map(ids, &Wx.Repo.get(Wx.Task, &1)) |> Enum.reject(&is_nil/1)
+
+    case action do
+      "complete" ->
+        # Only to-dos complete: pages, links and files in the selection stay as they are.
+        tasks = Enum.filter(tasks, &(&1.kind == "todo"))
+        done = Enum.any?(tasks, &(not &1.completed))
+        Enum.each(tasks, &Web.update(user, Wx.Task, "tasks", &1.id, %{"completed" => done}))
+        {:noreply, socket |> assign(selected: MapSet.new()) |> load()}
+
+      "star" ->
+        starred = Enum.any?(tasks, &(not &1.starred))
+        Enum.each(tasks, &Web.update(user, Wx.Task, "tasks", &1.id, %{"starred" => starred}))
+        {:noreply, socket |> load()}
+
+      "today" ->
+        Enum.each(tasks, &Web.update(user, Wx.Task, "tasks", &1.id, %{"due_date" => local_today(socket)}))
+        {:noreply, socket |> load()}
+
+      "delete" ->
+        delete_tasks(socket, ids)
+    end
+  end
+
+  def handle_event("bulk_move", %{"list_id" => list_id}, socket) do
+    user = socket.assigns.current_user
+    for id <- MapSet.to_list(socket.assigns.selected), do: Web.update(user, Wx.Task, "tasks", id, %{"list_id" => list_id})
+    {:noreply, socket |> assign(selected: MapSet.new()) |> load()}
+  end
+
+  # Drag and drop (the Rows and DropTarget hooks). Sorted by my own order, a drag
+  # moves it there (only I see it); in the shared order, for everyone. A–Z and
+  # newest first have no order to drag in.
+  # In Today or Tomorrow (ordered by position across lists) a drag sets the position between its
+  # new neighbours there, which moves it in its own list too.
+  def handle_event("reorder", %{"id" => id} = params, socket) when socket.assigns.view in [{:smart, "today"}, {:smart, "tomorrow"}] do
+    user = socket.assigns.current_user
+
+    ordered =
+      for t <- Web.tasks(user, socket.assigns.view, local_date(socket)), not t.completed, t.id != id, do: {t.id, t.position}
+
+    write(socket, Web.reorder(user, id, ordered, params["before"]))
+  end
+
+  def handle_event("reorder", %{"id" => id} = params, socket) do
+    user = socket.assigns.current_user
+
+    case Wx.Repo.get(Wx.Task, id) do
+      nil -> {:noreply, socket}
+      task ->
+        case Web.list_sort(user, task.list_id) do
+          "manual" -> write(socket, Web.reorder_privately(user, task.list_id, id, params["before"]))
+          "shared" -> write(socket, Web.reorder(user, id, Web.shared_order(task.list_id, id), params["before"]))
+          _ -> {:noreply, load(socket)}
+        end
+    end
+  end
+
+  # How I sort the open list (the ⋯ menu's Sort).
+  def handle_event("set_sort", %{"sort" => sort}, socket) when sort in ~w(shared alpha recent manual) do
+    case current_list_id(socket) do
+      nil -> {:noreply, socket}
+      list_id -> write(socket, Web.set_sort(socket.assigns.current_user, list_id, sort))
+    end
+  end
+
+  def handle_event("drop_on_list", %{"id" => id, "list_id" => list_id}, socket) do
+    ids = if MapSet.member?(socket.assigns.selected, id), do: MapSet.to_list(socket.assigns.selected), else: [id]
+    for id <- ids, do: Web.update(socket.assigns.current_user, Wx.Task, "tasks", id, %{"list_id" => list_id})
+    {:noreply, socket |> assign(selected: MapSet.new()) |> put_flash(:info, "Moved #{length(ids)} to-do#{if length(ids) == 1, do: "", else: "s"}") |> load()}
+  end
+
+  def handle_event("undo", _, socket) do
+    for id <- socket.assigns.undo_ids, do: Wx.Api.Router.call("POST", "tasks/#{id}/restore", %{}, socket.assigns.current_user)
+    {:noreply, socket |> assign(undo_ids: []) |> load()}
+  end
+
+  def handle_event("dismiss_undo", _, socket), do: {:noreply, assign(socket, undo_ids: [])}
+
+  # The answer to "Delete …?" (asked by ⌘⌫): the to-dos it named go (with Undo), or nothing does.
+  def handle_event("confirm_delete", _, socket) do
+    case socket.assigns.confirm_delete do
+      nil -> {:noreply, socket}
+      ids -> delete_tasks(assign(socket, confirm_delete: nil), ids)
+    end
+  end
+
+  def handle_event("cancel_delete", _, socket), do: {:noreply, assign(socket, confirm_delete: nil)}
+
+  # Keyboard shortcuts (the Keys hook sends keys typed outside text fields).
+  def handle_event("key", %{"key" => key}, socket) do
+    ids = drawn_ids(socket.assigns)
+    current = socket.assigns.task_id
+    index = current && Enum.find_index(ids, &(&1 == current))
+
+    case key do
+      k when k in ["j", "ArrowDown"] -> move_selection(socket, ids, if(index, do: min(index + 1, length(ids) - 1), else: 0))
+      k when k in ["k", "ArrowUp"] -> move_selection(socket, ids, if(index, do: max(index - 1, 0), else: 0))
+      "x" when current != nil -> handle_event("toggle_complete", %{"id" => current}, socket)
+      "s" when current != nil -> handle_event("toggle_star", %{"id" => current}, socket)
+      "Tab" when current != nil -> handle_event("nest_task", %{"id" => current}, socket)
+      "command_bar" -> {:noreply, socket |> assign(cmd_open: not socket.assigns.cmd_open, cmd_query: "", cmd_index: 0, cmd_drill: nil) |> load()}
+      "complete" when current != nil -> handle_event("toggle_complete", %{"id" => current}, socket)
+      # ⌘⌫ (Ctrl+Backspace), as the Mac's Delete To-Do: asks first, in place (plain ⌫ does nothing).
+      "delete" when current != nil ->
+        ids = if MapSet.size(socket.assigns.selected) > 1, do: MapSet.to_list(socket.assigns.selected), else: [current]
+        {:noreply, assign(socket, confirm_delete: ids)}
+
+      # Esc while a delete is being asked: only the question goes.
+      "Escape" when socket.assigns.confirm_delete != nil -> {:noreply, assign(socket, confirm_delete: nil)}
+      "n" -> {:noreply, push_event(socket, "focus", %{selector: "#add-form input"})}
+      # Search lives in the command bar, as on the Mac.
+      "/" -> {:noreply, socket |> assign(cmd_open: true, cmd_query: "", cmd_index: 0, cmd_drill: nil) |> load()}
+      "e" when current != nil -> {:noreply, push_event(socket, "focus", %{selector: ".wx-title-input"})}
+      "Escape" -> {:noreply, socket |> assign(selected: MapSet.new(), help_open: false, activity_open: false, cmd_open: false) |> push_patch(to: app_path(socket, task: nil))}
+      "?" -> {:noreply, assign(socket, help_open: not socket.assigns.help_open)}
+      _ -> {:noreply, socket}
+    end
+  end
+
+  def handle_event("toggle_help", _, socket), do: {:noreply, assign(socket, help_open: not socket.assigns.help_open)}
+  def handle_event("close_help", _, socket), do: {:noreply, assign(socket, help_open: false)}
+
+  # The Idle hook: this tab went to the background or nobody has touched it for a while (or came back).
+  def handle_event("idle", %{"idle" => idle}, socket) when is_boolean(idle) do
+    if idle == socket.assigns.idle, do: {:noreply, socket}, else: {:noreply, socket |> assign(idle: idle) |> track_presence()}
+  end
+
+  # Activity: what others did, grouped into events (Wx.ActivityFeed).
+  def handle_event("open_activity", _, socket), do: {:noreply, socket |> assign(activity_open: true) |> load()}
+
+  def handle_event("close_activity", _, socket) do
+    set_setting(socket.assigns.current_user, "activity_read_at", DateTime.utc_now() |> DateTime.to_iso8601())
+    {:noreply, socket |> assign(activity_open: false, activity_expanded: MapSet.new()) |> load()}
+  end
+
+  # "Show N more" and "Show less" on an event, while the activity is open.
+  def handle_event("toggle_activity_more", %{"id" => id}, socket) do
+    expanded = socket.assigns.activity_expanded
+    {:noreply, assign(socket, activity_expanded: if(MapSet.member?(expanded, id), do: MapSet.delete(expanded, id), else: MapSet.put(expanded, id)))}
+  end
+
+  # Mark All as Read (at the end of the activity): everything so far is read, and it stays open.
+  def handle_event("mark_activity_read", _, socket) do
+    set_setting(socket.assigns.current_user, "activity_read_at", DateTime.utc_now() |> DateTime.to_iso8601())
+    {:noreply, load(socket)}
+  end
+
+  # An event's sentence opens its list.
+  # (A history draws the same events: they open what they're about too, and close it.)
+  def handle_event("open_list_from_activity", %{"list" => list_id}, socket) do
+    {:noreply, socket |> assign(activity_open: false, history: nil) |> push_patch(to: "/app/lists/#{list_id}")}
+  end
+
+  def handle_event("open_from_activity", %{"task" => task_id, "list" => list_id}, socket) do
+    {:noreply, socket |> assign(activity_open: false, history: nil) |> push_patch(to: "/app/lists/#{list_id}?task=#{task_id}")}
+  end
+
+  # Folders.
+  def handle_event("new_folder", %{"title" => title} = params, socket) do
+    user = socket.assigns.current_user
+    title = String.trim(title)
+
+    result =
+      if params["shared"] == "true",
+        do: Web.api(user, "POST", "shared_folders", %{"id" => Web.new_id(), "title" => title, "membership_id" => Web.new_id()}),
+        else: Web.api(user, "POST", "private_folders", %{"id" => Web.new_id(), "title" => title})
+
+    write(socket, result)
+  end
+
+  def handle_event("rename_folder", %{"folder_id" => id, "kind" => kind, "title" => title}, socket) do
+    {schema, path} = folder_route(kind)
+    write(socket, Web.update(socket.assigns.current_user, schema, path, id, %{"title" => String.trim(title)}))
+  end
+
+  def handle_event("delete_folder", %{"id" => id, "kind" => kind}, socket) do
+    {schema, path} = folder_route(kind)
+    write(socket, Web.delete(socket.assigns.current_user, schema, path, id))
+  end
+
+  def handle_event("place_list", %{"folder" => folder}, socket) do
+    user = socket.assigns.current_user
+    list_id = current_list_id(socket)
+
+    case Wx.Repo.get_by(Wx.ListMembership, list_id: list_id, user_id: user.id) do
+      nil -> {:noreply, socket}
+      m -> write(socket, Web.update(user, Wx.ListMembership, "list_memberships", m.id, %{"private_folder_id" => blank(folder)}))
+    end
+  end
+
+  # ── Sharing folders, leaving, moving lists between shared folders (as the Mac's sidebar menu) ──
+
+  # A private folder becomes a shared one (lists someone else owns stay out); then its members open.
+  def handle_event("share_folder", %{"id" => id}, socket) do
+    shared_id = Web.new_id()
+
+    case Web.api(socket.assigns.current_user, "POST", "private_folders/#{id}/share", %{"shared_folder_id" => shared_id, "membership_id" => Web.new_id()}) do
+      {:ok, reply} ->
+        socket = socket |> assign(folder_sharing: shared_id) |> write({:ok, reply}) |> elem(1)
+
+        case length(reply[:skipped] || []) do
+          0 -> {:noreply, socket}
+          n -> {:noreply, put_flash(socket, :info, "#{n} list#{if n == 1, do: "", else: "s"} belong#{if n == 1, do: "s", else: ""} to someone else and stayed out of the shared folder.")}
+        end
+
+      error ->
+        write(socket, error)
+    end
+  end
+
+  def handle_event("open_folder_sharing", %{"id" => id}, socket), do: {:noreply, socket |> assign(folder_sharing: id) |> load()}
+  def handle_event("close_folder_sharing", _, socket), do: {:noreply, socket |> assign(folder_sharing: nil) |> load()}
+
+  def handle_event("folder_set_role", %{"membership" => id, "role" => role}, socket),
+    do: write(socket, Web.update(socket.assigns.current_user, Wx.FolderMembership, "folder_memberships", id, %{"role" => role}))
+
+  def handle_event("folder_remove_member", %{"id" => id}, socket),
+    do: write(socket, Web.delete(socket.assigns.current_user, Wx.FolderMembership, "folder_memberships", id))
+
+  # Someone else's list: you leave it (your membership goes) instead of deleting it for everyone.
+  def handle_event("leave_list", _, socket) do
+    case socket.assigns.sidebar.mine[current_list_id(socket)] do
+      nil -> {:noreply, socket}
+      m -> socket |> push_patch(to: "/app") |> write(Web.delete(socket.assigns.current_user, Wx.ListMembership, "list_memberships", m.id))
+    end
+  end
+
+  # Someone else's shared folder: you leave it, and every list in it.
+  def handle_event("leave_folder", %{"id" => folder_id}, socket) do
+    case socket.assigns.sidebar.my_folders[folder_id] do
+      nil ->
+        {:noreply, socket}
+
+      m ->
+        inside = match?(%{shared_folder_id: ^folder_id}, socket.assigns.lists[current_list_id(socket)])
+        socket = if inside, do: push_patch(socket, to: "/app"), else: socket
+        write(socket, Web.delete(socket.assigns.current_user, Wx.FolderMembership, "folder_memberships", m.id))
+    end
+  end
+
+  # Moving a list into or out of a shared folder changes who can see it: confirm first, naming who gains and loses access.
+  def handle_event("propose_move", %{"folder" => "keep"}, socket), do: {:noreply, socket}
+
+  def handle_event("propose_move", %{"folder" => folder}, socket),
+    do: {:noreply, socket |> assign(moving: %{list_id: current_list_id(socket), folder_id: blank(folder)}) |> load()}
+
+  def handle_event("cancel_move", _, socket), do: {:noreply, socket |> assign(moving: nil) |> load()}
+
+  def handle_event("move_list", _, socket) do
+    case socket.assigns.moving do
+      nil ->
+        {:noreply, socket}
+
+      %{list_id: list_id, folder_id: folder_id} ->
+        params = %{"membership_id" => Web.new_id(), "shared_folder_id" => folder_id}
+        socket |> assign(moving: nil) |> write(Web.api(socket.assigns.current_user, "POST", "lists/#{list_id}/move", params))
+    end
+  end
+
+  # Dragging in the sidebar (the Sidebar hook): a list or folder before or after another row, or a list into a private folder.
+  def handle_event("sidebar_move", %{"kind" => kind, "id" => id, "target_kind" => target_kind, "target" => target, "edge" => edge}, socket)
+      when edge in ["before", "after"],
+      do: write(socket, Web.move_in_sidebar(socket.assigns.current_user, {kind, id}, {target_kind, target}, edge))
+
+  def handle_event("sidebar_into_folder", %{"id" => list_id, "folder" => folder_id}, socket) do
+    case socket.assigns.sidebar.mine[list_id] do
+      %{private_folder_id: ^folder_id} -> {:noreply, socket}
+      nil -> {:noreply, socket}
+      m -> write(socket, Web.update(socket.assigns.current_user, Wx.ListMembership, "list_memberships", m.id, %{"private_folder_id" => folder_id}))
+    end
+  end
+
+  # To-dos dropped on a smart list: Starred stars them, Today makes them due today, Tomorrow due tomorrow, Assigned to me assigns you.
+  def handle_event("drop_on_smart", %{"id" => id, "kind" => kind}, socket) when kind in ["starred", "today", "tomorrow", "assigned"] do
+    user = socket.assigns.current_user
+    ids = if MapSet.member?(socket.assigns.selected, id), do: MapSet.to_list(socket.assigns.selected), else: [id]
+
+    changes =
+      case kind do
+        "starred" -> %{"starred" => true}
+        "today" -> %{"due_date" => local_today(socket)}
+        "tomorrow" -> %{"due_date" => local_tomorrow(socket)}
+        "assigned" -> %{"assignee_id" => user.id}
+      end
+
+    results = for id <- ids, do: Web.update(user, Wx.Task, "tasks", id, changes)
+    write(assign(socket, selected: MapSet.new()), Enum.find(results, {:ok, nil}, &match?({:error, _}, &1)))
+  end
+
+  # Comments: your own can be edited or deleted.
+  def handle_event("edit_comment", %{"comment_id" => id, "text" => text}, socket),
+    do: write(socket, Web.update(socket.assigns.current_user, Wx.Comment, "comments", id, %{"text" => String.trim(text)}))
+
+  def handle_event("delete_comment", %{"id" => id}, socket), do: write(socket, Web.delete(socket.assigns.current_user, Wx.Comment, "comments", id))
+
+  def handle_event("toggle_star", %{"id" => id}, socket) do
+    case Wx.Repo.get(Wx.Task, id) do
+      nil -> {:noreply, load(socket)}
+      task ->
+        starred = not task.starred
+        # Starring moves it to the top; unstarring, to just after the starred ones there (Wx.StarPlacement).
+        moved = if task.completed, do: nil, else: Wx.StarPlacement.position(id, starred, open_in_order(task.list_id))
+        changes = if moved, do: %{"starred" => starred, "position" => moved}, else: %{"starred" => starred}
+        result = Web.update(socket.assigns.current_user, Wx.Task, "tasks", id, changes)
+        action_write(socket, result, id, starred && "star")
+    end
+  end
+
+  # ── The command bar (⌘K) ──
+  def handle_event("cmd_query", %{"q" => q}, socket), do: {:noreply, socket |> assign(cmd_query: q, cmd_index: 0) |> load()}
+
+  def handle_event("cmd_key", %{"key" => "ArrowDown"}, socket),
+    do: {:noreply, assign(socket, cmd_index: min(socket.assigns.cmd_index + 1, max(length(socket.assigns.commands) - 1, 0)))}
+
+  def handle_event("cmd_key", %{"key" => "ArrowUp"}, socket), do: {:noreply, assign(socket, cmd_index: max(socket.assigns.cmd_index - 1, 0))}
+  # Esc, or ⌫ in an empty field, goes back out of a drill-in; Esc outside one closes the bar.
+  def handle_event("cmd_key", %{"key" => k}, %{assigns: %{cmd_drill: d}} = socket) when d != nil and (k == "Escape" or (k == "Backspace" and socket.assigns.cmd_query == "")),
+    do: {:noreply, socket |> assign(cmd_drill: nil, cmd_add: nil, cmd_query: "", cmd_index: 0) |> load()}
+
+  def handle_event("cmd_key", %{"key" => "Escape"}, socket), do: {:noreply, assign(socket, cmd_open: false)}
+
+  # ⌥↩ on the quick add row: pick the list it goes to.
+  def handle_event("cmd_key", %{"key" => "Enter", "altKey" => true}, socket) do
+    case Enum.at(socket.assigns.commands, socket.assigns.cmd_index) do
+      {:add, q} -> {:noreply, socket |> assign(cmd_drill: "add-to", cmd_add: q, cmd_query: "", cmd_index: 0) |> load()}
+      _ -> {:noreply, socket}
+    end
+  end
+
+  def handle_event("cmd_key", _, socket), do: {:noreply, socket}
+
+  def handle_event("cmd_run", params, socket) do
+    result_id = params["id"] || ((r = Enum.at(socket.assigns.commands, socket.assigns.cmd_index)) && Wx.CommandBar.result_id(r))
+    adding = socket.assigns.cmd_add
+    socket = assign(socket, cmd_open: false, cmd_query: "", cmd_index: 0, cmd_drill: nil, cmd_add: nil)
+
+    case result_id do
+      # A drill-in opens inside the bar (Move to…, Due…, Theme…).
+      "command:drill:" <> drill -> {:noreply, socket |> assign(cmd_open: true, cmd_drill: drill) |> load()}
+      # Quick add: what's typed as a to-do, its dates and #tags read from the words; to the list picked with ⌥↩.
+      "add:" <> q -> quick_add(socket, q, nil)
+      "command:addto:" <> list_id -> quick_add(socket, adding || "", list_id)
+      "command:" <> id -> run_command(id, socket)
+      "list:" <> id -> {:noreply, push_patch(socket, to: "/app/lists/#{id}")}
+      "item:" <> id ->
+        case Enum.find(socket.assigns.commands, &match?({:item, %{task_id: ^id}}, &1)) do
+          {:item, hit} -> {:noreply, push_patch(socket, to: "/app/lists/#{hit.list_id}?task=#{id}")}
+          _ -> {:noreply, socket}
+        end
+      "all:" <> q -> {:noreply, push_patch(socket, to: "/app?" <> URI.encode_query(%{q: q}))}
+      _ -> {:noreply, socket}
+    end
+  end
+
+  def handle_event("close_command_bar", _, socket), do: {:noreply, assign(socket, cmd_open: false, cmd_drill: nil)}
+
+  # ── Items: to-dos, pages, links and files ──
+  def handle_event("filter", %{"id" => id}, socket), do: {:noreply, socket |> assign(item_filter: id) |> load()}
+
+  def handle_event("agents_scope", %{"scope" => scope}, socket) when scope in ~w(mine everyone),
+    do: {:noreply, socket |> assign(agents_scope: scope) |> load()}
+
+  def handle_event("group", %{"by" => by}, socket) do
+    case grouping_key(socket.assigns.view) do
+      nil -> {:noreply, socket}
+      key -> {:noreply, socket |> assign(groupings: Map.put(socket.assigns.groupings, key, by)) |> load()}
+    end
+  end
+
+  def handle_event("turn_into_todo", %{"id" => id}, socket), do: write(socket, Web.update(socket.assigns.current_user, Wx.Task, "tasks", id, %{"kind" => "todo"}))
+
+  def handle_event("link_item", %{"other" => ""}, socket), do: {:noreply, socket}
+
+  def handle_event("link_item", %{"other" => other}, socket) do
+    params = %{"id" => Web.new_id(), "task_id" => socket.assigns.task_id, "other_task_id" => other}
+    write(socket, Web.api(socket.assigns.current_user, "POST", "item_links", params))
+  end
+
+  # A shared list's "Other lists": the link search takes in every list you can open.
+  def handle_event("link_other_lists", _, socket), do: {:noreply, socket |> assign(link_others: socket.assigns.task_id) |> load()}
+
+  def handle_event("unlink", %{"id" => id}, socket), do: write(socket, Web.delete(socket.assigns.current_user, Wx.ItemLink, "item_links", id))
+
+  # ── Links on a to-do (web pages, emails) ──
+
+  def handle_event("add_link", %{"url" => url}, socket) do
+    url = String.trim(url)
+    url = if not Regex.match?(~r/^[a-z][a-z0-9+.-]{1,31}:/i, url) and String.contains?(url, ".") and not String.contains?(url, " "), do: "https://" <> url, else: url
+    task_id = socket.assigns.task_id
+
+    if url == "" or is_nil(task_id) do
+      {:noreply, socket}
+    else
+      last = Wx.Repo.one(from l in Wx.Link, where: l.task_id == ^task_id and is_nil(l.deleted_at), select: max(l.position))
+      params = %{"id" => Web.new_id(), "task_id" => task_id, "url" => url, "position" => Wx.FractionalIndex.key_between!(last, nil)}
+      result = write(socket, Web.api(socket.assigns.current_user, "POST", "links", params))
+      # The page's title and description: read by the server for the web (like a link item's preview).
+      if String.starts_with?(url, ["http://", "https://"]) do
+        Wx.LinkPreview.fetch_async(url, self())
+        describe_links(socket.assigns.current_user, task_id, url)
+      end
+
+      result
+    end
+  end
+
+  def handle_event("remove_link", %{"id" => id}, socket), do: write(socket, Web.delete(socket.assigns.current_user, Wx.Link, "links", id) |> unplace(socket, id))
+
+  # Rename a link (WxCore renameLink): an empty name goes back to the address.
+  # Only a change from the name the field started with is written.
+  def handle_event("rename_link", %{"link_id" => id, "title" => title} = params, socket) do
+    title = String.trim(title)
+    base = params["base"] || ""
+
+    if title == String.trim(base),
+      do: {:noreply, load(socket)},
+      else: write(socket, Web.update(socket.assigns.current_user, Wx.Link, "links", id, %{"title" => blank(title)}))
+  end
+
+  # An attached file (WxCore deleteFile).
+  def handle_event("remove_file", %{"id" => id}, socket), do: write(socket, Web.delete(socket.assigns.current_user, Wx.Attachment, "files", id) |> unplace(socket, id))
+
+  def handle_event("validate_item_upload", _, socket), do: {:noreply, socket}
+
+  # ── The detail page (every item opens as its page, whatever its kind) ──
+  # The page is a list of blocks (docs/architecture.md, ### page). Each text
+  # block is a textarea keyed by its block id (assets/js/page.js); subtasks,
+  # files, links and dividers are objects between them. Focus notes the
+  # page as it was ("begin_page"); a save sends page ops made from that
+  # document, merged into the stored page (Wx.Pages.write_from), so an edit
+  # made elsewhere meanwhile stays, and the next save starts from it. Opening
+  # a to-do never writes anything.
+  def handle_event("begin_page", _params, socket), do: {:noreply, assign(socket, page_edit: begin_page(socket))}
+
+  def handle_event("end_page", _params, socket), do: {:noreply, assign(socket, page_edit: nil)}
+
+  # Typing in a text block. The end field (`end`) has an id ready: the first
+  # save there places what's drawn above it, then a text block with that id.
+  def handle_event("save_page", %{"block" => block, "text" => text} = params, socket) when is_binary(block) and is_binary(text) do
+    edit = page_edit(socket)
+
+    ops =
+      case page_block(edit, block) do
+        %{"kind" => "text", "text" => ^text} -> []
+        %{"kind" => "text"} -> [%{"op" => "set_text", "block" => block, "text" => text}]
+        nil -> if String.trim(text) != "", do: end_ops(socket, edit, params, block, text) || [], else: []
+        _ -> []
+      end
+
+    if ops == [], do: {:noreply, socket}, else: page_write(socket, edit, ops)
+  end
+
+  # A line of a text block becomes something else: a subtask ("[] title"), a
+  # style ("# ", "- "…), a divider ("---"), a link (an address on its own).
+  # The block splits around it (fixtures/pages.json, split).
+  def handle_event("page_line", %{"block" => block, "text" => text, "line" => line, "to" => to} = params, socket)
+      when is_binary(block) and is_binary(text) and is_integer(line) and line >= 0 do
+    edit = page_edit(socket)
+    lines = String.split(text, "\n")
+    raw = Enum.at(lines, line)
+
+    {prep, style} =
+      case page_block(edit, block) do
+        %{"kind" => "text"} = b -> {[], b["style"]}
+        nil -> {end_ops(socket, edit, params, block, text), nil}
+        _ -> {nil, nil}
+      end
+
+    # A subtask the browser drew at once ("[] ", Return after "[ ] title"), with the ids it made.
+    drawn = to == "subtask" && client_id(params["row"]) && client_id(params["after_id"])
+
+    with true <- is_binary(raw) and is_list(prep),
+         {:ok, made, focus} <- page_line_block(socket, edit, block, raw, to, params) do
+      {made, socket} = if made["pending"], do: {Map.delete(made, "pending"), put_pending(socket, made["ref"])}, else: {made, socket}
+      before = lines |> Enum.take(line) |> Enum.join("\n")
+      after_text = lines |> Enum.drop(line + 1) |> Enum.join("\n")
+      after_id = (drawn && params["after_id"]) || Web.new_id()
+
+      {ops, focus} =
+        case made do
+          # A styled line on its own: the block takes the style.
+          %{"kind" => "text", "style" => new_style} when before == "" and after_text == "" ->
+            {[%{"op" => "set_text", "block" => block, "text" => made["text"]}, %{"op" => "set_style", "block" => block, "style" => new_style}],
+             %{dom: "page-text-" <> block, caret: 0}}
+
+          _ ->
+            split = %{"op" => "split", "block" => block, "before" => before, "insert" => made, "after" => after_text, "after_id" => after_id}
+            restyle = if style, do: [%{"op" => "set_style", "block" => after_id, "style" => style}], else: []
+            {[split | restyle], focus || %{dom: "page-text-" <> after_id, caret: 0}}
+        end
+
+      page_restructure(socket, edit, prep ++ ops, focus, drawn: drawn != false and drawn != nil)
+    else
+      {:error, message} -> write(socket, {:error, message})
+      _ -> {:noreply, socket}
+    end
+  end
+
+  # Return on an empty last item of a list or quote ends it: a paragraph after.
+  def handle_event("page_end_list", %{"block" => block, "text" => text}, socket) when is_binary(block) and is_binary(text) do
+    edit = page_edit(socket)
+
+    case page_block(edit, block) do
+      %{"kind" => "text"} ->
+        new_id = Web.new_id()
+
+        ops = [
+          %{"op" => "set_text", "block" => block, "text" => String.trim_trailing(text, "\n")},
+          %{"op" => "insert", "after" => block, "block" => %{"id" => new_id, "kind" => "text", "text" => ""}}
+        ]
+
+        page_restructure(socket, edit, ops, %{dom: "page-text-" <> new_id, caret: 0})
+
+      _ ->
+        {:noreply, socket}
+    end
+  end
+
+  # Backspace at the start of a heading, subheading or quote: a paragraph.
+  def handle_event("page_style", %{"block" => block} = params, socket) when is_binary(block) do
+    edit = page_edit(socket)
+    style = if params["style"] in ~w(heading subheading bullet number quote), do: params["style"]
+
+    case page_block(edit, block) do
+      %{"kind" => "text"} -> page_restructure(socket, edit, [%{"op" => "set_style", "block" => block, "style" => style}], %{dom: "page-text-" <> block, caret: 0})
+      _ -> {:noreply, socket}
+    end
+  end
+
+  # Return at the end of a subtask's title: the next subtask starts on a line
+  # after it ("[ ] ", a subtask once it has a title). Return on an emptied
+  # title: the subtask goes and writing carries on there. The browser has
+  # already drawn the next one (`next`, its id) and moved the caret into it.
+  def handle_event("page_subtask_return", %{"id" => id, "title" => title} = params, socket) when is_binary(id) and is_binary(title) do
+    if String.trim(title) == "" do
+      page_unwrap(socket, id, "")
+    else
+      edit = page_edit(socket)
+
+      socket =
+        if pending?(socket, id) do
+          {_, socket} = make_pending(socket, id, title)
+          socket
+        else
+          rename_subtask_now(socket, id, title)
+        end
+
+      {block, prep} = place_row(socket, edit, "subtask", id)
+      # The next subtask, untitled, the caret in its title.
+      drawn = client_id(params["next"])
+      next = Wx.PageBlocks.block("subtask", drawn || Web.new_id())
+      ops = prep ++ [%{"op" => "insert", "after" => block, "block" => next}]
+      page_restructure(put_pending(socket, next["ref"]), edit, ops, %{dom: "page-sub-title-" <> next["ref"], caret: :end}, drawn: drawn != nil)
+    end
+  end
+
+  # Backspace at the start of a subtask's title: it goes back to a line of
+  # text (a text block in its place, then the subtask goes, so it joins the
+  # writing around it).
+  def handle_event("page_subtask_unwrap", %{"id" => id, "title" => title}, socket) when is_binary(id) and is_binary(title),
+    do: page_unwrap(socket, id, title)
+
+  # Return while a block is selected, or Write Above in its menu: an empty line
+  # above it, the caret there (another line of the paragraph above, or one of
+  # its own; WxCore's `PageKeys.lineAbove`).
+  def handle_event("page_write_above", %{"kind" => kind, "id" => id}, socket) when kind in ~w(divider subtask file link) and is_binary(id) do
+    edit = page_edit(socket)
+    {block, prep} = if kind == "divider", do: {id, []}, else: place_row(socket, edit, kind, id)
+    blocks = edit.blocks ++ Enum.flat_map(prep, & &1["blocks"])
+
+    case Enum.find_index(blocks, &(&1["id"] == block)) do
+      nil ->
+        {:noreply, socket}
+
+      i ->
+        case i > 0 && Enum.at(blocks, i - 1) do
+          %{"kind" => "text", "id" => above, "text" => text} = b when not is_map_key(b, "style") ->
+            page_restructure(socket, edit, prep ++ [%{"op" => "set_text", "block" => above, "text" => text <> "\n"}], %{dom: "page-text-" <> above, caret: :end})
+
+          above ->
+            new = Wx.PageBlocks.text_block("")
+            ops = prep ++ [%{"op" => "insert", "after" => above && above["id"], "block" => new}]
+            page_restructure(socket, edit, ops, %{dom: "page-text-" <> new["id"], caret: 0})
+        end
+    end
+  end
+
+  # Delete a block from the page (right-click Delete, the ×, or Backspace
+  # twice after it): the row goes (undoably) and so does its block.
+  def handle_event("page_delete", %{"kind" => "divider", "id" => block}, socket) when is_binary(block) do
+    edit = page_edit(socket)
+    page_restructure(socket, edit, [%{"op" => "remove", "block" => block}], focus_after_remove(edit.blocks, block, nil))
+  end
+
+  def handle_event("page_delete", %{"kind" => kind, "id" => id}, socket) when kind in ~w(subtask file link) and is_binary(id) do
+    edit = page_edit(socket)
+    {schema, path} = row_api(kind)
+
+    focus =
+      case Wx.PageBlocks.blocks_for(edit.blocks, id) do
+        [b | _] -> focus_after_remove(edit.blocks, b["id"], nil)
+        [] -> nil
+      end
+
+    case Web.delete(socket.assigns.current_user, schema, path, id) do
+      {:ok, _} ->
+        _ = Wx.Pages.remove_row(socket.assigns.current_user, socket.assigns.task_id, id)
+        {:reply, focus_reply(focus), socket |> assign(page_edit: nil, error: nil, epoch: socket.assigns.epoch + 1) |> push_event("written", %{ok: true}) |> load()}
+
+      error ->
+        write(socket, error)
+    end
+  end
+
+  # ── Subtasks ──
+  def handle_event("toggle_subtask", %{"id" => id}, socket) do
+    case Wx.Repo.get(Wx.Subtask, id) do
+      nil -> {:noreply, load(socket)}
+      s ->
+        result = Web.update(socket.assigns.current_user, Wx.Subtask, "subtasks", id, %{"completed" => not s.completed})
+        action_write(socket, result, id, !s.completed && "subtask")
+    end
+  end
+
+  # The subtask's title when editing began (like the to-do title's): only a change
+  # from it is written, so a rename from elsewhere isn't overwritten on blur.
+  def handle_event("begin_subtask", %{"id" => id}, socket) do
+    base = case Wx.Repo.get(Wx.Subtask, id) do
+      %Wx.Subtask{title: title} -> title
+      nil -> nil
+    end
+
+    {:noreply, assign(socket, subtask_base: {id, base})}
+  end
+
+  # One typed without a title: made now it has one; left untitled, its block goes.
+  def handle_event("rename_subtask", %{"subtask_id" => id, "title" => title}, socket) when is_binary(id) do
+    if pending?(socket, id), do: title_pending(socket, id, String.trim(title)), else: rename_subtask(socket, id, title)
+  end
+
+  def handle_event("rename_subtask_blur", %{"id" => id, "value" => title}, socket), do: handle_event("rename_subtask", %{"subtask_id" => id, "title" => title}, socket)
+
+  def handle_event("delete_subtask", %{"id" => id}, socket) do
+    if pending?(socket, id),
+      do: title_pending(socket, id, ""),
+      else: write(socket, Web.delete(socket.assigns.current_user, Wx.Subtask, "subtasks", id) |> unplace(socket, id))
+  end
+
+  # Make a To-Do (WxCore promoteSubtask): the subtask becomes a to-do right below
+  # its parent, ticked if it was, and the subtask goes.
+  def handle_event("promote_subtask", %{"id" => id}, socket) do
+    user = socket.assigns.current_user
+
+    with %Wx.Subtask{deleted_at: nil} = s <- Wx.Repo.get(Wx.Subtask, id),
+         %Wx.Task{} = parent <- Wx.Repo.get(Wx.Task, s.task_id) do
+      params =
+        %{"id" => Web.new_id(), "list_id" => parent.list_id, "title" => Wx.Task.fit_title(s.title), "position" => Web.position_after(parent.list_id, parent.id)}
+        |> then(&if(s.completed, do: Map.put(&1, "completed", true), else: &1))
+
+      with {:ok, _} <- Web.api(user, "POST", "tasks", params) do
+        write(socket, Web.delete(user, Wx.Subtask, "subtasks", id) |> unplace(socket, id))
+      else
+        error -> write(socket, error)
+      end
+    else
+      _ -> write(socket, {:error, "That's gone."})
+    end
+  end
+
+  # Tab: the selected to-do becomes the last subtask of the one above it (one
+  # level deep: not a to-do that has subtasks of its own).
+  def handle_event("nest_task", %{"id" => id}, socket) do
+    user = socket.assigns.current_user
+    open = socket.assigns.open
+    index = Enum.find_index(open, &(&1.id == id))
+    has_subtasks = Wx.Repo.exists?(from s in Wx.Subtask, where: s.task_id == ^id and is_nil(s.deleted_at))
+
+    cond do
+      is_nil(index) or index == 0 -> {:noreply, socket}
+      has_subtasks -> write(socket, {:error, "A to-do with subtasks can't become a subtask."})
+      true ->
+        child = Enum.at(open, index)
+        parent = Enum.at(open, index - 1)
+        last = Wx.Repo.one(from s in Wx.Subtask, where: s.task_id == ^parent.id and is_nil(s.deleted_at), select: max(s.position))
+        params = %{"id" => Web.new_id(), "task_id" => parent.id, "title" => child.title, "completed" => child.completed,
+                   "position" => Wx.FractionalIndex.key_between!(last, nil)}
+
+        # On the parent's page too, at its end (as the apps' Tab and add_subtask do).
+        with {:ok, _} <- Web.api(user, "POST", "subtasks", params),
+             {:ok, _} <- Wx.Pages.place_at_end(user, parent.id) do
+          write(socket, Web.delete(user, Wx.Task, "tasks", child.id))
+        else
+          error -> write(socket, error)
+        end
+    end
+  end
+
+  def handle_event("select", %{"id" => id}, socket), do: {:noreply, push_patch(socket, to: app_path(socket, task: id))}
+  def handle_event("close", _, socket), do: {:noreply, push_patch(socket, to: app_path(socket, task: nil))}
+  def handle_event("toggle_completed_list", _, socket), do: {:noreply, assign(socket, show_completed: not socket.assigns.show_completed)}
+
+  def handle_event("search", %{"q" => q}, socket) do
+    to = if String.trim(q) == "", do: "/app", else: "/app?" <> URI.encode_query(%{q: q})
+    {:noreply, push_patch(socket, to: to)}
+  end
+
+  # The title as it was when editing began: only a change from it is written, so a rename
+  # from another device that arrives while the field is focused isn't overwritten on blur.
+  def handle_event("begin_title", _params, socket) do
+    {:noreply, assign(socket, title_base: socket.assigns.detail && socket.assigns.detail.task.title)}
+  end
+
+  def handle_event("rename_task", %{"title" => title}, socket) do
+    # One line: the title field wraps, but a line break in it (pasted) is a space.
+    title = title |> String.replace(~r/\s*[\r\n]+\s*/, " ") |> String.trim()
+    base = socket.assigns[:title_base] || (socket.assigns.detail && socket.assigns.detail.task.title)
+
+    if title == "" or title == base do
+      {:noreply, assign(socket, title_base: nil)}
+    else
+      socket |> assign(title_base: nil) |> write(Web.update(socket.assigns.current_user, Wx.Task, "tasks", socket.assigns.task_id, %{"title" => title}))
+    end
+  end
+
+  def handle_event("rename_task_blur", %{"value" => title}, socket), do: handle_event("rename_task", %{"title" => title}, socket)
+
+  # A new due date opens the calendar at its month again.
+  # Taking the date off stops a repeat too: nothing repeats without a date.
+  def handle_event("set_due", %{"due" => due}, socket) do
+    params = if blank(due), do: %{"due_date" => due}, else: %{"due_date" => nil, "recurrence_type" => nil, "recurrence_interval" => nil}
+    socket |> assign(when_month: nil) |> write(Web.update(socket.assigns.current_user, Wx.Task, "tasks", socket.assigns.task_id, params))
+  end
+
+  def handle_event("set_repeat", %{"repeat" => rep}, socket) do
+    {type, n} =
+      case String.split(rep, ":") do
+        [""] -> {nil, nil}
+        [t, n] -> {t, String.to_integer(n)}
+      end
+
+    # Nothing repeats without a date: a repeat picked on an undated to-do makes it due today.
+    params = %{"recurrence_type" => type, "recurrence_interval" => n}
+    params = if type && is_nil(socket.assigns.detail.task.due_date), do: Map.put(params, "due_date", Date.to_iso8601(socket.assigns.today)), else: params
+    write(socket, Web.update(socket.assigns.current_user, Wx.Task, "tasks", socket.assigns.task_id, params))
+  end
+
+  def handle_event("assign", %{"assignee" => who}, socket) do
+    write(socket, Web.update(socket.assigns.current_user, Wx.Task, "tasks", socket.assigns.task_id, %{"assignee_id" => blank(who)}))
+  end
+
+  # The When popover. Browsing months writes nothing.
+  def handle_event("when_month", %{"step" => step}, socket) do
+    month = Date.beginning_of_month(socket.assigns.when_month || when_shown_month(socket))
+    {:noreply, assign(socket, when_month: Date.shift(month, month: String.to_integer(step)))}
+  end
+
+  # Remind me's switch: off removes my reminder; on makes one (Wx.When.switch_on).
+  def handle_event("when_remind_switch", _, socket) do
+    case socket.assigns.detail.reminder do
+      nil ->
+        zone = socket.assigns.time_zone
+        local = DateTime.now!(zone)
+
+        case Wx.When.switch_on(socket.assigns.detail.task.due_date, DateTime.to_date(local), DateTime.to_time(local)) do
+          %{mode: "fixed", local_date: d} = rule -> remind(socket, %{mode: "fixed", date: d, local_time: rule.local_time})
+          rule -> remind(socket, rule)
+        end
+
+      r ->
+        socket |> assign(when_problem: nil) |> write(Web.delete(socket.assigns.current_user, Wx.Reminder, "reminders", r.id))
+    end
+  end
+
+  # Custom: my reminder becomes fixed where it is now (its day and time), and the day field shows.
+  def handle_event("when_offset", %{"offset" => "custom"}, socket) do
+    case socket.assigns.detail.reminder do
+      %{mode: "relative"} = r -> remind(socket, %{mode: "fixed", date: local_date_of(r, socket), local_time: r.local_time || local_time_of(r, socket)})
+      _ -> {:noreply, socket}
+    end
+  end
+
+  # A day offset from the due date, at the reminder's time.
+  def handle_event("when_offset", %{"offset" => offset}, socket) do
+    r = socket.assigns.detail.reminder
+    time = (r && r.local_time) || (r && local_time_of(r, socket)) || ~T[09:00:00]
+
+    case Integer.parse(offset) do
+      {n, ""} -> remind(socket, %{mode: "relative", day_offset: n, local_time: time})
+      _ -> {:noreply, socket}
+    end
+  end
+
+  # A time: a relative reminder keeps its offset, a fixed one its day; with none yet, the due date.
+  def handle_event("when_time", %{"time" => time}, socket) do
+    r = socket.assigns.detail.reminder
+    due = socket.assigns.detail.task.due_date
+
+    case {parse_time(time), r} do
+      {{:ok, t}, %{mode: "relative"}} when not is_nil(due) -> remind(socket, %{mode: "relative", day_offset: r.day_offset, local_time: t})
+      {{:ok, t}, %{}} -> remind(socket, %{mode: "fixed", date: local_date_of(r, socket), local_time: t})
+      # No reminder yet: a time on a dated to-do is on its due date.
+      {{:ok, t}, nil} when not is_nil(due) -> remind(socket, %{mode: "relative", day_offset: 0, local_time: t})
+      _ -> {:noreply, socket}
+    end
+  end
+
+  # A fixed day and time (Custom, or any reminder on an undated to-do).
+  def handle_event("when_fixed", %{"date" => date, "time" => time}, socket) do
+    with {:ok, d} <- Date.from_iso8601(date), {:ok, t} <- parse_time(time) do
+      remind(socket, %{mode: "fixed", date: d, local_time: t})
+    else
+      _ -> {:noreply, socket}
+    end
+  end
+
+  def handle_event("when_remove_reminder", _, socket) do
+    case socket.assigns.detail.reminder do
+      nil -> {:noreply, socket}
+      r -> write(socket, Web.delete(socket.assigns.current_user, Wx.Reminder, "reminders", r.id))
+    end
+  end
+
+  # Clear all: the shared due date and repeat, and only my reminder (never anyone else's).
+  # Each write stands alone; whatever failed shows, and the popover redraws from what was saved.
+  def handle_event("when_clear_all", _, socket) do
+    user = socket.assigns.current_user
+    r = socket.assigns.detail.reminder
+    removed = if r, do: Web.delete(user, Wx.Reminder, "reminders", r.id), else: {:ok, nil}
+    cleared = Web.update(user, Wx.Task, "tasks", socket.assigns.task_id, %{"due_date" => nil, "recurrence_type" => nil, "recurrence_interval" => nil})
+    result = Enum.find([removed, cleared], {:ok, nil}, &match?({:error, _}, &1))
+    socket |> assign(when_month: nil, when_problem: nil) |> write(result)
+  end
+
+  def handle_event("delete_task", _, socket), do: delete_tasks(socket, [socket.assigns.task_id])
+
+  def handle_event("move_task", %{"list_id" => list_id}, socket) do
+    write(socket, Web.update(socket.assigns.current_user, Wx.Task, "tasks", socket.assigns.task_id, %{"list_id" => list_id}))
+  end
+
+  def handle_event("comment", %{"text" => text}, socket) do
+    text = String.trim(text)
+
+    if text == "",
+      do: {:noreply, socket},
+      else: write(socket, Web.api(socket.assigns.current_user, "POST", "comments", %{"id" => Web.new_id(), "task_id" => socket.assigns.task_id, "text" => text}))
+  end
+
+  # Lists, sharing, invitations
+
+  def handle_event("sort_lists", _, socket) do
+    Web.sort_sidebar(socket.assigns.current_user)
+    {:noreply, load(socket)}
+  end
+
+  def handle_event("new_list", %{"title" => title} = params, socket) do
+    id = Web.new_id()
+    title = if String.trim(title) == "", do: "New List", else: String.trim(title)
+
+    # New List in Folder (a folder's own form): inside that private or shared folder.
+    folder =
+      case params do
+        %{"folder_id" => f, "kind" => "private"} -> %{"private_folder_id" => f}
+        %{"folder_id" => f, "kind" => "shared"} -> %{"shared_folder_id" => f}
+        _ -> %{}
+      end
+
+    case Web.api(socket.assigns.current_user, "POST", "lists", Map.merge(%{"id" => id, "title" => title, "membership_id" => Web.new_id()}, folder)) do
+      {:ok, _} -> {:noreply, push_patch(socket, to: "/app/lists/#{id}")}
+      {:error, m} -> {:noreply, assign(socket, error: m)}
+    end
+  end
+
+  def handle_event("start_rename_list", _, socket), do: {:noreply, assign(socket, renaming: current_list_id(socket))}
+  def handle_event("cancel_rename", _, socket), do: {:noreply, assign(socket, renaming: nil)}
+
+  def handle_event("rename_list", %{"title" => title}, socket) do
+    id = socket.assigns.renaming
+    socket = assign(socket, renaming: nil)
+
+    # Only a changed, non-empty name is written (an emptied field keeps the old one).
+    case {id, String.trim(title)} do
+      {nil, _} -> {:noreply, socket}
+      {_, ""} -> {:noreply, socket}
+      {_, title} when title == socket.assigns.title -> {:noreply, socket}
+      {id, title} -> write(socket, Web.update(socket.assigns.current_user, Wx.List, "lists", id, %{"title" => title}))
+    end
+  end
+
+  # Clicking away saves (after Esc or Return, editing is already over: nothing to do).
+  def handle_event("rename_list_blur", %{"value" => title}, socket), do: handle_event("rename_list", %{"title" => title}, socket)
+
+  def handle_event("show_history", %{"kind" => kind}, socket) do
+    user = socket.assigns.current_user
+
+    subject =
+      case kind do
+        "task" -> socket.assigns.detail && {"task", socket.assigns.detail.task.id}
+        "list" -> {"list", current_list_id(socket)}
+      end
+
+    # The history of what was opened, recomputed on every change (see load/1).
+    case subject && reload_history(%{kind: kind, subject: subject, entries: []}, user) do
+      nil -> {:noreply, socket}
+      history -> {:noreply, assign(socket, history: history)}
+    end
+  end
+
+  def handle_event("close_history", _, socket), do: {:noreply, assign(socket, history: nil, activity_expanded: MapSet.new())}
+
+  def handle_event("restore_entry", %{"id" => id}, socket) do
+    user = socket.assigns.current_user
+
+    case Wx.History.restore(user, id) do
+      :ok -> handle_event("show_history", %{"kind" => socket.assigns.history.kind}, load(socket))
+      _ -> {:noreply, put_flash(socket, :error, "Couldn't restore that; it may have changed meanwhile.")}
+    end
+  end
+
+  def handle_event("restore_list_to", %{"at" => at}, socket) do
+    {:ok, moment, _} = DateTime.from_iso8601(at)
+
+    case Wx.History.restore_list(socket.assigns.current_user, current_list_id(socket), moment) do
+      :ok -> handle_event("show_history", %{"kind" => "list"}, load(socket))
+      _ -> {:noreply, put_flash(socket, :error, "Some things couldn't be restored; try again.")}
+    end
+  end
+
+  def handle_event("duplicate_list", _, socket) do
+    id = Web.new_id()
+
+    case Wx.Api.Router.call("POST", "lists/#{current_list_id(socket)}/duplicate", %{"id" => id}, socket.assigns.current_user) do
+      {:ok, _} -> {:noreply, push_patch(socket, to: "/app/lists/#{id}")}
+      _ -> {:noreply, put_flash(socket, :error, "Couldn't duplicate the list.")}
+    end
+  end
+
+  def handle_event("delete_list", _, socket) do
+    result = Web.delete(socket.assigns.current_user, Wx.List, "lists", current_list_id(socket))
+    socket |> push_patch(to: "/app") |> write(result)
+  end
+
+  def handle_event("open_sharing", _, socket), do: {:noreply, socket |> assign(sharing: current_list_id(socket)) |> load()}
+
+  # ── Invite links (lists and shared folders alike) ──
+  def handle_event("make_link", %{"key" => key, "id" => id} = params, socket) when key in ["list_id", "shared_folder_id"],
+    do: write(socket, Wx.Api.Router.request("POST", "invite_links", %{key => id, "role" => params["role"] || "editor"}, socket.assigns.current_user))
+
+  def handle_event("link_role", %{"link" => id, "role" => role}, socket),
+    do: write(socket, Wx.Api.Router.request("PUT", "invite_links/#{id}", %{"role" => role}, socket.assigns.current_user))
+
+  def handle_event("close_sharing", _, socket), do: {:noreply, assign(socket, sharing: nil, inviting: nil, invite_problems: [], invite_not_here: [])}
+
+  # Who can join: anyone with the link (a new link, people who join can view) or only people you invite (the link off).
+  def handle_event("who_can_join", %{"anyone" => anyone, "key" => key, "target" => id} = params, socket) when key in ["list_id", "shared_folder_id"] do
+    user = socket.assigns.current_user
+
+    case {anyone, params["link"]} do
+      {"true", _} -> write(socket, Wx.Api.Router.request("POST", "invite_links", %{key => id, "role" => "viewer"}, user))
+      {"false", link} when is_binary(link) and link != "" -> write(socket, Wx.Api.Router.call("DELETE", "invite_links/#{link}", %{}, user))
+      _ -> {:noreply, load(socket)}
+    end
+  end
+
+  # Invite People: a second dialog over the sheet.
+  def handle_event("open_invite", %{"kind" => kind}, socket) when kind in ["list", "folder"],
+    do: {:noreply, assign(socket, inviting: kind, invite_problems: [], invite_not_here: [])}
+
+  def handle_event("close_invite", _, socket), do: {:noreply, assign(socket, inviting: nil, invite_problems: [], invite_not_here: [])}
+
+  # Everyone in To: (addresses, comma-separated), the suggestions ticked, and your agents ticked, with one role.
+  # What fails stays named, with why; when nothing fails the dialog closes.
+  def handle_event("invite_people", params, socket) do
+    user = socket.assigns.current_user
+    role = params["role"] || "editor"
+    {key, id, path} =
+      case socket.assigns.inviting do
+        "folder" -> {"shared_folder_id", socket.assigns.folder_sharing, "folder_memberships"}
+        _ -> {"list_id", socket.assigns.sharing, "list_memberships"}
+      end
+
+    typed = (params["emails"] || "") |> String.split([",", ";", " ", "\n"], trim: true)
+    emails = Enum.uniq(typed ++ List.wrap(params["people"]))
+    agents = List.wrap(params["agents"])
+    agent_role = if role in ~w(editor commenter viewer), do: role, else: "editor"
+
+    problems =
+      for(email <- emails, do: {email, Web.api(user, "POST", path, %{"id" => Web.new_id(), key => id, "email" => email, "role" => role})}) ++
+        for(agent <- agents, do: {agent_name(socket.assigns.users, agent), Web.api(user, "POST", path, %{"id" => Web.new_id(), key => id, "agent_id" => agent, "role" => agent_role})})
+
+    # Someone who isn't on this self-hosted server, and an admin inviting: a way to add them (Wx.People).
+    not_here = for {who, {:error, message}} <- problems, message == Wx.SelfHosted.not_here_admin(), do: who
+    problems = for {who, {:error, message}} <- problems, do: invite_problem(who, message)
+    socket = assign(socket, invite_not_here: not_here)
+
+    cond do
+      emails == [] and agents == [] -> {:noreply, socket}
+      problems == [] -> {:noreply, socket |> assign(inviting: nil, invite_problems: [], invite_not_here: []) |> load()}
+      true -> {:noreply, socket |> assign(invite_problems: problems) |> load()}
+    end
+  end
+
+  def handle_event("leave_sharing", %{"kind" => "list", "id" => id}, socket) do
+    socket = assign(socket, sharing: nil)
+    socket |> push_patch(to: "/app") |> write(Web.delete(socket.assigns.current_user, Wx.ListMembership, "list_memberships", id))
+  end
+
+  def handle_event("leave_sharing", %{"kind" => "folder", "id" => id}, socket) do
+    socket = assign(socket, folder_sharing: nil)
+    write(socket, Web.delete(socket.assigns.current_user, Wx.FolderMembership, "folder_memberships", id))
+  end
+
+  # Owners (as the apps' Stop Sharing): everyone else leaves and the invite link turns off.
+  def handle_event("stop_sharing", %{"kind" => "list"}, socket) do
+    user = socket.assigns.current_user
+    id = socket.assigns.sharing
+    others = for m <- members(user, id), m.user_id != user.id, do: {Wx.ListMembership, "list_memberships", m.id}
+    stop_sharing(socket, others, %{"list_id" => id})
+  end
+
+  def handle_event("stop_sharing", %{"kind" => "folder"}, socket) do
+    user = socket.assigns.current_user
+    id = socket.assigns.folder_sharing
+    others = for m <- Wx.Sync.Reads.memberships_for_folder(user, id), m.user_id != user.id, do: {Wx.FolderMembership, "folder_memberships", m.id}
+    stop_sharing(socket, others, %{"shared_folder_id" => id})
+  end
+
+  def handle_event("invite_agent", %{"agent_id" => agent_id, "role" => role} = params, socket) do
+    {key, id, path} =
+      if params["kind"] == "folder",
+        do: {"shared_folder_id", socket.assigns.folder_sharing, "folder_memberships"},
+        else: {"list_id", socket.assigns.sharing, "list_memberships"}
+
+    write(socket, Web.api(socket.assigns.current_user, "POST", path, %{"id" => Web.new_id(), key => id, "agent_id" => agent_id, "role" => role}))
+  end
+
+  def handle_event("set_role", %{"membership" => id, "role" => role}, socket),
+    do: write(socket, Web.update(socket.assigns.current_user, Wx.ListMembership, "list_memberships", id, %{"role" => role}))
+
+  def handle_event("remove_member", %{"id" => id}, socket),
+    do: write(socket, Web.delete(socket.assigns.current_user, Wx.ListMembership, "list_memberships", id))
+
+  def handle_event("accept", %{"kind" => "list", "id" => id}, socket),
+    do: write(socket, Web.update(socket.assigns.current_user, Wx.ListMembership, "list_memberships", id, %{"status" => "accepted"}))
+
+  def handle_event("accept", %{"kind" => "folder", "id" => id}, socket),
+    do: write(socket, Web.update(socket.assigns.current_user, Wx.FolderMembership, "folder_memberships", id, %{"status" => "accepted"}))
+
+  def handle_event("decline", %{"kind" => "list", "id" => id}, socket) do
+    {:noreply, socket} = write(socket, Web.delete(socket.assigns.current_user, Wx.ListMembership, "list_memberships", id))
+    {:noreply, push_patch(socket, to: "/app")}
+  end
+
+  def handle_event("decline", %{"kind" => "folder", "id" => id}, socket),
+    do: write(socket, Web.delete(socket.assigns.current_user, Wx.FolderMembership, "folder_memberships", id))
+
+  # Report or block (WxWeb.Reporting): from an invitation, a person, or someone else's comment.
+  def handle_event("open_report", params, socket),
+    do: {:noreply, assign(socket, reporting: WxWeb.Reporting.target(socket.assigns.current_user, params))}
+
+  def handle_event("close_report", _, socket), do: {:noreply, assign(socket, reporting: nil)}
+
+  def handle_event("send_report", params, socket) when socket.assigns.reporting != nil do
+    case WxWeb.Reporting.send_report(socket, params) do
+      {:ok, socket} -> {:noreply, socket |> assign(error: nil) |> load()}
+      {:error, message} -> write(socket, {:error, message})
+    end
+  end
+
+  def handle_event("block_person", _, socket) when socket.assigns.reporting != nil do
+    case WxWeb.Reporting.block(socket) do
+      {:ok, socket} -> {:noreply, socket |> assign(error: nil) |> load()}
+      {:error, message} -> write(socket, {:error, message})
+    end
+  end
+
+  def handle_event("validate_upload", _, socket), do: {:noreply, socket}
+  def handle_event("dismiss_error", _, socket), do: {:noreply, assign(socket, error: nil)}
+
+  # Deletes, then offers Undo (the server restores deleted to-dos with their notes and comments).
+  defp delete_tasks(socket, ids) do
+    user = socket.assigns.current_user
+    deleted = for id <- ids, match?({:ok, _}, Web.delete(user, Wx.Task, "tasks", id)), do: id
+    socket = if socket.assigns.task_id in deleted, do: push_patch(socket, to: app_path(socket, task: nil)), else: socket
+    {:noreply, socket |> assign(selected: MapSet.new(), undo_ids: deleted) |> load()}
+  end
+
+  defp move_selection(socket, [], _), do: {:noreply, socket}
+  defp move_selection(socket, ids, index), do: {:noreply, push_patch(socket, to: app_path(socket, task: Enum.at(ids, index)))}
+
+  defp folder_route("shared"), do: {Wx.SharedFolder, "shared_folders"}
+  defp folder_route(_), do: {Wx.PrivateFolder, "private_folders"}
+
+  # Removes each membership, then turns the invite link off; the first failure is what's shown.
+  # Only for the owner (the button shows only to them; the server checks each removal too).
+  defp stop_sharing(socket, memberships, target) do
+    user = socket.assigns.current_user
+    sidebar = socket.assigns.sidebar
+
+    owner =
+      case target do
+        %{"list_id" => id} -> match?(%{role: "owner", status: "accepted"}, sidebar.mine[id])
+        %{"shared_folder_id" => id} -> owns_folder?(sidebar, id)
+      end
+
+    if owner do
+      # (Someone's agents go with them, so by its turn one may be gone already.)
+      removed = for {schema, path, id} <- memberships, is_nil(Wx.Repo.get!(schema, id).deleted_at), do: Web.delete(user, schema, path, id)
+
+      link =
+        case invite_link(user, target) do
+          %{id: id} -> [Web.api(user, "DELETE", "invite_links/#{id}")]
+          _ -> []
+        end
+
+      write(socket, Enum.find(removed ++ link, {:ok, nil}, &match?({:error, _}, &1)))
+    else
+      write(socket, {:error, "Only the owner can stop sharing."})
+    end
+  end
+
+  # Only the initiating client celebrates a successful action. The list row may be
+  # removed in this very patch, so give it its exit transition before patching.
+  defp action_write(socket, {:ok, _} = result, id, action) when is_binary(action) do
+    socket = if action == "complete", do: push_event(socket, "completing", %{id: id}, dispatch: :before), else: socket
+    socket = if action != "star" and socket.assigns.sounds, do: push_event(socket, "sound", %{name: "complete"}), else: socket
+    socket |> push_event("action-motion", %{id: id, action: action}) |> write(result)
+  end
+
+  defp action_write(socket, result, _, _), do: write(socket, result)
+
+  defp write(socket, {:ok, _}), do: {:noreply, socket |> assign(error: nil) |> push_event("written", %{ok: true}) |> load()}
+  # A failed write changed nothing, but the browser may show what was clicked
+  # (a checkbox, a select): a new epoch redraws those controls from state.
+  defp write(socket, {:error, message}),
+    do: {:noreply, socket |> assign(error: message, epoch: socket.assigns.epoch + 1) |> push_event("written", %{ok: false}) |> load()}
+
+  # Typing on the page: my ops on the document as editing began, merged into
+  # the stored page; the next save starts from what I wrote. A failed write
+  # redraws the page from state.
+  defp page_write(socket, edit, ops) do
+    case Wx.Pages.write_from(socket.assigns.current_user, socket.assigns.task_id, edit.base, ops) do
+      {:ok, next} ->
+        blocks = if next, do: Wx.Automerge.page_blocks(next.body), else: []
+        socket |> assign(page_edit: %{edit | base: next, blocks: blocks}) |> page_written({:ok, nil})
+
+      {:error, message} ->
+        socket |> assign(page_edit: nil) |> page_written({:error, message})
+    end
+  end
+
+  # A write on the open item's page: as write/2, reloading only what hangs on the item.
+  defp page_written(socket, {:ok, _}), do: {:noreply, socket |> assign(error: nil) |> push_event("written", %{ok: true}) |> load_detail()}
+
+  defp page_written(socket, {:error, message}),
+    do: {:noreply, socket |> assign(error: message, epoch: socket.assigns.epoch + 1) |> push_event("written", %{ok: false}) |> load()}
+
+  # A change to the page's shape (a split, a block in or out): written like
+  # typing, then the page redraws from state (a new epoch: the fields that
+  # were typed in go) and the browser puts the caret back where it belongs.
+  # `drawn: true` when the browser already drew the change itself (a subtask
+  # made with "[] " or Return, assets/js/page.js), with the ids it sent: then
+  # no new epoch, so the redraw patches what's there and the field being
+  # typed in keeps its text and caret.
+  defp page_restructure(socket, edit, ops, focus, opts \\ []) do
+    case Wx.Pages.write_from(socket.assigns.current_user, socket.assigns.task_id, edit.base, ops) do
+      {:ok, _next} ->
+        epoch = if opts[:drawn], do: socket.assigns.epoch, else: socket.assigns.epoch + 1
+        {:reply, focus_reply(focus), socket |> assign(page_edit: nil, error: nil, epoch: epoch) |> push_event("written", %{ok: true}) |> load_detail()}
+
+      {:error, message} ->
+        socket |> assign(page_edit: nil) |> write({:error, message})
+    end
+  end
+
+  # An id the browser made for something it drew before the server wrote it (a UUID), else nil.
+  defp client_id(id), do: if(Wx.UUIDv7.valid?(id), do: String.downcase(id))
+
+  defp focus_reply(%{dom: dom, caret: caret}), do: %{focus: dom, caret: if(caret == :end, do: "end", else: caret)}
+  defp focus_reply(_), do: %{}
+
+  # Where editing began (or now, if a save comes without a focus first).
+  defp page_edit(socket) do
+    case socket.assigns.page_edit do
+      %{task_id: id} = edit when id == socket.assigns.task_id -> edit
+      _ -> begin_page(socket)
+    end
+  end
+
+  defp begin_page(socket) do
+    task_id = socket.assigns.task_id
+    base = task_id && Wx.Pages.base(socket.assigns.current_user, task_id)
+    %{task_id: task_id, base: base, blocks: if(base, do: Wx.Automerge.page_blocks(base.body), else: [])}
+  end
+
+  defp page_block(edit, id), do: Enum.find(edit.blocks, &(&1["id"] == id))
+
+  # Writing in the end field: blocks for what's drawn above it that no block
+  # places yet, then the new text block (the field's id). Nil when `block`
+  # isn't the end field.
+  defp end_ops(socket, edit, params, block, text) do
+    if params["end"] in [true, "1"] and byte_size(block) in 1..64,
+      do: [%{"op" => "append", "blocks" => placing(socket, edit) ++ [%{"id" => block, "kind" => "text", "text" => text}]}]
+  end
+
+  # Blocks for the children no block places, in the order they're drawn.
+  defp placing(socket, edit) do
+    children = hide_own_file(Wx.Pages.children(socket.assigns.task_id), socket.assigns.detail && socket.assigns.detail.task)
+
+    for %{"placed" => false, "kind" => kind, "id" => id} <- Wx.PageBlocks.draw(edit.blocks, children),
+        do: Wx.PageBlocks.block(kind, id)
+  end
+
+  # The block that places a row, and the ops that place it first when no
+  # block does (with every other child not placed yet, as the end does).
+  defp place_row(socket, edit, kind, id) do
+    case Wx.PageBlocks.blocks_for(edit.blocks, id) do
+      [b | _] ->
+        {b, []}
+
+      [] ->
+        placed = placing(socket, edit)
+
+        case Wx.PageBlocks.blocks_for(placed, id) do
+          [b | _] -> {b, [%{"op" => "append", "blocks" => placed}]}
+          [] -> {nil, []}
+        end
+    end
+    |> then(fn {b, ops} -> {b && b["kind"] == kind && b["id"], ops} end)
+  end
+
+  # What a line turns into (`page_line`): `{:ok, block, focus}`, nil if it can't.
+  defp page_line_block(socket, edit, block, raw, "subtask", params) do
+    if Regex.match?(~r/^\s*(?:-\s*)?(?:\[( |x|X)?\])?\s*$/u, raw) do
+      # No title yet ("[] " on an empty line, / ▸ Subtask): its block at once,
+      # the caret in its title; its row is made when it gets one.
+      id = client_id(params["row"]) || Web.new_id()
+      {:ok, Map.put(Wx.PageBlocks.block("subtask", id), "pending", true), %{dom: "page-sub-title-" <> id, caret: :end}}
+    else
+      page_line_subtask(socket, edit, block, raw, params)
+    end
+  end
+
+  defp page_line_block(_socket, _edit, _block, raw, style, _params) when style in ~w(heading subheading bullet number quote) do
+    rest = Regex.replace(~r/^\s*(?:##?|[-*]|\d+\.|>)\s/, raw, "", global: false)
+    made = %{"id" => Web.new_id(), "kind" => "text", "text" => rest, "style" => style}
+    {:ok, made, %{dom: "page-text-" <> made["id"], caret: 0}}
+  end
+
+  defp page_line_block(_socket, _edit, _block, _raw, "divider", _params), do: {:ok, %{"id" => Web.new_id(), "kind" => "divider"}, nil}
+
+  defp page_line_block(socket, _edit, _block, raw, "link", params) do
+    task_id = socket.assigns.task_id
+
+    case page_url(params["url"] || raw) do
+      nil ->
+        nil
+
+      url ->
+        last = Wx.Repo.one(from l in Wx.Link, where: l.task_id == ^task_id and is_nil(l.deleted_at), select: max(l.position))
+        id = Web.new_id()
+
+        with {:ok, _} <- Web.api(socket.assigns.current_user, "POST", "links", %{"id" => id, "task_id" => task_id, "url" => url, "position" => Wx.FractionalIndex.key_between!(last, nil)}) do
+          if String.starts_with?(url, ["http://", "https://"]) do
+            Wx.LinkPreview.fetch_async(url, self())
+            describe_links(socket.assigns.current_user, task_id, url)
+          end
+
+          {:ok, Wx.PageBlocks.block("link", id), nil}
+        end
+    end
+  end
+
+  defp page_line_block(_socket, _edit, _block, _raw, _to, _params), do: nil
+
+  defp page_line_subtask(socket, edit, block, raw, params) do
+    with {title, completed} <- Wx.PageBlocks.subtask_line(raw) do
+      id = client_id(params["row"]) || Web.new_id()
+      position = page_subtask_position(socket.assigns.task_id, edit, block)
+      params_ = %{"id" => id, "task_id" => socket.assigns.task_id, "title" => title, "completed" => completed, "position" => position}
+
+      with {:ok, _} <- Web.api(socket.assigns.current_user, "POST", "subtasks", params_) do
+        # Made as it was typed: carry on in its title. Made with Return: on the next line.
+        focus = if params["focus"] == "row", do: %{dom: "page-sub-title-" <> id, caret: :end}
+        {:ok, Wx.PageBlocks.block("subtask", id), focus}
+      end
+    end
+  end
+
+  defp title_pending(socket, id, "") do
+    edit = page_edit(socket)
+
+    case Wx.PageBlocks.blocks_for(edit.blocks, id) do
+      [b | _] -> page_restructure(drop_pending(socket, id), edit, [%{"op" => "remove", "block" => b["id"]}], nil)
+      [] -> {:noreply, drop_pending(socket, id)}
+    end
+  end
+
+  defp title_pending(socket, id, title) do
+    {result, socket} = make_pending(socket, id, title)
+    write(socket, result)
+  end
+
+  defp rename_subtask(socket, id, title) do
+    title = String.trim(title)
+
+    base =
+      case socket.assigns[:subtask_base] do
+        {^id, base} -> base
+        _ -> Wx.Repo.get(Wx.Subtask, id) |> then(&(&1 && &1.title))
+      end
+
+    socket = assign(socket, subtask_base: nil)
+
+    if title == "" or base == nil or title == base do
+      {:noreply, socket}
+    else
+      write(socket, Web.update(socket.assigns.current_user, Wx.Subtask, "subtasks", id, %{"title" => title}))
+    end
+  end
+
+  # An address (or an email address) on its own, as a link's URL; else nil.
+  defp page_url(text) do
+    text = String.trim(text || "")
+
+    cond do
+      text == "" or String.contains?(text, [" ", "\t"]) -> nil
+      Regex.match?(~r/^[^@\/:]+@[^@\/:]+\.[a-z]{2,}$/i, text) -> "mailto:" <> text
+      Regex.match?(~r/^(https?|mailto):\S+$/i, text) -> text
+      Regex.match?(~r/^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}(\/\S*)?$/i, text) -> "https://" <> text
+      true -> nil
+    end
+  end
+
+  # A subtask back to text: a text block holding `title` in its place, then
+  # the subtask goes (so it joins the writing around it), and its row too.
+  defp page_unwrap(socket, id, title) do
+    edit = page_edit(socket)
+
+    case place_row(socket, edit, "subtask", id) do
+      {block, prep} when is_binary(block) ->
+        new_id = Web.new_id()
+        blocks = edit.blocks ++ Enum.flat_map(prep, & &1["blocks"])
+        focus = focus_after_remove(blocks, block, {new_id, title})
+        ops = prep ++ [%{"op" => "insert", "after" => block, "block" => %{"id" => new_id, "kind" => "text", "text" => title}}, %{"op" => "remove", "block" => block}]
+
+        if pending?(socket, id) do
+          # Never made: nothing to delete.
+          page_restructure(drop_pending(socket, id), edit, ops, focus)
+        else
+          case Web.delete(socket.assigns.current_user, Wx.Subtask, "subtasks", id) do
+            {:ok, _} -> page_restructure(socket, edit, ops, focus)
+            error -> write(socket, error)
+          end
+        end
+
+      _ ->
+        {:noreply, socket}
+    end
+  end
+
+  # Where the caret goes when a block is removed (and the text blocks around
+  # it join into the first): the end of the text before it (and past the
+  # newline, when text follows), else the start of what follows. `inserted`
+  # is `{id, text}` for a text block put in its place first.
+  defp focus_after_remove(blocks, removed, inserted) do
+    i = Enum.find_index(blocks, &(&1["id"] == removed))
+    prev = i && i > 0 && Enum.at(blocks, i - 1)
+    next = i && Enum.at(blocks, i + 1)
+
+    following =
+      case {inserted, next} do
+        {{_id, text}, _} -> text
+        {nil, %{"kind" => "text", "text" => text}} -> text
+        _ -> nil
+      end
+
+    cond do
+      is_nil(i) -> nil
+      match?(%{"kind" => "text"}, prev) -> %{dom: "page-text-" <> prev["id"], caret: utf16_length(prev["text"]) + if(prev["text"] != "" and following not in [nil, ""], do: 1, else: 0)}
+      inserted -> %{dom: "page-text-" <> elem(inserted, 0), caret: 0}
+      match?(%{"kind" => "text"}, next) -> %{dom: "page-text-" <> next["id"], caret: 0}
+      true -> nil
+    end
+  end
+
+  # The browser counts a textarea's characters in UTF-16 code units.
+  defp utf16_length(text), do: text |> :unicode.characters_to_binary(:utf8, {:utf16, :little}) |> byte_size() |> div(2)
+
+  defp rename_subtask_now(socket, id, title) do
+    case Wx.Repo.get(Wx.Subtask, id) do
+      %Wx.Subtask{title: old} when old != title ->
+        _ = Web.update(socket.assigns.current_user, Wx.Subtask, "subtasks", id, %{"title" => String.trim(title)})
+        socket
+
+      _ ->
+        socket
+    end
+  end
+
+  defp row_api("subtask"), do: {Wx.Subtask, "subtasks"}
+  defp row_api("file"), do: {Wx.Attachment, "files"}
+  defp row_api("link"), do: {Wx.Link, "links"}
+
+  # After a row is deleted from its own ✕: its block goes too.
+  defp unplace(result, socket, id) do
+    with {:ok, _} <- result, task_id when is_binary(task_id) <- socket.assigns.task_id do
+      _ = Wx.Pages.remove_row(socket.assigns.current_user, task_id, id)
+    end
+
+    result
+  end
+
+  # A subtask made on the page goes among the subtasks where the page puts it:
+  # just after the last one drawn before its line, else just before the first
+  # one drawn after it.
+  defp page_subtask_position(task_id, edit, block) do
+    drawn = Wx.PageBlocks.draw(edit.blocks, Wx.Pages.children(task_id))
+    at = Enum.find_index(drawn, &(&1["kind"] == "text" and &1["block"] == block)) || length(drawn)
+    {before, rest} = Enum.split(drawn, at)
+    ids = fn items -> for %{"kind" => "subtask", "id" => id} <- items, do: String.downcase(id) end
+    order = Wx.Repo.all(from s in Wx.Subtask, where: s.task_id == ^task_id and is_nil(s.deleted_at), order_by: [s.position, s.id], select: {s.id, s.position})
+    index = fn id -> Enum.find_index(order, fn {sid, _} -> String.downcase(sid) == id end) end
+    position = fn i -> if i && i >= 0, do: elem(Enum.at(order, i) || {nil, nil}, 1) end
+
+    case {ids.(before) |> List.last() |> then(&(&1 && index.(&1))), ids.(rest) |> List.first() |> then(&(&1 && index.(&1)))} do
+      {i, _} when is_integer(i) -> Wx.FractionalIndex.key_between!(position.(i), position.(i + 1))
+      {nil, j} when is_integer(j) -> Wx.FractionalIndex.key_between!(position.(j - 1), position.(j))
+      _ -> Wx.FractionalIndex.key_between!(order |> List.last() |> then(&(&1 && elem(&1, 1))), nil)
+    end
+  end
+
+  # What an item's page draws, assigned in load/1 (every kind opens as its
+  # page; nil with nothing open): the items of Wx.PageBlocks.draw/2 with their
+  # rows, links side by side as a grid, photos side by side as a grid. Each
+  # field to write in knows the object drawn just before it (Backspace there
+  # selects it). The end field's id (the text block its first save makes) is
+  # made from the page's state, so a fresh load draws the same.
+  defp page_view(user, %{task: task} = detail, _lists, pending) do
+    page = Wx.Pages.for_task(user, task.id)
+    blocks = Wx.Pages.blocks(page)
+    detail = with_pending(detail, blocks, pending)
+    children = hide_own_file(%{subtasks: detail.subtasks, files: detail.files, links: detail.links}, task)
+    end_id = end_block_id(task.id, page)
+
+    rows =
+      for {kind, list} <- [{"subtask", detail.subtasks}, {"file", detail.files}, {"link", detail.links}],
+          row <- list,
+          into: %{},
+          do: {{kind, String.downcase(row.id)}, row}
+
+    drawn = Wx.PageBlocks.draw(blocks, children)
+    last_text = drawn |> Enum.filter(&(&1["kind"] in ~w(text end))) |> List.last()
+    hint = Wx.PageBlocks.hint?(drawn)
+
+    {items, _prev} =
+      Enum.map_reduce(drawn, nil, fn item, prev ->
+        case item do
+          %{"kind" => "text"} ->
+            {{:text, %{id: item["block"], text: item["text"], style: item["style"], prev: prev, placeholder: hint and item == last_text}}, nil}
+
+          %{"kind" => "end"} ->
+            {{:end, %{id: end_id, prev: prev, placeholder: hint}}, nil}
+
+          %{"kind" => "divider", "block" => block} ->
+            {{:divider, block}, %{dom: "page-divider-" <> block, kind: "divider", id: block}}
+
+          %{"kind" => kind, "id" => id} ->
+            row = rows[{kind, String.downcase(id)}]
+            {{:block, kind, row}, %{dom: page_dom(kind, row.id), kind: kind, id: row.id}}
+        end
+      end)
+
+    %{items: group_page_items(items)}
+  end
+
+  defp page_view(_user, _detail, _lists, _pending), do: nil
+
+  # Subtasks typed on the page without a title yet ("[] " on an empty line,
+  # / ▸ Subtask, Return after a title): an untitled row for each one a block
+  # of this page places, so it draws its box and title field at once. Its row
+  # is made when it gets a title (a subtask needs one).
+  defp with_pending(detail, blocks, pending) do
+    have = MapSet.new(detail.subtasks, &String.downcase(&1.id))
+
+    drafts =
+      for %{"kind" => "subtask", "ref" => ref} <- blocks, is_binary(ref), id = String.downcase(ref),
+          MapSet.member?(pending, id), not MapSet.member?(have, id),
+          do: %Wx.Subtask{id: ref, task_id: detail.task.id, title: "", completed: false, position: "\x7F", revision: 0}
+
+    %{detail | subtasks: detail.subtasks ++ drafts}
+  end
+
+  defp pending?(socket, id), do: is_binary(id) and MapSet.member?(socket.assigns[:page_pending] || MapSet.new(), String.downcase(id))
+  defp put_pending(socket, id), do: update(socket, :page_pending, &MapSet.put(&1 || MapSet.new(), String.downcase(id)))
+  defp drop_pending(socket, id), do: update(socket, :page_pending, &MapSet.delete(&1 || MapSet.new(), String.downcase(id)))
+
+  # A subtask typed without a title gets its row now it has one, among the
+  # subtasks where its block is on the page.
+  defp make_pending(socket, id, title) do
+    edit = page_edit(socket)
+    task_id = socket.assigns.task_id
+    before = Enum.take_while(edit.blocks, &(&1["ref"] != id))
+    after_ = edit.blocks |> Enum.drop(length(before) + 1)
+    position = pending_position(task_id, before, after_)
+    params = %{"id" => id, "task_id" => task_id, "title" => String.trim(title), "position" => position}
+    {Web.api(socket.assigns.current_user, "POST", "subtasks", params), drop_pending(socket, id)}
+  end
+
+  # Just after the last subtask the page places before it, else just before the first after it.
+  defp pending_position(task_id, before, after_) do
+    children = Wx.Pages.children(task_id)
+    placed = fn blocks -> for %{"kind" => "subtask", "placed" => true, "id" => id} <- Wx.PageBlocks.draw(blocks, children), do: String.downcase(id) end
+    order = Wx.Repo.all(from s in Wx.Subtask, where: s.task_id == ^task_id and is_nil(s.deleted_at), order_by: [s.position, s.id], select: {s.id, s.position})
+    index = fn id -> Enum.find_index(order, fn {sid, _} -> String.downcase(sid) == id end) end
+    position = fn i -> if i && i >= 0, do: elem(Enum.at(order, i) || {nil, nil}, 1) end
+
+    case {before |> placed.() |> List.last() |> then(&(&1 && index.(&1))), after_ |> placed.() |> List.first() |> then(&(&1 && index.(&1)))} do
+      {i, _} when is_integer(i) -> Wx.FractionalIndex.key_between!(position.(i), position.(i + 1))
+      {nil, j} when is_integer(j) -> Wx.FractionalIndex.key_between!(position.(j - 1), position.(j))
+      _ -> Wx.FractionalIndex.key_between!(order |> List.last() |> then(&(&1 && elem(&1, 1))), nil)
+    end
+  end
+
+  # A file item's file: the first of its files (by id, as every client picks
+  # it). It shows above the page, so the page doesn't draw it again.
+  defp own_file(%{task: %{kind: "file"}, files: [file | _]}), do: file
+  defp own_file(_detail), do: nil
+
+  defp hide_own_file(%{files: [_ | _] = files} = children, %{kind: "file"}),
+    do: %{children | files: List.delete(files, Enum.min_by(files, & &1.id))}
+
+  defp hide_own_file(children, _task), do: children
+
+  # An id for the end field's text block, the same for the same page state
+  # (a UUID from a hash of the to-do and the page's revision).
+  defp end_block_id(task_id, page) do
+    <<a::48, _::4, b::12, _::2, c::62, _::bits>> = :crypto.hash(:sha256, "#{task_id}:#{page && page.id}:#{page && page.revision}")
+    hex = Base.encode16(<<a::48, 8::4, b::12, 2::2, c::62>>, case: :lower)
+    Enum.join([binary_part(hex, 0, 8), binary_part(hex, 8, 4), binary_part(hex, 12, 4), binary_part(hex, 16, 4), binary_part(hex, 20, 12)], "-")
+  end
+
+  def page_dom("subtask", id), do: "page-sub-" <> id
+  def page_dom("file", id), do: "page-file-" <> id
+  def page_dom("link", id), do: "page-link-" <> id
+
+  # Links next to each other draw as a grid of previews, photos next to each other as a grid of pictures.
+  defp group_page_items(items) do
+    items
+    |> Enum.chunk_by(fn
+      {:block, "link", _} -> :links
+      {:block, "file", row} -> if photo?(row), do: :photos, else: make_ref()
+      _ -> make_ref()
+    end)
+    |> Enum.flat_map(fn
+      [{:block, "link", _} | _] = links when length(links) > 1 -> [{:grid, "links", links}]
+      [{:block, "file", _} | _] = photos when length(photos) > 1 -> [{:grid, "photos", photos}]
+      items -> items
+    end)
+  end
+
+  defp photo?(row), do: String.starts_with?(row.content_type || "", "image/") and row.state == "ready"
+
+  # Choosing a theme keeps the font on screen (Wx.Theme.settings_to_choose).
+  defp choose_theme(user, name) do
+    Wx.Theme.settings_to_choose(Web.setting(user, "theme", nil), Web.setting(user, "font", nil), name)
+    |> Enum.reduce_while({:ok, nil}, fn {k, v}, _ ->
+      case set_setting(user, k, v) do
+        {:error, _} = e -> {:halt, e}
+        ok -> {:cont, ok}
+      end
+    end)
+  end
+
+  defp set_setting(user, key, value) do
+    case Wx.Repo.get_by(Wx.Setting, user_id: user.id, key: key) do
+      nil -> Web.api(user, "POST", "settings", %{"id" => Web.new_id(), "key" => key, "value" => value})
+      s -> Web.update(user, Wx.Setting, "settings", s.id, %{"value" => value})
+    end
+  end
+
+  # The browser's zone becomes the synced time_zone setting (the server's
+  # "today" for MCP and repeats), only when it differs: no revision churn.
+  # A zone the database doesn't know is left alone.
+  @doc false
+  def save_time_zone(user, zone) when is_binary(zone) and zone != "" do
+    if zone != Web.setting(user, "time_zone", "") and match?({:ok, _}, DateTime.shift_zone(DateTime.utc_now(), zone)) do
+      set_setting(user, "time_zone", zone)
+    end
+
+    :ok
+  end
+
+  def save_time_zone(_user, _zone), do: :ok
+
+  defp maybe_remind(_user, _id, nil), do: :ok
+
+  defp maybe_remind(user, task_id, at) do
+    case Web.api(user, "POST", "reminders", %{"id" => Web.new_id(), "task_id" => task_id, "remind_at" => at}) do
+      {:ok, _} -> :ok
+      error -> error
+    end
+  end
+
+  # ── Files: the browser uploads straight to storage (a signed URL) ─────────
+
+  defp presign_upload(entry, socket) do
+    params = %{"id" => Web.new_id(), "task_id" => socket.assigns.task_id, "name" => entry.client_name, "content_type" => entry.client_type || "application/octet-stream", "byte_size" => entry.client_size}
+
+    case Wx.Api.Router.request("POST", "files", params, socket.assigns.current_user) do
+      {:ok, %{upload_url: url, object: file}} -> {:ok, %{uploader: "Storage", url: url, file_id: file.id}, socket}
+      {:error, _, body} -> {:error, %{reason: body[:message] || "That file couldn't be added."}, assign(socket, error: body[:message])}
+    end
+  end
+
+  defp presign_item_upload(entry, socket) do
+    user = socket.assigns.current_user
+    task_id = Web.new_id()
+    task = %{"id" => task_id, "list_id" => list_for_new(socket), "title" => entry.client_name, "kind" => "file"}
+    file = %{"id" => Web.new_id(), "task_id" => task_id, "name" => entry.client_name, "content_type" => entry.client_type || "application/octet-stream", "byte_size" => entry.client_size}
+
+    with {:ok, _} <- Web.api(user, "POST", "tasks", task),
+         {:ok, %{upload_url: url, object: f}} <- Wx.Api.Router.request("POST", "files", file, user) do
+      {:ok, %{uploader: "Storage", url: url, file_id: f.id}, socket}
+    else
+      {:error, _, body} -> {:error, %{reason: body[:message] || "That file couldn't be added."}, assign(socket, error: body[:message])}
+      {:error, _} -> {:error, %{reason: "That file couldn't be added."}, socket}
+    end
+  end
+
+  defp item_upload_progress(:item_file, entry, socket) do
+    if entry.done? do
+      file_id = consume_uploaded_entry(socket, entry, fn %{file_id: id} -> {:ok, id} end)
+      write(socket, Web.update(socket.assigns.current_user, Wx.Attachment, "files", file_id, %{"state" => "ready"}))
+    else
+      {:noreply, socket}
+    end
+  end
+
+  defp upload_progress(:file, entry, socket) do
+    if entry.done? do
+      file_id = consume_uploaded_entry(socket, entry, fn %{file_id: id} -> {:ok, id} end)
+      write(socket, Web.update(socket.assigns.current_user, Wx.Attachment, "files", file_id, %{"state" => "ready"}))
+    else
+      {:noreply, socket}
+    end
+  end
+
+  # ── Helpers ──────────────────────────────────────────────────────────────
+
+  # This page is a copy of the list that's open: tracked on the list's topic
+  # with the item it has open (Wx.Presence), so others see it.
+  defp track_presence(socket) do
+    if connected?(socket) do
+      user_id = socket.assigns.current_user.id
+      old = socket.assigns.presence_topic
+      # Only on a list this person can read: a page opened on any list's id (a non-member's)
+      # mustn't show them "here" to its members. Checked when the list changes.
+      topic = case socket.assigns.view do
+        {:list, id} -> if(Wx.Presence.topic(id) == old or Wx.Sync.Reads.readable_list?(socket.assigns.current_user, id), do: Wx.Presence.topic(id))
+        _ -> nil
+      end
+      meta = %{open: socket.assigns.task_id, idle: socket.assigns[:idle] == true}
+
+      cond do
+        topic == old and topic != nil -> Wx.Presence.update(self(), topic, user_id, meta)
+        true ->
+          if old, do: (Wx.Presence.untrack(self(), old, user_id); Phoenix.PubSub.unsubscribe(Wx.PubSub, old))
+          if topic, do: (Phoenix.PubSub.subscribe(Wx.PubSub, topic); Wx.Presence.track(self(), topic, user_id, meta))
+      end
+
+      assign(socket, presence_topic: topic)
+    else
+      socket
+    end
+  end
+
+  # The list's people in the header (not me): here and active first (a green
+  # ring), then here but idle (a yellow ring), then the rest; four at most.
+  defp header_people(%{view: {:list, id}, invitation: nil, present: present}, user) do
+    here = Map.new(present, &{&1.user_id, if(&1.idle, do: :idle, else: :active)})
+    rank = %{active: 0, idle: 1, nil: 2}
+
+    for(m <- members(user, id), m.status == "accepted", m.user_id != user.id, do: %{user_id: m.user_id, state: here[m.user_id]})
+    |> Enum.sort_by(&{rank[&1.state], &1.user_id})
+    |> Enum.take(4)
+  end
+
+  defp header_people(_assigns, _user), do: []
+
+  # Everyone else with the list open (not me: my other copies don't count).
+  defp present(nil, _user), do: []
+  defp present("list:" <> list_id, user), do: Enum.reject(Wx.Presence.summary(list_id), &(&1.user_id == user.id))
+
+  defp names(users), do: Map.new(users, fn {id, u} -> {id, u.name} end)
+
+  # ⌘K: commands and search in one field (fixtures/command_bar.json and
+  # command_search.json, shared with WxCore): nothing typed, the selection's main
+  # commands, Add to and Go to; typed, commands, lists, items, "Show all results"
+  # and the quick add row; inside a drill-in, its choices.
+  defp command_matches(%{cmd_open: true} = assigns, detail, lists, user) do
+    selected = detail && detail.task
+    sound_on = Web.setting(user, "sounds", "true") == "true"
+
+    here =
+      case assigns.view do
+        {:list, id} -> "list:" <> id
+        {:smart, kind} -> "smart:" <> kind
+        _ -> nil
+      end
+
+    context = %{selected: selected, lists: lists, themes: Wx.Theme.names(), sound_on: sound_on, sidebar_hidden: assigns.sidebar_hidden, here: here,
+      appearance: Web.setting(user, "appearance", Wx.Theme.default_appearance(Web.setting(user, "theme", nil))), font: Web.setting(user, "font", "theme")}
+    share = can_share?(%{view: assigns.view, lists: Map.new(lists, &{&1.id, &1})})
+    commands = Wx.CommandBar.commands(context) ++ Wx.CommandBar.web_commands(assigns.show_completed, share)
+    q = String.trim(assigns.cmd_query)
+    searching = q != "" and not String.starts_with?(q, ">") and assigns.cmd_drill == nil
+    titles = Map.new(lists, &{&1.id, if(&1.is_inbox, do: "Inbox", else: &1.title)})
+
+    hits =
+      if searching do
+        user |> Web.tasks({:search, q}, assigns.today) |> Enum.take(9)
+        |> Enum.map(&%{task_id: &1.id, title: &1.title, list_id: &1.list_id, list_title: titles[&1.list_id] || ""})
+      else
+        []
+      end
+
+    if drill = assigns.cmd_drill do
+      shown = for c <- Wx.CommandBar.matches(q, Wx.CommandBar.drill(drill, context), 100), do: {:command, c}
+      {shown, [{Wx.CommandBar.drill_title(drill), shown}]}
+    else
+      results = Wx.CommandBar.results(assigns.cmd_query, commands, Wx.CommandBar.defaults(context), Enum.map(lists, &{&1.id, titles[&1.id]}), hits)
+      {results, Wx.CommandBar.sections(assigns.cmd_query, results, [], context)}
+    end
+  end
+
+  defp command_matches(_assigns, _detail, _lists, _user), do: {[], []}
+
+  # ⌘K's quick add: the add field's add, its dates read from the words, to `list_id` (nil: where the add field adds).
+  defp quick_add(socket, text, list_id) do
+    {:noreply, socket} = handle_event("add", %{"title" => text}, assign(socket, cmd_reading: true, cmd_list: list_id))
+    {:noreply, assign(socket, cmd_reading: false, cmd_list: nil)}
+  end
+
+  # Each section with the index of its first row.
+  defp cmd_numbered(sections) do
+    {out, _} = Enum.map_reduce(sections, 0, fn {title, rows}, n -> {{title, rows, n}, n + length(rows)} end)
+    out
+  end
+
+  defp cmd_parts({:command, {id, label, glyph, hint}}), do: {glyph, label, if(id == "new-todo", do: "N", else: hint)}
+  defp cmd_parts({:list, _id, title}), do: {"≡", title, "List"}
+  defp cmd_parts({:item, hit}), do: {"○", hit.title, hit.list_title}
+  defp cmd_parts({:show_all, q}), do: {"⌕", "Show all results for “#{q}”", ""}
+  defp cmd_parts({:add, q}), do: {"+", "Add “#{q}”", "⌥↩ other list"}
+
+  defp run_command(id, socket) do
+    user = socket.assigns.current_user
+    task = socket.assigns.detail && socket.assigns.detail.task
+    today = socket.assigns.today
+
+    case {id, task} do
+      {"complete", %{id: t}} -> handle_event("toggle_complete", %{"id" => t}, socket)
+      {"star", %{id: t}} -> handle_event("toggle_star", %{"id" => t}, socket)
+      {"quicklook", %{id: t}} -> quick_look(socket, t)
+      {"rename", _} -> {:noreply, push_event(socket, "focus", %{selector: ".wx-title-input"})}
+      {"due-today", %{}} -> handle_event("set_due", %{"due" => Date.to_iso8601(today)}, socket)
+      {"due-tomorrow", %{}} -> handle_event("set_due", %{"due" => Date.to_iso8601(Date.add(today, 1))}, socket)
+      {"due-none", %{}} -> handle_event("set_due", %{"due" => ""}, socket)
+      {"due-next-week", %{}} -> handle_event("set_due", %{"due" => Date.to_iso8601(Date.add(today, 7))}, socket)
+      {"due-pick", _} -> {:noreply, push_event(socket, "focus", %{selector: ".wx-detail input[type=date]"})}
+      {"add-link", _} -> {:noreply, push_event(socket, "focus", %{selector: "#add-form input[name=title]"})}
+      {"add-file", _} -> {:noreply, push_event(socket, "click", %{selector: "#add-form .wx-file-input, .wx-file-input"})}
+      {"totodo", %{id: t}} -> handle_event("turn_into_todo", %{"id" => t}, socket)
+      {"link", _} -> {:noreply, push_event(socket, "focus", %{selector: "form[id^=link-item] select"})}
+      {"indent", %{id: t}} -> handle_event("nest_task", %{"id" => t}, socket)
+      {"move:" <> list_id, %{}} -> handle_event("move_task", %{"list_id" => list_id}, socket)
+      {"delete", %{id: t}} -> delete_tasks(socket, [t])
+      {"new-page", _} ->
+        params = %{"id" => Web.new_id(), "list_id" => list_for_new(socket), "title" => "Untitled page", "kind" => "page"}
+        write(socket, Web.api(user, "POST", "tasks", params))
+      {"new-todo", _} -> {:noreply, push_event(socket, "focus", %{selector: "#add-form input[name=title]"})}
+      {"new-list", _} -> {:noreply, push_event(socket, "focus", %{selector: "#new-list-form input"})}
+      {"new-folder", _} -> {:noreply, push_event(socket, "focus", %{selector: "#new-folder-form input[name=title]"})}
+      {"go:inbox", _} -> {:noreply, push_patch(socket, to: if(inbox = socket.assigns.sidebar.inbox, do: "/app/lists/#{elem(inbox, 0).id}", else: "/app"))}
+      {"go:" <> kind, _} -> {:noreply, push_patch(socket, to: "/app/smart/#{kind}")}
+      {"completed", _} -> {:noreply, assign(socket, show_completed: not socket.assigns.show_completed)}
+      {"share", _} -> handle_event("open_sharing", %{}, socket)
+      {"rename-list", _} -> handle_event("start_rename_list", %{}, socket)
+      {"activity", _} -> handle_event("open_activity", %{}, socket)
+      {"settings", _} -> {:noreply, push_navigate(socket, to: "/app/settings")}
+      {"sidebar", _} -> {:noreply, assign(socket, sidebar_hidden: not socket.assigns.sidebar_hidden)}
+      {"help", _} -> {:noreply, assign(socket, help_open: true)}
+      {"sound", _} -> write(socket, set_setting(user, "sounds", if(Web.setting(user, "sounds", "true") == "true", do: "false", else: "true")))
+      {"theme:" <> name, _} -> write(socket, choose_theme(user, name))
+      # Mode and font: the setting Settings ▸ Appearance writes.
+      {"appearance:" <> mode, _} -> write(socket, set_setting(user, "appearance", mode))
+      {"font:" <> font, _} -> write(socket, set_setting(user, "font", font))
+      _ -> {:noreply, load(socket)}
+    end
+  end
+
+  # Quick Look on the web: the item's first file, in a new tab.
+  defp quick_look(socket, _task_id) do
+    case socket.assigns.detail && socket.assigns.detail.files do
+      [f | _] -> {:noreply, push_event(socket, "open", %{url: "/files/#{f.id}"})}
+      _ -> {:noreply, load(socket)}
+    end
+  end
+
+  # The live invite link (nil if none), or :none when the user isn't an owner.
+  defp invite_link(user, target) do
+    case Wx.InviteLinks.get(user, target) do
+      {:ok, link} -> link && Wx.InviteLinks.json(link)
+      _ -> :none
+    end
+  end
+
+  # The link search's other lists, in order, each with its items.
+  defp other_list_groups(items) do
+    items
+    |> Enum.filter(&elem(&1, 1))
+    |> Enum.chunk_by(&elem(&1, 1).id)
+    |> Enum.map(fn [{_, list} | _] = chunk -> {list, Enum.map(chunk, &elem(&1, 0))} end)
+  end
+
+  # A link with no title yet takes the page's, once it's known.
+  defp describe_links(user, task_id, url) do
+    with %{} = preview <- Wx.LinkPreview.cached(url),
+         title when is_binary(title) and title != "" <- Map.get(preview, :title) do
+      for l <- Wx.Repo.all(from l in Wx.Link, where: l.task_id == ^task_id and l.url == ^url and is_nil(l.title) and is_nil(l.deleted_at)) do
+        params = %{"revision" => l.revision, "title" => title, "description" => Map.get(preview, :description), "image_url" => Map.get(preview, :image),
+                   "site_name" => URI.parse(url).host |> to_string() |> String.replace_prefix("www.", "")}
+        Web.api(user, "PUT", "links/#{l.id}", params)
+      end
+    end
+
+    :ok
+  end
+
+  defp link_mark("message:" <> _), do: "✉"
+  defp link_mark("mailto:" <> _), do: "@"
+  defp link_mark(_), do: nil
+
+  defp link_label(%{title: t}) when is_binary(t) and t != "", do: t
+  defp link_label(%{url: "message:" <> _}), do: "Email"
+  defp link_label(%{url: url}), do: url |> String.replace(~r{^(https?://|mailto:)}i, "") |> String.replace_prefix("www.", "") |> String.trim_trailing("/")
+
+  defp link_place(%{url: "message:" <> _} = l), do: l.site_name || "Mail"
+  defp link_place(%{url: url} = l), do: l.site_name || link_host(url)
+
+  # The design's tinted tile: the file's type, the page glyph, ↗.
+  defp tile_mark("file", type), do: String.slice(type || "FILE", 0, 4)
+  defp tile_mark("page", _), do: "▤"
+  defp tile_mark("link", _), do: "↗"
+  defp tile_mark(_, _), do: "☐"
+
+  # A web link row's mark: {:picture, url} for the page's image,
+  # {:icon, url} for the site's icon, nil for ↗ (not known yet: asked for once, and the
+  # rows redraw together when previews arrive).
+  defp web_link?(task), do: task.kind == "link" and is_binary(task.url) and String.match?(task.url, ~r/^https?:\/\//i)
+
+  defp link_mark_image(url) do
+    case Wx.LinkPreview.cached(url) do
+      nil ->
+        Wx.LinkPreview.fetch_async(url, self())
+        nil
+
+      %{image: image} when is_binary(image) ->
+        {:picture, image}
+
+      %{} = preview ->
+        if is_binary(preview[:icon]), do: {:icon, preview[:icon]}
+    end
+  end
+
+  # The open link's preview: what's known now; fetched (once) when it isn't, and
+  # the page redraws when it arrives. The same address draws the same preview.
+  defp link_preview(%{task: %{kind: "link", url: url}}) when is_binary(url) do
+    case Wx.LinkPreview.cached(url) do
+      nil ->
+        Wx.LinkPreview.fetch_async(url, self())
+        nil
+
+      preview ->
+        preview
+    end
+  end
+
+  defp link_preview(_), do: nil
+
+  defp link_host(url) do
+    case URI.parse(url) do
+      %URI{host: host} when is_binary(host) -> String.replace_prefix(host, "www.", "")
+      _ -> url
+    end
+  end
+
+  # Only http(s) links open (never javascript: or data:).
+  defp safe_url(url), do: if(String.starts_with?(url, ["http://", "https://"]), do: url, else: "#")
+
+
+  defp current_list_id(%{assigns: %{view: {:list, id}}}), do: id
+  defp current_list_id(_), do: nil
+
+  defp list_for_new(%{assigns: %{cmd_list: id}}) when is_binary(id), do: id
+  defp list_for_new(%{assigns: %{view: {:list, id}}}), do: id
+  defp list_for_new(socket), do: socket.assigns.sidebar.inbox && elem(socket.assigns.sidebar.inbox, 0).id
+
+  defp view_path({:list, id}), do: "/app/lists/#{id}"
+  defp view_path({:smart, kind}), do: "/app/smart/#{kind}"
+  defp view_path({:search, q}), do: "/app?" <> URI.encode_query(%{q: q})
+
+  @doc """
+  What a phone shows, one at a time: the open to-do, the lists (`/app`), or a list
+  (a smart list and a search too). A to-do that's gone shows its list.
+  """
+  def screen(_home, detail) when detail != nil, do: "detail"
+  def screen(true, _detail), do: "home"
+  def screen(_home, _detail), do: "list"
+
+  defp app_path(socket, task: task) do
+    base = view_path(socket.assigns.view)
+
+    cond do
+      is_nil(task) -> base
+      String.contains?(base, "?") -> base <> "&task=#{task}"
+      true -> base <> "?task=#{task}"
+    end
+  end
+
+  defp blank(""), do: nil
+  defp blank(v), do: v
+
+  defp local_today(socket), do: DateTime.utc_now() |> DateTime.add(socket.assigns.tz_offset) |> DateTime.to_date() |> Date.to_iso8601()
+  defp local_tomorrow(socket), do: socket |> local_date() |> Date.add(1) |> Date.to_iso8601()
+
+  # A to-do added in Today is due today, in Tomorrow due tomorrow (so it stays where it was added).
+  defp smart_due(socket, {:smart, "today"}), do: local_today(socket)
+  defp smart_due(socket, {:smart, "tomorrow"}), do: local_tomorrow(socket)
+  defp smart_due(_socket, _view), do: nil
+
+  # The zone reminders keep their wall time in: the browser's, else the synced setting, else UTC.
+  defp when_zone(user, zone) do
+    Enum.find([zone, Web.setting(user, "time_zone", "")], "Etc/UTC", &Wx.ReminderRule.known_zone?/1)
+  end
+
+  defp when_shown_month(socket) do
+    (socket.assigns.detail && socket.assigns.detail.task.due_date) || socket.assigns.today
+  end
+
+  defp parse_time(time) when is_binary(time) do
+    case Time.from_iso8601(if String.length(time) == 5, do: time <> ":00", else: time) do
+      {:ok, t} -> {:ok, %{t | microsecond: {0, 0}}}
+      error -> error
+    end
+  end
+
+  defp parse_time(_), do: :error
+
+  # My reminder's day and time on the wall clock it was set in.
+  defp local_date_of(r, socket), do: r |> when_local(socket.assigns.time_zone) |> elem(0)
+  defp local_time_of(r, socket), do: r |> when_local(socket.assigns.time_zone) |> elem(1)
+
+  # Writes my reminder (creating it if there's none). A time that has already
+  # passed isn't scheduled silently: it's refused, and the popover says so.
+  defp remind(socket, rule) do
+    user = socket.assigns.current_user
+    # An edit keeps the zone the reminder was set in (it's shown on that wall clock too);
+    # a new one takes the viewer's.
+    zone =
+      case socket.assigns.detail.reminder do
+        %{time_zone: z} when is_binary(z) -> if Wx.ReminderRule.known_zone?(z), do: z, else: socket.assigns.time_zone
+        _ -> socket.assigns.time_zone
+      end
+    due = socket.assigns.detail.task.due_date
+
+    at =
+      case rule do
+        %{mode: "relative"} when is_nil(due) -> nil
+        %{mode: "relative", day_offset: n, local_time: t} -> Wx.ReminderRule.resolve(due, n, t, zone)
+        %{mode: "fixed", date: d, local_time: t} -> Wx.ReminderRule.at(d, t, zone)
+      end
+
+    params = %{
+      "mode" => rule.mode,
+      "day_offset" => rule[:day_offset],
+      "local_time" => if(rule.mode == "relative", do: rule.local_time |> Time.to_iso8601() |> String.slice(0, 5)),
+      "time_zone" => zone,
+      "remind_at" => at && DateTime.to_iso8601(at)
+    }
+
+    cond do
+      is_nil(at) -> write(socket, {:error, "A reminder before the due date needs a due date."})
+      # Said in the popover, under the fields, until the next reminder change.
+      DateTime.compare(at, DateTime.utc_now()) == :lt -> {:noreply, assign(socket, when_problem: "That time has already passed. Pick a later one.")}
+      r = socket.assigns.detail.reminder -> socket |> assign(when_problem: nil) |> write(Web.update(user, Wx.Reminder, "reminders", r.id, params))
+      true -> socket |> assign(when_problem: nil) |> write(Web.api(user, "POST", "reminders", Map.merge(params, %{"id" => Web.new_id(), "task_id" => socket.assigns.task_id})))
+    end
+  end
+
+  def due_label(nil, _today), do: nil
+
+  def due_label(%Date{} = d, today) do
+    case Date.diff(d, today) do
+      0 -> "Today"
+      1 -> "Tomorrow"
+      -1 -> "Yesterday"
+      n when n > 1 and n < 7 -> Calendar.strftime(d, "%A")
+      _ -> Calendar.strftime(d, "%a %b %-d")
+    end
+  end
+
+  def overdue?(%{due_date: %Date{} = d, completed: false}, today), do: Date.compare(d, today) == :lt
+  def overdue?(_, _today), do: false
+
+  # A UTC time in the user's time zone, for display.
+  def local_time(%DateTime{} = at, offset), do: DateTime.add(at, offset)
+  def local_time(%NaiveDateTime{} = at, offset), do: NaiveDateTime.add(at, offset)
+
+  def name(users, id), do: (users[id] && users[id].name) || "Someone"
+
+  # Who a comment can @mention (auto-complete): the list's other members, as JSON.
+  defp mention_names(detail, users, me) do
+    detail.members
+    |> Enum.reject(&(&1.user_id == me.id))
+    |> Enum.map(&(users[&1.user_id] && users[&1.user_id].name))
+    |> Enum.reject(&(&1 in [nil, ""]))
+    |> Enum.uniq()
+    |> Jason.encode!()
+  end
+
+  # For each agent's name offered there: whose it is (drawn dimmer after it) and what's said aloud.
+  defp mention_owners(detail, users, me) do
+    for m <- detail.members, m.user_id != me.id, member = Wx.MemberName.for_user(users, m.user_id), member.spoken != member.name, into: %{} do
+      {member.name, %{owner: member.owner, spoken: member.spoken}}
+    end
+    |> Jason.encode!()
+  end
+
+  @doc "A list you can rename from its title: not the Inbox, not an unanswered invitation."
+  def can_rename?(assigns) do
+    case assigns.view do
+      {:list, id} -> l = assigns.lists[id]; l && not l.is_inbox && is_nil(assigns.invitation)
+      _ -> false
+    end
+  end
+
+  def can_share?(assigns) do
+    case assigns.view do
+      {:list, id} -> l = assigns.lists[id]; l && not l.is_inbox && is_nil(l.shared_folder_id)
+      _ -> false
+    end
+  end
+
+  def members(user, list_id), do: Wx.Sync.Reads.memberships_for_list(user, list_id)
+
+  # A sharing sheet: Wx.SharingSheet for a list or shared folder, its invite link
+  # (nil, a map, or :none for someone who doesn't manage it), your agents not on it,
+  # and Invite People's suggestions.
+  defp share_view(user, {kind, id} = target, users) do
+    memberships = if kind == :list, do: members(user, id), else: Wx.Sync.Reads.memberships_for_folder(user, id)
+    key = if kind == :list, do: "list_id", else: "shared_folder_id"
+    on = MapSet.new(memberships, & &1.user_id)
+    agents_to_add = user |> Wx.Agents.list() |> Enum.reject(&MapSet.member?(on, &1.id))
+    members = Enum.map(memberships, &Wx.SharingSheet.member(&1, users))
+    sheet0 = Wx.SharingSheet.make(user.id, kind, members, has_agents_to_add: agents_to_add != [])
+    link = if sheet0.manages_link, do: invite_link(user, %{key => id}), else: :none
+    sheet = if is_map(link), do: Wx.SharingSheet.make(user.id, kind, members, has_agents_to_add: agents_to_add != [], has_link: true), else: sheet0
+
+    %{kind: kind, id: id, key: key, sheet: sheet, link: link, agents_to_add: agents_to_add,
+      suggestions: if(sheet.adding == :people, do: Web.invite_suggestions(user, target), else: [])}
+  end
+
+  defp agent_name(users, id), do: (users[id] && users[id].name) || "Your agent"
+
+  # Under To:, when an invitation didn't go out.
+  defp invite_problem(who, "That's gone."), do: "Nobody uses #{who} for Wxnderlist yet. Ask them to sign up first, or send them the invite link."
+  defp invite_problem(who, "They're already in it."), do: "#{who} is already on it."
+  defp invite_problem(who, message), do: "#{who}: #{message}"
+
+  @doc "The list that's open (nil for smart lists and search)."
+  def open_list(%{view: {:list, id}, lists: lists}) when is_map(lists), do: lists[id]
+  def open_list(_assigns), do: nil
+
+  @doc "Owners delete a list; everyone else leaves it. A shared folder's owner owns its lists too (as on the Mac)."
+  def owns_list?(sidebar, list),
+    do: match?(%{role: "owner", status: "accepted"}, sidebar.mine[list.id]) or owns_folder?(sidebar, list.shared_folder_id)
+
+  def owns_folder?(_sidebar, nil), do: false
+  def owns_folder?(sidebar, folder_id), do: match?(%{role: "owner", status: "accepted"}, sidebar.my_folders[folder_id])
+
+  @doc "Owners can move a list into a shared folder (when there is one) or out of the one it's in."
+  def can_move_to_shared?(sidebar, list) do
+    not list.is_inbox and owns_list?(sidebar, list) and
+      (list.shared_folder_id != nil or Enum.any?(sidebar.items, &match?({:shared_folder, _, _}, &1)))
+  end
+
+  # Who gains and loses access if the list moves (the confirmation), or nil when there's nothing to confirm.
+  defp move_change(_user, nil), do: nil
+
+  defp move_change(user, %{list_id: list_id, folder_id: folder_id}) do
+    case list_id && Wx.Folders.access_change(user, list_id, folder_id) do
+      {:ok, %{gains: gains, loses: loses}} -> %{gains: Enum.map(gains, & &1.name), loses: Enum.map(loses, & &1.name)}
+      _ -> nil
+    end
+  end
+
+  # The Sort choices, worded as on the iPhone (Extras.swift's list settings).
+  def sort_choices(true = _inbox), do: [{"Manual order", "shared"}, {"Alphabetically", "alpha"}, {"Newest first", "recent"}]
+  def sort_choices(false), do: [{"Shared order", "shared"}, {"Alphabetically", "alpha"}, {"Newest first", "recent"}, {"My own order", "manual"}]
+
+  # The Inbox has no "my own order" to show: it shows as its manual (shared) order.
+  def shown_sort("manual", true), do: "shared"
+  def shown_sort(sort, _inbox), do: sort
+
+  defp inbox?(%{view: {:list, id}, lists: lists}), do: match?(%{is_inbox: true}, lists[id])
+  defp inbox?(_), do: false
+
+  @repeats [{"Never", ""}, {"Daily", "day:1"}, {"Weekly", "week:1"}, {"Every 2 weeks", "week:2"}, {"Monthly", "month:1"}, {"Yearly", "year:1"}]
+  def repeats, do: @repeats
+  def repeat_value(%{recurrence_type: nil}), do: ""
+  def repeat_value(t), do: "#{t.recurrence_type}:#{t.recurrence_interval || 1}"
+
+  @impl true
+  def render(assigns) do
+    assigns = assign(assigns, :open_list, open_list(assigns))
+
+    ~H"""
+    <Layouts.flash_group flash={@flash} connection={false} />
+    <div class={["wx-app", @sidebar_hidden && "wx-no-sidebar"]} id="wx-app" data-screen={screen(@home, @detail)} phx-hook="Keys" data-sound={@theme_sound} data-complete-exit={JS.transition("wx-finishing", time: 460)}>
+      <%!-- The theme: built from the built-in themes and fonts only, so it's safe unescaped (a style element doesn't decode entities). --%>
+      <style id="wx-theme"><%= Phoenix.HTML.raw(@theme_style) %></style>
+      <%!-- An agent's status, said once when it changes (agent_avatar.js). --%>
+      <div id="wx-agent-said" class="wx-said" aria-live="polite" phx-update="ignore"></div>
+      <nav class="wx-sidebar" id="sidebar" phx-hook="Sidebar">
+        <div class="wx-me">
+          <.avatar user={@users[@current_user.id]} size={30} />
+          <span class="wx-grow wx-me-name">{@current_user.name}</span>
+          <%!-- Offline: an icon, not a toast (the words are its tooltip); it goes when the connection is back. --%>
+          <span id="wx-offline" class="wx-side-icon wx-offline" role="status" title="Offline: changes wait until the connection is back" aria-label="Offline" hidden
+            phx-disconnected={JS.remove_attribute("hidden")} phx-connected={JS.set_attribute({"hidden", ""})}><.icon name="hero-signal-slash" /></span>
+          <button class={["wx-bell", "wx-side-icon", @unread_activity > 0 && "wx-unread"]} phx-click="open_activity" title="Activity" aria-label={"Activity" <> if(@unread_activity > 0, do: ", #{@unread_activity} new", else: "")}>
+            <.icon name="hero-bell" /><span :if={@unread_activity > 0} class="wx-bell-count">{@unread_activity}</span>
+          </button>
+          <.link navigate="/app/settings" class="wx-side-icon" title="Settings" aria-label="Settings"><.icon name="hero-cog-6-tooth" /></.link>
+        </div>
+        <.nav_list :if={@sidebar.inbox} list={elem(@sidebar.inbox, 0)} count={elem(@sidebar.inbox, 1)} title="Inbox" view={@view} icon="hero-inbox" />
+        <%!-- Drop to-dos on Starred to star them, on Today or Tomorrow to make them due that day, on Assigned to me to take them. --%>
+        <.link :for={{kind, n} <- @smart} patch={"/app/smart/#{kind}"} id={"smart-#{kind}"} data-smart={kind in ~w(assigned starred today tomorrow) && kind}
+               class={["wx-nav", @view == {:smart, kind} && "wx-active"]}>
+          <.icon name={smart_icon(kind)} class="wx-nav-icon" /><span class="wx-grow">{Wx.Web.smart_title(kind)}</span><span class="wx-count">{count(if kind == "completed", do: 0, else: n)}</span>
+        </.link>
+        <div class="wx-divider"></div>
+        <%!-- LISTS over your lists and folders, as on the Mac and iPhone. --%>
+        <div :if={@sidebar.items != [] or @sidebar.invitations != []} class="wx-side-heading" id="lists-heading">Lists</div>
+        <%!-- Invitations you haven't answered: lists with a dot; opening one asks Accept or Decline. --%>
+        <%= for {kind, m, title} <- @sidebar.invitations do %>
+          <.link :if={kind == :list} patch={"/app/lists/#{m.list_id}"} id={"nav-#{m.list_id}"}
+                 class={["wx-nav", @view == {:list, m.list_id} && "wx-active"]}>
+            <.icon name="hero-list-bullet" class="wx-nav-icon" /><span class="wx-grow">{title}</span><span class="wx-new-dot" aria-label="New invitation"></span>
+          </.link>
+          <div :if={kind == :folder} class="wx-invite">
+            <div><strong>{name(@users, m.invited_by_id)}</strong> invited you to the folder “{title}”</div>
+            <button phx-click="accept" phx-value-kind="folder" phx-value-id={m.id}>Accept</button>
+            <button phx-click="decline" phx-value-kind="folder" phx-value-id={m.id} class="wx-quiet">Decline</button>
+            <button phx-click="open_report" phx-value-kind="folder_invitation" phx-value-id={m.id} class="wx-quiet" id={"report-invite-#{m.id}"}>Report…</button>
+          </div>
+        <% end %>
+        <%= for item <- @sidebar.items do %>
+          <%= case item do %>
+            <% {:list, l, n} -> %>
+              <.nav_list list={l} count={n} title={sidebar_name(l)} emoji={sidebar_emoji(l)} view={@view} shared={MapSet.member?(@sidebar.shared, l.id)} group="top" />
+            <% {kind, f, lists} -> %>
+              <%!-- A folder: its name (drag to reorder; drop a list on a private folder to file it there), and a ⋯ menu with
+                   what you can do to it: rename, add a list, share, delete or leave. Its lists always show under it. --%>
+              <div class="wx-folder-row" id={"folder-#{f.id}"}>
+                <div class="wx-folder" draggable="true" data-sidebar-kind={Atom.to_string(kind)} data-sidebar-id={f.id} data-sidebar-group="top"><.icon name="hero-chevron-down-mini" class="wx-nav-icon wx-folder-chevron" /><span class="wx-grow">{f.title}</span><.icon :if={kind == :shared_folder} name="hero-users" class="wx-nav-icon wx-folder-shared" /></div>
+                <.folder_menu kind={kind} folder={f} owns={kind == :shared_folder and owns_folder?(@sidebar, f.id)} />
+              </div>
+              <.nav_list :for={{l, n} <- lists} list={l} count={n} title={sidebar_name(l)} emoji={sidebar_emoji(l)} view={@view} indent shared={MapSet.member?(@sidebar.shared, l.id)}
+                         group={if kind == :shared_folder, do: "shared:#{f.id}", else: "folder:#{f.id}"} />
+          <% end %>
+        <% end %>
+        <%!-- The foot, as on the Mac: + New List (a list or a folder), ⌘K and ?. --%>
+        <div class="wx-side-foot">
+          <details class="wx-new-menu" id="new-menu" phx-mounted={JS.ignore_attributes(["open"])}>
+            <summary class="wx-new-button"><.icon name="hero-plus" /> New List</summary>
+            <div class="wx-new-pop">
+              <form phx-submit={JS.push("new_list") |> JS.remove_attribute("open", to: "#new-menu")} id="new-list-form" phx-hook="ResetOnSubmit">
+                <input name="title" placeholder="List name" required autocomplete="off" aria-label="New list name" />
+              </form>
+              <form phx-submit={JS.push("new_folder") |> JS.remove_attribute("open", to: "#new-menu")} id="new-folder-form" phx-hook="ResetOnSubmit" class="wx-new-folder">
+                <input name="title" placeholder="Or a folder name" required autocomplete="off" aria-label="New folder name" />
+                <label class="wx-quiet"><input type="checkbox" name="shared" value="true" /> Shared with its members</label>
+              </form>
+              <button type="button" class="wx-quiet wx-sort-lists" phx-click={JS.push("sort_lists") |> JS.remove_attribute("open", to: "#new-menu")}>Sort lists A–Z</button>
+            </div>
+          </details>
+          <button class="wx-key-button" phx-click={JS.push("key", value: %{key: "command_bar"})} title="Search and commands" aria-label="Search and commands"><span class="wx-wide-only"><.mod_key />K</span><span class="wx-phone-only"><.icon name="hero-magnifying-glass" /> Search</span></button>
+          <button class="wx-key-button wx-wide-only" phx-click="toggle_help" title="Keyboard shortcuts" aria-label="Keyboard shortcuts">?</button>
+        </div>
+      </nav>
+
+      <div :if={@cmd_open} class="wx-scrim" phx-click="close_command_bar"></div>
+      <section :if={@cmd_open} class="wx-command-bar" role="dialog" aria-label="Command bar">
+        <form phx-change="cmd_query" phx-submit="cmd_run" id="cmd-form">
+          <input name="q" value={@cmd_query} placeholder="Search or type a command…" autocomplete="off" aria-label="Search and commands" id="cmd-field" phx-hook="CommandField" phx-keydown="cmd_key" phx-mounted={Phoenix.LiveView.JS.focus()} />
+          <button type="button" class="wx-cmd-close wx-phone-only" phx-click="close_command_bar">Cancel</button>
+        </form>
+        <div role="listbox" aria-label="Commands">
+          <%!-- Titled sections (Wx.CommandBar.sections); the index runs on across them, as ↑↓ does. --%>
+          <div :for={{title, rows, first} <- cmd_numbered(@cmd_sections)} role="group" aria-label={title != "" && title}>
+            <h3 :if={title != ""} class="wx-cmd-section">{title}</h3>
+            <button :for={{r, i} <- Enum.with_index(rows, first)} role="option" aria-selected={to_string(i == @cmd_index)} class={["wx-cmd", i == @cmd_index && "wx-on"]} phx-click="cmd_run" phx-value-id={Wx.CommandBar.result_id(r)}>
+              <% {glyph, label, hint} = cmd_parts(r) %>
+              <span class="wx-cmd-glyph">{glyph}</span><span class="wx-grow">{label}</span><span class="wx-quiet">{hint}</span>
+            </button>
+          </div>
+          <p :if={@commands == []} class="wx-quiet">Nothing matches</p>
+        </div>
+        <footer class="wx-quiet"><span><kbd>↑</kbd><kbd>↓</kbd> choose</span><span><kbd>↩</kbd> open</span><span><kbd>Esc</kbd> close</span><span class="wx-grow"></span><span>Type &gt; for commands only</span></footer>
+      </section>
+      <main class="wx-main" phx-drop-target={@mixed && @uploads.item_file.ref}>
+        <header class="wx-header">
+          <%!-- On a phone: back to the lists. --%>
+          <.back to="/app" id="back-to-lists">Lists</.back>
+          <%!-- Click the name to edit it in place: Return or clicking away saves, Esc cancels. --%>
+          <%!-- Smart lists have a title too: no list is being renamed there (nil is no list's id). --%>
+          <h1 :if={is_nil(@renaming) or @renaming != current_list_id_from(@view)} id="list-title"
+              phx-click={can_rename?(assigns) && "start_rename_list"} class={can_rename?(assigns) && "wx-renamable"}
+              title={can_rename?(assigns) && "Rename"}>{@title}</h1>
+          <form :if={@renaming && @renaming == current_list_id_from(@view)} phx-submit="rename_list" class="wx-rename" id="rename-list">
+            <input name="title" value={@title} autofocus phx-mounted={JS.focus()} phx-blur="rename_list_blur"
+                   phx-keydown="cancel_rename" phx-key="Escape" aria-label="List name" />
+          </form>
+          <div :if={!@invitation} class="wx-header-actions">
+            <div :if={@header_people != []} class="wx-present" aria-label="People on this list">
+              <span :for={p <- @header_people} class={"wx-here" <> if(p.state, do: " wx-#{p.state}", else: "")}
+                    title={case p.state do
+                      :active -> "#{member_of(@users, p.user_id).plain} is here"
+                      :idle -> "#{member_of(@users, p.user_id).plain} is here (idle)"
+                      nil -> member_of(@users, p.user_id).plain
+                    end}>
+                <.avatar user={@users[p.user_id]} size={30} />
+              </span>
+            </div>
+            <span id="idle-watch" phx-hook="Idle" hidden></span>
+            <button :if={can_share?(assigns)} phx-click="open_sharing" class="wx-share">Share</button>
+            <%!-- A list in a shared folder is shared with the folder's members. --%>
+            <button :if={@open_list && @open_list.shared_folder_id} phx-click="open_folder_sharing" phx-value-id={@open_list.shared_folder_id} class="wx-share">Share</button>
+            <details class="wx-more" id={"list-more-#{@epoch}"}>
+              <summary aria-label="List options" title="List options">⋯</summary>
+              <div class="wx-menu">
+            <button :if={can_share?(assigns)} phx-click="start_rename_list" class="wx-quiet">Rename</button>
+            <form :if={can_share?(assigns)} phx-change="place_list" class="wx-inline" id={"place-list-#{@epoch}"}>
+              <select name="folder">
+                <option value="">No folder</option>
+                <option :for={{:private_folder, f, _} <- @sidebar.items} value={f.id} selected={Enum.any?(elem(Enum.find(@sidebar.items, &match?({:private_folder, ^f, _}, &1)), 2), fn {l, _} -> {:list, l.id} == @view end)}>{f.title}</option>
+              </select>
+            </form>
+            <%!-- How I see this list (the apps' Sort): the Inbox isn't shared, so it has no "my own order". --%>
+            <form :if={@mixed} phx-change="set_sort" class="wx-inline" id={"list-sort-#{@epoch}"}>
+              <label for="list-sort" class="wx-quiet">Sort</label>
+              <select name="sort" id="list-sort">
+                <option :for={{label, value} <- sort_choices(inbox?(assigns))} value={value} selected={value == shown_sort(@sort, inbox?(assigns))}>{label}</option>
+              </select>
+            </form>
+            <button :if={@list_text} id="copy-list-text" type="button" class="wx-quiet" data-copy={@list_text} phx-click={JS.dispatch("wx:copy")}>Copy List as Text</button>
+            <button phx-click="show_history" phx-value-kind="list" class="wx-quiet">History</button>
+            <button phx-click="duplicate_list" class="wx-quiet">Duplicate</button>
+            <form :if={@open_list && can_move_to_shared?(@sidebar, @open_list)} phx-change="propose_move" class="wx-inline" id={"move-shared-#{@epoch}"}>
+              <select name="folder" aria-label="Move to Shared Folder">
+                <%!-- Shows the move being confirmed, and nothing chosen once it's done or cancelled. --%>
+                <option value="keep" selected={is_nil(@moving)}>Move to Shared Folder…</option>
+                <option :for={{:shared_folder, f, _} <- @sidebar.items} :if={f.id != @open_list.shared_folder_id} value={f.id} selected={@moving && @moving.folder_id == f.id}>{f.title}</option>
+                <option :if={@open_list.shared_folder_id} value="" selected={@moving && is_nil(@moving.folder_id)}>Out of the Shared Folder</option>
+              </select>
+            </form>
+            <%!-- Owners delete a list for everyone; anyone else leaves it. --%>
+            <button :if={@open_list && not @open_list.is_inbox && owns_list?(@sidebar, @open_list)} phx-click="delete_list" data-confirm="Delete this list and its to-dos for everyone on it?" class="wx-quiet">Delete</button>
+            <button :if={@open_list && not @open_list.is_inbox && not owns_list?(@sidebar, @open_list) && @sidebar.mine[@open_list.id]} phx-click="leave_list" id="leave-list"
+                    data-confirm={"Leave “#{@open_list.title}”? You can only come back if someone invites you again."} class="wx-quiet">Leave List</button>
+            <%!-- A list in someone's shared folder comes through the folder (no membership of your own on it): leaving it leaves the folder. --%>
+            <button :if={@open_list && not @open_list.is_inbox && not owns_list?(@sidebar, @open_list) && is_nil(@sidebar.mine[@open_list.id]) && @open_list.shared_folder_id && @sidebar.my_folders[@open_list.shared_folder_id]}
+                    phx-click="leave_folder" phx-value-id={@open_list.shared_folder_id} id="leave-list-folder"
+                    data-confirm={"“#{@open_list.title}” is yours through a shared folder. Leave the folder? You lose access to every list in it."} class="wx-quiet">Leave Folder</button>
+              </div>
+            </details>
+          </div>
+        </header>
+        <p :if={@error} class="wx-error" phx-click="dismiss_error">{@error}</p>
+        <div :if={@invitation} class="wx-invitation" id="invitation">
+          <p class="wx-invitation-ask">{name(@users, elem(@invitation, 0).invited_by_id)} invited you to this list.</p>
+          <p class="wx-quiet">You'd join as {elem(@invitation, 0).role}.</p>
+          <div>
+            <button phx-click="decline" phx-value-kind="list" phx-value-id={elem(@invitation, 0).id} class="wx-quiet">Decline</button>
+            <button phx-click="accept" phx-value-kind="list" phx-value-id={elem(@invitation, 0).id}>Accept</button>
+          </div>
+          <button phx-click="open_report" phx-value-kind="list_invitation" phx-value-id={elem(@invitation, 0).id} class="wx-quiet" id="report-invitation">Report or block…</button>
+        </div>
+        <%!-- As on the Mac and iPhone: the + opens a menu (a photo or a file); so does "/" typed first. --%>
+        <div :if={!@invitation and not match?({:search, _}, @view)} class="wx-add-wrap" id="add-wrap" phx-hook="AddMenu">
+          <form phx-submit="add" phx-change="add_typing" class="wx-add" id="add-form" phx-hook="ResetOnSubmit">
+            <button :if={@mixed} type="button" class="wx-add-menu-button" title="Add a page, photo or file" aria-label="Add a page, photo or file" aria-haspopup="menu" aria-expanded="false">
+              <.icon name="hero-plus" class="wx-add-plus" />
+            </button>
+            <.icon :if={!@mixed} name="hero-plus" class="wx-add-plus" />
+            <input name="title" placeholder={if @mixed, do: "Add a to-do, page, link, or file", else: "Add a to-do…"} autocomplete="off" aria-label="Add a to-do" />
+          </form>
+          <%!-- Chips to tap (as Reminders' quick bar): only what applies (a date typed is offered,
+               not taken; the date, star and who once chosen), then a … menu with every choice
+               (Today, Tomorrow, Star, Assign). The field was too cramped with them all as chips.
+               Chosen, each is set until the to-do is added. The menu closes with any redraw
+               (choosing redraws), as its open isn't kept. --%>
+          <div :if={@add_typed || @add_accepted} class="wx-add-dates">
+            <button :if={@add_suggestion} type="button" class="wx-add-suggestion" id="add-suggestion" phx-click="accept_suggestion" title="Set this date">
+              <.icon name="hero-plus" /> {elem(@add_suggestion, 0)}
+            </button>
+            <span :if={@add_accepted} class="wx-add-accepted" id="add-accepted">
+              <.icon name="hero-calendar" /> {elem(@add_accepted, 0)}
+              <button type="button" phx-click="drop_suggestion" aria-label="Remove the date" title="Remove the date"><.icon name="hero-x-mark" /></button>
+            </span>
+            <button :if={@add_starred} type="button" id="add-starred" class="wx-add-suggestion wx-add-on" phx-click="toggle_add_star"
+                    aria-pressed="true" title="Unstar">
+              <.icon name="hero-star-solid" /> Starred
+            </button>
+            <.add_assign :if={@add_assignee && match?({:list, _}, @view)} current_user={@current_user} users={@users} view={@view} add_assignee={@add_assignee} />
+            <details class="wx-add-more" id="add-more">
+              <summary class="wx-add-suggestion" aria-label="More choices" title="A date, star or who it's for"><.icon name="hero-ellipsis-horizontal" /></summary>
+              <div class="wx-add-more-menu" role="menu">
+                <button :for={{{label, _}, i} <- Enum.with_index(@add_dates)} type="button" role="menuitem" id={"add-date-#{i}"}
+                        phx-click="accept_date" phx-value-day={i}>
+                  <.icon name="hero-calendar" /> {label}
+                </button>
+                <button :if={@add_accepted} type="button" role="menuitem" id="add-date-remove" phx-click="drop_suggestion">
+                  <.icon name="hero-x-mark" /> Remove Date ({elem(@add_accepted, 0)})
+                </button>
+                <button type="button" role="menuitem" id="add-star" phx-click="toggle_add_star" aria-pressed={to_string(@add_starred)}>
+                  <.icon name={if @add_starred, do: "hero-star-solid", else: "hero-star"} /> {if @add_starred, do: "Unstar", else: "Star"}
+                </button>
+                <.add_assign :if={is_nil(@add_assignee) && match?({:list, _}, @view)} current_user={@current_user} users={@users} view={@view} add_assignee={@add_assignee} />
+              </div>
+            </details>
+          </div>
+          <form :if={@mixed} phx-change="validate_item_upload" class="wx-item-upload" id="item-upload">
+            <.live_file_input upload={@uploads.item_file} class="wx-file-input" />
+          </form>
+          <%!-- Opened and closed in the browser (AddMenu), so a redraw leaves it as it is. --%>
+          <div :if={@mixed} class="wx-add-menu" id="add-menu" role="menu" hidden phx-update="ignore">
+            <button type="button" role="menuitem" data-page><.icon name="hero-document-text" /> Page</button>
+            <button type="button" role="menuitem" data-accept="image/*"><.icon name="hero-photo" /> Photo</button>
+            <button type="button" role="menuitem" data-accept="image/*" data-capture="environment" class="wx-touch-only"><.icon name="hero-camera" /> Take Photo</button>
+            <button type="button" role="menuitem" data-accept=""><.icon name="hero-folder" /> Choose File</button>
+          </div>
+        </div>
+        <div :if={@pills != [] or @group_choices != [] or @agents_view} class="wx-pills" role="group" aria-label="Filter items">
+          <%!-- The Agents smart list: my agents' to-dos, or every agent's on lists I share. --%>
+          <button :for={{scope, label} <- [{"mine", "My agents"}, {"everyone", "Everyone's"}]} :if={@agents_view} type="button" id={"agents-#{scope}"}
+            class={["wx-pill", @agents_scope == scope && "wx-on"]} phx-click="agents_scope" phx-value-scope={scope} aria-pressed={to_string(@agents_scope == scope)}>{label}</button>
+          <%= for {{id, label, count}, i} <- Enum.with_index(@pills) do %>
+            <%!-- In a list with tags and kinds, All is a split button: its words pick All, its ▾ opens a menu (show the tags or the kinds). --%>
+            <div :if={i == 0 and @pills_menu} class={["wx-pill", "wx-pill-split", @filter_on == id && "wx-on"]} id="filter-all">
+              <button type="button" class="wx-pill-main" phx-click="filter" phx-value-id={id} aria-pressed={to_string(@filter_on == id)}>
+                {label} <span>{count}</span>
+              </button>
+              <details class="wx-pill-menu" id="filter-all-menu" phx-mounted={JS.ignore_attributes(["open"])}>
+                <summary aria-label="Show tags or types"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 3.5 5 7l3.5-3.5" /></svg></summary>
+                <div class="wx-menu" role="menu">
+                  <button :for={{mid, mlabel} <- [{"all", "All tags"}, {"types", "All types"}]} type="button" role="menuitemradio"
+                    aria-checked={to_string(id == mid)} phx-click={JS.push("filter", value: %{id: mid}) |> JS.remove_attribute("open", to: "#filter-all-menu")}>{mlabel}</button>
+                </div>
+              </details>
+            </div>
+            <button :if={not (i == 0 and @pills_menu)} class={["wx-pill", @filter_on == id && "wx-on"]} phx-click="filter" phx-value-id={id} aria-pressed={to_string(@filter_on == id)}>
+              {label} <span>{count}</span>
+            </button>
+          <% end %>
+          <%!-- Group by, pinned at the right end: its menu picks what the rows are grouped by (Wx.Grouping). --%>
+          <details :if={@group_choices != []} class={["wx-pill", "wx-pill-group", @group_by != "none" && "wx-on"]} id="group-by" phx-mounted={JS.ignore_attributes(["open"])}>
+            <summary aria-label={if @group_by == "none", do: "Group by", else: "Grouped by #{String.downcase(Wx.Grouping.label(@group_by))}"}>
+              {Wx.Grouping.pill(@group_by)} <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 3.5 5 7l3.5-3.5" /></svg>
+            </summary>
+            <div class="wx-menu" role="menu">
+              <button :for={by <- @group_choices} type="button" role="menuitemradio" aria-checked={to_string(by == @group_by)}
+                phx-click={JS.push("group", value: %{by: by}) |> JS.remove_attribute("open", to: "#group-by")}>{Wx.Grouping.label(by)}</button>
+            </div>
+          </details>
+        </div>
+
+        <div :if={MapSet.size(@selected) > 1} class="wx-bulk">
+          <span>{MapSet.size(@selected)} selected</span>
+          <button phx-click="bulk" phx-value-action="complete">Complete</button>
+          <button phx-click="bulk" phx-value-action="star">Star</button>
+          <button phx-click="bulk" phx-value-action="today">Due today</button>
+          <form phx-change="bulk_move" class="wx-inline">
+            <select name="list_id"><option value="">Move to…</option><option :for={{id, l} <- Enum.sort_by(@lists, fn {_, l} -> {not l.is_inbox, l.title} end)} value={id}>{if l.is_inbox, do: "Inbox", else: l.title}</option></select>
+          </form>
+          <button phx-click="bulk" phx-value-action="delete">Delete</button>
+          <button phx-click="clear_selection" class="wx-quiet">✕</button>
+        </div>
+
+        <div id="rows" phx-hook="Rows" data-reorder={to_string(@group_by in [nil, "none"] and ((match?({:list, _}, @view) and @sort in ~w(shared manual)) or @view in [{:smart, "today"}, {:smart, "tomorrow"}]))}>
+          <%= if @groups do %>
+            <section :for={{{heading, tasks, section}, n} <- Enum.with_index(@groups)}>
+              <h2 class="wx-group"><%= if m = section_member(@users, section) do %><.member m={m} /><% else %>{heading}<% end %></h2>
+              <ul class="wx-tasks">
+                <li :for={t <- tasks} id={row_dom_id(n, t.id)} data-id={t.id} draggable="true" class={["wx-task", @task_id == t.id && "wx-selected", MapSet.member?(@selected, t.id) && "wx-multi"]}>
+                  <.task_row task={t} lists={@lists} view={@view} meta={@row_meta[t.id]} today={@today} epoch={@epoch} file_type={@file_types[t.id]} mark={@link_marks[t.id]} here={Enum.filter(@present, &(&1.open == t.id))} names={names(@users)} users={@users} grouped={@group_by in [nil, "list"]} key={"#{n}-#{t.id}"} />
+                </li>
+              </ul>
+            </section>
+            <%!-- Grouped and empty: the Inbox's or smart list's line (Wx.EmptyState) when nothing is completed either, as ungrouped. --%>
+            <p :if={@groups == []} class="wx-empty" id="empty-state">{(@done == [] && empty_text(@view, @lists)) || "Nothing here."}</p>
+          <% else %>
+            <ul class="wx-tasks">
+              <li :for={t <- @open} id={"t-#{t.id}"} data-id={t.id} draggable="true" class={["wx-task", @task_id == t.id && "wx-selected", MapSet.member?(@selected, t.id) && "wx-multi"]}>
+                <.task_row task={t} lists={@lists} view={@view} meta={@row_meta[t.id]} today={@today} epoch={@epoch} file_type={@file_types[t.id]} mark={@link_marks[t.id]} here={Enum.filter(@present, &(&1.open == t.id))} names={names(@users)} users={@users} />
+              </li>
+              <li :if={@open == [] and @done == [] and match?({:search, _}, @view)} class="wx-empty">Nothing found.</li>
+              <%!-- An empty Inbox or smart list says what shows up there (Wx.EmptyState, the same words as the apps). --%>
+              <li :if={@open == [] and @done == [] and !@invitation and empty_text(@view, @lists)} class="wx-empty" id="empty-state">{empty_text(@view, @lists)}</li>
+            </ul>
+          <% end %>
+          <button :if={@done != [] and @view != {:smart, "completed"}} class="wx-show-completed" phx-click="toggle_completed_list">
+            {if @show_completed, do: "Hide completed", else: "Show completed"}
+          </button>
+          <ul :if={@show_completed or @view == {:smart, "completed"}} class="wx-tasks">
+            <li :for={t <- @done} id={"t-#{t.id}"} data-id={t.id} class={["wx-task wx-done", @task_id == t.id && "wx-selected", MapSet.member?(@selected, t.id) && "wx-multi"]}>
+              <.task_row task={t} lists={@lists} view={@view} meta={@row_meta[t.id]} today={@today} epoch={@epoch} file_type={@file_types[t.id]} mark={@link_marks[t.id]} here={Enum.filter(@present, &(&1.open == t.id))} names={names(@users)} users={@users} />
+            </li>
+          </ul>
+        </div>
+
+        <%!-- ⌘⌫ asks here, in place (no browser dialog): Delete has the focus, so Return deletes and Esc doesn't. --%>
+        <div :if={@confirm_delete} class="wx-toast wx-confirm" id="confirm-delete" role="alertdialog" aria-labelledby="confirm-delete-ask">
+          <span id="confirm-delete-ask">{delete_question(@confirm_delete, @open ++ @done)}</span>
+          <button phx-click="cancel_delete" id="confirm-delete-no" class="wx-quiet">Cancel</button>
+          <button phx-click="confirm_delete" id="confirm-delete-yes" class="wx-danger" phx-mounted={JS.focus()}>Delete</button>
+        </div>
+        <div :if={@undo_ids != []} class="wx-toast">
+          Deleted {length(@undo_ids)} to-do{if length(@undo_ids) == 1, do: "", else: "s"}
+          <button phx-click="undo">Undo</button>
+          <button phx-click="dismiss_undo" class="wx-quiet">✕</button>
+        </div>
+      </main>
+
+      <%!-- The open item: a rounded card on the right. One scroll view holds the title,
+           the page and the comments (title and pills stay at the top while it scrolls); the controls row
+           (+, the comment field, ⋯) stays at the bottom. The DetailCard hook (assets/js/notes.js) puts the
+           comments just below the fold and shows the newest one's bubble while they're out of view. --%>
+      <aside :if={@detail} class="wx-detail" id={"detail-#{@epoch}"}>
+        <%!-- Where the lists or the list aren't beside it: back to the list. --%>
+        <.back to={view_path(@view)} id="back-to-list">{@title}</.back>
+        <div class="wx-card" id="detail-card" phx-hook="DetailCard" phx-mounted={JS.ignore_attributes(["data-comments", "style"])}>
+        <div class="wx-card-body" id="detail-scroll" phx-mounted={JS.ignore_attributes(["style"])}>
+        <div class="wx-detail-spacer" aria-hidden="true"></div>
+        <%!-- The star: a ribbon hanging from the card's top edge when starred (it unfurls as it becomes starred), else a plain star. --%>
+        <button type="button" id="detail-star" class={["wx-detail-star", @detail.task.starred && "wx-on"]} data-task={@detail.task.id}
+                phx-click="toggle_star" phx-value-id={@detail.task.id}
+                aria-pressed={to_string(@detail.task.starred)} aria-label="Star" title={if @detail.task.starred, do: "Unstar", else: "Star"}>
+          <svg :if={@detail.task.starred} class="wx-ribbon" viewBox="0 0 26 51" aria-hidden="true">
+            <path class="wx-ribbon-cloth" d="M0 1.6Q0 0 1.6 0L24.4 0Q26 0 26 1.6L26 49.2Q26 51 24.4 50.4L13 46.1L1.6 50.4Q0 51 0 49.2Z" />
+            <path class="wx-ribbon-star" d="M13 21.2L14.85 25.02L19 25.62L15.97 28.51L16.69 32.67L13 30.69L9.31 32.67L10.03 28.51L7 25.62L11.15 25.02Z" />
+          </svg>
+          <svg :if={!@detail.task.starred} class="wx-star-plain" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 3L14.41 9.28L21.13 9.63L15.9 13.87L17.64 20.37L12 16.7L6.36 20.37L8.1 13.87L2.87 9.63L9.59 9.28Z" />
+          </svg>
+        </button>
+        <div class="wx-detail-sticky">
+          <%!-- Only a to-do has a checkbox; a page's, link's or file's title and When/Who take its room (wx-item). --%>
+          <div class={["wx-detail-head", @detail.task.kind != "todo" && "wx-item"]}>
+            <input :if={@detail.task.kind == "todo"} type="checkbox" checked={@detail.task.completed} phx-click="toggle_complete" phx-value-id={@detail.task.id} aria-label="Done" />
+            <form phx-submit="rename_task" class="wx-title-form">
+              <textarea name="title" id="detail-title" class="wx-title-input" rows="1" phx-hook="TitleField" phx-focus="begin_title" phx-blur="rename_task_blur"
+                        placeholder="Title" aria-label="Title">{"\n" <> (@detail.task.title || "")}</textarea>
+            </form>
+          </div>
+          <%!-- When and Who, under the title where its text starts; each opens its popover. --%>
+          <div class={["wx-chips", @detail.task.kind != "todo" && "wx-item"]} id="page-chips">
+            <details class={["wx-chip wx-chip-when", (@detail.task.due_date || @detail.reminder) && "wx-chip-set", overdue?(@detail.task, @today) && "wx-chip-warn"]} id="when-chip" phx-mounted={JS.ignore_attributes(["open"])}>
+              <summary>
+                <svg class="wx-chip-icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="2.25" y="3.25" width="11.5" height="10.5" rx="2.25" /><path d="M2.25 6.75h11.5M5.5 1.75v3M10.5 1.75v3" /></svg>
+                <span>{when_label(@detail, @today, @time_zone) || "When"}</span><span :if={@detail.task.recurrence_type} class="wx-chip-repeat" aria-label="repeats">↻</span>
+              </summary>
+              <div class="wx-chip-menu wx-when-menu" id="when-menu" phx-mounted={JS.ignore_attributes(["style", "popover"])}>
+                <.when_controls task={@detail.task} reminder={@detail.reminder} today={@today} zone={@time_zone} start_week={@start_week}
+                                month={@when_month} problem={@when_problem} />
+              </div>
+            </details>
+            <details class={["wx-chip wx-chip-who", @detail.task.assignee_id && "wx-chip-set"]} id="who-chip" phx-mounted={JS.ignore_attributes(["open"])}>
+              <summary>
+                <%= if @detail.task.assignee_id do %>
+                  <.avatar user={@users[@detail.task.assignee_id]} size={18} />
+                <% else %>
+                  <svg class="wx-chip-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="5.5" r="2.75" /><path d="M2.75 13.75c.6-2.5 2.7-4 5.25-4s4.65 1.5 5.25 4" /></svg>
+                <% end %>
+                <span :if={@detail.task.assignee_id in [nil, @current_user.id]}>{who_label(@detail.task.assignee_id, @current_user, @users)}</span>
+                <span :if={@detail.task.assignee_id not in [nil, @current_user.id]}><.member m={member_of(@users, @detail.task.assignee_id)} /></span>
+              </summary>
+              <div class="wx-chip-menu wx-who-menu" id="who-menu" phx-mounted={JS.ignore_attributes(["popover"])}>
+                <.assign_control task={@detail.task} assignable={@detail.assignable} users={@users} own_agents={@detail[:own_agents] || %{}} current_user={@current_user} />
+              </div>
+            </details>
+          </div>
+        </div>
+
+        <div class="wx-detail-above">
+        <%!-- No row of #tags: tags live in the title's text (as on the Mac and the iPhone). --%>
+        <%!-- A link item's preview (opens the page), a file item's file. --%>
+        <a :if={@link_preview && @link_preview.image} href={safe_url(@detail.task.url)} target="_blank" rel="noopener noreferrer" class="wx-link-preview wx-preview">
+          <img src={@link_preview.image} alt={@link_preview.title || ""} referrerpolicy="no-referrer" loading="lazy" />
+        </a>
+        <p :if={@link_preview && @link_preview.title && @link_preview.title != @detail.task.title} class="wx-link-title">{@link_preview.title}</p>
+        <p :if={@link_preview && @link_preview[:description]} class="wx-link-title">{@link_preview[:description]}</p>
+        <p :if={@detail.task.kind == "link" and @detail.task.url} class="wx-prop-link">
+          <a href={safe_url(@detail.task.url)} target="_blank" rel="noopener noreferrer">Open {link_host(@detail.task.url)}</a>
+        </p>
+        <%!-- A file item's file, above its page (the page doesn't draw it again). --%>
+        <div :if={own_file(@detail)} class="wx-own-file" id="own-file">
+          <.own_file_view file={own_file(@detail)} />
+        </div>
+
+        <ul :if={@detail.linked != []} class="wx-related" aria-label="Related items">
+          <li :for={entry <- @detail.linked} id={"related-#{entry.link.id}"}>
+            <.related_item entry={entry} />
+          </li>
+        </ul>
+
+        <%!-- The page: the item's blocks in order, writing between its subtasks, files, links and dividers (assets/js/page.js). --%>
+        <div class="wx-page" id={"page-#{@detail.task.id}"} phx-hook="Page">
+          <%= for item <- @page.items do %>
+            <%= case item do %>
+              <% {:text, t} -> %>
+                <.page_text id={t.id} text={t.text} style={t.style} prev={t.prev} placeholder={t.placeholder} />
+              <% {:end, e} -> %>
+                <.page_text id={e.id} text="" prev={e.prev} placeholder={e.placeholder} at_end />
+              <% {:divider, block} -> %>
+                <.page_divider block={block} />
+              <% {:grid, kind, blocks} -> %>
+                <div class={"wx-page-grid wx-page-grid-#{kind}"}>
+                  <.page_block :for={{:block, kind, row} <- blocks} kind={kind} row={row} />
+                </div>
+              <% {:block, kind, row} -> %>
+                <.page_block kind={kind} row={row} />
+            <% end %>
+          <% end %>
+        </div>
+        </div>
+
+        <%!-- The comments: newest last; right-click one for Copy Text (and, for yours, Edit and Delete). --%>
+        <section :if={@detail.comments != []} class="wx-comments" id="detail-comments" aria-label="Comments">
+          <div :for={c <- @detail.comments} class="wx-comment" id={"comment-#{c.id}"} phx-hook="PageBlock" tabindex="0">
+            <.avatar user={@users[c.author_id]} size={20} />
+            <div class="wx-comment-body">
+              <p class="wx-comment-text"><.comment_text text={c.text} /></p>
+              <p class="wx-comment-meta"><.member m={member_of(@users, c.author_id)} /> · {comment_when(c, @today, @tz_offset)}{if c.edited_at, do: " · edited"}</p>
+              <details :if={c.author_id == @current_user.id} class="wx-comment-edit" id={"comment-edit-#{c.id}"} phx-mounted={JS.ignore_attributes(["open"])}>
+                <summary>Edit</summary>
+                <form phx-submit="edit_comment"><input type="hidden" name="comment_id" value={c.id} /><input name="text" value={c.text} aria-label="Comment" /><button>Save</button></form>
+              </details>
+            </div>
+            <.page_menu dom={"comment-#{c.id}"}>
+              <button type="button" data-copy={c.text} phx-click={JS.dispatch("wx:copy")}>Copy Text</button>
+              <button :if={c.author_id == @current_user.id} type="button" phx-click={JS.set_attribute({"open", ""}, to: "#comment-edit-#{c.id}") |> JS.focus(to: "#comment-edit-#{c.id} input[name=text]")}>Edit…</button>
+              <button :if={c.author_id == @current_user.id} type="button" phx-click="delete_comment" phx-value-id={c.id} class="wx-menu-danger">Delete Comment</button>
+              <button :if={c.author_id != @current_user.id} type="button" phx-click="open_report" phx-value-kind="comment" phx-value-id={c.id}>Report Comment…</button>
+            </.page_menu>
+          </div>
+        </section>
+        </div>
+
+        <%!-- As the Mac's bar: while a comment is being written, + shrinks away and ⋯ is an × that leaves the box (what's typed stays). CSS draws it from focus; the CommentBar hook makes the × work. --%>
+        <footer class="wx-card-foot" id="comment-bar" phx-hook="CommentBar">
+          <% last = List.last(@detail.comments) %>
+          <button :if={last} type="button" class="wx-latest-comment" id="latest-comment" aria-label="Show the comments">
+            <.avatar user={@users[last.author_id]} size={24} />
+            <span class="wx-latest-body"><span class="wx-latest-text">{Wx.CommentText.plain(last.text)}</span><span class="wx-latest-who"><.member m={member_of(@users, last.author_id)} /></span></span>
+            <span :if={length(@detail.comments) > 1} class="wx-latest-count" aria-label={"#{length(@detail.comments)} comments"}>{length(@detail.comments)}</span>
+          </button>
+          <details class="wx-plus" id={"detail-plus-#{@epoch}"} phx-mounted={JS.ignore_attributes(["open"])}>
+            <summary class="wx-ctl" aria-label="Add" title="Add"><.icon name="hero-plus" /></summary>
+            <div class="wx-menu wx-plus-menu">
+              <form phx-change="validate_upload" class="wx-upload" id="file-upload">
+                <label class="wx-menu-row"><.icon name="hero-paper-clip" /> Attach files<.live_file_input upload={@uploads.file} class="wx-file-input" /></label>
+              </form>
+              <form :if={@lists[@detail.task.list_id] && @link_candidates} phx-change="link_item" class="wx-menu-row wx-link-item" id={"link-item-#{@detail.task.id}-#{@epoch}"}>
+                <label for="detail-link-item"><.icon name="hero-arrows-right-left" /> Link an item</label>
+                <select name="other" id="detail-link-item">
+                  <option value="">Link an item…</option>
+                  <option :for={{t, nil} <- @link_candidates.items} :if={t.title} value={t.id}>{t.title}</option>
+                  <optgroup :for={{list, items} <- other_list_groups(@link_candidates.items)} label={list.title}>
+                    <option :for={t <- items} :if={t.title} value={t.id}>{t.title} · {list.title}</option>
+                  </optgroup>
+                </select>
+              </form>
+              <p :if={@lists[@detail.task.list_id] && @link_candidates && not @link_candidates.private} class="wx-menu-note wx-link-others" id="link-other-lists">
+                <button :if={not @link_candidates.everywhere} type="button" class="wx-quiet" phx-click="link_other_lists">Other lists</button>
+                People in this list who can't see the other list will see that there's a link, not what it's to.
+              </p>
+              <form phx-submit="add_link" class="wx-menu-row wx-add-link" id={"add-link-#{@detail.task.id}"} phx-hook="ResetOnSubmit">
+                <.icon name="hero-link" />
+                <input name="url" placeholder="Add a link" autocomplete="off" aria-label="Add a link" />
+              </form>
+            </div>
+          </details>
+          <form phx-submit="comment" id="comment-form" phx-hook="CommentForm" class="wx-comment-form wx-grow">
+            <textarea name="text" id="comment-text" rows="1" placeholder="Add a comment…" autocomplete="off" required phx-hook="GrowingField" class="wx-growing" aria-label="Comment" data-mentions={mention_names(@detail, @users, @current_user)} data-mention-owners={mention_owners(@detail, @users, @current_user)}
+                      aria-autocomplete="list" aria-controls="comment-mentions" phx-mounted={JS.ignore_attributes(["aria-activedescendant"])}></textarea>
+            <button class="wx-send" title="Send (or press Return)">Send</button>
+            <ul id="comment-mentions" class="wx-mentions" role="listbox" aria-label="Mention" phx-update="ignore" hidden></ul>
+          </form>
+          <details class="wx-more wx-up" id={"detail-more-#{@epoch}"}>
+            <summary class="wx-ctl" aria-label="More" title="More">
+              <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="4.5" cy="10" r="1.5" /><circle cx="10" cy="10" r="1.5" /><circle cx="15.5" cy="10" r="1.5" /></svg>
+            </summary>
+            <div class="wx-menu">
+              <span class="wx-menu-note">Created by {name(@users, @detail.task.created_by_id)}</span>
+              <span :if={@detail.task.completed and @detail.task.completed_by_id} class="wx-menu-note" id="completed-by">Completed by {name(@users, @detail.task.completed_by_id)}</span>
+              <a :if={own_file(@detail)} href={"/files/#{own_file(@detail).id}"} target="_blank" role="menuitem">Open</a>
+              <button :if={@detail.task.kind != "todo"} phx-click="turn_into_todo" phx-value-id={@detail.task.id} class="wx-turn">Turn into to-do</button>
+              <form phx-change="move_task" class="wx-menu-row wx-move">
+                <label for="detail-list"><.icon name="hero-list-bullet" /> List</label>
+                <select name="list_id" id="detail-list"><option :for={{id, l} <- Enum.sort_by(@lists, fn {_, l} -> {not l.is_inbox, l.title} end)} value={id} selected={id == @detail.task.list_id}>{if l.is_inbox, do: "Inbox", else: l.title}</option></select>
+              </form>
+              <button type="button" id="copy-task-link" data-copy={@origin <> Wx.TaskLink.web_path(@detail.task.id)} data-copied="Link copied" phx-click={JS.dispatch("wx:copy")}>Copy Link</button>
+              <button phx-click="show_history" phx-value-kind="task">History</button>
+              <button phx-click="close" class="wx-wide-only">Close <kbd>Esc</kbd></button>
+              <button phx-click="delete_task" class="wx-menu-danger">Delete</button>
+            </div>
+          </details>
+          <button type="button" class="wx-ctl wx-comment-close" aria-label="Stop writing" title="Stop writing (Esc)"><.icon name="hero-x-mark" /></button>
+        </footer>
+        </div>
+      </aside>
+
+      <%!-- Sharing: the same sheet as the apps (Wx.SharingSheet): the people, then the link; Stop sharing… or Leave… beside Done. --%>
+      <.dialog :if={@share_list} id={"sharing-#{@epoch}"} title={@share_list.sheet.title} on_close="close_sharing" class="wx-share-sheet">
+        <.share_sheet share={@share_list} title={@title} users={@users} current_user={@current_user} />
+      </.dialog>
+      <.dialog :if={@share_folder} id={"folder-sharing-#{@epoch}"} title={@share_folder.sheet.title} on_close="close_folder_sharing" class="wx-share-sheet">
+        <.share_sheet share={@share_folder} title={@sharing_folder.title} users={@users} current_user={@current_user} />
+      </.dialog>
+      <.dialog :if={@reporting} id="report" title="Report or block" on_close="close_report" class="wx-share-sheet">
+        <WxWeb.Reporting.report_form reporting={@reporting} />
+      </.dialog>
+      <% inviting = if(@inviting == "folder", do: @share_folder, else: @share_list) %>
+      <.dialog :if={@inviting && inviting} id={"invite-people-#{@epoch}"} title="Invite people" on_close="close_invite" class="wx-share-sheet">
+        <p class="wx-share-subject">{if @inviting == "folder", do: @sharing_folder.title, else: @title}</p>
+        <form id="invite-people" phx-submit="invite_people" class="wx-share-form">
+          <div class="wx-share-group">
+            <label class="wx-share-row">
+              <span class="wx-quiet">To:</span>
+              <input name="emails" type="email" multiple list="invite-suggestions" placeholder="Name or email address" autocomplete="off" aria-label="To" class="wx-grow" phx-mounted={JS.focus()} />
+            </label>
+            <label class="wx-share-row">
+              <span class="wx-grow">They can</span>
+              <select name="role" aria-label="They can"><option :for={r <- inviting.sheet.grantable} value={r} selected={r == "editor"}>{Wx.SharingSheet.verb(r)}</option></select>
+            </label>
+          </div>
+          <datalist id="invite-suggestions"><option :for={s <- inviting.suggestions} value={s.user.email}>{s.user.name}</option></datalist>
+          <ul :if={@invite_problems != []} class="wx-share-problems" id="invite-problems"><li :for={p <- @invite_problems}>{p}</li></ul>
+          <p :for={email <- @invite_not_here} class="wx-share-problems"><.link href={"/app/settings/people/new?" <> URI.encode_query(email: email)} class="wx-link">Add {email} to this server…</.link></p>
+          <%= if inviting.agents_to_add != [] or inviting.suggestions != [] do %>
+            <h3 class="wx-share-heading">Suggested</h3>
+            <div class="wx-share-group" id="invite-suggested">
+              <label :for={a <- inviting.agents_to_add} class="wx-share-row">
+                <.avatar user={a} size={26} />
+                <span class="wx-grow">{a.name} <span class="wx-quiet">Your agent</span></span>
+                <input type="checkbox" name="agents[]" value={a.id} aria-label={"Add #{a.name}"} />
+              </label>
+              <label :for={s <- inviting.suggestions} class="wx-share-row">
+                <.avatar user={s.user} size={26} />
+                <span class="wx-grow">{s.user.name} <span class="wx-quiet">{s.context}</span></span>
+                <input type="checkbox" name="people[]" value={s.user.email} aria-label={"Add #{s.user.name}"} />
+              </label>
+            </div>
+          <% end %>
+          <footer class="wx-share-foot">
+            <span class="wx-grow"></span>
+            <button type="button" class="wx-quiet" phx-click="close_invite">Cancel</button>
+            <button type="submit" id="invite-send">Invite</button>
+          </footer>
+        </form>
+      </.dialog>
+
+      <.dialog :if={@move_change} id="move-list" title="Move the list?" on_close="cancel_move">
+        <p :if={@move_change.gains == [] and @move_change.loses == []}>Nobody's access changes.</p>
+        <p :if={@move_change.gains != []}>Gains access: {Enum.join(@move_change.gains, ", ")}</p>
+        <p :if={@move_change.loses != []}>Loses access: {Enum.join(@move_change.loses, ", ")}</p>
+        <div class="wx-row">
+          <button phx-click="cancel_move" class="wx-quiet">Cancel</button>
+          <button phx-click="move_list" id="confirm-move">Move</button>
+        </div>
+      </.dialog>
+
+      <.history_modal :if={@history} history={@history} users={@users} expanded={@activity_expanded} />
+
+      <.dialog :if={@activity_open} id="activity" title="Activity" on_close="close_activity" class="wx-activity">
+        <p :if={@activity.invitations == [] and @activity.days == []} class="wx-quiet wx-activity-empty">Nothing new.</p>
+        <%!-- Invitations wait above everything until they're answered. --%>
+        <div :for={i <- @activity.invitations} class="wx-act-invite" title={"#{member_of(@users, i.actor_id).plain} invited you to #{i.list_title}"}>
+          <.avatar user={@users[i.actor_id]} users={@users} size={24} />
+          <span class="wx-act-sentence"><span class="wx-act-who"><.member m={member_of(@users, i.actor_id)} /></span> <span class="wx-act-verb">invited you to</span> <span class="wx-act-place">{i.list_title}</span></span>
+          <button type="button" class="wx-act-join" phx-click="accept" phx-value-kind={i.invite} phx-value-id={i.membership_id}>Join</button>
+        </div>
+        <.feed_days days={@activity.days} users={@users} expanded={@activity_expanded} />
+        <%!-- The board's title bar has only the ×: closing marks everything read; these two wait at the end. --%>
+        <p class="wx-act-foot">
+          <button type="button" phx-click="mark_activity_read">Mark All as Read</button>
+          <.link navigate="/app/settings/notifications">Notification Settings…</.link>
+        </p>
+      </.dialog>
+
+      <.dialog :if={@help_open} id="shortcuts" title="Keyboard shortcuts" on_close="close_help">
+        <table class="wx-shortcuts">
+          <tr :for={{keys, what} <- shortcuts()}><td><kbd>{keys}</kbd></td><td>{what}</td></tr>
+        </table>
+      </.dialog>
+    </div>
+    """
+  end
+
+  @doc """
+  A member as drawn (Wx.MemberName): from the users by id. `agent_name` is for one of `me`'s
+  own agents that isn't among them yet (Assign offers it before it's on the list): mine, so
+  its owner is me.
+  """
+  def member_of(users, id, agent_name \\ nil, me \\ nil) do
+    case {Wx.MemberName.for_user(users, id), agent_name, me} do
+      {%{} = m, _, _} -> m
+      {nil, n, %{name: mine}} when is_binary(n) -> Wx.MemberName.of(n, true, mine)
+      _ -> Wx.MemberName.of(agent_name || name(users, id), false, nil)
+    end
+  end
+
+  # Back on a phone: up one, replacing this entry (or the browser's own back, when that's
+  # where it goes: assets/js/phone.js).
+  attr :to, :string, required: true
+  attr :id, :string, required: true
+  slot :inner_block, required: true
+
+  def back(assigns) do
+    ~H"""
+    <.link patch={@to} replace id={@id} class="wx-back"><.icon name="hero-chevron-left" /><span class="wx-back-label">{render_slot(@inner_block)}</span></.link>
+    """
+  end
+
+  # A member's name as drawn everywhere: an agent's, then whose it is in the secondary colour
+  # ("Claude for Wx" Ann); a screen reader hears "Claude for Wx, Ann's agent".
+  attr :m, :map, required: true
+
+  def member(assigns) do
+    ~H"""
+    <span class="wx-member">{@m.name}<span :if={@m.owner} class="wx-owner" aria-hidden="true"> {@m.owner}</span><span :if={@m.spoken != @m.name} class="wx-sr">{String.replace_prefix(@m.spoken, @m.name, "")}</span></span>
+    """
+  end
+
+  # A Group by section of someone's to-dos (by person or agent): who it is, to draw whose agent; nil otherwise.
+  defp section_member(users, "person:" <> id), do: Wx.MemberName.for_user(users, id)
+  defp section_member(users, "agent:" <> id), do: Wx.MemberName.for_user(users, id)
+  defp section_member(_users, _section), do: nil
+
+  # The When pill's popover: a header with the due
+  # day, Today / Tomorrow / Next week, a card with the month and Repeat to-do
+  # (a menu at its right), a card with Remind me (a switch; its summary under
+  # the label; on: the day menu and the time, Custom's date and time under a
+  # full-width menu). Everything saves as it's picked; browsing months writes nothing.
+  attr :task, :map, required: true
+  attr :reminder, :map, default: nil
+  attr :today, :any, required: true
+  attr :zone, :string, default: "Etc/UTC"
+  attr :start_week, :string, default: "monday"
+  attr :month, :any, default: nil
+  attr :problem, :string, default: nil
+
+  def when_controls(assigns) do
+    %{task: task, today: today, reminder: r, zone: zone} = assigns
+    month = Date.beginning_of_month(assigns.month || task.due_date || today)
+    weeks = Wx.When.weeks(month, assigns.start_week)
+    days = List.flatten(weeks)
+    focus = Enum.find([task.due_date, today, month], &(&1 && &1.month == month.month && &1.year == month.year))
+    now = DateTime.utc_now()
+
+    # My reminder as the summary reads it: relative (offset, time) or fixed (its day and time where it was set).
+    rule =
+      cond do
+        is_nil(r) -> nil
+        r.mode == "relative" and task.due_date -> %{mode: "relative", day_offset: r.day_offset, local_time: r.local_time}
+        true -> r |> when_local(zone) |> then(fn {d, t} -> %{mode: "fixed", local_date: d, local_time: t} end)
+      end
+
+    time = rule && rule.local_time
+    # A choice that would fire in the past is shown but can't be picked.
+    past? = fn date, t -> DateTime.compare(Wx.ReminderRule.at(date, t, zone), now) == :lt end
+
+    offsets =
+      for {label, n} <- Wx.When.offset_choices(),
+          do: %{
+                label: label,
+                offset: n,
+                date: task.due_date && Wx.When.short_date(Date.add(task.due_date, n), today),
+                on: match?(%{mode: "relative", day_offset: ^n}, rule),
+                off: task.due_date && past?.(Date.add(task.due_date, n), time || ~T[09:00:00])
+              }
+
+    fixed_day = (rule && rule[:local_date]) || task.due_date || today
+
+    assigns =
+      assign(assigns,
+        heading: Wx.When.heading(task.due_date, today, not is_nil(r)),
+        month: month,
+        weeks: weeks,
+        days: days,
+        focus: focus,
+        weekdays: Wx.When.weekday_order(assigns.start_week),
+        repeat: repeat_value(task),
+        repeat_choices: repeat_choices(task),
+        remind_label: Wx.When.summary(rule, task.due_date, task.recurrence_type, task.recurrence_interval, today),
+        # The day the reminder fires on, as the day row shows it at its right.
+        remind_day: rule && Wx.When.short_date(if(rule.mode == "relative", do: Date.add(task.due_date, rule.day_offset), else: rule.local_date), today),
+        rule: rule,
+        time: time && time |> Time.to_iso8601() |> String.slice(0, 5),
+        offsets: offsets,
+        fixed_day: Date.to_iso8601(fixed_day),
+        zone_note: r && zone_note(r, zone),
+        anything: task.due_date || task.recurrence_type || r
+      )
+
+    ~H"""
+    <div class="wx-when-pop" id="when-popover" phx-hook="WhenPopover" role="dialog" aria-labelledby="when-heading">
+      <div class="wx-when-head">
+        <.when_icon name="calendar-days" class="wx-when-head-icon" />
+        <h2 id="when-heading" class={["wx-when-title", is_nil(@task.due_date) && "wx-when-title-empty"]}>{@heading}</h2>
+        <button :if={@anything} type="button" class="wx-when-clear" phx-click="when_clear_all">Clear All</button>
+        <button type="button" class="wx-when-close" aria-label="Close" phx-click={JS.remove_attribute("open", to: "#when-chip") |> JS.focus(to: "#when-chip summary")}>
+          <.when_icon name="x" />
+        </button>
+      </div>
+
+      <section class="wx-when-card">
+        <div class="wx-when-month">
+          <h3 id="when-month-title" aria-live="polite">{Calendar.strftime(@month, "%B %Y")}</h3>
+          <button type="button" class="wx-when-step" aria-label="Previous month" phx-click="when_month" phx-value-step="-1"><.when_icon name="chevron-left" /></button>
+          <button type="button" class="wx-when-step" aria-label="Next month" phx-click="when_month" phx-value-step="1"><.when_icon name="chevron-right" /></button>
+        </div>
+        <div class="wx-when-grid" id="when-grid" role="grid" aria-labelledby="when-month-title" phx-hook="WhenGrid" data-month={Date.to_iso8601(@month)}>
+          <div class="wx-when-weekdays" role="row">
+            <span :for={wd <- @weekdays} role="columnheader" title={weekday_name(wd)} aria-label={weekday_name(wd)}>{String.slice(weekday_name(wd), 0, 2)}</span>
+          </div>
+          <div :for={week <- @weeks} class="wx-when-week" role="row">
+            <span :for={d <- week} role="gridcell" aria-selected={to_string(d == @task.due_date)}>
+              <button type="button" data-day={Date.to_iso8601(d)} tabindex={if d == @focus, do: "0", else: "-1"}
+                      class={["wx-when-day", d.month != @month.month && "wx-when-out", d == @today && "wx-when-today", d == @task.due_date && "wx-when-due"]}
+                      aria-current={d == @today && "date"} aria-pressed={to_string(d == @task.due_date)}
+                      aria-label={day_words(d, @today, @task.due_date)}
+                      phx-click="set_due" phx-value-due={if d == @task.due_date, do: "", else: Date.to_iso8601(d)}>{d.day}</button>
+            </span>
+          </div>
+        </div>
+      </section>
+
+      <section class="wx-when-card">
+        <div class="wx-when-row" id="when-remind">
+          <.when_icon name="bell" class="wx-when-row-icon" />
+          <span class="wx-when-row-label" id="when-remind-label">Remind Me</span>
+          <button type="button" role="switch" class="wx-when-switch" id="when-remind-switch" aria-checked={to_string(!is_nil(@rule))}
+                  aria-labelledby="when-remind-label" aria-describedby={@rule && "when-remind-summary"} phx-click="when_remind_switch"></button>
+          <span :if={@rule} class="wx-when-hidden" id="when-remind-summary">{@remind_label}</span>
+        </div>
+        <div :if={@rule} class="wx-when-remind" id="when-remind-menu" role="group" aria-label="Remind Me">
+          <div class="wx-when-line">
+            <.when_offsets :if={@task.due_date} offsets={@offsets} custom={@rule.mode == "fixed"} />
+            <span :if={is_nil(@task.due_date)} class="wx-when-line-label">Date</span>
+            <span :if={@task.due_date && @rule.mode == "relative"} class="wx-when-line-value" id="when-remind-day">{@remind_day}</span>
+            <.when_day :if={is_nil(@task.due_date) or @rule.mode == "fixed"} day={@fixed_day} time={@time} today={@today} label={@remind_day}
+                       custom={!is_nil(@task.due_date)} />
+          </div>
+          <div class="wx-when-line">
+            <label class="wx-when-line-label" for="when-clock-input">Time</label>
+            <form class="wx-when-clock" id="when-clock" phx-change="when_time">
+              <input type="time" id="when-clock-input" name="time" value={@time} required aria-label="Reminder time" />
+            </form>
+          </div>
+          <p :if={@zone_note} class="wx-when-note"><.when_icon name="globe" />{@zone_note}</p>
+          <p :if={@problem} class="wx-when-problem" role="alert">{@problem}</p>
+        </div>
+      </section>
+
+      <section class="wx-when-card">
+        <form class="wx-when-row" id="when-repeat" phx-change="set_repeat">
+          <.when_icon name="repeat-2" class="wx-when-row-icon" />
+          <label class="wx-when-row-label" for="when-repeat-select">Repeat</label>
+          <span class="wx-when-menu-value wx-when-repeat">
+            <select id="when-repeat-select" name="repeat">
+              <option :for={{label, value} <- @repeat_choices} value={value} selected={@repeat == value}>{label}</option>
+            </select>
+            <.when_icon name="chevrons-up-down" class="wx-when-updown" />
+          </span>
+        </form>
+      </section>
+    </div>
+    """
+  end
+
+  # The day menu: Same day, days before (dates in their titles; past ones can't be picked), Custom…
+  # Its value in the accent with ⌃⌄, at the line's left.
+  attr :offsets, :list, required: true
+  attr :custom, :boolean, required: true
+
+  defp when_offsets(assigns) do
+    ~H"""
+    <form class="wx-when-menu-value wx-when-offset" id="when-offset" phx-change="when_offset">
+      <select name="offset" aria-label="Remind me on">
+        <option :for={o <- @offsets} value={o.offset} selected={o.on} disabled={o.off && !o.on} title={o.date}>{o.label}</option>
+        <option value="custom" selected={@custom}>Custom…</option>
+      </select>
+      <.when_icon name="chevrons-up-down" class="wx-when-updown" />
+    </form>
+    """
+  end
+
+  # "New York time · 00:00 in Berlin": a reminder set in another zone than the viewer's.
+  defp zone_note(r, zone) do
+    if Wx.ReminderRule.known_zone?(r.time_zone) and r.time_zone != zone and zone != "Etc/UTC" do
+      here = r.remind_at |> DateTime.shift_zone!(zone) |> Calendar.strftime("%H:%M")
+      "#{zone_city(r.time_zone)} time · #{here} in #{zone_city(zone)}"
+    end
+  end
+
+  defp zone_city(zone), do: zone |> String.split("/") |> List.last() |> String.replace("_", " ")
+
+  # A fixed reminder's day (Custom, or any reminder on an undated to-do): a button with the day and a
+  # calendar icon (the date input under it opens the browser's calendar); its time goes along unchanged.
+  attr :day, :string, required: true
+  attr :time, :string, required: true
+  attr :today, :any, required: true
+  attr :label, :string, required: true
+  attr :custom, :boolean, default: false
+
+  defp when_day(assigns) do
+    ~H"""
+    <form class={["wx-when-datebutton", @custom && "wx-when-custom"]} id="when-fixed" phx-change="when_fixed">
+      <span aria-hidden="true">{@label}</span>
+      <.when_icon name="calendar-days" />
+      <input type="date" name="date" value={@day} min={Date.to_iso8601(@today)} required aria-label="Reminder date" />
+      <input type="hidden" name="time" value={@time} />
+    </form>
+    """
+  end
+
+  # Lucide's icons the design uses (stroke 2 on a 24 grid), drawn in currentColor.
+  @when_icons %{
+    "calendar-days" => ~s(<path d="M8 2v4M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01"/>),
+    "x" => ~s(<path d="M18 6 6 18M6 6l12 12"/>),
+    "chevron-left" => ~s(<path d="m15 18-6-6 6-6"/>),
+    "chevron-right" => ~s(<path d="m9 18 6-6-6-6"/>),
+    "chevron-up" => ~s(<path d="m18 15-6-6-6 6"/>),
+    "chevron-down" => ~s(<path d="m6 9 6 6 6-6"/>),
+    "repeat-2" => ~s(<path d="m2 9 3-3 3 3"/><path d="M13 18H7a2 2 0 0 1-2-2V6"/><path d="m22 15-3 3-3-3"/><path d="M11 6h6a2 2 0 0 1 2 2v10"/>),
+    "bell" => ~s(<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>),
+    "clock-3" => ~s(<circle cx="12" cy="12" r="10"/><path d="M12 6v6h4.5"/>),
+    "check" => ~s(<path d="M20 6 9 17l-5-5"/>),
+    "chevrons-up-down" => ~s(<path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/>),
+    "globe" => ~s(<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20M2 12h20"/>)
+  }
+
+  attr :name, :string, required: true
+  attr :class, :string, default: nil
+
+  defp when_icon(assigns) do
+    assigns = assign(assigns, :paths, Phoenix.HTML.raw(Map.fetch!(@when_icons, assigns.name)))
+
+    ~H"""
+    <svg class={["wx-when-icon", @class]} viewBox="0 0 24 24" aria-hidden="true">{@paths}</svg>
+    """
+  end
+
+  # Repeat to-do's choices as {label, "type:n"}, with a repeat set elsewhere (every 3 months) kept and shown.
+  defp repeat_choices(task) do
+    choices = for {label, type, n} <- Wx.When.repeat_choices(), do: {label, if(type, do: "#{type}:#{n}", else: "")}
+    current = repeat_value(task)
+    if Enum.any?(choices, &(elem(&1, 1) == current)), do: choices, else: choices ++ [{Wx.When.repeat_label(task.recurrence_type, task.recurrence_interval), current}]
+  end
+
+  @weekday_names ~w(Monday Tuesday Wednesday Thursday Friday Saturday Sunday)
+  defp weekday_name(n), do: Enum.at(@weekday_names, n - 1)
+
+  # A day's spoken words: "Monday, December 14, 2026", with today and due.
+  defp day_words(d, today, due) do
+    [Calendar.strftime(d, "%A, %B %-d, %Y"), d == today && "today", d == due && "due"] |> Enum.filter(& &1) |> Enum.join(", ")
+  end
+
+  defp when_local(r, zone) do
+    zone = if Wx.ReminderRule.known_zone?(r.time_zone), do: r.time_zone, else: zone
+    local = DateTime.shift_zone!(r.remind_at, zone)
+    {DateTime.to_date(local), %{DateTime.to_time(local) | microsecond: {0, 0}}}
+  end
+
+  @doc "The When pill's words: the due day, with my reminder's time when it's that day, or the reminder's own day when it differs (nil: nothing planned)."
+  def when_label(%{task: %{due_date: nil}, reminder: nil}, _today, _zone), do: nil
+
+  def when_label(%{task: task, reminder: reminder}, today, zone) do
+    day = task.due_date && due_label(task.due_date, today)
+
+    case reminder && when_local(reminder, zone) do
+      nil -> day
+      {d, t} when d == task.due_date -> "#{day} #{Calendar.strftime(t, "%H:%M")}"
+      {d, t} when is_nil(day) -> "#{due_label(d, today)} #{Calendar.strftime(t, "%H:%M")}"
+      # A reminder on another day reads apart from the due day: "Monday · Tomorrow 18:00".
+      {d, t} -> "#{day} · #{due_label(d, today)} #{Calendar.strftime(t, "%H:%M")}"
+    end
+  end
+
+  # The Who pill's popover: everyone it can be assigned to, a check by who has it; picking them again unassigns.
+  attr :task, :map, required: true
+  attr :assignable, :list, required: true
+  attr :users, :map, required: true
+  attr :current_user, :map, default: nil
+  attr :own_agents, :map, default: %{}, doc: "Your agents not on the list yet, by id: drawn as their hexagon too."
+
+  def assign_control(assigns) do
+    ~H"""
+    <div class="wx-assign" role="group" aria-label="Assign to">
+      <button :for={{id, agent_name} <- @assignable} type="button" class={["wx-assign-row", id == @task.assignee_id && "wx-on"]}
+              phx-click="assign" phx-value-assignee={if id == @task.assignee_id, do: "", else: id} aria-pressed={to_string(id == @task.assignee_id)}>
+        <.avatar user={@users[id] || @own_agents[id]} users={@users} size={24} />
+        <span class="wx-grow"><.member m={member_of(@users, id, agent_name, @current_user)} /></span>
+        <svg :if={id == @task.assignee_id} class="wx-assign-check" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.9 2.9 6.1-6.6" /></svg>
+      </button>
+      <p :if={length(@assignable) < 2} class="wx-menu-note">Share the list to assign others</p>
+    </div>
+    """
+  end
+
+  @doc "A comment's time: its time when it's from today, else its day (with the year when not this year)."
+  def comment_when(%{created_at: %DateTime{} = at}, today, offset) do
+    local = DateTime.add(at, offset)
+    date = DateTime.to_date(local)
+
+    cond do
+      date == today -> Calendar.strftime(local, "%H:%M")
+      date.year == today.year -> Calendar.strftime(local, "%b %-d")
+      true -> Calendar.strftime(local, "%b %-d, %Y")
+    end
+  end
+
+  def comment_when(_comment, _today, _offset), do: ""
+
+  # Who a new to-do is for: a chip once chosen (with No one to take it off), else in the … menu.
+  attr :current_user, :map, required: true
+  attr :users, :map, required: true
+  attr :view, :any, required: true
+  attr :add_assignee, :string, default: nil
+
+  defp add_assign(assigns) do
+    ~H"""
+    <form id="add-assign" phx-change="add_assign" class={["wx-add-suggestion", "wx-add-assign", @add_assignee && "wx-add-on"]}>
+      <.icon name="hero-user-circle" />
+      <select name="assignee" aria-label="Assign it to">
+        <option value="" selected={is_nil(@add_assignee)}>{if @add_assignee, do: "No one", else: "Assign To…"}</option>
+        <option :for={{id, name} <- add_people(@current_user, @users, @view)} value={id} selected={id == @add_assignee}>{name}</option>
+      </select>
+    </form>
+    """
+  end
+
+  @doc "The Who chip's words: Who, Me, or their name."
+  def who_label(nil, _me, _users), do: "Who"
+  def who_label(id, %{id: id}, _users), do: "Me"
+  def who_label(id, _me, users), do: name(users, id)
+
+  # A text block on the detail page: its own textarea keyed by the block's id
+  # (assets/js/page.js, PageText). `end` is the field after everything, whose
+  # id is the text block its first save makes. `prev` is the object drawn just
+  # before it, which Backspace at its start selects.
+  attr :id, :string, required: true
+  attr :text, :string, required: true
+  attr :style, :string, default: nil
+  attr :prev, :map, default: nil
+  attr :placeholder, :boolean, default: false
+  attr :at_end, :boolean, default: false
+
+  def page_text(assigns) do
+    ~H"""
+    <div class={["wx-page-textwrap", @style && "wx-style-#{@style}"]}>
+      <ol :if={@style in ~w(bullet number)} class="wx-page-gutter" aria-hidden="true">
+        <li :for={{_, n} <- Enum.with_index(String.split(@text, "\n"), 1)}>{if @style == "number", do: "#{n}.", else: "•"}</li>
+      </ol>
+      <textarea id={"page-text-#{@id}"} class="wx-page-text" phx-hook="PageText" data-block={@id} data-end={@at_end && "1"} data-style={@style} rows="1"
+                data-prev-dom={@prev && @prev.dom} data-prev-kind={@prev && @prev.kind} data-prev-id={@prev && @prev.id}
+                aria-label={if @at_end, do: "Write after everything", else: "Page"}
+                placeholder={if @placeholder, do: "Write something here", else: ""}>{"\n" <> @text}</textarea>
+    </div>
+    """
+  end
+
+  # Through the block's hook (assets/js/page.js), which puts the caret where the reply says.
+  defp write_above(kind, id), do: JS.dispatch("wx:write-above", detail: %{kind: kind, id: id})
+
+  attr :block, :string, required: true
+
+  def page_divider(assigns) do
+    ~H"""
+    <div class="wx-page-block wx-page-divider" id={"page-divider-#{@block}"} phx-hook="PageBlock" role="separator">
+      <hr />
+      <button class="wx-quiet wx-page-x" phx-click="page_delete" phx-value-kind="divider" phx-value-id={@block} aria-label="Remove the divider" title="Remove">✕</button>
+      <.page_menu dom={"page-divider-#{@block}"}>
+        <button type="button" phx-click={write_above("divider", @block)}>Write Above</button>
+        <button type="button" phx-click="page_delete" phx-value-kind="divider" phx-value-id={@block}>Delete</button>
+      </.page_menu>
+    </div>
+    """
+  end
+
+  # A file item's file above its page: a picture shows, anything else by name; it opens in a tab.
+  attr :file, :map, required: true
+
+  def own_file_view(assigns) do
+    ~H"""
+    <a :if={String.starts_with?(@file.content_type || "", "image/") and @file.state == "ready"} href={"/files/#{@file.id}"} target="_blank" class="wx-preview wx-own-file-picture"><img src={"/files/#{@file.id}"} alt={@file.name} loading="lazy" /></a>
+    <a :if={not (String.starts_with?(@file.content_type || "", "image/") and @file.state == "ready")} href={"/files/#{@file.id}"} target="_blank" class="wx-preview wx-preview-file" aria-label={"Open #{@file.name}"}>
+      <span class="wx-doc" aria-hidden="true"><span class="wx-doc-type">{file_type_label(@file)}</span></span>
+    </a>
+    <p class="wx-preview-meta">
+      <a href={"/files/#{@file.id}"} target="_blank">{@file.name}</a> · {div((@file.byte_size || 0) + 1023, 1024)} KB{if @file.state != "ready", do: " · uploading"}
+    </p>
+    """
+  end
+
+  # The type on a file's sheet: its extension ("PDF"), else FILE.
+  defp file_type_label(%{name: name}) when is_binary(name) do
+    case Path.extname(name) do
+      "." <> ext when ext != "" -> ext |> String.upcase() |> String.slice(0, 4)
+      _ -> "FILE"
+    end
+  end
+
+  defp file_type_label(_file), do: "FILE"
+
+  # A comment's text: links and inline Markdown (Wx.CommentText, the same on
+  # every client). Each span is escaped text in an element; never HTML from
+  # the comment. On one line: the paragraph keeps white space as typed.
+  attr :text, :string, required: true
+
+  def comment_text(assigns) do
+    assigns = assign(assigns, :spans, Wx.CommentText.spans(assigns.text))
+
+    ~H"""
+    <%= for s <- @spans do %><%= if s[:link] do %><a href={s.link} target="_blank" rel="noopener noreferrer" class="wx-comment-link"><.comment_span span={s} /></a><% else %><.comment_span span={s} /><% end %><% end %>
+    """
+  end
+
+  # A span's text inside an element for each style that's on: strong, em, code.
+  attr :span, :map, required: true
+  attr :marks, :list, default: [:bold, :italic, :code]
+
+  defp comment_span(%{marks: []} = assigns), do: ~H"{@span.text}"
+
+  defp comment_span(%{marks: [mark | rest]} = assigns) do
+    assigns = assign(assigns, mark: if(assigns.span[mark], do: mark), rest: rest)
+
+    ~H"""
+    <%= case @mark do %><% :bold -> %><strong><.comment_span span={@span} marks={@rest} /></strong><% :italic -> %><em><.comment_span span={@span} marks={@rest} /></em><% :code -> %><code><.comment_span span={@span} marks={@rest} /></code><% nil -> %><.comment_span span={@span} marks={@rest} /><% end %>
+    """
+  end
+
+  # The menu a block opens on right-click (PageBlock in assets/js/page.js).
+  attr :dom, :string, required: true
+  slot :inner_block, required: true
+
+  # Its actions on a right-click, and from a ⋯ where there's no mouse (assets/js/page.js opens it).
+  def page_menu(assigns) do
+    ~H"""
+    <button type="button" class="wx-page-more" aria-label="Options" aria-haspopup="menu">⋯</button>
+    <div class="wx-menu wx-page-menu" id={"#{@dom}-menu"} role="menu" hidden phx-mounted={JS.ignore_attributes(["hidden", "style", "popover"])}>
+      {render_slot(@inner_block)}
+    </div>
+    """
+  end
+
+  # One block on the detail page: a subtask (tick, rename, make a to-do,
+  # remove), a file (remove) or a link (copy, rename, remove). Each
+  # has its actions on right-click too, Delete among them, and an ✕ on hover.
+  attr :kind, :string, required: true
+  attr :row, :map, required: true
+
+  def page_block(%{kind: "subtask"} = assigns) do
+    ~H"""
+    <div class={["wx-page-block wx-subtask", @row.completed && "wx-done"]} id={"page-sub-#{@row.id}"} phx-hook="PageBlock" data-row={@row.id}>
+      <input type="checkbox" checked={@row.completed} phx-click="toggle_subtask" phx-value-id={@row.id} aria-label={"Toggle #{@row.title}"} />
+      <form phx-submit="rename_subtask" class="wx-grow" id={"page-sub-form-#{@row.id}-#{@row.revision}"}>
+        <input type="hidden" name="subtask_id" value={@row.id} />
+        <input name="title" id={"page-sub-title-#{@row.id}"} value={@row.title} aria-label="Subtask" data-page-sub="1" data-id={@row.id}
+               phx-focus="begin_subtask" phx-blur="rename_subtask_blur" phx-value-id={@row.id} />
+      </form>
+      <button class="wx-quiet wx-sub-action" phx-click="promote_subtask" phx-value-id={@row.id} title="Make a To-Do" aria-label={"Make #{@row.title} a to-do"}>↖</button>
+      <button class="wx-quiet wx-sub-action wx-page-x" phx-click="delete_subtask" phx-value-id={@row.id} title="Remove" aria-label={"Remove #{@row.title}"}>✕</button>
+      <.page_menu dom={"page-sub-#{@row.id}"}>
+        <button type="button" phx-click="toggle_subtask" phx-value-id={@row.id}>{if @row.completed, do: "Mark as Not Done", else: "Complete"}</button>
+        <button type="button" phx-click={JS.focus(to: "#page-sub-title-#{@row.id}")}>Rename</button>
+        <button type="button" phx-click="promote_subtask" phx-value-id={@row.id}>Make a To-Do</button>
+        <button type="button" phx-click={write_above("subtask", @row.id)}>Write Above</button>
+        <button type="button" phx-click="page_delete" phx-value-kind="subtask" phx-value-id={@row.id}>Delete</button>
+      </.page_menu>
+    </div>
+    """
+  end
+
+  def page_block(%{kind: "file"} = assigns) do
+    ~H"""
+    <div class="wx-page-block wx-page-file" id={"page-file-#{@row.id}"} phx-hook="PageBlock">
+      <a :if={String.starts_with?(@row.content_type || "", "image/") and @row.state == "ready"} href={"/files/#{@row.id}"} target="_blank"><img class="wx-thumb" src={"/files/#{@row.id}"} alt={@row.name} loading="lazy" /></a>
+      <span :if={not (String.starts_with?(@row.content_type || "", "image/") and @row.state == "ready")} class="wx-kind" aria-hidden="true"><.icon name="hero-document" class="wx-line-icon" /></span>
+      <a href={"/files/#{@row.id}"} target="_blank" class="wx-grow">{@row.name}</a>
+      <span class="wx-quiet">{div((@row.byte_size || 0) + 1023, 1024)} KB{if @row.state != "ready", do: " · uploading"}</span>
+      <button class="wx-quiet wx-page-x" phx-click="remove_file" phx-value-id={@row.id} data-confirm={"Remove “#{@row.name}”?"} aria-label={"Remove #{@row.name}"}>✕</button>
+      <.page_menu dom={"page-file-#{@row.id}"}>
+        <a href={"/files/#{@row.id}"} target="_blank" role="menuitem">Open</a>
+        <button type="button" phx-click={write_above("file", @row.id)}>Write Above</button>
+        <button type="button" phx-click="page_delete" phx-value-kind="file" phx-value-id={@row.id}>Delete</button>
+      </.page_menu>
+    </div>
+    """
+  end
+
+  def page_block(%{kind: "link"} = assigns) do
+    ~H"""
+    <div class="wx-page-block wx-page-link" id={"page-link-#{@row.id}"} phx-hook="PageBlock">
+      <span class="wx-kind" aria-hidden="true">{link_mark(@row.url)}<.icon :if={!link_mark(@row.url)} name="hero-link" class="wx-line-icon" /></span>
+      <a href={@row.url} target="_blank" rel="noopener noreferrer" title={@row.url} class="wx-grow">{link_label(@row)}</a>
+      <span :if={@row.title} class="wx-quiet">{link_place(@row)}</span>
+      <%!-- As the Mac's right-click: copy the address, rename. --%>
+      <details class="wx-more wx-link-more" id={"link-more-#{@row.id}-#{@row.revision}"}>
+        <summary aria-label={"More for #{link_label(@row)}"} title="More">⋯</summary>
+        <div class="wx-menu">
+          <button type="button" id={"copy-link-#{@row.id}"} data-copy={@row.url} phx-click={JS.dispatch("wx:copy")}>Copy Address</button>
+          <form phx-submit="rename_link" id={"rename-link-#{@row.id}-#{@row.revision}"}>
+            <input type="hidden" name="link_id" value={@row.id} /><input type="hidden" name="base" value={@row.title || ""} />
+            <input name="title" value={@row.title || ""} placeholder={link_label(@row)} aria-label="Link name" autocomplete="off" />
+            <button>Rename</button>
+          </form>
+        </div>
+      </details>
+      <button class="wx-quiet wx-page-x" phx-click="remove_link" phx-value-id={@row.id} aria-label={"Remove #{link_label(@row)}"}>✕</button>
+      <.page_menu dom={"page-link-#{@row.id}"}>
+        <a href={@row.url} target="_blank" rel="noopener noreferrer" role="menuitem">Open</a>
+        <button type="button" data-copy={@row.url} phx-click={JS.dispatch("wx:copy")}>Copy Address</button>
+        <button type="button" phx-click={JS.set_attribute({"open", ""}, to: "#link-more-#{@row.id}-#{@row.revision}")}>Rename…</button>
+        <button type="button" phx-click={write_above("link", @row.id)}>Write Above</button>
+        <button type="button" phx-click="page_delete" phx-value-kind="link" phx-value-id={@row.id}>Delete</button>
+      </.page_menu>
+    </div>
+    """
+  end
+
+  attr :history, :map, required: true
+  attr :users, :map, required: true
+  attr :expanded, :any, required: true
+
+  # A to-do's or list's history, drawn as the activity is (days, events, cards); each
+  # line can go back: Restore (that change) and, in a list's, List to here.
+  def history_modal(assigns) do
+    ~H'''
+    <.dialog id="history" title={if @history.kind == "list", do: "List history", else: "To-do history"} on_close="close_history" class="wx-activity wx-history">
+      <p :if={@history.entries == []} class="wx-quiet wx-activity-empty">Nothing yet.</p>
+      <.feed_days days={@history.feed.days} users={@users} expanded={@expanded} history={@history.kind} />
+    </.dialog>
+    '''
+  end
+
+  attr :days, :list, required: true
+  attr :users, :map, required: true
+  attr :expanded, :any, required: true, doc: "events opened with Show N more"
+  attr :history, :string, default: nil, doc: ~s("task" or "list" in a history: lines can go back)
+
+  # Days of events (Wx.ActivityFeed): the activity's, and a history's.
+  def feed_days(assigns) do
+    ~H'''
+    <section :for={d <- @days} class="wx-act-day">
+      <h3 class="wx-act-day-head">{activity_day(d)}</h3>
+      <%!-- One event: the sentence, then what it's about nested under it as cards; a timeline joins the day's events. --%>
+      <div :for={{e, n} <- Enum.with_index(d.events)} class="wx-act-event">
+        <span :if={n < length(d.events) - 1} class="wx-act-rail"></span>
+        <.avatar user={@users[e.actor_id]} users={@users} size={24} />
+        <div class="wx-act-head" phx-click={activity_open_event(e)} phx-value-list={e.list_id} phx-value-task={e.task_id}
+             title={"#{member_of(@users, e.actor_id).plain}#{if e.via, do: " via " <> e.via} #{e.verb} #{e.place}"}>
+          <span class="wx-act-sentence">
+            <span class="wx-act-who"><.member m={member_of(@users, e.actor_id)} />{if e.via, do: " via " <> e.via}</span>
+            <span class="wx-act-verb">{e.verb}</span>
+            <span :if={e.kind not in [:commented, :mentioned]} class="wx-act-place">{e.place}</span>
+          </span>
+          <span class="wx-act-time">{e.time}</span>
+        </div>
+        <%!-- A comment: its to-do (box, title on up to two lines), the comment in a bubble, an elbow between, then "N comments ›". --%>
+        <div :if={e.kind in [:commented, :mentioned]} class="wx-act-comment" phx-click={e.task_id && e.list_id && "open_from_activity"} phx-value-task={e.task_id} phx-value-list={e.list_id}>
+          <div class="wx-act-ref">
+            <span class="wx-act-boxcol"><span class={["wx-act-box", hd(e.lines).task_done && "wx-done"]}></span></span>
+            <span class="wx-act-ref-title" title={e.place}>{e.place}</span>
+          </div>
+          <div class="wx-act-bubble"><span class="wx-act-elbow"></span><span class="wx-act-text" title={hd(e.lines).text}>{hd(e.lines).text}</span></div>
+          <div :if={@history} class="wx-act-comment-actions"><.history_actions line={hd(e.lines)} history={@history} /></div>
+          <span :if={e.comments > 0} class="wx-act-link">
+            <.icon name="hero-chat-bubble-oval-left" class="wx-act-link-icon" />{if e.comments == 1, do: "1 comment", else: "#{e.comments} comments"}<.icon name="hero-chevron-right" class="wx-act-link-icon" />
+          </span>
+        </div>
+        <div :if={e.kind in [:created, :completed, :assigned, :deleted, :changed]} class="wx-act-cards">
+          <span :for={l <- if(MapSet.member?(@expanded, activity_event_id(e)), do: e.all_lines, else: e.lines)}
+                class={["wx-act-line", l.task_done && "wx-done"]} phx-click={l.task_id && e.list_id && "open_from_activity"} phx-value-task={l.task_id} phx-value-list={e.list_id} title={l.text}>
+            <span :if={l.task_id} class={["wx-act-box", l.task_done && "wx-done"]}></span>
+            <span class="wx-act-text">{l.text}</span>
+            <span :if={l[:detail]} class="wx-act-detail" title={l.detail}>{l.detail}</span>
+            <.history_actions :if={@history} line={l} history={@history} />
+          </span>
+          <button :if={e.more > 0} type="button" class="wx-act-link wx-act-more" phx-click="toggle_activity_more" phx-value-id={activity_event_id(e)}>
+            <%= if MapSet.member?(@expanded, activity_event_id(e)) do %>
+              <.icon name="hero-chevron-up" class="wx-act-link-icon" />Show less
+            <% else %>
+              <.icon name="hero-chevron-down" class="wx-act-link-icon" />Show {e.more} more
+            <% end %>
+          </button>
+        </div>
+      </div>
+    </section>
+    '''
+  end
+
+  attr :line, :map, required: true
+  attr :history, :string, required: true
+
+  # Going back from a history's line. The newest entry is how things are now: nothing to go back to.
+  def history_actions(assigns) do
+    ~H'''
+    <span class="wx-act-actions">
+      <button :if={@line[:restorable]} type="button" phx-click="restore_entry" phx-value-id={@line.history_id} title="Put it back the way it was after this change">Restore</button>
+      <button :if={@history == "list" and @line[:latest] == false} type="button" phx-click="restore_list_to" phx-value-at={DateTime.to_iso8601(@line.at)}
+        data-confirm="Restore the whole list to this moment? To-dos added since are deleted, deleted ones come back, changes are undone.">List to here</button>
+    </span>
+    '''
+  end
+
+  attr :id, :string, required: true
+  attr :title, :string, required: true
+  attr :on_close, :string, required: true, doc: "the event that closes it (the × button, Esc, a click outside)"
+  attr :class, :string, default: nil
+  slot :inner_block, required: true
+  slot :menu, doc: "beside the ×, such as a ⋯ menu"
+
+  @doc """
+  A modal dialog: a real `<dialog>` opened with showModal() (the Dialog hook), so
+  what's behind it dims (::backdrop) and can't be clicked, focus stays inside, and
+  the × first in it takes focus. Esc, the × and a click outside send `on_close`.
+  """
+  def dialog(assigns) do
+    ~H'''
+    <dialog id={@id} class={["wx-dialog", @class]} phx-hook="Dialog" data-close={@on_close}
+            phx-mounted={JS.ignore_attributes(["open"])} aria-labelledby={"#{@id}-title"}>
+      <header class="wx-dialog-head">
+        <h2 id={"#{@id}-title"}>{@title}</h2>
+        {render_slot(@menu)}
+        <button type="button" class="wx-dialog-close" phx-click={@on_close} aria-label="Close" title="Close (Esc)">×</button>
+      </header>
+      {render_slot(@inner_block)}
+    </dialog>
+    '''
+  end
+
+  # A folder's ⋯ menu in the sidebar (a <details>: Return or Space opens it;
+  # Esc, a click outside, or anything done from it closes it, and Esc gives
+  # the focus back: assets/js/interactions.js).
+  attr :kind, :atom, required: true
+  attr :folder, :map, required: true
+  attr :owns, :boolean, default: false
+
+  def folder_menu(assigns) do
+    assigns = assign(assigns, menu: "folder-more-#{assigns.folder.id}", kind_value: if(assigns.kind == :shared_folder, do: "shared", else: "private"))
+
+    ~H"""
+    <details class="wx-more wx-folder-more" id={@menu} phx-mounted={JS.ignore_attributes(["open"])}>
+      <summary aria-label={"Options for #{@folder.title}"} title="Folder options" aria-haspopup="true">⋯</summary>
+      <div class="wx-menu" role="group" aria-label={"#{@folder.title} options"}>
+        <form phx-submit="rename_folder" class="wx-menu-form" id={"rename-folder-#{@folder.id}"}>
+          <input type="hidden" name="folder_id" value={@folder.id} /><input type="hidden" name="kind" value={@kind_value} />
+          <input name="title" value={@folder.title} aria-label="Folder name" required autocomplete="off" />
+          <button>Rename</button>
+        </form>
+        <form phx-submit="new_list" class="wx-menu-form" id={"new-list-in-#{@folder.id}"} phx-hook="ResetOnSubmit">
+          <input type="hidden" name="folder_id" value={@folder.id} /><input type="hidden" name="kind" value={@kind_value} />
+          <input name="title" placeholder="New list in this folder" autocomplete="off" aria-label={"New list in #{@folder.title}"} required />
+          <button>Add</button>
+        </form>
+        <button :if={@kind == :private_folder} type="button" phx-click="share_folder" phx-value-id={@folder.id}
+                data-confirm={"Share “#{@folder.title}”? It becomes a shared folder: people you invite can open every list in it. This can't be undone."}>Share Folder…</button>
+        <button :if={@kind == :shared_folder} type="button" phx-click="open_folder_sharing" phx-value-id={@folder.id}>Share…</button>
+        <button :if={@kind == :private_folder} type="button" phx-click="delete_folder" phx-value-id={@folder.id} phx-value-kind="private" data-confirm="Delete the folder? Its lists stay." class="wx-menu-danger">Delete Folder…</button>
+        <button :if={@kind == :shared_folder and @owns} type="button" phx-click="delete_folder" phx-value-id={@folder.id} phx-value-kind="shared" data-confirm="Delete this folder and every list in it, for everyone?" class="wx-menu-danger">Delete Folder…</button>
+        <button :if={@kind == :shared_folder and not @owns} type="button" phx-click="leave_folder" phx-value-id={@folder.id} data-confirm={"Leave “#{@folder.title}”? You lose access to every list in it."} class="wx-menu-danger">Leave Folder…</button>
+      </div>
+    </details>
+    """
+  end
+
+  # "Delete “Book flights”?", or "Delete 3 to-dos?".
+  def delete_question([id], tasks) do
+    case Enum.find(tasks, &(&1.id == id)) do
+      %{title: title} when is_binary(title) and title != "" -> "Delete “#{title}”?"
+      _ -> "Delete this to-do?"
+    end
+  end
+
+  def delete_question(ids, _tasks), do: "Delete #{length(ids)} to-dos?"
+
+  def shortcuts do
+    [
+      {"⌘K (Ctrl+K)", "Search and commands"}, {"n", "New to-do"}, {"/", "Search"}, {"j / ↓", "Next to-do"}, {"k / ↑", "Previous to-do"}, {"x", "Complete"}, {"s", "Star"},
+      {"e", "Edit the title"}, {"⌘⌫ (Ctrl+Backspace)", "Delete (asks first, then Undo)"}, {"⌘-click", "Select several"}, {"⇧-click", "Select a range"}, {"Esc", "Close"}, {"?", "This list"}
+    ]
+  end
+
+  # An event's identity (its newest item's), for "Show N more".
+  def activity_event_id(%{items: [first | _]}), do: "#{first.kind}:#{first.task_id || first.list_id}:#{DateTime.to_unix(first.at, :millisecond)}"
+
+  # An activity day's header: Today, Yesterday, or the date.
+  def activity_day(%{label: :today}), do: "Today"
+  def activity_day(%{label: :yesterday}), do: "Yesterday"
+  def activity_day(%{date: date}), do: Calendar.strftime(date, "%A, %B %-d")
+
+  # An event's sentence: a to-do's (comments, mentions) opens the to-do, a list's opens the list.
+  defp activity_open_event(%{task_id: id}) when is_binary(id), do: "open_from_activity"
+  defp activity_open_event(%{list_id: id}) when is_binary(id), do: "open_list_from_activity"
+  defp activity_open_event(_), do: nil
+
+  attr :entry, :map, required: true, doc: "one of Wx.Web.linked_items/2"
+
+  # A related item. In this list: opens it. In another list: its list's name, and it opens
+  # there. A link made on an item in another list: "Linked from … in …". One whose item
+  # you can't see says only that (never its title), and one that's gone says so.
+  def related_item(%{entry: %{state: :linked, from: true}} = assigns) do
+    ~H"""
+    <.related_mark kind={@entry.item.kind} />
+    <span class="wx-grow wx-related-label wx-linked-from">
+      Linked from <.link patch={"/app/lists/#{@entry.item.list_id}?task=#{@entry.item.id}"}>{item_name(@entry.item)}</.link>
+      in {list_name(@entry.list)}
+    </span>
+    """
+  end
+
+  def related_item(%{entry: %{state: :linked}} = assigns) do
+    ~H"""
+    <.related_mark kind={@entry.item.kind} />
+    <a :if={!@entry.list} href="#" phx-click="select" phx-value-id={@entry.item.id} class="wx-related-label">{item_name(@entry.item)}</a>
+    <.link :if={@entry.list} patch={"/app/lists/#{@entry.item.list_id}?task=#{@entry.item.id}"} class="wx-related-label">{item_name(@entry.item)}</.link>
+    <span :if={@entry.list} class="wx-quiet wx-linked-list">{list_name(@entry.list)}</span>
+    <.unlink_button id={@entry.link.id} label={"Unlink #{item_name(@entry.item)}"} />
+    """
+  end
+
+  def related_item(assigns) do
+    ~H"""
+    <.related_mark kind="link" />
+    <span class="wx-grow wx-quiet wx-related-label wx-linked-unavailable">{if @entry.state == :gone, do: "An item that's no longer available", else: "An item in a list you can't see"}</span>
+    <.unlink_button id={@entry.link.id} label="Unlink" />
+    """
+  end
+
+  attr :kind, :string, required: true
+
+  # A related item's 18-point mark (a subtask's box): a to-do's box, a page's four lines, a link's arrow, a file's sheet.
+  def related_mark(assigns) do
+    ~H"""
+    <svg class={["wx-related-mark", "wx-related-#{@kind}"]} viewBox="0 0 18 18" aria-hidden="true">
+      <%= case @kind do %>
+        <% "page" -> %>
+          <rect x="1" y="2.5" width="16" height="2.2" rx="1.1" /><rect x="1" y="6.5" width="16" height="2.2" rx="1.1" /><rect x="1" y="10.5" width="16" height="2.2" rx="1.1" /><rect x="1" y="14.5" width="10" height="2.2" rx="1.1" />
+        <% "link" -> %>
+          <rect x="0" y="0" width="18" height="18" rx="5.25" /><path class="wx-mark-line" d="M7 11l4-4M7.5 7H11v3.5" />
+        <% "file" -> %>
+          <rect x="0" y="0" width="18" height="18" rx="5.25" /><path class="wx-mark-line" d="M6.5 5.5h3l2 2v5h-5z" />
+        <% _ -> %>
+          <rect x="0" y="0" width="18" height="18" rx="5.25" />
+      <% end %>
+    </svg>
+    """
+  end
+
+  attr :id, :string, required: true
+  attr :label, :string, required: true
+
+  # Unlink: the link icon, which breaks (in the danger colour) under the pointer.
+  def unlink_button(assigns) do
+    ~H"""
+    <button type="button" class="wx-unlink" phx-click="unlink" phx-value-id={@id} aria-label={@label} title="Unlink">
+      <svg class="wx-unlink-whole" viewBox="0 0 20 20" aria-hidden="true"><path d="M8.6 11.4a3 3 0 0 0 4.2 0l2.5-2.5a3 3 0 0 0-4.2-4.2l-.9.9M11.4 8.6a3 3 0 0 0-4.2 0l-2.5 2.5a3 3 0 0 0 4.2 4.2l.9-.9" /></svg>
+      <svg class="wx-unlink-broken" viewBox="0 0 20 20" aria-hidden="true"><path d="M11.3 5.6l.6-.6a3 3 0 0 1 4.2 4.2l-1.4 1.4M8.7 14.4l-.6.6a3 3 0 0 1-4.2-4.2l1.4-1.4M7 3.5v2M3.5 7h2M13 16.5v-2M16.5 13h-2" /></svg>
+    </button>
+    """
+  end
+
+  defp item_name(%{title: title}) when is_binary(title) and title != "", do: title
+  defp item_name(_item), do: "Untitled"
+  defp list_name(%{title: title}), do: title
+  defp list_name(_), do: ""
+
+  attr :list, :map, required: true
+  attr :count, :integer, default: 0
+  attr :title, :string, required: true
+  attr :view, :any, required: true
+  attr :indent, :boolean, default: false
+  attr :icon, :string, default: "hero-list-bullet"
+  attr :emoji, :string, default: nil, doc: "a list titled with an emoji first: that emoji instead of the icon (Wx.ListTitle)"
+  attr :shared, :boolean, default: false
+  attr :group, :string, default: nil, doc: "where it can be dragged among (top, folder:<id>, shared:<id>); nil: it can't (the Inbox)"
+
+  # To-dos dropped on a list move there, and lists drag around the sidebar (the Sidebar hook on the nav).
+  def nav_list(assigns) do
+    ~H"""
+    <.link patch={"/app/lists/#{@list.id}"} id={"nav-#{@list.id}"} data-list-id={@list.id}
+           draggable={@group && "true"} data-sidebar-kind={@group && "list"} data-sidebar-id={@group && @list.id} data-sidebar-group={@group}
+           class={["wx-nav", @indent && "wx-indent", @view == {:list, @list.id} && "wx-active"]}>
+      <span :if={@emoji} class="wx-nav-icon wx-nav-emoji" aria-hidden="true">{@emoji}</span><.icon :if={!@emoji} name={@icon} class="wx-nav-icon" /><span class="wx-grow">{@title}</span><span :if={@shared} title="Shared" aria-label="Shared"><.icon name="hero-users" class="wx-nav-icon wx-shared-mark" /></span><span class="wx-count">{count(@count)}</span>
+    </.link>
+    """
+  end
+
+  # A list titled with an emoji first: the emoji is its icon, and the rest its name (Wx.ListTitle).
+  defp sidebar_emoji(list), do: list.title |> Wx.ListTitle.split() |> elem(0)
+  defp sidebar_name(list), do: list.title |> Wx.ListTitle.split() |> elem(1)
+
+  defp smart_icon("assigned"), do: "hero-user"
+  defp smart_icon("starred"), do: "hero-star"
+  defp smart_icon("today"), do: "hero-calendar"
+  defp smart_icon("tomorrow"), do: "hero-calendar-days"
+  defp smart_icon("agents"), do: "hero-cpu-chip"
+  defp smart_icon("all"), do: "hero-inbox-stack"
+  defp smart_icon("completed"), do: "hero-check-circle"
+  defp smart_icon(_), do: "hero-list-bullet"
+
+  @doc """
+  The command key's name: ⌘ on a Mac, Ctrl elsewhere. Both are drawn and CSS
+  shows one (app.js marks the page with the platform), so the HTML is the same
+  for everyone.
+  """
+  def mod_key(assigns) do
+    ~H'<span class="wx-mod-mac">⌘</span><span class="wx-mod-other">Ctrl+</span>'
+  end
+
+  attr :share, :map, required: true
+  attr :title, :string, required: true
+  attr :users, :map, required: true
+  attr :current_user, :map, required: true
+
+  @doc "The sharing sheet's body: \"N People\" (each with ⋯ for whoever manages them), Invite people, the link, and the bottom bar."
+  def share_sheet(assigns) do
+    kind = Atom.to_string(assigns.share.kind)
+    folder = assigns.share.kind == :folder
+
+    assigns =
+      assign(assigns,
+        kind: kind,
+        set_role: if(folder, do: "folder_set_role", else: "set_role"),
+        remove: if(folder, do: "folder_remove_member", else: "remove_member"),
+        list_id: if(folder, do: "folder-members", else: "list-members"),
+        row_id: if(folder, do: "folder-member-", else: "list-member-"),
+        stop_id: if(folder, do: "stop-sharing-folder", else: "stop-sharing"),
+        noun: if(folder, do: "every list in the folder", else: "the list")
+      )
+
+    ~H'''
+    <p class="wx-share-subject">{@title}</p>
+    <h3 class="wx-share-heading">{@share.sheet.heading}</h3>
+    <ul class="wx-share-group" id={@list_id}>
+      <li :for={row <- @share.sheet.rows} class="wx-share-row" id={@row_id <> row.id}>
+        <.avatar user={@users[row.user_id]} size={26} />
+        <span class="wx-grow wx-share-name">{row.name} <span class="wx-quiet">{row.detail}</span></span>
+        <span :if={row.is_me} class="wx-quiet">You</span>
+        <details :if={row.roles != [] or row.removable or not row.is_me} class="wx-more wx-share-more">
+          <summary aria-label={"Options for #{row.name}"} title="Options">⋯</summary>
+          <div class="wx-menu" role="menu">
+            <button :for={r <- row.roles} type="button" role="menuitemradio" aria-checked={to_string(r == row.role)}
+                    phx-click={@set_role} phx-value-membership={row.id} phx-value-role={r}>
+              <span class="wx-check">{if r == row.role, do: "✓"}</span>{Wx.SharingSheet.menu_title(r)}
+            </button>
+            <button :if={row.removable} type="button" role="menuitem" class="wx-menu-danger" phx-click={@remove} phx-value-id={row.id}
+                    data-confirm={if row.is_pending, do: "Cancel the invitation to #{row.name}? You can invite them again.",
+                                  else: "Remove #{row.name} from “#{@title}”? They lose access to #{@noun}. What they added stays."}>
+              {if row.is_pending, do: "Cancel invitation…", else: "Remove #{row.name |> String.split(" ") |> List.first()}…"}
+            </button>
+            <button :if={not row.is_me} type="button" role="menuitem" phx-click="open_report" phx-value-kind="person" phx-value-id={row.user_id}>Report or block…</button>
+          </div>
+        </details>
+      </li>
+      <li :if={@share.sheet.adding == :people} class="wx-share-row">
+        <button type="button" class="wx-share-add" id={"invite-people-#{@kind}"} phx-click="open_invite" phx-value-kind={@kind}>
+          <span class="wx-share-plus" aria-hidden="true">+</span>Invite people
+        </button>
+      </li>
+      <li :if={@share.sheet.adding == :agents} class="wx-share-row">
+        <form phx-submit="invite_agent" class="wx-share-add-agent wx-grow">
+          <span class="wx-share-plus" aria-hidden="true">+</span>
+          <select name="agent_id" aria-label="Agent" class="wx-grow"><option :for={a <- @share.agents_to_add} value={a.id}>{a.name}</option></select>
+          <input type="hidden" name="role" value="editor" /><input type="hidden" name="kind" value={@kind} />
+          <button>Add agent</button>
+        </form>
+      </li>
+    </ul>
+    <p :if={@share.sheet.note} class="wx-share-note">{@share.sheet.note}</p>
+
+    <%= if @share.sheet.manages_link and @share.link != :none do %>
+      <h3 class="wx-share-heading">Link</h3>
+      <div class="wx-share-group wx-invite-link" aria-label={"Invite link for this #{@kind}"}>
+        <form class="wx-share-row" phx-change="who_can_join">
+          <input type="hidden" name="key" value={@share.key} /><input type="hidden" name="target" value={@share.id} />
+          <input type="hidden" name="link" value={@share.link && @share.link.id} />
+          <label class="wx-grow" for={"who-#{@share.id}"}>Who can join</label>
+          <select name="anyone" id={"who-#{@share.id}"}>
+            <option value="false" selected={is_nil(@share.link)}>People you invite</option>
+            <option value="true" selected={is_map(@share.link)}>Anyone with the link</option>
+          </select>
+        </form>
+        <%= if @share.link do %>
+          <form class="wx-share-row" phx-change="link_role">
+            <input type="hidden" name="link" value={@share.link.id} />
+            <label class="wx-grow" for={"joins-#{@share.id}"}>People who join can</label>
+            <select name="role" id={"joins-#{@share.id}"}>
+              <option :for={r <- Wx.SharingSheet.link_roles() ++ if(@share.link.role in Wx.SharingSheet.link_roles(), do: [], else: [@share.link.role])} value={r} selected={r == @share.link.role}>{Wx.SharingSheet.verb(r)}</option>
+            </select>
+          </form>
+          <div class="wx-share-row">
+            <input id={"link-url-#{@share.id}"} value={@share.link.url} readonly aria-label="Invite link" class="wx-grow" />
+            <button type="button" id={"copy-link-#{@share.id}"} data-copied="Copied" phx-click={JS.dispatch("wx:copy", to: "#link-url-#{@share.id}")}>Copy link</button>
+            <button type="button" class="wx-quiet" phx-click="make_link" phx-value-key={@share.key} phx-value-id={@share.id} phx-value-role={@share.link.role}
+                    data-confirm="Reset the invite link? The current link stops working and a new one takes its place. People who already joined stay.">Reset link…</button>
+          </div>
+        <% end %>
+      </div>
+    <% end %>
+
+    <footer class="wx-share-foot">
+      <%= case @share.sheet.ending do %>
+        <% :stop_sharing -> %>
+          <button type="button" class="wx-share-danger" id={@stop_id} phx-click="stop_sharing" phx-value-kind={@kind}
+                  data-confirm={"Stop sharing “#{@title}”? " <> Wx.SharingSheet.stop_sharing_message(@share.sheet, is_map(@share.link))}>Stop sharing…</button>
+        <% {:leave, id} -> %>
+          <button type="button" class="wx-share-danger" id={"share-leave-#{@kind}"} phx-click="leave_sharing" phx-value-kind={@kind} phx-value-id={id}
+                  data-confirm={"Leave “#{@title}”? You can only come back if someone invites you again."}>{if @kind == "folder", do: "Leave folder…", else: "Leave list…"}</button>
+        <% nil -> %>
+      <% end %>
+      <span class="wx-grow"></span>
+      <button type="button" phx-click={if @kind == "folder", do: "close_folder_sharing", else: "close_sharing"} id={"done-#{@kind}"}>Done</button>
+    </footer>
+    '''
+  end
+
+  attr :user, :map, default: nil
+  attr :size, :integer, default: 24
+  attr :users, :map, default: %{}, doc: "Everyone known, to name an agent's owner."
+  attr :status, :string, default: nil, doc: "An agent's status (queued, working): its eyes' shape."
+  attr :live_until, :any, default: nil, doc: "Until when the agent is at work now (Wx.AgentWork.state): its eyes move till then."
+  attr :id, :string, default: nil, doc: "With a status: the element's id, for the hook that moves the eyes."
+  attr :quiet, :boolean, default: false, doc: "Says no status change aloud (the row's own face does)."
+  attr :task, :string, default: nil, doc: "The to-do it's on: with the agent, where in its loop the eyes are (agent_avatar.js phase)."
+
+  def avatar(%{user: %{kind: "agent"}} = assigns) do
+    user = assigns.user
+    owner = user.owner_id && assigns.users[user.owner_id]
+
+    assigns =
+      assign(assigns,
+        color: Wx.AgentColors.of(user),
+        label: Wx.AgentColors.label(user.name, owner && owner.name, assigns.status),
+        eyes: Wx.AgentColors.still_eyes(assigns.status),
+        moves: assigns.status != nil and assigns.id != nil
+      )
+
+    ~H"""
+    <svg id={@moves && @id} phx-hook={@moves && "AgentAvatar"} data-status={@status} data-live-until={@moves && @live_until && DateTime.to_unix(@live_until, :millisecond)} data-agent={@moves && @user.id} data-task={@moves && @task} data-quiet={@quiet && "true"} class="wx-avatar wx-agent-avatar" viewBox="0 0 20 20"
+         width={@size} height={@size} role="img" aria-label={@label}><title>{@label}</title><path d={Wx.AgentColors.hexagon()} style={"fill:var(--agent-#{@color})"} /><rect
+         :for={e <- @eyes} class="wx-agent-eye" x={e.x} y={e.y} width={e.width} height={e.height} rx={e.rx} /></svg>
+    """
+  end
+
+  def avatar(assigns) do
+    ~H"""
+    <img :if={@user && @user.avatar_key} src={"/avatars/#{@user.id}?k=#{@user.avatar_key |> String.split("/") |> List.last()}"} class="wx-avatar" style={"width:#{@size}px;height:#{@size}px"} alt="" />
+    <span :if={!(@user && @user.avatar_key)} class="wx-avatar wx-initials" style={"width:#{@size}px;height:#{@size}px;font-size:#{round(@size * 0.42)}px;background:hsl(#{:erlang.phash2((@user && @user.name) || "?", 360)},40%,60%)"}>{initials(@user)}</span>
+    """
+  end
+
+  defp initials(nil), do: "?"
+  # The first letter of the first two words, skipping what isn't a letter ("Claude (Ann)" is CA), as WxCore's Initials.
+  defp initials(user),
+    do: user.name |> String.split() |> Enum.map(&(Regex.run(~r/\p{L}/u, &1) || [])) |> Enum.reject(&(&1 == [])) |> Enum.take(2) |> Enum.map_join(&hd/1) |> String.upcase()
+
+  attr :task, :map, required: true
+  attr :lists, :map, required: true
+  attr :view, :any, required: true
+  attr :grouped, :boolean, default: false
+  # What makes the row's own element ids unique: the to-do's id, or the section's and its when grouped.
+  attr :key, :string, default: nil
+  attr :meta, :map, default: nil
+  attr :today, :any, required: true
+  attr :epoch, :integer, default: 0
+  attr :file_type, :string, default: nil
+  attr :mark, :any, default: nil
+  attr :here, :list, default: []
+  attr :names, :map, default: %{}
+  attr :users, :map, default: %{}
+
+  def task_row(assigns) do
+    meta = assigns.meta || %{subtasks: {0, 0}, comments: 0, links: 0}
+    {done, total} = meta.subtasks
+    assigns = assign(assigns, done: done, total: total, comments: meta.comments, unread: meta[:unread] || 0, links: meta[:links] || 0, detail: meta[:detail], agent: meta[:agent],
+        agent_live_until: meta[:agent_live_until], reminder: meta[:reminder] || false)
+    assigns = assign(assigns, web_link: web_link?(assigns.task))
+    # Whoever it's assigned to, as in the apps' rows: a person round, an agent a hexagon whose eyes show its status.
+    assigns = assign(assigns, assignee: assigns.task.assignee_id && assigns.users[assigns.task.assignee_id])
+
+    ~H"""
+    <input :if={@task.kind == "todo"} type="checkbox" id={"done-#{@key || @task.id}-#{@epoch}"} checked={@task.completed} phx-click="toggle_complete" phx-value-id={@task.id} aria-label={@task.title} />
+    <span :if={@task.kind != "todo" and is_nil(@mark)} class={["wx-kind", "wx-kind-#{@task.kind}", @web_link && "wx-kind-mark"]} title={@task.kind} aria-label={@task.kind}>{tile_mark(@task.kind, @file_type)}</span>
+    <span :if={@mark} class={["wx-kind", "wx-kind-link", "wx-kind-mark", "wx-kind-#{elem(@mark, 0)}"]} title="link" aria-label="link"><img src={elem(@mark, 1)} alt="" referrerpolicy="no-referrer" loading="lazy" decoding="async" /></span>
+    <span class="wx-task-title"><.tagged text={@task.title} linked={not @task.completed} /></span>
+    <span class="wx-meta">
+      <span :if={not @grouped and not match?({:list, _}, @view) and @lists[@task.list_id]}>{if @lists[@task.list_id].is_inbox, do: "Inbox", else: @lists[@task.list_id].title}</span>
+      <span :if={@detail}>{@detail}</span>
+    </span>
+    <%!-- The right side, as on the apps (fixtures/row_indicators.json): the rest, then the date, the assignee next to the star,
+         8 apart. Short of room it gives way as fixtures/row_meta.json says (numbers go, then icons; new comments stay):
+         container queries on the row's width in app.css. --%>
+    <span class="wx-row-meta">
+      <span :for={p <- @here} class="wx-here-pill" title={"#{@names[p.user_id]} has it open"} aria-label={"#{@names[p.user_id]} has it open"}><span class="wx-n">{String.first(@names[p.user_id] || "?")}</span> <b>···</b></span>
+      <span :if={@total > 0} class="wx-sub-chip" title="Subtasks" aria-label={"#{@done} of #{@total} subtasks done"}><span class="wx-sub-icon" aria-hidden="true">☑</span><span class="wx-n">{@done}/{@total}</span></span>
+      <span :if={@links > 0} class="wx-count" title="Links" aria-label={"#{@links} link#{if @links != 1, do: "s"}"}><.icon name="hero-link" class="wx-line-icon" /><span class="wx-n">{@links}</span></span>
+      <%!-- New comments (someone else's, since you last opened it): a filled bubble and a bold count, as in the apps. --%>
+      <span :if={@comments > 0} class={["wx-count", @unread > 0 && "wx-unread"]} title="Comments"
+            aria-label={"#{@comments} comment#{if @comments != 1, do: "s"}#{if @unread > 0, do: ", #{@unread} new"}"}><.icon name={if @unread > 0, do: "hero-chat-bubble-left-solid", else: "hero-chat-bubble-left"} class="wx-line-icon" /><span class="wx-n">{@comments}</span></span>
+      <%!-- The due label, then a bell (my reminder) and a repeat icon in its colour (WxCore TaskRowContent.dateMarks).
+           The bell shows without a due date too; nothing repeats without one. --%>
+      <span :if={not @task.completed and (@task.due_date || @reminder)} class={["wx-date", @task.due_date && overdue?(@task, @today) && "wx-overdue"]}
+            aria-label={Enum.join([@task.due_date && due_label(@task.due_date, @today), @reminder && "reminder", @task.due_date && @task.recurrence_type && "repeats"] |> Enum.filter(& &1), ", ")}><span :if={@task.due_date}>{due_label(@task.due_date, @today)}</span><.icon
+            :if={@reminder} name="hero-bell" class="wx-date-mark" /><.icon :if={@task.due_date && @task.recurrence_type} name="hero-arrow-path-rounded-square" class="wx-date-mark" /></span>
+      <span :if={@assignee} class="wx-row-assignee"><.avatar user={@assignee} users={@users} size={20} status={@agent} live_until={@agent_live_until} task={@task.id} id={"agent-#{@key || @task.id}"} /></span>
+    </span>
+    <button class={["wx-star", @task.starred && "wx-on"]} phx-click="toggle_star" phx-value-id={@task.id}
+            aria-pressed={to_string(@task.starred)} aria-label={"Star #{@task.title}"}>
+      <svg :if={@task.starred} class="wx-ribbon" viewBox="0 0 24 39" aria-hidden="true">
+        <path class="wx-ribbon-cloth" d="M0 1C0 0 .5 0 1 0L23 0C23.5 0 24 0 24 1L24 37C24 38.3333 23.3833 38.7433 22.15 38.23L12 34 1.85 38.23C.616667 38.7433 0 38.3333 0 37Z" />
+        <path class="wx-ribbon-star" d="M12 14.2L13.85 18.02 18 18.61 14.97 21.51 15.69 25.66 12 23.69 8.31 25.66 9.03 21.51 6 18.61 10.15 18.02Z" />
+      </svg>
+      <svg :if={!@task.starred} viewBox="0 0 24 24" width="19" height="19" aria-hidden="true">
+        <path fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M12 2.8L14.8 8.6 21.1 9.5 16.5 13.9 17.6 20.2 12 17.2 6.4 20.2 7.5 13.9 2.9 9.5 9.2 8.6Z" />
+      </svg>
+    </button>
+    """
+  end
+
+  attr :text, :string, required: true
+  attr :linked, :boolean, default: true
+
+  @doc "A title with its #tags as links to a tag search."
+  def tagged(assigns) do
+    assigns = assign(assigns, parts: Regex.split(~r/((?:^|(?<=\s))#[\p{L}\p{N}_-]+)/u, assigns.text, include_captures: true))
+
+    # Keep title whitespace intact between text and tag links.
+    ~H'<%= for part <- @parts do %><%= if @linked and String.starts_with?(part, "#") and String.length(part) > 1 do %><.link patch={"/app?" <> URI.encode_query(%{q: part})} class="wx-tag">{part}</.link><% else %>{part}<% end %><% end %>'noformat
+  end
+
+  defp count(0), do: ""
+  defp count(nil), do: ""
+  defp count(n), do: n
+
+  defp empty_text({:smart, kind}, _lists), do: Wx.EmptyState.text(kind)
+  defp empty_text({:list, id}, lists), do: if(match?(%{is_inbox: true}, lists[id]), do: Wx.EmptyState.text(:inbox))
+  defp empty_text(_, _), do: nil
+
+  defp current_list_id_from({:list, id}), do: id
+  defp current_list_id_from(_), do: nil
+end

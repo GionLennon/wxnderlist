@@ -1,0 +1,179 @@
+{
+ "about": "Where an agent is with a to-do assigned to it, from synced data so every client agrees: 'queued' (shown as 'Waiting for <agent>') until the agent acts on it since it was assigned (a comment, link or subtask by the agent, timed by its UUIDv7 id; assigned_at to the millisecond) or claims it, then 'working'. Its eyes move only while it's live: until live_until, window_seconds after its latest act. A claim alone has no time on the clients: working, still. WxCore AgentWorkState, Wx.AgentWork.state.",
+ "window_seconds": 600,
+ "cases": [
+  {
+   "name": "assigned, nothing since: waiting, still",
+   "assignee": "claude",
+   "assigned_at": "2026-12-13T10:00:00.000Z",
+   "claimed": false,
+   "acts": [],
+   "status": "queued",
+   "live_until": null,
+   "live_at": [
+    {
+     "now": "2026-12-13T10:00:01.000Z",
+     "live": false
+    }
+   ]
+  },
+  {
+   "name": "someone else's comment doesn't count",
+   "assignee": "claude",
+   "assigned_at": "2026-12-13T10:00:00.000Z",
+   "claimed": false,
+   "acts": [
+    {
+     "by": "ann",
+     "id": "01a26ed9-3b60-7000-8000-000000000001"
+    }
+   ],
+   "status": "queued",
+   "live_until": null,
+   "live_at": []
+  },
+  {
+   "name": "the agent's act before it was assigned doesn't count",
+   "assignee": "claude",
+   "assigned_at": "2026-12-13T10:00:00.000Z",
+   "claimed": false,
+   "acts": [
+    {
+     "by": "claude",
+     "id": "01a26ed8-50ff-7000-8000-000000000002"
+    }
+   ],
+   "status": "queued",
+   "live_until": null,
+   "live_at": []
+  },
+  {
+   "name": "the agent commented: working, live for 10 minutes after",
+   "assignee": "claude",
+   "assigned_at": "2026-12-13T10:00:00.000Z",
+   "claimed": false,
+   "acts": [
+    {
+     "by": "claude",
+     "id": "01a26edc-e4e0-7000-8000-000000000003"
+    }
+   ],
+   "status": "working",
+   "live_until": "2026-12-13T10:15:00.000Z",
+   "live_at": [
+    {
+     "now": "2026-12-13T10:05:00.000Z",
+     "live": true
+    },
+    {
+     "now": "2026-12-13T10:14:59.999Z",
+     "live": true
+    },
+    {
+     "now": "2026-12-13T10:15:00.000Z",
+     "live": false
+    },
+    {
+     "now": "2026-12-14T10:00:00.000Z",
+     "live": false
+    }
+   ]
+  },
+  {
+   "name": "the latest act counts (a session link, then subtasks)",
+   "assignee": "claude",
+   "assigned_at": "2026-12-13T10:00:00.000Z",
+   "claimed": false,
+   "acts": [
+    {
+     "by": "claude",
+     "id": "01a26ed9-3b60-7000-8000-000000000004"
+    },
+    {
+     "by": "claude",
+     "id": "01a26eea-a080-7000-8000-000000000005"
+    },
+    {
+     "by": "ann",
+     "id": "01a26efc-f000-7000-8000-000000000006"
+    },
+    {
+     "by": "claude",
+     "id": "01a26ede-b9a0-7000-8000-000000000007"
+    }
+   ],
+   "status": "working",
+   "live_until": "2026-12-13T10:30:00.000Z",
+   "live_at": [
+    {
+     "now": "2026-12-13T10:25:00.000Z",
+     "live": true
+    },
+    {
+     "now": "2026-12-13T10:31:00.000Z",
+     "live": false
+    }
+   ]
+  },
+  {
+   "name": "claimed with nothing done yet: working, but when isn't known: still",
+   "assignee": "claude",
+   "assigned_at": "2026-12-13T10:00:00.000Z",
+   "claimed": true,
+   "acts": [],
+   "status": "working",
+   "live_until": null,
+   "live_at": [
+    {
+     "now": "2026-12-13T10:00:01.000Z",
+     "live": false
+    }
+   ]
+  },
+  {
+   "name": "claimed, then a comment: live from the comment",
+   "assignee": "claude",
+   "assigned_at": "2026-12-13T10:00:00.000Z",
+   "claimed": true,
+   "acts": [
+    {
+     "by": "claude",
+     "id": "01a26f0f-3f80-7000-8000-000000000008"
+    }
+   ],
+   "status": "working",
+   "live_until": "2026-12-13T11:10:00.000Z",
+   "live_at": []
+  },
+  {
+   "name": "synced before assigned_at existed: anything the agent did counts",
+   "assignee": "claude",
+   "assigned_at": null,
+   "claimed": false,
+   "acts": [
+    {
+     "by": "claude",
+     "id": "01a2309e-2400-7000-8000-000000000009"
+    }
+   ],
+   "status": "working",
+   "live_until": "2026-12-01T08:10:00.000Z",
+   "live_at": []
+  },
+  {
+   "name": "assigned_at with microseconds: compared to the millisecond",
+   "assignee": "claude",
+   "assigned_at": "2026-12-13T10:00:00.123456Z",
+   "claimed": false,
+   "acts": [
+    {
+     "by": "claude",
+     "id": "01a26ed8-517b-7000-8000-00000000000a"
+    }
+   ],
+   "status": "working",
+   "live_until": "2026-12-13T10:10:00.123Z",
+   "live_at": []
+  }
+ ]
+}

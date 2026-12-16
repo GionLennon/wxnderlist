@@ -1,0 +1,32 @@
+{
+  "user": 6234958,
+  "exported": "2019-04-20T10:41:12.000Z",
+  "data": {
+    "lists": [
+      {"id": 100, "title": "inbox", "list_type": "inbox", "created_at": "2014-01-02T09:00:00.000Z"},
+      {"id": 200, "title": "Groceries", "list_type": "list", "created_at": "2015-03-04T09:00:00.000Z"}
+    ],
+    "tasks": [
+      {"id": 1001, "list_id": 100, "title": "Call the bank", "starred": true, "completed": false, "due_date": "2030-05-01", "created_at": "2019-01-01T10:00:00.000Z"},
+      {"id": 2001, "list_id": 200, "title": "Bread", "starred": false, "completed": false, "created_at": "2019-02-01T10:00:00.000Z"},
+      {"id": 2002, "list_id": 200, "title": "Milk", "starred": false, "completed": false, "recurrence_type": "week", "recurrence_count": 1, "due_date": "2030-05-03", "created_at": "2019-02-02T10:00:00.000Z"},
+      {"id": 2003, "list_id": 200, "title": "Coffee beans", "starred": false, "completed": true, "completed_at": "2019-03-01T10:00:00.000Z", "created_at": "2019-02-03T10:00:00.000Z"},
+      {"id": 2004, "list_id": 200, "title": "Party supplies", "starred": false, "completed": false, "created_at": "2019-02-04T10:00:00.000Z"}
+    ],
+    "subtasks": [
+      {"id": 9001, "task_id": 2004, "title": "Balloons", "completed": true, "created_at": "2019-02-04T11:00:00.000Z"},
+      {"id": 9002, "task_id": 2004, "title": "Candles", "completed": false, "created_at": "2019-02-04T11:01:00.000Z"}
+    ],
+    "notes": [
+      {"id": 7001, "task_id": 2004, "content": "For Saturday"},
+      {"id": 7002, "task_id": 1001, "content": ""}
+    ],
+    "reminders": [
+      {"id": 8001, "task_id": 1001, "date": "2030-04-30T08:00:00.000Z"},
+      {"id": 8002, "task_id": 2001, "date": "2019-01-01T08:00:00.000Z"}
+    ],
+    "task_positions": [
+      {"id": 200, "list_id": 200, "values": [2004, 2002, 2001]}
+    ]
+  }
+}

@@ -1,0 +1,754 @@
+{
+ "description": "The activity popover's events (Mac, iPhone, web): items newest first become events. Same person, same kind, same place (the list for added, completed, assigned and joined; the to-do for comments) within 10 minutes of the event's newest item is one event; a mention is always its own. An event names its verb (with the count when more than one; a comment or mention names no place, its to-do is its line), where, up to three lines (to-do titles, or the comments, newest first) and how many more. Unread when any item is. Days in the person's zone: today, yesterday, or a date; time is now, Nm or Nh today and whole days (1d) before. Invitations are pinned above the days. WxCore (ActivityFeed) and the server (Wx.ActivityFeed) pass the same cases.",
+ "cases": [
+  {
+   "name": "Eight completions within ten minutes are one event, three lines and the rest as more",
+   "now": "2026-12-11T15:00:00Z",
+   "time_zone": "UTC",
+   "items": [
+    {
+     "kind": "completed",
+     "actor": "ola",
+     "at": "2026-12-11T14:50:00Z",
+     "task": "t0",
+     "list": "l-groc",
+     "text": "Dark chocolate",
+     "task_title": "Dark chocolate",
+     "list_title": "Groceries",
+     "unread": true
+    },
+    {
+     "kind": "completed",
+     "actor": "ola",
+     "at": "2026-12-11T14:49:00Z",
+     "task": "t1",
+     "list": "l-groc",
+     "text": "Oat milk",
+     "task_title": "Oat milk",
+     "list_title": "Groceries",
+     "unread": true
+    },
+    {
+     "kind": "completed",
+     "actor": "ola",
+     "at": "2026-12-11T14:48:00Z",
+     "task": "t2",
+     "list": "l-groc",
+     "text": "Yoghurt",
+     "task_title": "Yoghurt",
+     "list_title": "Groceries",
+     "unread": false
+    },
+    {
+     "kind": "completed",
+     "actor": "ola",
+     "at": "2026-12-11T14:47:00Z",
+     "task": "t3",
+     "list": "l-groc",
+     "text": "Butter",
+     "task_title": "Butter",
+     "list_title": "Groceries",
+     "unread": false
+    },
+    {
+     "kind": "completed",
+     "actor": "ola",
+     "at": "2026-12-11T14:46:00Z",
+     "task": "t4",
+     "list": "l-groc",
+     "text": "Eggs",
+     "task_title": "Eggs",
+     "list_title": "Groceries",
+     "unread": false
+    },
+    {
+     "kind": "completed",
+     "actor": "ola",
+     "at": "2026-12-11T14:45:00Z",
+     "task": "t5",
+     "list": "l-groc",
+     "text": "Cheddar",
+     "task_title": "Cheddar",
+     "list_title": "Groceries",
+     "unread": false
+    },
+    {
+     "kind": "completed",
+     "actor": "ola",
+     "at": "2026-12-11T14:44:00Z",
+     "task": "t6",
+     "list": "l-groc",
+     "text": "Lentils",
+     "task_title": "Lentils",
+     "list_title": "Groceries",
+     "unread": false
+    },
+    {
+     "kind": "completed",
+     "actor": "ola",
+     "at": "2026-12-11T14:43:00Z",
+     "task": "t7",
+     "list": "l-groc",
+     "text": "Bananas",
+     "task_title": "Bananas",
+     "list_title": "Groceries",
+     "unread": false
+    }
+   ],
+   "invitations": [],
+   "days": [
+    {
+     "day": "2026-12-11",
+     "label": "today",
+     "events": [
+      {
+       "actor": "ola",
+       "kind": "completed",
+       "verb": "completed 8 in",
+       "where": "Groceries",
+       "time": "10m",
+       "unread": true,
+       "lines": [
+        "Dark chocolate",
+        "Oat milk",
+        "Yoghurt"
+       ],
+       "more": 5
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Ten minutes from the newest is the limit: exactly ten joins, eleven starts a new event",
+   "now": "2026-12-11T15:00:00Z",
+   "time_zone": "UTC",
+   "items": [
+    {
+     "kind": "completed",
+     "actor": "ola",
+     "at": "2026-12-11T14:40:00Z",
+     "task": "a",
+     "list": "l-groc",
+     "text": "Milk",
+     "task_title": "Milk",
+     "list_title": "Groceries",
+     "unread": false
+    },
+    {
+     "kind": "completed",
+     "actor": "ola",
+     "at": "2026-12-11T14:30:00Z",
+     "task": "b",
+     "list": "l-groc",
+     "text": "Bread",
+     "task_title": "Bread",
+     "list_title": "Groceries",
+     "unread": false
+    },
+    {
+     "kind": "completed",
+     "actor": "ola",
+     "at": "2026-12-11T14:29:00Z",
+     "task": "c",
+     "list": "l-groc",
+     "text": "Eggs",
+     "task_title": "Eggs",
+     "list_title": "Groceries",
+     "unread": false
+    }
+   ],
+   "invitations": [],
+   "days": [
+    {
+     "day": "2026-12-11",
+     "label": "today",
+     "events": [
+      {
+       "actor": "ola",
+       "kind": "completed",
+       "verb": "completed 2 in",
+       "where": "Groceries",
+       "time": "20m",
+       "unread": false,
+       "lines": [
+        "Milk",
+        "Bread"
+       ],
+       "more": 0
+      },
+      {
+       "actor": "ola",
+       "kind": "completed",
+       "verb": "completed in",
+       "where": "Groceries",
+       "time": "31m",
+       "unread": false,
+       "lines": [
+        "Eggs"
+       ],
+       "more": 0
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Grouped by person, kind and list, even when others act in between",
+   "now": "2026-12-11T15:00:00Z",
+   "time_zone": "UTC",
+   "items": [
+    {
+     "kind": "completed",
+     "actor": "ola",
+     "at": "2026-12-11T14:58:00Z",
+     "task": "a",
+     "list": "l-groc",
+     "text": "Milk",
+     "task_title": "Milk",
+     "list_title": "Groceries",
+     "unread": false
+    },
+    {
+     "kind": "commented",
+     "actor": "lena",
+     "at": "2026-12-11T14:57:30Z",
+     "task": "k1",
+     "list": "l-kit",
+     "text": "Nice",
+     "task_title": "Buy tiles",
+     "list_title": "Kitchen renovation",
+     "unread": false
+    },
+    {
+     "kind": "created",
+     "actor": "ola",
+     "at": "2026-12-11T14:57:00Z",
+     "task": "d",
+     "list": "l-groc",
+     "text": "Butter",
+     "task_title": "Butter",
+     "list_title": "Groceries",
+     "unread": false
+    },
+    {
+     "kind": "completed",
+     "actor": "ola",
+     "at": "2026-12-11T14:56:00Z",
+     "task": "b",
+     "list": "l-groc",
+     "text": "Bread",
+     "task_title": "Bread",
+     "list_title": "Groceries",
+     "unread": false
+    },
+    {
+     "kind": "completed",
+     "actor": "ola",
+     "at": "2026-12-11T14:55:00Z",
+     "task": "k2",
+     "list": "l-kit",
+     "text": "Pick handles",
+     "task_title": "Pick handles",
+     "list_title": "Kitchen renovation",
+     "unread": false
+    }
+   ],
+   "invitations": [],
+   "days": [
+    {
+     "day": "2026-12-11",
+     "label": "today",
+     "events": [
+      {
+       "actor": "ola",
+       "kind": "completed",
+       "verb": "completed 2 in",
+       "where": "Groceries",
+       "time": "2m",
+       "unread": false,
+       "lines": [
+        "Milk",
+        "Bread"
+       ],
+       "more": 0
+      },
+      {
+       "actor": "lena",
+       "kind": "commented",
+       "verb": "commented",
+       "where": "Buy tiles",
+       "time": "2m",
+       "unread": false,
+       "lines": [
+        "Nice"
+       ],
+       "more": 0
+      },
+      {
+       "actor": "ola",
+       "kind": "created",
+       "verb": "added to",
+       "where": "Groceries",
+       "time": "3m",
+       "unread": false,
+       "lines": [
+        "Butter"
+       ],
+       "more": 0
+      },
+      {
+       "actor": "ola",
+       "kind": "completed",
+       "verb": "completed in",
+       "where": "Kitchen renovation",
+       "time": "5m",
+       "unread": false,
+       "lines": [
+        "Pick handles"
+       ],
+       "more": 0
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Comments on one to-do are one event; a mention is always its own",
+   "now": "2026-12-11T15:00:00Z",
+   "time_zone": "UTC",
+   "items": [
+    {
+     "kind": "commented",
+     "actor": "max",
+     "at": "2026-12-11T14:59:40Z",
+     "task": "k1",
+     "list": "l-kit",
+     "text": "Or the grey ones?",
+     "task_title": "Buy tiles",
+     "list_title": "Kitchen renovation",
+     "unread": true
+    },
+    {
+     "kind": "mentioned",
+     "actor": "max",
+     "at": "2026-12-11T14:59:00Z",
+     "task": "k1",
+     "list": "l-kit",
+     "text": "@Sam which ones?",
+     "task_title": "Buy tiles",
+     "list_title": "Kitchen renovation",
+     "unread": true
+    },
+    {
+     "kind": "commented",
+     "actor": "max",
+     "at": "2026-12-11T14:58:00Z",
+     "task": "k1",
+     "list": "l-kit",
+     "text": "These look great",
+     "task_title": "Buy tiles",
+     "list_title": "Kitchen renovation",
+     "unread": false
+    },
+    {
+     "kind": "mentioned",
+     "actor": "max",
+     "at": "2026-12-11T14:57:00Z",
+     "task": "k1",
+     "list": "l-kit",
+     "text": "@Sam ping",
+     "task_title": "Buy tiles",
+     "list_title": "Kitchen renovation",
+     "unread": false
+    },
+    {
+     "kind": "commented",
+     "actor": "max",
+     "at": "2026-12-11T14:56:00Z",
+     "task": "k3",
+     "list": "l-kit",
+     "text": "Booked",
+     "task_title": "Book the tiler",
+     "list_title": "Kitchen renovation",
+     "unread": false
+    }
+   ],
+   "invitations": [],
+   "days": [
+    {
+     "day": "2026-12-11",
+     "label": "today",
+     "events": [
+      {
+       "actor": "max",
+       "kind": "commented",
+       "verb": "commented",
+       "where": "Buy tiles",
+       "time": "now",
+       "unread": true,
+       "lines": [
+        "Or the grey ones?",
+        "These look great"
+       ],
+       "more": 0
+      },
+      {
+       "actor": "max",
+       "kind": "mentioned",
+       "verb": "mentioned you",
+       "where": "Buy tiles",
+       "time": "1m",
+       "unread": true,
+       "lines": [
+        "@Sam which ones?"
+       ],
+       "more": 0
+      },
+      {
+       "actor": "max",
+       "kind": "mentioned",
+       "verb": "mentioned you",
+       "where": "Buy tiles",
+       "time": "3m",
+       "unread": false,
+       "lines": [
+        "@Sam ping"
+       ],
+       "more": 0
+      },
+      {
+       "actor": "max",
+       "kind": "commented",
+       "verb": "commented",
+       "where": "Book the tiler",
+       "time": "4m",
+       "unread": false,
+       "lines": [
+        "Booked"
+       ],
+       "more": 0
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Days in the person's zone: Today, Yesterday, then dates; days (1d, 4d) outside today",
+   "now": "2026-12-11T15:00:00Z",
+   "time_zone": "Europe/Berlin",
+   "items": [
+    {
+     "kind": "assigned",
+     "actor": "anna",
+     "at": "2026-12-11T08:00:00Z",
+     "task": "k4",
+     "list": "l-kit",
+     "text": "Call the plumber",
+     "task_title": "Call the plumber",
+     "list_title": "Kitchen renovation",
+     "unread": true
+    },
+    {
+     "kind": "assigned",
+     "actor": "anna",
+     "at": "2026-12-11T07:55:00Z",
+     "task": "k5",
+     "list": "l-kit",
+     "text": "Order paint",
+     "task_title": "Order paint",
+     "list_title": "Kitchen renovation",
+     "unread": false
+    },
+    {
+     "kind": "joined",
+     "actor": "anna",
+     "at": "2026-12-10T23:30:00Z",
+     "list": "l-kit",
+     "list_title": "Kitchen renovation",
+     "unread": false
+    },
+    {
+     "kind": "created",
+     "actor": "max",
+     "at": "2026-12-10T16:40:00Z",
+     "task": "g1",
+     "list": "l-groc",
+     "text": "Oat milk",
+     "task_title": "Oat milk",
+     "list_title": "Groceries",
+     "unread": false
+    },
+    {
+     "kind": "completed",
+     "actor": "ola",
+     "at": "2026-12-07T09:05:00Z",
+     "task": "g2",
+     "list": "l-groc",
+     "text": "Apples",
+     "task_title": "Apples",
+     "list_title": "Groceries",
+     "unread": false
+    }
+   ],
+   "invitations": [],
+   "days": [
+    {
+     "day": "2026-12-11",
+     "label": "today",
+     "events": [
+      {
+       "actor": "anna",
+       "kind": "assigned",
+       "verb": "assigned you 2 in",
+       "where": "Kitchen renovation",
+       "time": "7h",
+       "unread": true,
+       "lines": [
+        "Call the plumber",
+        "Order paint"
+       ],
+       "more": 0
+      },
+      {
+       "actor": "anna",
+       "kind": "joined",
+       "verb": "joined",
+       "where": "Kitchen renovation",
+       "time": "15h",
+       "unread": false,
+       "lines": [],
+       "more": 0
+      }
+     ]
+    },
+    {
+     "day": "2026-12-10",
+     "label": "yesterday",
+     "events": [
+      {
+       "actor": "max",
+       "kind": "created",
+       "verb": "added to",
+       "where": "Groceries",
+       "time": "1d",
+       "unread": false,
+       "lines": [
+        "Oat milk"
+       ],
+       "more": 0
+      }
+     ]
+    },
+    {
+     "day": "2026-12-07",
+     "label": "date",
+     "events": [
+      {
+       "actor": "ola",
+       "kind": "completed",
+       "verb": "completed in",
+       "where": "Groceries",
+       "time": "4d",
+       "unread": false,
+       "lines": [
+        "Apples"
+       ],
+       "more": 0
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Invitations are pinned above the days, newest first, never grouped",
+   "now": "2026-12-11T15:00:00Z",
+   "time_zone": "UTC",
+   "items": [
+    {
+     "kind": "invited",
+     "actor": "anna",
+     "at": "2026-12-11T14:00:00Z",
+     "list": "l-lis",
+     "text": "Weekend in Lisbon",
+     "list_title": "Weekend in Lisbon",
+     "unread": true
+    },
+    {
+     "kind": "created",
+     "actor": "max",
+     "at": "2026-12-11T13:00:00Z",
+     "task": "g1",
+     "list": "l-groc",
+     "text": "Oat milk",
+     "task_title": "Oat milk",
+     "list_title": "Groceries",
+     "unread": false
+    },
+    {
+     "kind": "invited",
+     "actor": "max",
+     "at": "2026-12-09T14:00:00Z",
+     "text": "Work",
+     "list_title": "Work",
+     "unread": false
+    }
+   ],
+   "invitations": [
+    {
+     "actor": "anna",
+     "where": "Weekend in Lisbon",
+     "unread": true
+    },
+    {
+     "actor": "max",
+     "where": "Work",
+     "unread": false
+    }
+   ],
+   "days": [
+    {
+     "day": "2026-12-11",
+     "label": "today",
+     "events": [
+      {
+       "actor": "max",
+       "kind": "created",
+       "verb": "added to",
+       "where": "Groceries",
+       "time": "2h",
+       "unread": false,
+       "lines": [
+        "Oat milk"
+       ],
+       "more": 0
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Nothing",
+   "now": "2026-12-11T15:00:00Z",
+   "time_zone": "UTC",
+   "items": [],
+   "invitations": [],
+   "days": []
+  },
+  {
+   "name": "Lines say whether their to-do is done now; comments and mentions give the to-do's comment count; lists give none",
+   "now": "2026-12-11T15:00:00Z",
+   "time_zone": "UTC",
+   "items": [
+    {
+     "kind": "completed",
+     "actor": "ola",
+     "at": "2026-12-11T14:00:00Z",
+     "task": "t1",
+     "list": "l1",
+     "text": "Oat milk",
+     "task_title": "Oat milk",
+     "list_title": "Groceries",
+     "unread": false,
+     "task_done": true,
+     "task_comments": 1
+    },
+    {
+     "kind": "created",
+     "actor": "max",
+     "at": "2026-12-11T13:00:00Z",
+     "task": "t2",
+     "list": "l1",
+     "text": "Eggs",
+     "task_title": "Eggs",
+     "list_title": "Groceries",
+     "unread": false,
+     "task_done": false
+    },
+    {
+     "kind": "created",
+     "actor": "max",
+     "at": "2026-12-11T12:58:00Z",
+     "task": "t3",
+     "list": "l1",
+     "text": "Butter",
+     "task_title": "Butter",
+     "list_title": "Groceries",
+     "unread": false,
+     "task_done": true
+    },
+    {
+     "kind": "commented",
+     "actor": "anna",
+     "at": "2026-12-11T12:00:00Z",
+     "task": "t2",
+     "list": "l1",
+     "text": "Free range, please",
+     "task_title": "Eggs",
+     "list_title": "Groceries",
+     "unread": true,
+     "task_comments": 2
+    }
+   ],
+   "invitations": [],
+   "days": [
+    {
+     "day": "2026-12-11",
+     "label": "today",
+     "events": [
+      {
+       "actor": "ola",
+       "kind": "completed",
+       "verb": "completed in",
+       "where": "Groceries",
+       "time": "1h",
+       "unread": false,
+       "lines": [
+        "Oat milk"
+       ],
+       "more": 0,
+       "done": [
+        true
+       ],
+       "comments": 0
+      },
+      {
+       "actor": "max",
+       "kind": "created",
+       "verb": "added 2 in",
+       "where": "Groceries",
+       "time": "2h",
+       "unread": false,
+       "lines": [
+        "Eggs",
+        "Butter"
+       ],
+       "more": 0,
+       "done": [
+        false,
+        true
+       ],
+       "comments": 0
+      },
+      {
+       "actor": "anna",
+       "kind": "commented",
+       "verb": "commented",
+       "where": "Eggs",
+       "time": "3h",
+       "unread": true,
+       "lines": [
+        "Free range, please"
+       ],
+       "more": 0,
+       "done": [
+        false
+       ],
+       "comments": 2
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

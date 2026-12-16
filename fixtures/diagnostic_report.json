@@ -1,0 +1,63 @@
+{
+  "about": "The diagnostic report (docs/diagnostics.md). `facts` gives `text` exactly (WxCore's DiagnosticReport.text(from:)). `seeded` is a store full of words that must never be in a report: the Swift test fills a store with them, gathers the facts from it and checks none appear. The server test posts `text` and checks the email carries it whole. `dialog` is what the apps' dialog says (the same on the Mac and the iPhone): the intro is true about what goes with the report (the server's email adds the sender's name, email and account id: Wx.Diagnostics), and where to write is the server's own support address (`support_email` in its answer), or whoever runs it when it gives none.",
+  "facts": {
+    "generated_at": "2026-12-14T09:30:00Z",
+    "app_name": "Wxnderlist",
+    "version": "1.4",
+    "build": "57",
+    "platform": "macOS",
+    "os_version": "26.2",
+    "device_model": "Mac16,8",
+    "locale": "en_US",
+    "time_zone": "Europe/Berlin",
+    "server_host": "wxnderlist.app",
+    "signed_in": true,
+    "account_kind": "person",
+    "account_id": "0193b7a2-0000-7000-8000-000000000001",
+    "sync_status": "offline",
+    "connected": false,
+    "last_synced": "2026-12-14T09:12:04Z",
+    "writes_waiting": 3,
+    "last_sync_error": "network error -1009",
+    "counts": {"lists": 4, "folders": 1, "open_todos": 12, "completed_todos": 3, "subtasks": 5, "comments": 2, "files": 1},
+    "theme": "Rosé Pine",
+    "appearance": "dark",
+    "window": {"width": 1280, "height": 800},
+    "screen": {"width": 1512, "height": 982},
+    "problems": [
+      {"at": "2026-12-14T09:20:11Z", "kind": "edit", "message": "the server answered 409 (conflict)"},
+      {"at": "2026-12-14T09:25:40Z", "kind": "sync", "message": "network error -1009"}
+    ]
+  },
+  "text": "Wxnderlist diagnostic report\nGenerated: 2026-12-14T09:30:00Z\n\nApp: Wxnderlist 1.4 (57)\nPlatform: macOS 26.2\nDevice: Mac16,8\nLocale: en_US\nTime zone: Europe/Berlin\n\nServer: wxnderlist.app\nSigned in: yes\nAccount: person, id 0193b7a2-0000-7000-8000-000000000001\n\nSync: offline\nConnected: no\nLast synced: 2026-12-14T09:12:04Z\nWrites waiting to send: 3\nLast sync error: network error -1009\n\nLists: 4\nFolders: 1\nTo-dos: 12 open, 3 completed\nSubtasks: 5\nComments: 2\nFiles: 1\n\nTheme: Rosé Pine\nAppearance: dark\nWindow: 1280x800\nScreen: 1512x982\n\nRecent problems (2, oldest first):\n2026-12-14T09:20:11Z edit: the server answered 409 (conflict)\n2026-12-14T09:25:40Z sync: network error -1009\n",
+  "signed_out": {
+    "facts": {"generated_at": "2026-12-14T09:30:00Z", "app_name": "Wxnderlist", "platform": "iOS", "signed_in": false, "problems": []},
+    "text": "Wxnderlist diagnostic report\nGenerated: 2026-12-14T09:30:00Z\n\nApp: Wxnderlist\nPlatform: iOS\nDevice: unknown\nLocale: unknown\nTime zone: unknown\n\nServer: unknown\nSigned in: no\n\nSync: unknown\nConnected: unknown\nLast synced: not yet\nWrites waiting to send: unknown\nLast sync error: none\n\nCounts: unknown\n\nTheme: unknown\nAppearance: unknown\nWindow: unknown\nScreen: unknown\n\nRecent problems: none\n"
+  },
+  "dialog": {
+    "intro": "This helps us find problems. It has no titles, notes or other people's names. It's sent with your name and email so we can write back.",
+    "code": "D-7KQ3",
+    "support_email": "help@example.org",
+    "sent": "Sent. If you write to help@example.org, mention D-7KQ3.",
+    "sent_without_address": "Sent. If you write about it, mention D-7KQ3.",
+    "copy_instead": "You can copy the report and email it to help@example.org instead.",
+    "copy_instead_without_address": "Copy the report and send it to whoever runs your server."
+  },
+  "seeded": {
+    "list": "Surprise Party for Margaret",
+    "private_folder": "Very Private Folder",
+    "shared_folder": "Family Secrets",
+    "task": "Buy the engagement ring",
+    "completed_task": "Call Dr. Okonkwo about results",
+    "subtask": "Ask Priya for her ring size",
+    "comment": "Don't tell Margaret about Saturday",
+    "note": "Gate code is 4471",
+    "file": "passport-scan-margaret.pdf",
+    "person_name": "Margaret Hollingsworth",
+    "person_email": "margaret.h@example.com",
+    "my_name": "Theodora Quill",
+    "my_email": "theodora@example.com",
+    "token": "SFMyNTY.secret-device-token",
+    "server_message": "The list “Surprise Party for Margaret” is full"
+  }
+}

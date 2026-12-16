@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Support · Wxnderlist</title>
+  <meta name="description" content="Help with Wxnderlist: how to reach us, and answers to common questions.">
+  <meta name="theme-color" content="#F4F1EC" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#121214" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <style>
+    :root {
+      --ground: #F4F1EC;
+      --text: #1C1B1A;
+      --text2: #6B6863;
+      --a: #E8341C;
+      --b: #FF8A5C;
+      --card: rgba(255, 255, 255, 0.55);
+      --rule: rgba(28, 27, 26, 0.12);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --ground: #121214;
+        --text: #F2F0ED;
+        --text2: #9C9893;
+        --card: rgba(255, 255, 255, 0.05);
+        --rule: rgba(242, 240, 237, 0.14);
+      }
+    }
+    * { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0;
+      background: var(--ground);
+      color: var(--text);
+      font: 17px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    /* A still, soft wash of the landing page's colours at the top. */
+    .glow { position: absolute; inset: 0 0 auto 0; height: 420px; pointer-events: none; overflow: hidden; opacity: 0.35;
+            -webkit-mask-image: linear-gradient(black 40%, transparent); mask-image: linear-gradient(black 40%, transparent); }
+    .glow::before, .glow::after { content: ""; position: absolute; width: 60vmax; height: 60vmax; border-radius: 50%; filter: blur(90px); }
+    .glow::before { background: var(--a); left: -20vmax; top: -45vmax; }
+    .glow::after { background: var(--b); right: -20vmax; top: -40vmax; }
+    main { position: relative; max-width: 700px; margin: 0 auto; padding: 40px 24px 24px; }
+    header { display: flex; align-items: center; gap: 12px; margin-bottom: 36px; }
+    header a { display: flex; align-items: center; gap: 12px; color: var(--text); text-decoration: none; font-weight: 600; }
+    header img { width: 40px; height: 40px; }
+    h1 { font-size: 34px; line-height: 1.15; margin: 0 0 6px; letter-spacing: -0.01em; }
+    .meta { color: var(--text2); font-size: 15px; margin: 0 0 28px; }
+    .summary { background: var(--card); border: 1px solid var(--rule); border-radius: 16px; padding: 6px 22px; margin: 0 0 36px; }
+    .summary h2 { margin-top: 18px; }
+    h2 { font-size: 22px; line-height: 1.25; margin: 40px 0 10px; }
+    h3 { font-size: 17px; margin: 24px 0 6px; }
+    p, ul { margin: 0 0 14px; }
+    ul { padding-left: 22px; }
+    li { margin: 0 0 6px; }
+    a { color: var(--a); }
+    code { font: 15px ui-monospace, "SF Mono", Menlo, monospace; }
+    table { width: 100%; border-collapse: collapse; margin: 0 0 16px; font-size: 15px; }
+    th, td { text-align: left; vertical-align: top; padding: 8px 10px 8px 0; border-bottom: 1px solid var(--rule); }
+    th { color: var(--text2); font-weight: 600; }
+    nav.toc { font-size: 15px; columns: 2; column-gap: 24px; margin: 0 0 8px; }
+    nav.toc a { display: block; margin: 0 0 4px; break-inside: avoid; }
+    footer { max-width: 700px; margin: 48px auto 0; padding: 20px 24px calc(32px + env(safe-area-inset-bottom)); border-top: 1px solid var(--rule); color: var(--text2); font-size: 15px; display: flex; gap: 18px; flex-wrap: wrap; }
+    footer a { color: var(--text2); }
+    @media (max-width: 520px) { h1 { font-size: 28px; } nav.toc { columns: 1; } }
+  </style>
+</head>
+
+<body>
+<!--email_off-->
+  <main>
+    <header><a href="/"><img src="/icon.svg" alt="" width="40" height="40">Wxnderlist</a></header>
+
+    <h1>Support</h1>
+
+    <p>Something not working, or a question? Email <a href="mailto:support@wxnderlist.app">support@wxnderlist.app</a>. A person reads every message. Saying which app you use (iPhone, iPad, Mac or the web) and what you expected to happen helps us help you faster.</p>
+
+    <h2 id="account">Your account</h2>
+    <p><strong>Signing in.</strong> Use Sign in with Apple, or your email: we send you a code, so there's no password to remember. You can also try Wxnderlist without an account, then keep your lists with Keep your lists in Settings.</p>
+    <p><strong>Deleting your account.</strong> In Settings, choose Delete Account… (on the Mac it's under Account). Your lists, to-dos and files are deleted; lists you share stay with the people you share them with.</p>
+    <p><strong>A copy of everything.</strong> Download a Backup… in Settings (on the Mac also in the File menu) gives you all your lists in one file.</p>
+
+    <h2 id="sharing">Sharing</h2>
+    <p>Open a list's sharing, then invite someone by email or make a link. People you share with see changes as they happen. You can change what each person can do, or remove them, at any time.</p>
+
+    <h2 id="mac">The Mac app</h2>
+    <p>Download it from <a href="/mac">wxnderlist.app/mac</a>, unzip it and drag it to Applications. It updates itself. It also carries <code>wx</code>, Wxnderlist from the terminal: Wxnderlist ▸ Install Command Line Tool… shows how to set it up.</p>
+
+    <h2 id="agents">Your AI</h2>
+    <p>Claude, ChatGPT and other assistants can work in your lists: Settings ▸ Agents ▸ Add Agent. One can act as you, or be an agent of its own that people can mention and send work.</p>
+
+    <h2 id="privacy">Privacy</h2>
+    <p>What we keep and why is on the <a href="/privacy">privacy page</a>. The rules for using Wxnderlist are in the <a href="/terms">terms</a>.</p>
+  </main>
+  <footer>
+    <a href="/">Wxnderlist</a>
+    <a href="/support" aria-current="page">Support</a>
+    <a href="/privacy">Privacy</a>
+    <a href="/terms">Terms</a>
+  </footer>
+<!--/email_off-->
+</body>
+</html>

@@ -1,0 +1,318 @@
+import AppKit
+import UserNotifications
+import WidgetKit
+import WxCore
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    var model: AppModel?
+    var services: ServicesProvider?
+    var spotlightObserver: NSObjectProtocol?
+    var indexQueued = false
+
+    /// Spotlight follows the store, a second after changes settle.
+    func indexSoon() {
+        guard !indexQueued else { return }
+        indexQueued = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            guard let self else { return }
+            indexQueued = false
+            if let store = model?.store, let account = model?.account {
+                SpotlightIndex.shared.update(store)
+                // Off the main thread: on a big account it takes longer than a frame.
+                Task.detached(priority: .utility) {
+                    if ExtensionFiles.publish(store, userID: account.userID, auth: .init(server: account.server, token: account.token)) {
+                        WidgetCenter.shared.reloadAllTimelines()
+                    }
+                }
+            }
+        }
+    }
+
+    /// wxnderlist://join/<token>: join with an invite link. wx://task/<id> (Copy Link; or
+    /// wxnderlist://task/<id>): show that to-do. wxnderlist://sign-in?…: sign in (SignInLinks.swift).
+    func application(_ application: NSApplication, open urls: [URL]) {
+        Checks.opened(urls)
+        // A link that launched the app comes before there's an account or a window.
+        guard launched else { return waitingURLs += urls }
+        for url in urls {
+            if SignInLink.isSignIn(url) {
+                open(signInLink: url.absoluteString)
+            } else if url.scheme == "wxnderlist" && url.host == "join" {
+                mainWindow?.join(inviteLink: "/join" + url.path)
+                mainWindow?.showWindow(nil)
+            } else if url.scheme == "wxnderlist", url.host == "list", let id = url.pathComponents.dropFirst().first, let model {
+                // The List widget: that list.
+                model.selection = .list(id)
+                mainWindow?.showWindow(nil)
+            } else if TaskLinks.isTaskLink(url), let mainWindow {
+                TaskLinks.open(url, in: mainWindow)
+            }
+        }
+    }
+
+    @objc func changePicture(_ sender: Any?) { model?.chooseAvatar(in: mainWindow?.window) }
+
+    @objc func showMainWindow(_ sender: Any?) {
+        mainWindow?.showWindow(nil)
+        mainWindow?.window?.makeKeyAndOrderFront(nil)
+    }
+
+    @objc func showKeyboardShortcuts(_ sender: Any?) { HelpPanel.show(.shortcuts) }
+    @objc func showQuickAddTips(_ sender: Any?) { HelpPanel.show(.quickAdd) }
+    /// Help ▸ Send Diagnostic Report… (signed out too: then it can only be copied).
+    @objc func sendDiagnosticReport(_ sender: Any?) { DiagnosticDialog.run(model: model, window: mainWindow?.window) }
+
+    /// Adds what was shared (the Share menu) to the Inbox or the chosen list.
+    func importShared() {
+        if let model, !WidgetActions.queued().isEmpty { model.perform { _ = try await $0.applyWidgetActions() } }
+        guard let model, !SharedInbox.pending(for: model.account.userID).isEmpty,
+              let inbox = (try? model.store.lists())?.first(where: \.isInbox) else { return }
+        model.perform { engine in
+            let added = try await engine.importShared(into: inbox.id)
+            await engine.describeLinks(of: added)
+            if let first = added.first {
+                await MainActor.run {
+                    let message = added.count == 1 ? "Added “\(first.title)” from the Share menu" : "Added \(added.count) to-dos from the Share menu"
+                    NotificationCenter.default.post(name: .showToast, object: model, userInfo: ["message": message])
+                }
+            }
+        }
+    }
+
+    /// A Spotlight result opens its to-do.
+    func application(_ application: NSApplication, continue userActivity: NSUserActivity, restorationHandler: @escaping ([any NSUserActivityRestoring]) -> Void) -> Bool {
+        guard let id = SpotlightIndex.taskID(from: userActivity), let model, let task = model.task(id) else { return false }
+        model.selection = .list(task.listID)
+        model.selectedTaskIDs = [task.id]
+        mainWindow?.showWindow(nil)
+        NSApp.activate()
+        return true
+    }
+    var mainWindow: MainWindowController?
+    /// Windows after the first (File ▸ New Window, Open in New Window), each with its own model.
+    var otherWindows: [NSWindowController] = []
+
+    /// File ▸ New Window: another window on the same account, starting where this one is.
+    @objc func newWindow(_ sender: Any?) {
+        let current = (NSApp.keyWindow?.windowController as? MainWindowController)?.model.selection ?? model?.selection
+        openWindow(showing: current)
+    }
+
+    /// Opens a window showing a list (or smart list).
+    func openWindow(showing selection: Selection?) {
+        guard let model else { return }
+        let windowModel = AppModel(windowOf: model)
+        let controller = MainWindowController(model: windowModel)
+        otherWindows.append(controller)
+        if let frame = (NSApp.keyWindow ?? mainWindow?.window)?.frame {
+            controller.window?.setFrame(frame.offsetBy(dx: 28, dy: -28), display: false)
+        }
+        controller.showWindow(nil)
+        windowModel.selection = selection
+        watchClose(controller)
+    }
+
+    /// Double-clicking an item: its detail as a window of its own.
+    func openDetailWindow(taskID: String) {
+        guard let model, let task = model.task(taskID) else { return }
+        if let open = otherWindows.first(where: { ($0 as? DetailWindowController)?.taskID == taskID }) {
+            open.showWindow(nil)
+            return
+        }
+        let windowModel = AppModel(windowOf: model)
+        windowModel.selection = .list(task.listID)
+        windowModel.selectedTaskIDs = [taskID]
+        let controller = DetailWindowController(model: windowModel, taskID: taskID)
+        otherWindows.append(controller)
+        controller.showWindow(nil)
+        watchClose(controller)
+    }
+
+    private func watchClose(_ controller: NSWindowController) {
+        NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: controller.window, queue: .main) { [weak self, weak controller] _ in
+            MainActor.assumeIsolated {
+                guard let self, let controller else { return }
+                self.otherWindows.removeAll { $0 === controller }
+                let model = (controller as? MainWindowController)?.model ?? (controller as? DetailWindowController)?.model
+                Task { await model?.stop() }
+            }
+        }
+    }
+    var signInWindow: SignInWindowController?
+    /// applicationDidFinishLaunching is done; links that came before it wait here.
+    private var launched = false
+    private var waitingURLs: [URL] = []
+    /// A sign-in link is being asked about, or signing in (SignInLinks.swift).
+    var openingSignInLink = false
+
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        if !Checks.hostingUnitTests { Notifications.shared.listen() }
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        // Hosting the unit tests (make mac-test): no account, no windows, no sync.
+        if Checks.hostingUnitTests { return }
+        Updates.start()
+        NSApp.mainMenu = MainMenu.build()
+        MouseNavigation.install()
+        services = ServicesProvider(delegate: self)
+        NSApp.servicesProvider = services
+        // ⌃⌥W (or the keys picked in Settings) anywhere: capture what's selected (QuickCapture).
+        GlobalHotKey.apply { [weak self] in self?.model }
+        NSUpdateDynamicServices()
+        if let account = Account.load() {
+            open(account)
+        } else if !Checks.signIn(self) {
+            showSignIn()
+        }
+        NSApp.activate()
+        Checks.launched(self)
+        launched = true
+        let waiting = waitingURLs
+        waitingURLs = []
+        application(NSApp, open: waiting)
+    }
+
+    func showSignIn() {
+        // Signed out there's no appearance setting: the window follows the Mac.
+        Checks.pickSignInAppearance()
+        let controller = SignInWindowController()
+        controller.onSignIn = { [weak self] account, newAccount, name in
+            self?.signInWindow?.close()
+            self?.signInWindow = nil
+            self?.open(account, newAccount: newAccount)
+            // The name step's change, as the usual rename (renameNewAccount syncs first if it must).
+            if let name, let model = self?.model { model.perform { try await $0.renameNewAccount(to: name) } }
+        }
+        signInWindow = controller
+        controller.showWindow(nil)
+        Checks.drawSignIn(controller)
+    }
+
+    /// `newAccount`: just signed up, so it starts where its to-dos are (AppModel.startsNewAccount).
+    func open(_ account: Account, newAccount: Bool = false) {
+        do {
+            let model = try AppModel(account: account)
+            model.startsNewAccount = newAccount
+            self.model = model
+            ExtensionFiles.begin(userID: account.userID)
+            let controller = MainWindowController(model: model)
+            mainWindow = controller
+            controller.showWindow(nil)
+            model.start()
+            Sounds.store = model.store
+            Notifications.shared.start(model)
+            // Push (docs/push.md): a device token only once the server says it sends pushes
+            // (permission is asked at launch, Notifications.start), unless it's off on this Mac
+            // (Settings ▸ General ▸ Push notifications).
+            Task {
+                await model.transport.onPushOn {
+                    DispatchQueue.main.async {
+                        if PushSetting.wanted { NSApp.registerForRemoteNotifications() }
+                        NotificationCenter.default.post(name: .pushDidChange, object: nil)
+                    }
+                }
+            }
+            Agents.start(model)
+            Checks.run(controller)
+            spotlightObserver = NotificationCenter.default.addObserver(forName: .storeDidChange, object: model, queue: .main) { [weak self] _ in
+                self?.indexSoon()
+            }
+            indexSoon()
+            NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+                self?.importShared()
+            }
+            // Safari's button (and the share sheet) say when they've added something.
+            SharedInbox.observeAdded { [weak self] in MainActor.assumeIsolated { self?.importShared() } }
+            Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.importShared() }
+            }
+            importShared()
+        } catch {
+            NSAlert(error: error).runModal()
+        }
+    }
+
+    @objc func signOut(_ sender: Any?) {
+        let alert = NSAlert()
+        // A guest can't get back in (docs/guests.md).
+        let guest = model.flatMap { try? $0.store.me() }?.isGuest == true
+        alert.messageText = guest ? String(localized: "Sign out and lose everything?") : String(localized: "Sign out?")
+        alert.informativeText = guest ? String(localized: "This account has no email, so there's no way back into it. Add your email in Settings first to keep your lists.") : String(localized: "Changes that haven't synced yet are lost, and this Mac forgets your lists until you sign in again.")
+        alert.addButton(withTitle: String(localized: "Sign Out"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        forgetAndSignIn()
+    }
+
+    /// Stops syncing, forgets this Mac's data, and shows the sign-in window.
+    func forgetAndSignIn(toAnotherServer: Bool = false) {
+        Task {
+            await forgetAccount()
+            showSignIn()
+            if toAnotherServer { signInWindow?.askForServer() }
+        }
+    }
+
+    /// Signs out: stops syncing, closes the account's windows and forgets this Mac's data.
+    func forgetAccount() async {
+        SpotlightIndex.shared.clear()
+        ExtensionFiles.clear()
+        WidgetCenter.shared.reloadAllTimelines()
+        let model = model
+        // The server hears about it in the background: on a slow network,
+        // waiting for it first made signing out look like it did nothing.
+        if let account = model?.account, let url = URL(string: account.server) {
+            Task { try? await EmailAuth.signOut(baseURL: url, token: account.token) }
+        }
+        await model?.stop()
+        mainWindow?.close()
+        mainWindow = nil
+        for w in otherWindows { w.close() }
+        otherWindows = []
+        // Nothing of the old account stays on screen: its other windows, the badge, its reminders.
+        for window in NSApp.windows where window.isVisible && window.title != "" { window.close() }
+        SettingsWindowController.shared = nil
+        SecurityWindowController.open = nil
+        HistoryWindowController.open = []
+        SharingWindowController.open = []
+        NSApp.dockTile.badgeLabel = nil
+        UNUserNotificationCenter.current().removeAllPendingNotificationRequests()
+        self.model = nil
+        Account.forget()
+    }
+
+    func application(_ application: NSApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        guard let transport = model?.transport, PushSetting.wanted else { return }
+        let device = PushDevice(
+            token: deviceToken, platform: "macos", environment: PushDevice.environment(profile: PushDevice.embeddedProfile()),
+            bundleID: Bundle.main.bundleIdentifier ?? "")
+        Task {
+            await transport.registerPush(device)
+            await MainActor.run { NotificationCenter.default.post(name: .pushDidChange, object: nil) }
+        }
+    }
+
+    func application(_ application: NSApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        NSLog("push: no device token: \(error)")
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        // Signed out, the sign-in window (it can be closed).
+        if !flag { if let mainWindow { mainWindow.showWindow(nil) } else { signInWindow?.showWindow(nil) } }
+        return true
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let model else { return .terminateNow }
+        // One last sync so edits made just before quitting go out.
+        Task {
+            await model.coordinator.syncNow()
+            await model.stop()
+            NSApp.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
+    }
+}

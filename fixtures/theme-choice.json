@@ -1,0 +1,15 @@
+{
+  "description": "Choosing a theme keeps the font on screen (WxCore's Appearance.settingsToChoose). Each case: the stored `theme` and `font` settings (null: never set), the theme chosen, and the settings written, in order. While the font follows the theme (`font` unset or \"theme\"), the font shown now is written first, so the new theme doesn't change it. A chosen font is kept as it is. Choosing the theme already shown writes nothing.",
+  "cases": [
+    { "theme": null, "font": null, "choose": "Rosé Pine", "writes": [["font", "rounded"], ["theme", "Rosé Pine"]] },
+    { "theme": "Rosé Pine", "font": "theme", "choose": "Classic", "writes": [["font", "serif"], ["theme", "Classic"]] },
+    { "theme": "Notes", "font": null, "choose": "Everforest", "writes": [["font", "grotesk"], ["theme", "Everforest"]] },
+    { "theme": "Rosé Pine", "font": "mono", "choose": "Ayu", "writes": [["theme", "Ayu"]] },
+    { "theme": "Classic", "font": "serif", "choose": "Purple", "writes": [["theme", "Purple"]] },
+    { "theme": "Dark Notes", "font": "theme", "choose": "Mint", "writes": [["font", "grotesk"], ["theme", "Mint"]] },
+    { "theme": "Nord", "font": null, "choose": "Notes", "writes": [["font", "rounded"], ["theme", "Notes"]] },
+    { "theme": "Everforest", "font": null, "choose": "Everforest", "writes": [] },
+    { "theme": "Rosé Pine Dawn", "font": "theme", "choose": "Rosé Pine", "writes": [] },
+    { "theme": "Classic", "font": "nonsense", "choose": "Notes", "writes": [["font", "rounded"], ["theme", "Notes"]] }
+  ]
+}

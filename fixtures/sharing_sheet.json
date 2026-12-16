@@ -1,0 +1,1067 @@
+{
+  "_doc": "The sharing sheet as every client draws it (WxCore's SharingSheet, core/Tests/WxCoreTests/SharingSheetTests.swift; the web's Wx.SharingSheet, server/test/wx/sharing_sheet_test.exs). 'members' are a list's (or shared folder's) memberships with their person; 'expect' is what the sheet shows to 'me': rows in order with what each says beside the name and its ⋯ menu (roles offered, most access first, and Remove), the row after the people ('adding': people, agents or none), the note for someone who can't invite, whether the Link group shows, and the bottom bar's red button ('ending': stop_sharing, {leave: membership id} or null). 'stop_sharing' holds Stop Sharing's alert text.",
+  "cases": [
+    {
+      "name": "the owner alone, no link",
+      "me": "juno",
+      "subject": "list",
+      "members": [
+        {
+          "id": "m1",
+          "user_id": "juno",
+          "name": "Juno",
+          "role": "owner",
+          "accepted": true,
+          "can_invite": false,
+          "is_agent": false
+        }
+      ],
+      "expect": {
+        "title": "Share",
+        "heading": "Only You",
+        "adding": "people",
+        "note": null,
+        "manages_link": true,
+        "ending": null,
+        "through_folder": false,
+        "rows": [
+          {
+            "id": "m1",
+            "detail": "Owner",
+            "is_me": true,
+            "roles": [],
+            "removable": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "the owner alone with a link: Stop Sharing turns it off",
+      "me": "juno",
+      "subject": "list",
+      "has_link": true,
+      "members": [
+        {
+          "id": "m1",
+          "user_id": "juno",
+          "name": "Juno",
+          "role": "owner",
+          "accepted": true,
+          "can_invite": false,
+          "is_agent": false
+        }
+      ],
+      "expect": {
+        "title": "Share",
+        "heading": "Only You",
+        "adding": "people",
+        "note": null,
+        "manages_link": true,
+        "ending": "stop_sharing",
+        "through_folder": false,
+        "rows": [
+          {
+            "id": "m1",
+            "detail": "Owner",
+            "is_me": true,
+            "roles": [],
+            "removable": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "the owner: owner, people by name, agents, invitations; a menu on each",
+      "me": "juno",
+      "subject": "list",
+      "members": [
+        {
+          "id": "m1",
+          "user_id": "juno",
+          "name": "Juno",
+          "role": "owner",
+          "accepted": true,
+          "can_invite": false,
+          "is_agent": false
+        },
+        {
+          "id": "m3",
+          "user_id": "max",
+          "name": "Max Kühn",
+          "role": "commenter",
+          "accepted": true,
+          "can_invite": false,
+          "is_agent": false
+        },
+        {
+          "id": "m2",
+          "user_id": "anna",
+          "name": "Anna Berg",
+          "role": "editor",
+          "accepted": true,
+          "can_invite": false,
+          "is_agent": false
+        },
+        {
+          "id": "m5",
+          "user_id": "tom",
+          "name": "Tom",
+          "role": "viewer",
+          "accepted": false,
+          "can_invite": false,
+          "is_agent": false
+        },
+        {
+          "id": "m4",
+          "user_id": "claude",
+          "name": "Claude",
+          "role": "editor",
+          "accepted": true,
+          "can_invite": false,
+          "is_agent": true,
+          "agent_owner_id": "juno",
+          "agent_owner_name": "Juno Y"
+        }
+      ],
+      "expect": {
+        "title": "Share",
+        "heading": "5 People",
+        "adding": "people",
+        "note": null,
+        "manages_link": true,
+        "ending": "stop_sharing",
+        "through_folder": false,
+        "rows": [
+          {
+            "id": "m1",
+            "detail": "Owner",
+            "is_me": true,
+            "roles": [],
+            "removable": false
+          },
+          {
+            "id": "m2",
+            "detail": "Can edit",
+            "is_me": false,
+            "roles": [
+              "admin",
+              "editor",
+              "commenter",
+              "viewer"
+            ],
+            "removable": true
+          },
+          {
+            "id": "m3",
+            "detail": "Can comment",
+            "is_me": false,
+            "roles": [
+              "admin",
+              "editor",
+              "commenter",
+              "viewer"
+            ],
+            "removable": true
+          },
+          {
+            "id": "m4",
+            "detail": "Your agent · Can edit",
+            "is_me": false,
+            "roles": [
+              "editor",
+              "commenter",
+              "viewer"
+            ],
+            "removable": true
+          },
+          {
+            "id": "m5",
+            "detail": "Invitation sent · Can view",
+            "is_me": false,
+            "roles": [
+              "admin",
+              "editor",
+              "commenter",
+              "viewer"
+            ],
+            "removable": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "an editor: no menus, no Invite People, who can invite, Leave",
+      "me": "anna",
+      "subject": "list",
+      "members": [
+        {
+          "id": "m1",
+          "user_id": "juno",
+          "name": "Juno",
+          "role": "owner",
+          "accepted": true,
+          "can_invite": false,
+          "is_agent": false
+        },
+        {
+          "id": "m3",
+          "user_id": "max",
+          "name": "Max Kühn",
+          "role": "commenter",
+          "accepted": true,
+          "can_invite": false,
+          "is_agent": false
+        },
+        {
+          "id": "m2",
+          "user_id": "anna",
+          "name": "Anna Berg",
+          "role": "editor",
+          "accepted": true,
+          "can_invite": false,
+          "is_agent": false
+        },
+        {
+          "id": "m5",
+          "user_id": "tom",
+          "name": "Tom",
+          "role": "viewer",
+          "accepted": false,
+          "can_invite": false,
+          "is_agent": false
+        },
+        {
+          "id": "m4",
+          "user_id": "claude",
+          "name": "Claude",
+          "role": "editor",
+          "accepted": true,
+          "can_invite": false,
+          "is_agent": true,
+          "agent_owner_id": "juno",
+          "agent_owner_name": "Juno Y"
+        }
+      ],
+      "expect": {
+        "title": "Sharing",
+        "heading": "5 People",
+        "adding": "none",
+        "note": "Only Juno can invite people.",
+        "manages_link": false,
+        "ending": {
+          "leave": "m2"
+        },
+        "through_folder": false,
+        "rows": [
+          {
+            "id": "m1",
+            "detail": "Owner",
+            "is_me": false,
+            "roles": [],
+            "removable": false
+          },
+          {
+            "id": "m2",
+            "detail": "Can edit",
+            "is_me": true,
+            "roles": [],
+            "removable": false
+          },
+          {
+            "id": "m3",
+            "detail": "Can comment",
+            "is_me": false,
+            "roles": [],
+            "removable": false
+          },
+          {
+            "id": "m4",
+            "detail": "Juno's agent · Can edit",
+            "is_me": false,
+            "roles": [],
+            "removable": false
+          },
+          {
+            "id": "m5",
+            "detail": "Invitation sent · Can view",
+            "is_me": false,
+            "roles": [],
+            "removable": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "an editor with agents of their own to add",
+      "me": "anna",
+      "subject": "list",
+      "has_agents_to_add": true,
+      "members": [
+        {
+          "id": "m1",
+          "user_id": "juno",
+          "name": "Juno",
+          "role": "owner",
+          "accepted": true,
+          "can_invite": false,
+          "is_agent": false
+        },
+        {
+          "id": "m3",
+          "user_id": "max",
+          "name": "Max Kühn",
+          "role": "commenter",
+          "accepted": true,
+          "can_invite": false,
+          "is_agent": false
+        },
+        {
+          "id": "m2",
+          "user_id": "anna",
+          "name": "Anna Berg",
+          "role": "editor",
+          "accepted": true,
+          "can_invite": false,
+          "is_agent": false
+        },
+        {
+          "id": "m5",
+          "user_id": "tom",
+          "name": "Tom",
+          "role": "viewer",
+          "accepted": false,
+          "can_invite": false,
+          "is_agent": false
+        },
+        {
+          "id": "m4",
+          "user_id": "claude",
+          "name": "Claude",
+          "role": "editor",
+          "accepted": true,
+          "can_invite": false,
+          "is_agent": true,
+          "agent_owner_id": "juno",
+          "agent_owner_name": "Juno Y"
+        }
+      ],
+      "expect": {
+        "title": "Sharing",
+        "heading": "5 People",
+        "adding": "agents",
+        "note": "Only Juno can invite people.",
+        "manages_link": false,
+        "ending": {
+          "leave": "m2"
+        },
+        "through_folder": false,
+        "rows": [
+          {
+            "id": "m1",
+            "detail": "Owner",
+            "is_me": false,
+            "roles": [],
+            "removable": false
+          },
+          {
+            "id": "m2",
+            "detail": "Can edit",
+            "is_me": true,
+            "roles": [],
+            "removable": false
+          },
+          {
+            "id": "m3",
+            "detail": "Can comment",
+            "is_me": false,
+            "roles": [],
+            "removable": false
+          },
+          {
+            "id": "m4",
+            "detail": "Juno's agent · Can edit",
+            "is_me": false,
+            "roles": [],
+            "removable": false
+          },
+          {
+            "id": "m5",
+            "detail": "Invitation sent · Can view",
+            "is_me": false,
+            "roles": [],
+            "removable": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "a commenter can't add agents",
+      "me": "max",
+      "subject": "list",
+      "has_agents_to_add": true,
+      "members": [
+        {
+          "id": "m1",
+          "user_id": "juno",
+          "name": "Juno",
+          "role": "owner",
+          "accepted": true,
+          "can_invite": false,
+          "is_agent": false
+        },
+        {
+          "id": "m3",
+          "user_id": "max",
+          "name": "Max Kühn",
+          "role": "commenter",
+          "accepted": true,
+          "can_invite": false,
+          "is_agent": false
+        },
+        {
+          "id": "m2",
+          "user_id": "anna",
+          "name": "Anna Berg",
+          "role": "editor",
+          "accepted": true,
+          "can_invite": false,
+          "is_agent": false
+        },
+        {
+          "id": "m5",
+          "user_id": "tom",
+          "name": "Tom",
+          "role": "viewer",
+          "accepted": false,
+          "can_invite": false,
+          "is_agent": false
+        },
+        {
+          "id": "m4",
+          "user_id": "claude",
+          "name": "Claude",
+          "role": "editor",
+          "accepted": true,
+          "can_invite": false,
+          "is_agent": true,
+          "agent_owner_id": "juno",
+          "agent_owner_name": "Juno Y"
+        }
+      ],
+      "expect": {
+        "title": "Sharing",
+        "heading": "5 People",
+        "adding": "none",
+        "note": "Only Juno can invite people.",
+        "manages_link": false,
+        "ending": {
+          "leave": "m3"
+        },
+        "through_folder": false,
+        "rows": [
+          {
+            "id": "m1",
+            "detail": "Owner",
+            "is_me": false,
+            "roles": [],
+            "removable": false
+          },
+          {
+            "id": "m2",
+            "detail": "Can edit",
+            "is_me": false,
+            "roles": [],
+            "removable": false
+          },
+          {
+            "id": "m3",
+            "detail": "Can comment",
+            "is_me": true,
+            "roles": [],
+            "removable": false
+          },
+          {
+            "id": "m4",
+            "detail": "Juno's agent · Can edit",
+            "is_me": false,
+            "roles": [],
+            "removable": false
+          },
+          {
+            "id": "m5",
+            "detail": "Invitation sent · Can view",
+            "is_me": false,
+            "roles": [],
+            "removable": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "an admin manages everyone but the owner, and the link",
+      "me": "ada",
+      "subject": "folder",
+      "members": [
+        {
+          "id": "m1",
+          "user_id": "juno",
+          "name": "Juno",
+          "role": "owner",
+          "accepted": true,
+          "can_invite": false,
+          "is_agent": false
+        },
+        {
+          "id": "m6",
+          "user_id": "ada",
+          "name": "Ada",
+          "role": "admin",
+          "accepted": true,
+          "can_invite": false,
+          "is_agent": false
+        },
+        {
+          "id": "m2",
+          "user_id": "anna",
+          "name": "Anna Berg",
+          "role": "editor",
+          "accepted": true,
+          "can_invite": false,
+          "is_agent": false
+        },
+        {
+          "id": "m7",
+          "user_id": "bo",
+          "name": "Bo",
+          "role": "admin",
+          "accepted": true,
+          "can_invite": false,
+          "is_agent": false
+        }
+      ],
+      "expect": {
+        "title": "Share",
+        "heading": "4 People",
+        "adding": "people",
+        "note": null,
+        "manages_link": true,
+        "ending": {
+          "leave": "m6"
+        },
+        "through_folder": false,
+        "rows": [
+          {
+            "id": "m1",
+            "detail": "Owner",
+            "is_me": false,
+            "roles": [],
+            "removable": false
+          },
+          {
+            "id": "m6",
+            "detail": "Can edit and invite",
+            "is_me": true,
+            "roles": [],
+            "removable": false
+          },
+          {
+            "id": "m2",
+            "detail": "Can edit",
+            "is_me": false,
+            "roles": [
+              "admin",
+              "editor",
+              "commenter",
+              "viewer"
+            ],
+            "removable": true
+          },
+          {
+            "id": "m7",
+            "detail": "Can edit and invite",
+            "is_me": false,
+            "roles": [
+              "admin",
+              "editor",
+              "commenter",
+              "viewer"
+            ],
+            "removable": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "an editor who may invite (older rows): Invite People, no menus, no link",
+      "me": "anna",
+      "subject": "list",
+      "members": [
+        {
+          "id": "m1",
+          "user_id": "juno",
+          "name": "Juno",
+          "role": "owner",
+          "accepted": true,
+          "can_invite": false,
+          "is_agent": false
+        },
+        {
+          "id": "m2",
+          "user_id": "anna",
+          "name": "Anna Berg",
+          "role": "editor",
+          "accepted": true,
+          "can_invite": true,
+          "is_agent": false
+        }
+      ],
+      "expect": {
+        "title": "Share",
+        "heading": "2 People",
+        "adding": "people",
+        "note": null,
+        "manages_link": false,
+        "ending": {
+          "leave": "m2"
+        },
+        "through_folder": false,
+        "rows": [
+          {
+            "id": "m1",
+            "detail": "Owner",
+            "is_me": false,
+            "roles": [],
+            "removable": false
+          },
+          {
+            "id": "m2",
+            "detail": "Can edit",
+            "is_me": true,
+            "roles": [],
+            "removable": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "someone else's agent says whose it is",
+      "me": "juno",
+      "subject": "list",
+      "members": [
+        {
+          "id": "m1",
+          "user_id": "juno",
+          "name": "Juno",
+          "role": "owner",
+          "accepted": true,
+          "can_invite": false,
+          "is_agent": false
+        },
+        {
+          "id": "m8",
+          "user_id": "nclaude",
+          "name": "Claude",
+          "role": "viewer",
+          "accepted": true,
+          "can_invite": false,
+          "is_agent": true,
+          "agent_owner_id": "noel",
+          "agent_owner_name": "Noel Hart"
+        },
+        {
+          "id": "m9",
+          "user_id": "gpt",
+          "name": "ChatGPT",
+          "role": "editor",
+          "accepted": true,
+          "can_invite": false,
+          "is_agent": true,
+          "agent_owner_id": "x",
+          "agent_owner_name": null
+        }
+      ],
+      "expect": {
+        "title": "Share",
+        "heading": "3 People",
+        "adding": "people",
+        "note": null,
+        "manages_link": true,
+        "ending": "stop_sharing",
+        "through_folder": false,
+        "rows": [
+          {
+            "id": "m1",
+            "detail": "Owner",
+            "is_me": true,
+            "roles": [],
+            "removable": false
+          },
+          {
+            "id": "m9",
+            "detail": "Agent · Can edit",
+            "is_me": false,
+            "roles": [
+              "editor",
+              "commenter",
+              "viewer"
+            ],
+            "removable": true
+          },
+          {
+            "id": "m8",
+            "detail": "Noel's agent · Can view",
+            "is_me": false,
+            "roles": [
+              "editor",
+              "commenter",
+              "viewer"
+            ],
+            "removable": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "who can invite, for three or more",
+      "me": "max",
+      "subject": "list",
+      "members": [
+        {
+          "id": "m1",
+          "user_id": "juno",
+          "name": "Juno",
+          "role": "owner",
+          "accepted": true,
+          "can_invite": false,
+          "is_agent": false
+        },
+        {
+          "id": "m3",
+          "user_id": "max",
+          "name": "Max Kühn",
+          "role": "viewer",
+          "accepted": true,
+          "can_invite": false,
+          "is_agent": false
+        },
+        {
+          "id": "m6",
+          "user_id": "ada",
+          "name": "Ada",
+          "role": "admin",
+          "accepted": true,
+          "can_invite": false,
+          "is_agent": false
+        },
+        {
+          "id": "m7",
+          "user_id": "bo",
+          "name": "Bo",
+          "role": "admin",
+          "accepted": true,
+          "can_invite": false,
+          "is_agent": false
+        },
+        {
+          "id": "m10",
+          "user_id": "cy",
+          "name": "Cy",
+          "role": "editor",
+          "accepted": true,
+          "can_invite": true,
+          "is_agent": false
+        },
+        {
+          "id": "m11",
+          "user_id": "di",
+          "name": "Di",
+          "role": "admin",
+          "accepted": false,
+          "can_invite": false,
+          "is_agent": false
+        }
+      ],
+      "expect": {
+        "title": "Sharing",
+        "heading": "6 People",
+        "adding": "none",
+        "note": "Only Juno, Ada and 2 others can invite people.",
+        "manages_link": false,
+        "ending": {
+          "leave": "m3"
+        },
+        "through_folder": false,
+        "rows": [
+          {
+            "id": "m1",
+            "detail": "Owner",
+            "is_me": false,
+            "roles": [],
+            "removable": false
+          },
+          {
+            "id": "m6",
+            "detail": "Can edit and invite",
+            "is_me": false,
+            "roles": [],
+            "removable": false
+          },
+          {
+            "id": "m7",
+            "detail": "Can edit and invite",
+            "is_me": false,
+            "roles": [],
+            "removable": false
+          },
+          {
+            "id": "m10",
+            "detail": "Can edit",
+            "is_me": false,
+            "roles": [],
+            "removable": false
+          },
+          {
+            "id": "m3",
+            "detail": "Can view",
+            "is_me": true,
+            "roles": [],
+            "removable": false
+          },
+          {
+            "id": "m11",
+            "detail": "Invitation sent · Can edit and invite",
+            "is_me": false,
+            "roles": [],
+            "removable": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "a list in a shared folder: the folder's people, nothing to change",
+      "me": "juno",
+      "subject": "list",
+      "through_folder": true,
+      "members": [
+        {
+          "id": "m1",
+          "user_id": "juno",
+          "name": "Juno",
+          "role": "owner",
+          "accepted": true,
+          "can_invite": false,
+          "is_agent": false
+        },
+        {
+          "id": "m2",
+          "user_id": "anna",
+          "name": "Anna Berg",
+          "role": "editor",
+          "accepted": true,
+          "can_invite": false,
+          "is_agent": false
+        }
+      ],
+      "expect": {
+        "title": "Sharing",
+        "heading": "2 People",
+        "adding": "none",
+        "note": null,
+        "manages_link": false,
+        "ending": null,
+        "through_folder": true,
+        "rows": [
+          {
+            "id": "m1",
+            "detail": "Owner",
+            "is_me": true,
+            "roles": [],
+            "removable": false
+          },
+          {
+            "id": "m2",
+            "detail": "Can edit",
+            "is_me": false,
+            "roles": [],
+            "removable": false
+          }
+        ]
+      }
+    }
+  ],
+  "stop_sharing": [
+    {
+      "name": "names everyone who loses access, and the link",
+      "me": "juno",
+      "subject": "list",
+      "has_link": true,
+      "members": [
+        {
+          "id": "m1",
+          "user_id": "juno",
+          "name": "Juno",
+          "role": "owner",
+          "accepted": true,
+          "can_invite": false,
+          "is_agent": false
+        },
+        {
+          "id": "m3",
+          "user_id": "max",
+          "name": "Max Kühn",
+          "role": "commenter",
+          "accepted": true,
+          "can_invite": false,
+          "is_agent": false
+        },
+        {
+          "id": "m2",
+          "user_id": "anna",
+          "name": "Anna Berg",
+          "role": "editor",
+          "accepted": true,
+          "can_invite": false,
+          "is_agent": false
+        },
+        {
+          "id": "m5",
+          "user_id": "tom",
+          "name": "Tom",
+          "role": "viewer",
+          "accepted": false,
+          "can_invite": false,
+          "is_agent": false
+        },
+        {
+          "id": "m4",
+          "user_id": "claude",
+          "name": "Claude",
+          "role": "editor",
+          "accepted": true,
+          "can_invite": false,
+          "is_agent": true,
+          "agent_owner_id": "juno",
+          "agent_owner_name": "Juno Y"
+        }
+      ],
+      "message": "Anna Berg, Max Kühn, Claude and Tom lose access, and the invite link stops working. What they added stays in the list."
+    },
+    {
+      "name": "one person, no link, a folder",
+      "me": "juno",
+      "subject": "folder",
+      "members": [
+        {
+          "id": "m1",
+          "user_id": "juno",
+          "name": "Juno",
+          "role": "owner",
+          "accepted": true,
+          "can_invite": false,
+          "is_agent": false
+        },
+        {
+          "id": "m3",
+          "user_id": "max",
+          "name": "Max Kühn",
+          "role": "commenter",
+          "accepted": true,
+          "can_invite": false,
+          "is_agent": false
+        }
+      ],
+      "message": "Max Kühn loses access. What they added stays in its lists."
+    },
+    {
+      "name": "only a link",
+      "me": "juno",
+      "subject": "list",
+      "has_link": true,
+      "members": [
+        {
+          "id": "m1",
+          "user_id": "juno",
+          "name": "Juno",
+          "role": "owner",
+          "accepted": true,
+          "can_invite": false,
+          "is_agent": false
+        }
+      ],
+      "message": "The invite link stops working. What they added stays in the list."
+    },
+    {
+      "name": "many people",
+      "me": "juno",
+      "subject": "list",
+      "members": [
+        {
+          "id": "m1",
+          "user_id": "juno",
+          "name": "Juno",
+          "role": "owner",
+          "accepted": true,
+          "can_invite": false,
+          "is_agent": false
+        },
+        {
+          "id": "m3",
+          "user_id": "max",
+          "name": "Max Kühn",
+          "role": "commenter",
+          "accepted": true,
+          "can_invite": false,
+          "is_agent": false
+        },
+        {
+          "id": "m2",
+          "user_id": "anna",
+          "name": "Anna Berg",
+          "role": "editor",
+          "accepted": true,
+          "can_invite": false,
+          "is_agent": false
+        },
+        {
+          "id": "m5",
+          "user_id": "tom",
+          "name": "Tom",
+          "role": "viewer",
+          "accepted": false,
+          "can_invite": false,
+          "is_agent": false
+        },
+        {
+          "id": "m4",
+          "user_id": "claude",
+          "name": "Claude",
+          "role": "editor",
+          "accepted": true,
+          "can_invite": false,
+          "is_agent": true,
+          "agent_owner_id": "juno",
+          "agent_owner_name": "Juno Y"
+        },
+        {
+          "id": "m6",
+          "user_id": "ada",
+          "name": "Ada",
+          "role": "admin",
+          "accepted": true,
+          "can_invite": false,
+          "is_agent": false
+        },
+        {
+          "id": "m7",
+          "user_id": "bo",
+          "name": "Bo",
+          "role": "admin",
+          "accepted": true,
+          "can_invite": false,
+          "is_agent": false
+        }
+      ],
+      "message": "Ada, Anna Berg, Bo and 3 others lose access. What they added stays in the list."
+    }
+  ]
+}

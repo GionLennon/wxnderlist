@@ -1,0 +1,179 @@
+#!/bin/bash
+# Runs your own Wxnderlist server with Docker (docs/self-hosting.md).
+#
+#   bin/self-host setup                  set it up, or change its address or ports
+#   bin/self-host status                 is it working, its address, and how to connect the apps
+#   bin/self-host people [words]         who's on this server (with these words in their name or email)
+#   bin/self-host add <email>            add a person, and make a link that signs them in
+#   bin/self-host sign-in-link <email>   make a new link for someone
+#   bin/self-host admin <email>          let someone manage people
+#   bin/self-host member <email>         stop letting them
+#   bin/self-host remove <email>         delete someone's account
+#   bin/self-host https <way>            reach it over https: tailscale, funnel or cloudflare (or off)
+#   bin/self-host backup [folder]        save everything in a new folder there (./backups)
+#   bin/self-host restore <backup>       put a backup on a machine that has no Wxnderlist yet
+#   bin/self-host stop                   stop the server, so nothing changes any more (before moving it)
+#   bin/self-host start                  start it again
+#   bin/self-host update                 back up, get the newest version and start it
+#   bin/self-host test-email <email>     send a test email
+#   bin/self-host test-push <email>      send a test notification to that person's devices
+#
+# Options for setup, https and restore. Each answers a question:
+#   --address <name or IP>               what people use to reach this machine
+#   --storage-address <name>             the address for files (Cloudflare only)
+#   --port <number>                      the server's port on this machine (4000)
+#   --storage-port <number>              the port for files on this machine (9000)
+#   --https <way>                        the same ways as bin/self-host https (setup only)
+#   --email <email>                      your email, to make you the server's admin (setup only)
+#   --yes                                take the suggested answers, and go ahead without asking
+# Options for add:
+#   --name <name>                        their name
+#   --admin                              they can manage people
+# Options for backup:
+#   --keep <number>                      then delete the oldest backups in the folder beyond this many
+#   --nightly                            also make one every night at 3:00, and keep 14 (or --keep)
+#
+# It installs nothing. It shows the commands that change something as it runs them. It makes
+# the passwords and keys itself, writes them to .env and never shows them.
+
+set -uo pipefail
+umask 077
+started_in=$PWD
+PATH=$PATH:/usr/local/bin:/opt/homebrew/bin # cron's is shorter
+cd "$(dirname "$0")/.." || exit 1
+for part in common settings people https status backup restore messages; do . "bin/self-host.d/$part.sh" || exit 1; done
+
+usage() { sed -n '2,/^$/s/^# \{0,1\}//p' bin/self-host; }
+
+setup() {
+  not_half_restored
+  not_stopped
+  if has_data && { [ -z "$(setting POSTGRES_PASSWORD)" ] || [ -z "$(setting STORAGE_SECRET_ACCESS_KEY)" ]; }; then
+    die "This machine already has Wxnderlist's data, but .env with its passwords is missing." \
+      "Put that .env back in $PWD. Every backup has a copy too, in the file named env."
+  fi
+  local old_url
+  old_url=$(public_url)
+  ask_settings .env
+  if [ -z "$email" ] && interactive; then
+    read -r -p "Your email address, to make you this server's admin (press Return to skip): " email
+  fi
+  write_settings
+  say "The settings are in $PWD/.env. It holds passwords, so keep it private." \
+    "Building and starting the server. The first time takes about 10 minutes, and shows what it's doing."
+  [ -z "$email" ] || say "Your sign-in link comes at the end."
+  build
+  start
+  if [ -n "$email" ]; then
+    say ""
+    people add "$email" --admin || die "Couldn't make you an admin. Try bin/self-host add $email --admin"
+  fi
+  say ""
+  say_moved "$old_url"
+  wait_for_https
+  status
+}
+
+update() {
+  need_setup
+  not_stopped
+  local version
+  version=$(git rev-parse --short HEAD)
+  backup ""
+  run git pull --ff-only || die "Couldn't get the newest version. The server is still running the old one."
+  run_long $compose build || {
+    say "" "The new version couldn't be built. The server is still running the old one."
+    say_go_back "$version"
+    exit 1
+  }
+  run_long $compose up -d --wait || {
+    say "" "The new version didn't start. Its log may say why:" "  $compose logs --tail 50 app"
+    say_go_back "$version"
+    exit 1
+  }
+  say ""
+  status
+}
+
+# After an update that failed. $1 is the version from before.
+say_go_back() {
+  say "Your data is still here. The backup from before the update is $made." \
+    "To go back to the version from before:" \
+    "  git checkout $1" "  bin/self-host setup --yes" \
+    "If that doesn't start either, restore that backup on another machine, with version $1 there too." \
+    "To update again later: git checkout main, then bin/self-host update"
+}
+
+main() {
+  local command=${1:-help} argument=""
+  [ $# = 0 ] || shift
+  address="" way="" storage_address="" port="" storage_port="" email="" name="" admin="" keep="" nightly="" yes="" made="" opened="" restoring="" settings_file=.env
+  while [ $# -gt 0 ]; do
+    case $1 in
+      --yes) yes=1; shift; continue ;;
+      --admin) admin=1; shift; continue ;;
+      --nightly) nightly=1; shift; continue ;;
+      --help | -h) usage; exit ;;
+      --address | --https | --storage-address | --port | --storage-port | --email | --name | --keep) [ -n "${2:-}" ] || die "$1 needs a value." ;;
+    esac
+    case $1 in
+      --address) address=$2 ;;
+      --https) way=$2 ;;
+      --storage-address) storage_address=$2 ;;
+      --port) port=$2 ;;
+      --storage-port) storage_port=$2 ;;
+      --email) email=$2 ;;
+      --name) name=$2 ;;
+      --keep) keep=$2 ;;
+      -*) die "There's no option $1. Run bin/self-host help." ;;
+      *) [ -z "$argument" ] || die "There's one word too many: $1"; argument=$1; shift; continue ;;
+    esac
+    shift 2
+  done
+
+  case $command in
+    help | --help | -h) usage; exit ;;
+    setup | status | update | stop | start) [ -z "$argument" ] || die "There's one word too many: $argument" ;;
+    people) ;;
+    sign-in-link | add | admin | member | remove | test-email | test-push)
+      case $argument in ?*@?*) ;; *) die "Say whose email address: bin/self-host $command ann@example.com" ;; esac ;;
+    https) [ -n "$argument" ] || die "Say which way: bin/self-host https tailscale, funnel, cloudflare or off"; way=$argument ;;
+    restore) [ -n "$argument" ] || die "Say which backup: bin/self-host restore backups/<name>" ;;
+    backup) case $keep in *[!0-9]* | 0*) die "--keep needs a number, 1 or more." ;; esac ;;
+    *) die "There's no command $command. Run bin/self-host help." ;;
+  esac
+  case $way in "" | off | tailscale | funnel | cloudflare) ;; *) die "There's no way called $way. Use tailscale, funnel, cloudflare or off." ;; esac
+  # A folder is named from where the command was typed.
+  case $command:$argument in
+    backup:[!/]* | restore:[!/]*) argument=$started_in/$argument ;;
+  esac
+
+  local tool
+  for tool in openssl curl; do
+    command -v $tool >/dev/null || die "$tool isn't installed. Install it, then run this again:" "  sudo apt install -y $tool"
+  done
+  if [ "$(id -u)" = 0 ] && [ -n "${SUDO_USER:-}" ]; then
+    die "Run this without sudo. It uses sudo itself where it's needed."
+  fi
+  find_docker
+  case $command in people | add | admin | member | remove) need_setup ;; esac
+  case $command in
+    setup) setup ;;
+    status) status ;;
+    sign-in-link) sign_in_link "$argument" ;;
+    people) people list "$argument" ;;
+    add) add_person "$argument" ;;
+    admin | member) people "$command" "$argument" ;;
+    remove) remove_person "$argument" ;;
+    https) change_https ;;
+    backup) backup "$argument" ;;
+    restore) restore "$argument" ;;
+    update) update ;;
+    stop) stop_server ;;
+    start) start_server ;;
+    test-email) test_email "$argument" ;;
+    test-push) test_push "$argument" ;;
+  esac
+}
+
+main "$@"; exit

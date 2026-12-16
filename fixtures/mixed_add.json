@@ -1,0 +1,186 @@
+{
+  "description": "Smart add in a mixed list. \"page:\" or \"/page\" (then a space, a colon, a new line or nothing) at the start, any case, makes a page item (kind page): all of the rest is its title, unless a \";\" or a new line splits it, and then what's after it is its page's text (each trimmed; nothing before the split: the text after is the title). Text on several lines is a page item too, split at its first new line. Nothing is cut or guessed: a long title stays whole. A URL at the start or end becomes a link titled by the words beside it, or by its host (one in the middle of a sentence stays in a to-do); a standalone \"!\" at the start or end stars it; anything else, however long, is a to-do read by quick add (fixtures/quick_add.json, same now and zone); a \";\" in a to-do is just a \";\". Missing fields mean nil / false. Swift (WxCore MixedAdd) and Elixir (Wx.MixedAdd) must pass the same cases.",
+  "now": "2026-11-26T12:00:00Z",
+  "time_zone": "UTC",
+  "cases": [
+    {
+      "input": "Buy milk",
+      "kind": "todo",
+      "title": "Buy milk"
+    },
+    {
+      "input": "Buy milk tomorrow",
+      "kind": "todo",
+      "title": "Buy milk",
+      "due_date": "2026-11-27"
+    },
+    {
+      "input": "! Call the tiler",
+      "kind": "todo",
+      "title": "Call the tiler",
+      "starred": true
+    },
+    {
+      "input": "Call the tiler !",
+      "kind": "todo",
+      "title": "Call the tiler",
+      "starred": true
+    },
+    {
+      "input": "https://example.com/tiles/grey-hex",
+      "kind": "link",
+      "title": "example.com",
+      "url": "https://example.com/tiles/grey-hex"
+    },
+    {
+      "input": "Grout colours https://www.example.org/grout?ref=1",
+      "kind": "link",
+      "title": "Grout colours",
+      "url": "https://www.example.org/grout?ref=1"
+    },
+    {
+      "input": "! https://example.com",
+      "kind": "link",
+      "title": "example.com",
+      "url": "https://example.com",
+      "starred": true
+    },
+    {
+      "input": "http://tiles.example.net/",
+      "kind": "link",
+      "title": "tiles.example.net",
+      "url": "http://tiles.example.net/"
+    },
+    {
+      "input": "Ask Anna whether the island needs a second power outlet, and whether the plumber can come on Thursday",
+      "kind": "todo",
+      "title": "Ask Anna whether the island needs a second power outlet, and whether the plumber can come",
+      "due_date": "2026-11-26"
+    },
+    {
+      "input": "Read this later, it explains why https://example.com/a is better than the other option we saw last week",
+      "kind": "todo",
+      "title": "Read this later, it explains why https://example.com/a is better than the other option we saw last week"
+    },
+    {
+      "input": "https://example.com/grout is the one",
+      "kind": "link",
+      "title": "is the one",
+      "url": "https://example.com/grout"
+    },
+    {
+      "input": "Check https://example.com/grout today",
+      "kind": "todo",
+      "title": "Check https://example.com/grout",
+      "due_date": "2026-11-26"
+    },
+    {
+      "input": "   ",
+      "kind": "todo",
+      "title": ""
+    },
+    {
+      "input": "Measurements\nWall: 3.2 m\nFloor: 4.1 m",
+      "kind": "page",
+      "title": "Measurements",
+      "page": "Wall: 3.2 m\nFloor: 4.1 m"
+    },
+    {
+      "input": "Measurements of the long wall in the back room that we measured twice yesterday afternoon\nWall: 3.2 m",
+      "kind": "page",
+      "title": "Measurements of the long wall in the back room that we measured twice yesterday afternoon",
+      "page": "Wall: 3.2 m"
+    },
+    {
+      "input": "page: Ideas for the garden",
+      "kind": "page",
+      "title": "Ideas for the garden"
+    },
+    {
+      "input": "page: Trip ideas; Socks and a hat",
+      "kind": "page",
+      "title": "Trip ideas",
+      "page": "Socks and a hat"
+    },
+    {
+      "input": "page: Trip ideas; socks; a hat",
+      "kind": "page",
+      "title": "Trip ideas",
+      "page": "socks; a hat"
+    },
+    {
+      "input": "page: Trip ideas;",
+      "kind": "page",
+      "title": "Trip ideas"
+    },
+    {
+      "input": "page: ; Socks and a hat",
+      "kind": "page",
+      "title": "Socks and a hat"
+    },
+    {
+      "input": "page: Ask Anna whether the island needs a second power outlet, and whether the plumber can come on Thursday",
+      "kind": "page",
+      "title": "Ask Anna whether the island needs a second power outlet, and whether the plumber can come on Thursday"
+    },
+    {
+      "input": "Page: Packing list\nsocks\nhat",
+      "kind": "page",
+      "title": "Packing list",
+      "page": "socks\nhat"
+    },
+    {
+      "input": "PAGE:Call the tiler tomorrow",
+      "kind": "page",
+      "title": "Call the tiler tomorrow"
+    },
+    {
+      "input": "page: https://example.com/tiles",
+      "kind": "page",
+      "title": "https://example.com/tiles"
+    },
+    {
+      "input": "/page Ideas for the garden",
+      "kind": "page",
+      "title": "Ideas for the garden"
+    },
+    {
+      "input": "/PAGE: Packing list; socks and a hat",
+      "kind": "page",
+      "title": "Packing list",
+      "page": "socks and a hat"
+    },
+    {
+      "input": "/page\nPacking list\nsocks",
+      "kind": "page",
+      "title": "Packing list",
+      "page": "socks"
+    },
+    {
+      "input": "/pages for Anna",
+      "kind": "todo",
+      "title": "/pages for Anna"
+    },
+    {
+      "input": "/page",
+      "kind": "todo",
+      "title": "/page"
+    },
+    {
+      "input": "! page: Big idea",
+      "kind": "page",
+      "title": "Big idea",
+      "starred": true
+    },
+    {
+      "input": "Call the tiler; ask about grout",
+      "kind": "todo",
+      "title": "Call the tiler; ask about grout"
+    },
+    {
+      "input": "note: Ideas for the garden",
+      "kind": "todo",
+      "title": "note: Ideas for the garden"
+    }
+  ]
+}

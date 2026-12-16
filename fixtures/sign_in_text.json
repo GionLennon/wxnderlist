@@ -1,0 +1,20 @@
+{
+  "_doc": "The sign-in screens' words, the same on every client (WxCore's SignInText, core/Tests/WxCoreTests/SignInTextTests.swift; the web's Wx.SignInText, which reads this file). The apps' sign-in is for our server; 'other_server' shows one field for another one's address, and 'use_ours' takes it away again (sign_in_server.json). The web is its own server, so it has no choice to make.",
+  "texts": {
+    "tagline": "To-do lists for you and the people you share them with. Free, and run by volunteers.",
+    "email_button": "Email Me a Code",
+    "code_button": "Sign In",
+    "apple_button": "Sign in with Apple",
+    "new_here": "New here? Signing in creates your account.",
+    "ask_to_be_added": "No account? Ask whoever runs this server to add you.",
+    "other_server": "Use another server…",
+    "use_ours": "Use Wxnderlist",
+    "server_example": "wx.example.com",
+    "server_missing": "Type your server's address first, like wx.example.com.",
+    "not_a_server": "That isn't a server's address. Type one like wx.example.com.",
+    "nothing_answered": "Nothing answered at %@. Check the address, and that the server is on.",
+    "without_https": "If it has no https, type http:// in front of the address.",
+    "no_email": "This server doesn't send email. The easiest way in is to open a sign-in link here: from whoever runs the server, or from a device you're signed in on (Settings ▸ Devices & Security ▸ Add a Device).",
+    "or_code": "Or type your email and the code from that device."
+  }
+}

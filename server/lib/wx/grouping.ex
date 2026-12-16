@@ -1,0 +1,167 @@
+defmodule Wx.Grouping do
+  @moduledoc """
+  Group by (WxCore's Grouping, for the web): the pill pinned at the right end of a list's
+  pills, and the sections it makes, drawn like the smart lists grouped by list. The cases
+  are in fixtures/grouping.json, which WxCore passes too.
+
+    * "none": no headings (the list as it is).
+    * "list": by list, in the order given by `list_rank` (smart lists only).
+    * "tag": under every tag a to-do has (the to-do in each of those sections), tags A to Z,
+      then "No tag". An id is unique within a section, not across them.
+    * "date": Overdue, Today, Tomorrow, Later, No date (on the person's day).
+    * "added" ("Date added"): by the day it was made, newest first, the Finder way: Today,
+      Yesterday, Previous 7 days, Previous 30 days, each earlier month of this year by name,
+      then earlier years (on the person's day).
+    * "person": by who it's assigned to (people and agents, by name), then "Unassigned".
+    * "agent": to-dos assigned to agents, by agent, then "No agent".
+    * "status" ("Agent status"): agents' to-dos by where the agent is with them (Working,
+      Queued, Quiet), then "No agent" for the rest. The Agents smart list's standard.
+
+  Rows keep their order within a section; empty sections aren't shown. The choice is the
+  page's for as long as it's open, per list and smart list (session state, like the filter pills).
+  """
+
+  @labels %{"none" => "None", "list" => "List", "tag" => "Tag", "date" => "Date", "added" => "Date added", "person" => "Person", "agent" => "Agent", "status" => "Agent status"}
+
+  def label(by), do: Map.fetch!(@labels, by)
+
+  @doc "The pill: \"Group by\" when nothing's grouped, else what it groups by (\"By date\")."
+  def pill("none"), do: "Group by"
+  def pill(by), do: "By " <> String.downcase(label(by))
+
+  @doc "What a view offers: a list (nil) or a smart list's kind."
+  def choices(nil), do: ~w(none tag date added person agent status)
+  def choices("agents"), do: ~w(status agent list date added person tag none)
+  def choices("completed"), do: []
+  def choices(_smart), do: ~w(none list tag date added person agent status)
+
+  @doc "What a view groups by until something else is picked."
+  def standard(smart) when smart in ["starred", "all", "assigned"], do: "list"
+  def standard("agents"), do: "status"
+  def standard(_smart), do: "none"
+
+  @doc "What's applied: the pick if the view offers it, else its standard."
+  def applied(chosen, smart), do: if(chosen in choices(smart), do: chosen, else: standard(smart))
+
+  @doc """
+  The sections `[{id, title, ids}]` for items (maps with id, title, list, list_title,
+  list_rank, due (a Date or "YYYY-MM-DD"), added (the day it was made, the same), assignee, assignee_name, agent), or nil for none.
+  """
+  def sections(_items, "none", _today), do: nil
+
+  def sections(items, by, today) do
+    today = to_string(today)
+    tomorrow = today |> Date.from_iso8601!() |> Date.add(1) |> Date.to_iso8601()
+
+    items
+    |> Enum.with_index()
+    |> Enum.flat_map(fn {item, i} -> for k <- keys(item, by, today, tomorrow), do: {item, i, k} end)
+    |> Enum.reduce({[], %{}}, fn {item, i, {id, title, rank}}, {order, acc} ->
+      case acc do
+        %{^id => s} -> {order, Map.put(acc, id, %{s | ids: [item.id | s.ids]})}
+        _ -> {[id | order], Map.put(acc, id, %{id: id, title: title, rank: rank, first: i, ids: [item.id]})}
+      end
+    end)
+    |> then(fn {order, acc} -> order |> Enum.reverse() |> Enum.map(&acc[&1]) end)
+    |> Enum.sort_by(&{&1.rank, &1.first})
+    |> Enum.map(&{&1.id, &1.title, Enum.reverse(&1.ids)})
+  end
+
+  # By tag, a section for each tag it has (once each); everything else, one.
+  defp keys(item, "tag", _, _) do
+    case item.title |> Wx.Web.hashtags() |> Enum.uniq() do
+      [] -> [{"tag", "No tag", ["1"]}]
+      tags -> for tag <- tags, do: {"tag:" <> tag, "#" <> tag, ["0", tag]}
+    end
+  end
+
+  defp keys(item, by, today, tomorrow), do: [key(item, by, today, tomorrow)]
+
+  defp key(item, "list", _, _), do: {"list:#{item.list}", item.list_title, [String.pad_leading(Integer.to_string(item.list_rank), 8, "0")]}
+
+
+  defp key(item, "date", today, tomorrow) do
+    case item.due && to_string(item.due) do
+      nil -> {"date:none", "No date", ["4"]}
+      due when due < today -> {"date:overdue", "Overdue", ["0"]}
+      ^today -> {"date:today", "Today", ["1"]}
+      ^tomorrow -> {"date:tomorrow", "Tomorrow", ["2"]}
+      _ -> {"date:later", "Later", ["3"]}
+    end
+  end
+
+  @months ~w(January February March April May June July August September October November December)
+
+  # Today (or later, a clock ahead), Yesterday, Previous 7 days (2 to 7 days ago), Previous 30
+  # days (8 to 30), a month of this year, an earlier year.
+  defp key(item, "added", today, _) do
+    case Map.get(item, :added) && to_string(item.added) do
+      nil -> {"added:none", "No date", ["6"]}
+      day -> added(Date.from_iso8601!(day), Date.from_iso8601!(today))
+    end
+  end
+
+  defp key(%{assignee: nil}, "person", _, _), do: {"person", "Unassigned", ["1"]}
+  defp key(item, "person", _, _), do: {"person:" <> item.assignee, item.assignee_name || "", ["0", String.downcase(item.assignee_name || ""), item.assignee]}
+
+  defp key(%{agent: true, assignee: who} = item, "agent", _, _) when is_binary(who),
+    do: {"agent:" <> who, item.assignee_name || "", ["0", String.downcase(item.assignee_name || ""), who]}
+
+  defp key(_item, "agent", _, _), do: {"agent", "No agent", ["1"]}
+
+  defp key(item, "status", _, _) do
+    case Map.get(item, :status) do
+      "working" -> {"status:working", "Working", ["0"]}
+      "queued" -> {"status:queued", "Queued", ["1"]}
+      "quiet" -> {"status:quiet", "Quiet", ["2"]}
+      _ -> {"status", "No agent", ["3"]}
+    end
+  end
+
+  defp added(day, today) do
+    ago = Date.diff(today, day)
+
+    cond do
+      ago <= 0 -> {"added:today", "Today", ["0"]}
+      ago == 1 -> {"added:yesterday", "Yesterday", ["1"]}
+      ago <= 7 -> {"added:7", "Previous 7 days", ["2"]}
+      ago <= 30 -> {"added:30", "Previous 30 days", ["3"]}
+      day.year == today.year -> {"added:" <> String.slice(Date.to_iso8601(day), 0, 7), Enum.at(@months, day.month - 1), ["4", pad(12 - day.month, 2)]}
+      true -> {"added:#{day.year}", "#{day.year}", ["5", pad(9999 - day.year, 4)]}
+    end
+  end
+
+  defp pad(n, width), do: n |> Integer.to_string() |> String.pad_leading(width, "0")
+
+  @quiet_after 24 * 60 * 60
+
+  @doc """
+  An agent's to-do's section: "queued", "working", or "quiet" when it's working with nothing
+  from the agent for a day (`last`: its last comment, link or subtask, or when it was assigned).
+  """
+  def section("queued", _last, _now), do: "queued"
+  def section("working", nil, _now), do: "working"
+  def section("working", last, now), do: if(DateTime.diff(now, last, :second) >= @quiet_after, do: "quiet", else: "working")
+
+  @doc """
+  The web's items for to-dos: the lists in the order the web groups them by list (Wx.Web.grouped_by_list),
+  people and agents by name (a heading draws whose agent it is after it, dimmer: Wx.MemberName).
+  """
+  def items(tasks, lists, users, sections \\ %{}, offset \\ 0) do
+    rank = lists |> Enum.sort_by(&{not &1.is_inbox, String.downcase(&1.title)}) |> Enum.with_index() |> Map.new(fn {l, i} -> {l.id, {i, l}} end)
+
+    Enum.map(tasks, fn t ->
+      {r, list} = Map.get(rank, t.list_id, {99_999_999, nil})
+      who = t.assignee_id && users[t.assignee_id]
+
+      %{id: t.id, title: t.title, list: t.list_id, list_title: list && if(list.is_inbox, do: "Inbox", else: list.title), list_rank: r,
+        due: t.due_date, added: added_day(t, offset), assignee: t.assignee_id, assignee_name: who && name(who, users), agent: who != nil and who.kind == "agent", status: sections[t.id]}
+    end)
+  end
+
+  # The day it was made, on the person's day (`offset`: seconds east of UTC, as the page has it).
+  defp added_day(%{created_at: %DateTime{} = at}, offset), do: at |> DateTime.add(offset) |> DateTime.to_date()
+  defp added_day(_task, _offset), do: nil
+
+  defp name(user, _users), do: String.trim(user.name || "")
+end

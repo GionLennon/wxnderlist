@@ -1,0 +1,12 @@
+#!/bin/sh
+# The people on a self-hosted server (docs/self-hosting.md, People):
+#   docker compose exec app /app/people list
+#   docker compose exec app /app/people add ann@example.com --name "Ann Avery" --admin
+# Fails (exit status 1) when it couldn't do what was asked.
+set -e
+# What was typed goes in as data (base64), never as code.
+args=""
+for word in "$@"; do args="$args${args:+,}Base.decode64!(\"$(printf %s "$word" | base64 | tr -d '\n')\")"; done
+said=$(/app/bin/wxnderlist rpc "IO.puts(\"\nresult: #{Wx.Release.people([$args])}\")")
+printf '%s\n' "$said" | sed '$d' | sed '$d'
+[ "$(printf '%s\n' "$said" | tail -n 1)" = "result: ok" ]

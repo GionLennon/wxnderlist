@@ -1,0 +1,46 @@
+{
+  "oauth": {"network": {"seconds": 60, "max": 300}},
+  "oauth_token": {"network": {"seconds": 60, "max": 3000}},
+  "agent_sign_in": {"network": {"seconds": 3600, "max": 100}},
+  "agent_sign_in_code": {"person": {"seconds": 3600, "max": 100}},
+  "invitation": {
+    "person": {"seconds": 3600, "max": 50},
+    "network": {"seconds": 3600, "max": 200}
+  },
+  "invite_link": {
+    "person": {"seconds": 3600, "max": 100},
+    "network": {"seconds": 3600, "max": 300}
+  },
+  "invite_link_join": {
+    "person": {"seconds": 3600, "max": 100},
+    "network": {"seconds": 3600, "max": 300}
+  },
+  "report": {
+    "person": {"seconds": 3600, "max": 20},
+    "network": {"seconds": 3600, "max": 60}
+  },
+  "diagnostic": {
+    "person": {"seconds": 3600, "max": 5},
+    "network": {"seconds": 3600, "max": 30}
+  },
+  "comment": {
+    "person": {"seconds": 3600, "max": 300},
+    "network": {"seconds": 3600, "max": 1000}
+  },
+  "task": {
+    "person": {"seconds": 3600, "max": 2000},
+    "network": {"seconds": 3600, "max": 5000}
+  },
+  "upload_bytes": {
+    "person": {"seconds": 86400, "max": 5000000000},
+    "network": {"seconds": 86400, "max": 20000000000}
+  },
+  "sign_in_code": {"network": {"seconds": 3600, "max": 200}},
+  "device_code": {"person": {"seconds": 3600, "max": 5}},
+  "sign_in_link": {"network": {"seconds": 3600, "max": 100}},
+  "sign_in_email": {
+    "email": {"seconds": 600, "max": 5},
+    "person": {"seconds": 3600, "max": 30},
+    "network": {"seconds": 3600, "max": 30}
+  }
+}

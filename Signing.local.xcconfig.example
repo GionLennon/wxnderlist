@@ -1,0 +1,15 @@
+// Copy to Signing.local.xcconfig (gitignored) and fill in your own values: they
+// override Signing.xcconfig's placeholders. A git worktree links to its main
+// checkout's (bin/link-signing), so one file serves every worktree.
+// Then: make mac (or make ios-device DEVICE="<name>"). See "Your own bundle IDs" in docs/developing.md.
+
+// Your Apple team ID: Xcode ▸ Settings ▸ Accounts, or developer.apple.com ▸ Membership.
+DEVELOPMENT_TEAM = ABCDE12345
+
+// A bundle ID you can register under that team (reverse DNS you control).
+// The extensions become $(WX_BUNDLE_ID).share and $(WX_BUNDLE_ID).widget.
+WX_BUNDLE_ID = com.yourname.wxnderlist
+
+// An app group for that team (must start with "group."); Xcode registers it on the
+// first signed build. Leave it out to get group.<your bundle ID>.
+WX_APP_GROUP = group.com.yourname.wxnderlist

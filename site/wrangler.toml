@@ -1,0 +1,4 @@
+# The landing page at wxnderlist.app (Cloudflare Pages). See README.md.
+name = "wx-site"
+pages_build_output_dir = "public"
+compatibility_date = "2026-12-01"

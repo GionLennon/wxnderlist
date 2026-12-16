@@ -1,0 +1,29 @@
+# Tip jar
+
+A section in Settings for giving money to whoever runs the server. Tipping buys nothing and unlocks nothing. It's off unless the server turns it on.
+
+## Where it shows
+
+| Place | How you pay | Notes |
+|---|---|---|
+| iPhone, Mac | Apple in-app purchase (consumable, "tip" products) | Apple requires its own payments for digital tips in App Store apps. |
+| Web | Stripe Payment Links | Links to Stripe's own checkout page; the server never sees card details. |
+
+It shows when the server says it's on (`GET /tip_jar`). The apps also need the App Store to know the products; in other builds the section says tips aren't available.
+
+## Tiers
+
+Three, the same everywhere (`fixtures/tip_jar.json`): a coffee, a lunch, a big thank-you. Prices are set in App Store Connect and in Stripe. The fixture's US prices only show until the store answers.
+
+App Store product ids are the app's bundle id plus `.tip.<tier>` (for example `<bundle id>.tip.coffee`), read from the built app.
+
+## What the server does
+
+- `GET /tip_jar` (API) and the web Settings page read the same config: whether it's on, and the Stripe link for each tier.
+- After paying on Stripe, the link sends you back to `/app/settings?thanks=1`, which opens Settings ▸ Tip Jar and says thank you. The server stores nothing about tips. Apple and Stripe keep the receipts.
+
+## Turning it on
+
+1. For your own builds of the apps, make three consumable in-app purchases in App Store Connect, with the product ids above.
+2. In Stripe, make three Payment Links, each set to redirect after payment to `https://<server>/app/settings?thanks=1`.
+3. On the server, set `TIP_JAR=on` and the links: `TIP_JAR_STRIPE_COFFEE=https://buy.stripe.com/…` and the same for the other tiers. A tier without a link doesn't show on the web.

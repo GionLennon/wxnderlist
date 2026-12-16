@@ -1,0 +1,414 @@
+import AppKit
+import WxCore
+
+/// A round profile picture, or initials on a colour when there's none.
+final class AvatarView: NSView {
+    /// Clickable (to change it): a pointing hand and a pencil badge under the pointer.
+    var isEditable = false {
+        didSet { needsDisplay = true; window?.invalidateCursorRects(for: self) }
+    }
+    private var hovering = false {
+        didSet { if hovering != oldValue { needsDisplay = true } }
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        if isEditable { addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)) }
+    }
+
+    override func mouseEntered(with event: NSEvent) { hovering = true }
+    override func mouseExited(with event: NSEvent) { hovering = false }
+    override func resetCursorRects() { if isEditable { addCursorRect(bounds, cursor: .pointingHand) } }
+
+    /// The pencil badge, drawn over the picture while hovering.
+    func drawEditBadge() {
+        guard isEditable, hovering else { return }
+        let size = max(bounds.width * 0.45, 12)
+        let badge = NSRect(x: bounds.maxX - size, y: bounds.minY, width: size, height: size)
+        NSColor.controlAccentColor.setFill()
+        NSBezierPath(ovalIn: badge).fill()
+        if let pencil = NSImage(systemSymbolName: "pencil", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: size * 0.55, weight: .bold)) {
+            let tinted = pencil.copy() as! NSImage
+            tinted.lockFocus()
+            NSColor.white.set()
+            NSRect(origin: .zero, size: tinted.size).fill(using: .sourceAtop)
+            tinted.unlockFocus()
+            tinted.draw(in: NSRect(x: badge.midX - tinted.size.width / 2, y: badge.midY - tinted.size.height / 2, width: tinted.size.width, height: tinted.size.height))
+        }
+    }
+
+    let model: AppModel
+    var userID: String? { didSet { if userID != oldValue { load() } } }
+    /// The name for the initials when the person isn't in the store (a suggested agent of yours).
+    var fallbackName: String? { didSet { if fallbackName != oldValue { needsDisplay = true } } }
+    /// The initials' size (nil: in step with the picture's).
+    var initialsSize: CGFloat? { didSet { if initialsSize != oldValue { needsDisplay = true } } }
+    private var image: NSImage?
+    /// Whether the picture is drawn (not the initials): for checks.
+    var hasPicture: Bool { image != nil }
+    /// Which picture this shows and whether it has loaded (WxCore's PictureSlot, tested
+    /// there): a reused row can't keep someone else's.
+    private var slot = PictureSlot()
+    private var drawnName: String?
+
+    init(model: AppModel, size: CGFloat) {
+        self.model = model
+        super.init(frame: NSRect(x: 0, y: 0, width: size, height: size))
+        translatesAutoresizingMaskIntoConstraints = false
+        widthAnchor.constraint(equalToConstant: size).isActive = true
+        heightAnchor.constraint(equalToConstant: size).isActive = true
+        NotificationCenter.default.addObserver(self, selector: #selector(reloadIfChanged), name: .storeDidChange, object: model)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// Who this draws: their row here, or one of your own agents not synced here yet (the Assign
+    /// popover and Invite People offer them), still drawn as the agent it is (AvatarKind).
+    var user: UserRecord? { model.store.avatarUser(userID, ownAgents: (Agents.shared?.agents ?? []).map(\.user)) }
+
+    @objc func reloadIfChanged() {
+        let user = user
+        if user?.avatarKey != slot.key || !slot.loaded || user?.name != drawnName { load() }
+        // An agent's colour or owner can change without its picture: redraw from the store.
+        if user?.isAgent == true { setAccessibilityLabel(agentLabel); needsDisplay = true; updateClock() }
+    }
+
+    // MARK: Agents (WxCore's AgentAvatar): a hexagon in its colour with two eyes, where a person's round picture is.
+
+    /// An agent's status on the to-do this avatar is for (rows): its eyes' shape. Nil elsewhere (still eyes).
+    var agentStatus: AgentWorkStatus? {
+        didSet {
+            guard agentStatus != oldValue else { return }
+            setAccessibilityLabel(agentLabel)
+            needsDisplay = true
+            updateClock()
+        }
+    }
+
+    /// Until when the agent is at work on that to-do now (AgentWorkState): its eyes move till then,
+    /// and are still after (and with none).
+    var agentLiveUntil: Date? {
+        didSet {
+            guard agentLiveUntil != oldValue else { return }
+            needsDisplay = true
+            updateClock()
+        }
+    }
+
+    /// The to-do this avatar is for (rows, the activity panel's agents): with the agent, where
+    /// in their loop its eyes are (AgentAvatar.phase), so faces side by side move out of step.
+    var agentTaskID: String? {
+        didSet { if agentTaskID != oldValue { needsDisplay = true } }
+    }
+
+    /// "Sam's Claude, working" (for VoiceOver and the row's tooltip).
+    var agentLabel: String { model.store.agentFace(for: userID, status: agentStatus)?.label ?? user?.name ?? "?" }
+
+    private var link: CADisplayLink?
+    private var clockStart: CFTimeInterval = 0
+
+    /// The eyes' clock runs only while the agent is at work now (AgentAvatar.moves) and it's on
+    /// screen: in a visible window, not hidden. Each time it starts again, from the loop's beginning;
+    /// it stops by itself at `agentLiveUntil`.
+    func updateClock() {
+        let onScreen = window.map { $0.occlusionState.contains(.visible) && $0.isVisible } == true && !isHiddenOrHasHiddenAncestor
+        let run = onScreen && user?.isAgent == true
+            && AgentAvatar.moves(agentStatus, liveUntil: agentLiveUntil, at: Date(), reducedMotion: Motion.reduced)
+        if run, link == nil {
+            clockStart = CACurrentMediaTime()
+            let link = displayLink(target: self, selector: #selector(tick))
+            link.add(to: .main, forMode: .common)
+            self.link = link
+        } else if !run, let link {
+            link.invalidate()
+            self.link = nil
+            needsDisplay = true
+        }
+    }
+
+    @objc private func tick() {
+        // Its window over: the clock stops and the eyes are drawn still.
+        if !AgentWorkState.isLive(agentLiveUntil, at: Date()) { return updateClock() }
+        needsDisplay = true
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        NotificationCenter.default.removeObserver(self, name: NSWindow.didChangeOcclusionStateNotification, object: nil)
+        if let window { NotificationCenter.default.addObserver(self, selector: #selector(windowVisibilityChanged), name: NSWindow.didChangeOcclusionStateNotification, object: window) }
+        updateClock()
+    }
+
+    @objc private func windowVisibilityChanged() { updateClock() }
+    override func viewDidHide() { super.viewDidHide(); updateClock() }
+    override func viewDidUnhide() { super.viewDidUnhide(); updateClock() }
+
+    func load() {
+        let user = user
+        drawnName = user?.name
+        setAccessibilityLabel(user?.name ?? "?")
+        let needed = slot.show(user?.avatarKey)
+        if !slot.loaded { image = nil }
+        needsDisplay = true
+        guard needed, let user, let key = user.avatarKey else { return }
+        // Already downloaded: drawn in this pass, so a new row (switching lists) never shows the initials first.
+        if let img = AvatarPictures.cached(user), slot.didLoad(key) {
+            image = img
+            return
+        }
+        let engine = model.engine
+        Task {
+            // A failure is asked again on the next change; a picture for someone this no longer shows isn't drawn.
+            if let url = try? await FileCache.shared.avatar(user, engine: engine), let img = AvatarPictures.image(key: key, at: url), slot.didLoad(key) {
+                image = img
+                needsDisplay = true
+            }
+        }
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        NSGraphicsContext.saveGraphicsState()
+        drawPicture()
+        NSGraphicsContext.restoreGraphicsState()
+        drawEditBadge()
+    }
+
+    private func drawPicture() {
+        if let user, user.isAgent {
+            let t = link == nil ? 0 : CACurrentMediaTime() - clockStart
+            // Still unless the clock runs (only while the agent is at work now).
+            let eyes = AgentAvatar.eyes(agentStatus, t: t, reducedMotion: link == nil || Motion.reduced, phase: AgentAvatar.phase(agent: user.id, task: agentTaskID))
+            AgentFaceDrawing.draw(in: bounds, color: AgentColor.of(user), eyes: eyes, dark: model.palette.dark, flipped: isFlipped)
+            return
+        }
+        let path = NSBezierPath(ovalIn: bounds)
+        path.addClip()
+        if let image {
+            image.draw(in: bounds, from: .zero, operation: .sourceOver, fraction: 1)
+            return
+        }
+        let name = user?.name ?? fallbackName ?? "?"
+        // StableHash, not hashValue: the same colour on every launch.
+        let hue = CGFloat(StableHash.hue(name))
+        NSColor(hue: hue, saturation: 0.45, brightness: 0.75, alpha: 1).setFill()
+        path.fill()
+        let initials = Initials.of(name)
+        let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: initialsSize ?? bounds.height * 0.42, weight: .semibold), .foregroundColor: NSColor.white]
+        let size = initials.size(withAttributes: attrs)
+        initials.draw(at: NSPoint(x: (bounds.width - size.width) / 2, y: (bounds.height - size.height) / 2), withAttributes: attrs)
+    }
+}
+
+/// Profile pictures already decoded, by storage key (a new picture has a new key, so none goes stale),
+/// so an avatar can draw a downloaded picture at once instead of after a trip through FileCache.
+enum AvatarPictures {
+    private static let decoded: NSCache<NSString, NSImage> = {
+        let cache = NSCache<NSString, NSImage>()
+        cache.countLimit = 500
+        return cache
+    }()
+
+    /// The picture for `key` from the file at `url`, decoded once.
+    static func image(key: String, at url: URL) -> NSImage? {
+        if let image = decoded.object(forKey: key as NSString) { return image }
+        guard let image = NSImage(contentsOf: url) else { return nil }
+        decoded.setObject(image, forKey: key as NSString)
+        return image
+    }
+
+    /// Someone's picture if it's already on this Mac (in memory or in `files`), without waiting: nil when it
+    /// still has to be downloaded.
+    static func cached(_ user: UserRecord, files: FileCache = .shared) -> NSImage? {
+        guard let key = user.avatarKey else { return nil }
+        if let image = decoded.object(forKey: key as NSString) { return image }
+        return files.cachedAvatar(user).flatMap { image(key: key, at: $0) }
+    }
+}
+
+/// Draws an agent's face (WxCore's AgentAvatar) into a square: the hexagon in
+/// its colour and the two eyes, scaled from the 20-unit grid.
+enum AgentFaceDrawing {
+    /// Segments (WxCore's AgentAvatar) as a path, moved by dx, dy.
+    static func path(_ segments: [AgentAvatar.Segment], dx: CGFloat = 0, dy: CGFloat = 0) -> CGPath {
+        let path = CGMutablePath()
+        func p(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: x + dx, y: y + dy) }
+        for segment in segments {
+            switch segment {
+            case let .move(x, y): path.move(to: p(x, y))
+            case let .line(x, y): path.addLine(to: p(x, y))
+            case let .quad(cx, cy, x, y): path.addQuadCurve(to: p(x, y), control: p(cx, cy))
+            case .close: path.closeSubpath()
+            }
+        }
+        return path
+    }
+
+    static func hexagon(in rect: NSRect, flipped: Bool) -> CGPath {
+        let path = CGMutablePath()
+        let s = min(rect.width, rect.height) / 20
+        let ox = rect.midX - 10 * s, oy = rect.midY - 10 * s
+        // The grid's y is down; AppKit's is up unless the view is flipped.
+        func p(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: ox + x * s, y: flipped ? oy + y * s : oy + (20 - y) * s) }
+        for segment in AgentAvatar.hexagon {
+            switch segment {
+            case let .move(x, y): path.move(to: p(x, y))
+            case let .line(x, y): path.addLine(to: p(x, y))
+            case let .quad(cx, cy, x, y): path.addQuadCurve(to: p(x, y), control: p(cx, cy))
+            case .close: path.closeSubpath()
+            }
+        }
+        return path
+    }
+
+    static func eyeRect(_ eye: AgentAvatar.Eye, in rect: NSRect, flipped: Bool) -> NSRect {
+        let s = min(rect.width, rect.height) / 20
+        let r = eye.rect
+        let ox = rect.midX - 10 * s, oy = rect.midY - 10 * s
+        let y = flipped ? r.y : 20 - r.y - r.height
+        return NSRect(x: ox + r.x * s, y: oy + y * s, width: r.width * s, height: r.height * s)
+    }
+
+    static func draw(in rect: NSRect, color: AgentColor, eyes: [AgentAvatar.Eye], dark: Bool, flipped: Bool) {
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        let s = min(rect.width, rect.height) / 20
+        context.addPath(hexagon(in: rect, flipped: flipped))
+        context.setFillColor(Palette.color(color.hex(dark: dark)).cgColor)
+        context.fillPath()
+        context.setFillColor(Palette.color(AgentColor.eyesHex(dark: dark)).cgColor)
+        for eye in eyes {
+            context.addPath(CGPath(roundedRect: eyeRect(eye, in: rect, flipped: flipped), cornerWidth: eye.radius * s, cornerHeight: eye.radius * s, transform: nil))
+            context.fillPath()
+        }
+    }
+
+    /// The face as an image (menus, the Settings sidebar): eyes still.
+    static func image(_ color: AgentColor, size: CGFloat, dark: Bool, eyes: Bool = true) -> NSImage {
+        NSImage(size: NSSize(width: size, height: size), flipped: false) { rect in
+            draw(in: rect, color: color, eyes: eyes ? AgentAvatar.stillEyes(nil) : [], dark: dark, flipped: false)
+            return true
+        }
+    }
+}
+
+extension AppModel {
+    /// Lets you pick a new profile picture.
+    func chooseAvatar(in window: NSWindow?) {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image]
+        let pick = { [weak self] in
+            guard let self, let url = panel.url else { return }
+            let type = url.pathExtension.lowercased() == "png" ? "image/png" : "image/jpeg"
+            let path = url.path
+            perform { try await $0.setAvatar(imageAt: path, contentType: type) }
+        }
+        if let window { panel.beginSheetModal(for: window) { if $0 == .OK { pick() } } } else if panel.runModal() == .OK { pick() }
+    }
+}
+
+extension Notification.Name {
+    /// userInfo: "message" (String), "undo" (Bool: offer Undo).
+    static let showToast = Notification.Name("WxShowToast")
+    /// userInfo: "query" (String).
+    static let searchFor = Notification.Name("WxSearchFor")
+}
+
+/// A short message at the bottom of the list, with Undo when it makes sense
+/// ("Deleted “Milk” — Undo"). Goes away after a few seconds.
+final class ToastView: NSVisualEffectView {
+    let label = NSTextField(labelWithString: "")
+    let undoButton = NSButton(title: String(localized: "Undo"), target: nil, action: #selector(UndoActions.undoFromToast(_:)))
+    private var hideWork: DispatchWorkItem?
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        material = .hudWindow
+        blendingMode = .withinWindow
+        state = .active
+        wantsLayer = true
+        layer?.cornerRadius = 10
+        isHidden = true
+        label.textColor = .labelColor
+        undoButton.bezelStyle = .inline
+        let stack = NSStackView(views: [label, undoButton])
+        stack.edgeInsets = NSEdgeInsets(top: 8, left: 14, bottom: 8, right: 10)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: topAnchor), stack.bottomAnchor.constraint(equalTo: bottomAnchor),
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor), stack.trailingAnchor.constraint(equalTo: trailingAnchor),
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    func show(_ message: String, undo: Bool) {
+        label.stringValue = message
+        undoButton.isHidden = !undo
+        if isHidden {
+            alphaValue = 0
+            isHidden = false
+            Motion.animate(Motion.quick) { self.animator().alphaValue = 1 }
+            if !Motion.reduced, let layer {
+                let rise = CABasicAnimation(keyPath: "transform.translation.y")
+                rise.fromValue = -12
+                rise.toValue = 0
+                rise.duration = Motion.standard
+                rise.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                layer.add(rise, forKey: "rise")
+            }
+        } else {
+            alphaValue = 1
+        }
+        hideWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            NSAnimationContext.runAnimationGroup { $0.duration = 0.3; self?.animator().alphaValue = 0 } completionHandler: { self?.isHidden = true }
+        }
+        hideWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6, execute: work)
+    }
+
+    func dismiss() {
+        hideWork?.cancel()
+        Motion.animate(Motion.quick) { self.animator().alphaValue = 0 } completion: { self.isHidden = true }
+    }
+}
+
+@objc protocol UndoActions {
+    func undoFromToast(_ sender: Any?)
+}
+
+enum Hashtags {
+    static let pattern = try! NSRegularExpression(pattern: "(?:^|\\s)(#[\\p{L}\\p{N}_-]+)")
+
+    /// The #tags in a string, as ranges.
+    static func ranges(in string: String) -> [NSRange] {
+        pattern.matches(in: string, range: NSRange(location: 0, length: (string as NSString).length)).map { $0.range(at: 1) }
+    }
+
+    /// Colours #tags in a title (the theme's primary colour; links look like links).
+    static func highlight(_ string: NSMutableAttributedString, color: NSColor = .controlAccentColor) {
+        for r in ranges(in: string.string) { string.addAttribute(.foregroundColor, value: color, range: r) }
+    }
+
+    /// Where each #tag is drawn in a label, in the label's superview's coordinates.
+    static func rects(in label: NSTextField) -> [(tag: String, rect: NSRect)] {
+        let text = label.attributedStringValue
+        guard text.length > 0 else { return [] }
+        let storage = NSTextStorage(attributedString: text)
+        let layout = NSLayoutManager()
+        let container = NSTextContainer(size: NSSize(width: max(label.bounds.width, 1), height: .greatestFiniteMagnitude))
+        container.lineFragmentPadding = 2
+        layout.addTextContainer(container)
+        storage.addLayoutManager(layout)
+        layout.ensureLayout(for: container)
+        let used = layout.usedRect(for: container)
+        let yOffset = (label.bounds.height - used.height) / 2
+        return ranges(in: text.string).map { r in
+            let glyphs = layout.glyphRange(forCharacterRange: r, actualCharacterRange: nil)
+            var rect = layout.boundingRect(forGlyphRange: glyphs, in: container)
+            rect.origin.y = label.isFlipped ? rect.origin.y + yOffset : label.bounds.height - rect.maxY - yOffset
+            return ((text.string as NSString).substring(with: r), label.convert(rect, to: label.superview))
+        }
+    }
+}

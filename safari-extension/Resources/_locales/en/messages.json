@@ -1,0 +1,5 @@
+{
+  "extension_name": { "message": "Wxnderlist" },
+  "extension_description": { "message": "Add the page you're on to Wxnderlist: a to-do with the page's link and your selection." },
+  "action_title": { "message": "Add to Wxnderlist" }
+}

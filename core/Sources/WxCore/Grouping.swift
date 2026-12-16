@@ -1,0 +1,303 @@
+import Foundation
+
+/// Group by: the list menu's Group By (the web's pill at the right end of a list's pills), and the sections it makes,
+/// drawn like the smart lists grouped by list (a heading, then its rows). One rule for every
+/// client: `fixtures/grouping.json`, which the web's `Wx.Grouping` passes too.
+///
+///   * ungrouped ("none"): no headings (the list as it is).
+///   * list: by list, lists in sidebar order (smart lists only).
+///   * tag: under every tag a to-do has (as written; the to-do in each of their sections),
+///     tags A to Z, then "No tag".
+///   * date: Overdue, Today, Tomorrow, Later, No date (the smart lists' days, on the person's day).
+///   * added ("Date added"): by the day it was made, newest first, the Finder way: Today,
+///     Yesterday, Previous 7 days, Previous 30 days, each earlier month of this year by name,
+///     then earlier years (on the person's day).
+///   * person: by who it's assigned to (people and agents, by name), then "Unassigned".
+///   * agent: to-dos assigned to agents, by agent, then "No agent".
+///   * status ("Agent status"): agents' to-dos by where the agent is with them (Working,
+///     Queued, Quiet), then "No agent" for the rest. The Agents smart list's standard.
+///
+/// Within a section the rows keep their order; sections with nothing in them aren't shown.
+/// The choice is the window's (or the phone's) for as long as the app runs, per list and
+/// smart list (session state, like the filter pills).
+public enum Grouping: String, CaseIterable, Sendable {
+    /// Not grouped ("none" in fixtures and on the web; not `.none`, which Optional has too).
+    case ungrouped = "none"
+    case list, tag, date, added, person, agent, status
+
+    /// The pill's word when it's on, and the menu's.
+    public var label: String {
+        switch self {
+        case .ungrouped: "None"
+        case .list: "List"
+        case .tag: "Tag"
+        case .date: "Date"
+        case .added: "Date added"
+        case .person: "Person"
+        case .agent: "Agent"
+        case .status: "Agent status"
+        }
+    }
+
+    /// The pill: "Group by" when nothing's grouped, else what it groups by ("By date").
+    public var pill: String { self == .ungrouped ? "Group by" : "By \(label.lowercased())" }
+
+    /// Where the pill is: a list (nil) or a smart list.
+    public static func choices(smart: Store.SmartList?) -> [Grouping] {
+        switch smart {
+        case nil: [.ungrouped, .tag, .date, .added, .person, .agent, .status]
+        case .agents?: [.status, .agent, .list, .date, .added, .person, .tag, .ungrouped]
+        case .completed?: []
+        default: [.ungrouped, .list, .tag, .date, .added, .person, .agent, .status]
+        }
+    }
+
+    /// What a view groups by until something else is picked: Starred, All and Assigned by
+    /// list (as they always have), Agents by status, the rest not at all.
+    public static func standard(smart: Store.SmartList?) -> Grouping {
+        switch smart {
+        case .starred?, .all?, .assigned?: .list
+        case .agents?: .status
+        default: .ungrouped
+        }
+    }
+
+    /// What's applied: the one picked if the view offers it, else the view's standard.
+    public static func applied(_ chosen: Grouping?, smart: Store.SmartList?) -> Grouping {
+        if let chosen, choices(smart: smart).contains(chosen) { return chosen }
+        return standard(smart: smart)
+    }
+
+    /// Which rows show a selection of to-dos (`ids`) when one to-do can be in two sections
+    /// (`rows`: each row's to-do id and its own key, nil for headings and the like). The rows
+    /// picked (`picked`, by key) that still show a selected to-do stay selected; a selected
+    /// to-do with none of its rows picked shows in its first row. One row per pick, so the
+    /// arrow keys go on from the row you're on, not from the to-do's other row.
+    public static func selectedRows(_ ids: [String], rows: [(id: String, key: String)?], picked: Set<String>) -> [Int] {
+        let wanted = Set(ids)
+        var shown = Set<String>()
+        var result: [Int] = []
+        for (i, row) in rows.enumerated() {
+            guard let row, wanted.contains(row.id), picked.contains(row.key) else { continue }
+            result.append(i)
+            shown.insert(row.id)
+        }
+        for id in ids where !shown.contains(id) {
+            if let i = rows.firstIndex(where: { $0?.id == id }) { result.append(i); shown.insert(id) }
+        }
+        return result.sorted()
+    }
+
+    static let months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+
+    /// A to-do's section by date added: Today (or later, a clock ahead), Yesterday, Previous 7
+    /// days (2 to 7 days ago), Previous 30 days (8 to 30), a month of this year, an earlier year.
+    static func added(_ day: String?, today: String) -> (id: String, title: String, order: [String]) {
+        guard let day, day.count >= 10 else { return ("added:none", "No date", ["6"]) }
+        if day >= today { return ("added:today", "Today", ["0"]) }
+        if day >= Store.day(today, adding: -1) { return ("added:yesterday", "Yesterday", ["1"]) }
+        if day >= Store.day(today, adding: -7) { return ("added:7", "Previous 7 days", ["2"]) }
+        if day >= Store.day(today, adding: -30) { return ("added:30", "Previous 30 days", ["3"]) }
+        let year = String(day.prefix(4)), month = String(day.dropFirst(5).prefix(2))
+        if year == today.prefix(4), let m = Int(month), (1...12).contains(m) {
+            return ("added:\(year)-\(month)", months[m - 1], ["4", String(format: "%02d", 12 - m)])
+        }
+        return ("added:\(year)", year, ["5", String(format: "%04d", 9999 - (Int(year) ?? 0))])
+    }
+
+    /// What grouping needs to know of a row.
+    public struct Item: Equatable, Sendable {
+        public var id: String
+        public var title: String
+        public var listID: String
+        public var listTitle: String
+        /// The list's place in the sidebar (sections by list follow it).
+        public var listRank: Int
+        public var dueDate: String?
+        /// The day it was made (YYYY-MM-DD, on the person's day), for grouping by date added.
+        public var addedDay: String?
+        public var assigneeID: String?
+        /// The assignee's name ("Sam", "Claude"; a heading draws whose agent it is after it: `member(ofSection:)`).
+        public var assigneeName: String?
+        public var assigneeIsAgent: Bool
+        /// An agent's to-do: "working", "queued" or "quiet" (AgentsList.section).
+        public var agentStatus: String?
+
+        public init(id: String, title: String, listID: String = "", listTitle: String = "", listRank: Int = 0, dueDate: String? = nil, addedDay: String? = nil,
+                    assigneeID: String? = nil, assigneeName: String? = nil, assigneeIsAgent: Bool = false, agentStatus: String? = nil) {
+            self.id = id; self.title = title; self.listID = listID; self.listTitle = listTitle; self.listRank = listRank
+            self.dueDate = dueDate; self.addedDay = addedDay; self.assigneeID = assigneeID; self.assigneeName = assigneeName
+            self.assigneeIsAgent = assigneeIsAgent; self.agentStatus = agentStatus
+        }
+    }
+
+    /// Whose to-dos a section is, by person or by agent (its heading draws whose agent it is
+    /// after the name, dimmer: MemberName); nil for any other section.
+    public static func member(ofSection id: String) -> String? {
+        for prefix in ["person:", "agent:"] where id.hasPrefix(prefix) { return String(id.dropFirst(prefix.count)) }
+        return nil
+    }
+
+    /// A section: its heading and its rows' ids, in order.
+    public struct Section: Equatable, Sendable {
+        public var id: String
+        public var title: String
+        public var ids: [String]
+    }
+
+    /// The sections, or nil for none (the rows as they are, no headings). By tag, a to-do with
+    /// two tags is in both sections: an id is unique within a section, not across them.
+    public func sections(_ items: [Item], today: String) -> [Section]? {
+        if self == .ungrouped { return nil }
+        // Each row's section: (id, heading, order). Order sorts sections; rows keep theirs.
+        typealias Key = (id: String, title: String, order: [String])
+        let tomorrow = Store.dayAfter(today)
+        func keys(_ item: Item) -> [Key] {
+            guard self == .tag else { return [key(item)] }
+            var seen = Set<String>()
+            let tags = QuickAdd.hashtags(in: item.title).filter { seen.insert($0).inserted }
+            if tags.isEmpty { return [("tag", "No tag", ["1"])] }
+            return tags.map { ("tag:\($0)", "#\($0)", ["0", $0]) }
+        }
+        func key(_ item: Item) -> Key {
+            switch self {
+            case .ungrouped:
+                return ("all", "", [])
+            case .list:
+                return ("list:\(item.listID)", item.listTitle, [String(format: "%08d", item.listRank)])
+            case .tag:
+                return keys(item)[0]
+            case .date:
+                guard let due = item.dueDate else { return ("date:none", "No date", ["4"]) }
+                if due < today { return ("date:overdue", "Overdue", ["0"]) }
+                if due == today { return ("date:today", "Today", ["1"]) }
+                if due == tomorrow { return ("date:tomorrow", "Tomorrow", ["2"]) }
+                return ("date:later", "Later", ["3"])
+            case .added:
+                return Grouping.added(item.addedDay, today: today)
+            case .person:
+                guard let who = item.assigneeID else { return ("person", "Unassigned", ["1"]) }
+                let name = item.assigneeName ?? ""
+                return ("person:\(who)", name, ["0", name.lowercased(), who])
+            case .agent:
+                guard item.assigneeIsAgent, let who = item.assigneeID else { return ("agent", "No agent", ["1"]) }
+                let name = item.assigneeName ?? ""
+                return ("agent:\(who)", name, ["0", name.lowercased(), who])
+            case .status:
+                switch item.agentStatus {
+                case "working": return ("status:working", "Working", ["0"])
+                case "queued": return ("status:queued", "Queued", ["1"])
+                case "quiet": return ("status:quiet", "Quiet", ["2"])
+                default: return ("status", "No agent", ["3"])
+                }
+            }
+        }
+        var sections: [Section] = []
+        var orders: [String: [String]] = [:]
+        var index: [String: Int] = [:]
+        for item in items {
+          for k in keys(item) {
+            if let i = index[k.id] {
+                sections[i].ids.append(item.id)
+            } else {
+                index[k.id] = sections.count
+                orders[k.id] = k.order
+                sections.append(Section(id: k.id, title: k.title, ids: [item.id]))
+            }
+          }
+        }
+        // Sorted by their order, then by where each first appears (a stable sort).
+        return sections.enumerated().sorted { a, b in
+            let x = orders[a.element.id] ?? [], y = orders[b.element.id] ?? []
+            return x != y ? x.lexicographicallyPrecedes(y) : a.offset < b.offset
+        }.map(\.element)
+    }
+}
+
+extension Store {
+    /// What grouping needs to know of each to-do (its list's name and place, who it's assigned to).
+    /// `statuses`: an agent's to-dos' status too (Working, Queued, Quiet), for grouping by status.
+    public func groupingItems(_ tasks: [TaskRecord], statuses: Bool = false, now: Date = Date()) throws -> [Grouping.Item] {
+        let lists = try self.lists()
+        let rank = Dictionary(lists.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let titles = Dictionary(lists.map { ($0.id, $0.displayName) }, uniquingKeysWith: { a, _ in a })
+        var people: [String: (name: String, agent: Bool)] = [:]
+        func who(_ id: String) -> (name: String, agent: Bool) {
+            if let known = people[id] { return known }
+            let user = (try? fetch(UserRecord.self, id: id)) ?? nil
+            let found = (name: user.map { $0.name.trimmingCharacters(in: .whitespacesAndNewlines) } ?? "", agent: user?.isAgent == true)
+            people[id] = found
+            return found
+        }
+        return try tasks.map { t in
+            let assignee = t.assigneeID.map(who)
+            let status: String? = statuses && assignee?.agent == true
+                ? try agentStatus(for: t).map { AgentsList.section($0, lastActivity: try agentLastActivity(t), now: now) }
+                : nil
+            return Grouping.Item(id: t.id, title: t.title, listID: t.listID, listTitle: titles[t.listID] ?? "", listRank: rank[t.listID] ?? Int.max / 2,
+                                 dueDate: t.dueDate, addedDay: Store.addedDay(t), assigneeID: t.assigneeID, assigneeName: assignee?.name, assigneeIsAgent: assignee?.agent ?? false,
+                                 agentStatus: status)
+        }
+    }
+
+    /// The day a to-do was made, on the person's day: when the server made it, or (not synced
+    /// yet) the time in its id (UUIDv7).
+    public static func addedDay(_ task: TaskRecord) -> String? {
+        (task.createdAt.flatMap(parseServerTime) ?? UUIDv7.date(of: task.id)).map { localDate($0) }
+    }
+
+    /// `day` (YYYY-MM-DD) moved by `days`, by the calendar: 2027-01-01 - 1 → 2026-12-31.
+    public static func day(_ day: String, adding days: Int) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let parts = day.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3, let date = calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])),
+              let moved = calendar.date(byAdding: .day, value: days, to: date) else { return day }
+        let c = calendar.dateComponents([.year, .month, .day], from: moved)
+        return String(format: "%04d-%02d-%02d", c.year!, c.month!, c.day!)
+    }
+
+    /// The last time the agent assigned a to-do did anything on it (a comment, link or subtask
+    /// of its own), or when it was assigned if it's done nothing since: what Quiet goes by.
+    public func agentLastActivity(_ task: TaskRecord) throws -> Date? {
+        guard let agent = task.assigneeID else { return nil }
+        let assigned = task.assignedAt.flatMap(Store.parseServerTime)
+        let ids = try comments(forTask: task.id).filter { $0.authorID == agent }.map(\.id)
+            + links(forTask: task.id).filter { $0.createdByID == agent }.map(\.id)
+            + subtasks(forTask: task.id).filter { $0.createdByID == agent }.map(\.id)
+        return (ids.compactMap(UUIDv7.date(of:)) + [assigned].compactMap { $0 }).max()
+    }
+
+    /// The to-dos in their sections (Grouping.sections), or nil for none.
+    public func sections(_ tasks: [TaskRecord], by grouping: Grouping, today: String = Store.localDate()) throws -> [(id: String, title: String, tasks: [TaskRecord])]? {
+        guard let sections = grouping.sections(try groupingItems(tasks, statuses: grouping == .status), today: today) else { return nil }
+        let byID = Dictionary(tasks.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        return sections.map { s in (s.id, s.title, s.ids.compactMap { byID[$0] }) }
+    }
+}
+
+/// The Agents smart list: open to-dos assigned to agents, yours (agents you made) or
+/// everyone's (every agent on lists you share), grouped by where each agent is with them.
+public enum AgentsList {
+    /// Mine (my agents' to-dos) or everyone's (any agent's on my lists): the switcher.
+    public enum Scope: String, CaseIterable, Sendable {
+        case mine, everyone
+
+        public var label: String { self == .mine ? "My agents" : "Everyone's" }
+    }
+
+    /// Working with nothing from the agent for this long: Quiet.
+    public static let quietAfter: TimeInterval = 24 * 60 * 60
+
+    /// An agent's to-do's section: queued (it hasn't started), working, or quiet (working,
+    /// but nothing from the agent on it for a day: its last comment, link or subtask, or
+    /// when it was assigned if there's none since).
+    public static func section(_ status: AgentWorkStatus, lastActivity: Date?, now: Date = Date()) -> String {
+        switch status {
+        case .queued: return "queued"
+        case .working:
+            guard let lastActivity else { return "working" }
+            return now.timeIntervalSince(lastActivity) >= quietAfter ? "quiet" : "working"
+        }
+    }
+}

@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+"""Proves the Mac app updates itself: builds two versions with a throwaway key,
+serves the newer one from this Mac, runs the older one, quits it, and looks at
+what's installed. Then the same with an update someone changed, one signed with
+another key, and an older version: none may install. Takes a few minutes.
+
+Uses its own bundle id and folder, so it can't touch your app or its data.
+"""
+import functools, http.server, os, plistlib, re, shutil, signal, subprocess, sys, tempfile, threading, time
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+def bundle_id():
+    """WX_BUNDLE_ID from Signing.local.xcconfig if it sets it, else Signing.xcconfig."""
+    for file in ("Signing.local.xcconfig", "Signing.xcconfig"):
+        path = os.path.join(ROOT, file)
+        if os.path.exists(path):
+            m = re.search(r"^\s*WX_BUNDLE_ID\s*=\s*(\S+)", open(path).read(), re.M)
+            if m: return m.group(1)
+    sys.exit("No WX_BUNDLE_ID in Signing.xcconfig")
+BUNDLE = bundle_id() + ".updatecheck"
+work = tempfile.mkdtemp(prefix="wx-update-check-")
+served = os.path.join(work, "served"); os.makedirs(served)
+asked = []
+
+class Handler(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *a): asked.append(self.path)
+server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Handler, directory=served))
+threading.Thread(target=server.serve_forever, daemon=True).start()
+feed = f"http://127.0.0.1:{server.server_port}/appcast.xml"
+
+def release(*args): subprocess.run([os.path.join(ROOT, "bin/mac-release"), *args], check=True, stdout=subprocess.DEVNULL)
+def build(version, number, key):
+    out = os.path.join(work, f"{version}-{os.path.basename(key)}")
+    release("--ad-hoc", "--version", version, "--build", number, "--feed", feed, "--key-file", key, "--out", out, "--bundle-id", BUNDLE)
+    return out
+def version(app):
+    with open(os.path.join(app, "Contents/Info.plist"), "rb") as f: return plistlib.load(f)["CFBundleShortVersionString"]
+def serve(out):
+    for f in os.listdir(served): os.remove(os.path.join(served, f))
+    for f in os.listdir(out):
+        if f.endswith((".zip", ".xml")): shutil.copy(os.path.join(out, f), served)
+
+def attempt(name, start, out, expected, change=None):
+    """Runs `start` against what `out` serves; what's installed afterwards must be `expected`."""
+    serve(out)
+    if change: change()
+    asked.clear()
+    subprocess.run(["defaults", "delete", BUNDLE], capture_output=True)
+    shutil.rmtree(os.path.expanduser(f"~/Library/Caches/{BUNDLE}"), ignore_errors=True)
+    folder = os.path.join(work, "installed"); shutil.rmtree(folder, ignore_errors=True); os.makedirs(folder)
+    app = os.path.join(folder, "Wxnderlist.app")
+    subprocess.run(["ditto", os.path.join(start, "Wxnderlist.app"), app], check=True)
+    env = {**os.environ, "WX_APP_HOME": os.path.join(work, "home"), "WX_UPDATE_NOW": "1"}
+    p = subprocess.Popen([os.path.join(app, "Contents/MacOS/Wxnderlist")], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    deadline = time.time() + 40
+    while time.time() < deadline and not any(a.endswith(".zip") for a in asked): time.sleep(0.5)
+    time.sleep(12)
+    subprocess.run(["osascript", "-l", "JavaScript", "-e", f"ObjC.import('AppKit'); $.NSRunningApplication.runningApplicationWithProcessIdentifier({p.pid}).terminate"], capture_output=True)
+    try: p.wait(20)
+    except subprocess.TimeoutExpired: p.send_signal(signal.SIGKILL)
+    deadline = time.time() + 30
+    while time.time() < deadline and version(app) != expected: time.sleep(1)
+    if expected == version(start + "/Wxnderlist.app"): time.sleep(10)
+    got = version(app)
+    fetched = any(a.endswith("appcast.xml") for a in asked)
+    ok = got == expected and fetched
+    print(f"{'✓' if ok else '✗'} {name}" + ("" if ok else f": installed {got}, expected {expected}; asked for {asked}"), flush=True)
+    return ok
+
+try:
+    mine, other = os.path.join(work, "key"), os.path.join(work, "otherkey")
+    for k in (mine, other): release("--new-key", k)
+    one, two = build("1.0", "1", mine), build("2.0", "2", mine)
+    forged = build("3.0", "3", other)
+    def tamper():
+        with open(os.path.join(served, "Wxnderlist-2.0-2.zip"), "r+b") as f: f.seek(5000); f.write(b"changed!")
+    results = [attempt("an update installs when you quit", one, two, "2.0"),
+               attempt("an update that was changed doesn't install", one, two, "1.0", tamper),
+               attempt("an update signed with another key doesn't install", one, forged, "1.0"),
+               attempt("an older version doesn't install", two, one, "2.0")]
+    sys.exit(not all(results))
+finally:
+    server.shutdown()
+    subprocess.run(["defaults", "delete", BUNDLE], capture_output=True)
+    shutil.rmtree(work, ignore_errors=True)

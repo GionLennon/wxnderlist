@@ -1,0 +1,97 @@
+{
+  "description": "What a to-do row shows on its right, before the star, and in what order (Juno, Dec 14, read from the star inwards: next to the star the assignee, then the due date, then the rest). Each case says what the row has and the indicators it shows, left to right. Names: assignee (the person's round or the agent's hexagon), date (the due label, then a bell when I have a reminder and a repeat icon when it repeats; a reminder alone, with no due date, shows the date's place too), here (someone else has it open), subtasks (done/total), links, comments. Swift (WxCore RowIndicator, drawn by the Mac and iPhone rows) and the web's row (WxWeb.AppLive.task_row) must pass the same cases.",
+  "cases": [
+    {
+      "name": "nothing",
+      "has": {},
+      "shows": []
+    },
+    {
+      "name": "assignee and date",
+      "has": {
+        "assignee": true,
+        "date": true
+      },
+      "shows": [
+        "date",
+        "assignee"
+      ]
+    },
+    {
+      "name": "subtasks come before the date and the assignee",
+      "has": {
+        "assignee": true,
+        "date": true,
+        "subtasks": true
+      },
+      "shows": [
+        "subtasks",
+        "date",
+        "assignee"
+      ]
+    },
+    {
+      "name": "everything",
+      "has": {
+        "assignee": true,
+        "date": true,
+        "here": true,
+        "subtasks": true,
+        "links": true,
+        "comments": true
+      },
+      "shows": [
+        "here",
+        "subtasks",
+        "links",
+        "comments",
+        "date",
+        "assignee"
+      ]
+    },
+    {
+      "name": "an agent with comments and no date",
+      "has": {
+        "assignee": true,
+        "comments": true
+      },
+      "shows": [
+        "comments",
+        "assignee"
+      ]
+    },
+    {
+      "name": "counts without an assignee",
+      "has": {
+        "subtasks": true,
+        "comments": true
+      },
+      "shows": [
+        "subtasks",
+        "comments"
+      ]
+    },
+    {
+      "name": "a date and links, no one assigned",
+      "has": {
+        "date": true,
+        "links": true
+      },
+      "shows": [
+        "links",
+        "date"
+      ]
+    },
+    {
+      "name": "a reminder with no due date takes the date's place",
+      "has": {
+        "reminder": true,
+        "assignee": true
+      },
+      "shows": [
+        "date",
+        "assignee"
+      ]
+    }
+  ]
+}

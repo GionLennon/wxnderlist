@@ -1,0 +1,29 @@
+{
+  "_doc": "Sharing roles, shared by Wx.Permissions (server/test/wx/permissions_test.exs) and WxCore's Roles (core/Tests/WxCoreTests/RolesTests.swift). Roles are listed most access first. 'capabilities': what an accepted, live membership with that role may do. 'grants': the roles someone may give (inviting, invite links, changing a role); 'editor+can_invite' is an editor whose can_invite is set (older rows; no app sets it now). 'manages': whose membership (by its role) someone may change or remove, never their own.",
+  "roles": ["owner", "admin", "editor", "commenter", "viewer"],
+  "actions": ["read", "comment", "write_tasks", "rename", "invite", "manage_members", "delete", "leave"],
+  "capabilities": {
+    "owner": ["read", "comment", "write_tasks", "rename", "invite", "manage_members", "delete"],
+    "admin": ["read", "comment", "write_tasks", "rename", "invite", "manage_members", "leave"],
+    "editor": ["read", "comment", "write_tasks", "rename", "leave"],
+    "editor+can_invite": ["read", "comment", "write_tasks", "rename", "invite", "leave"],
+    "commenter": ["read", "comment", "leave"],
+    "viewer": ["read", "leave"]
+  },
+  "grants": {
+    "owner": ["owner", "admin", "editor", "commenter", "viewer"],
+    "admin": ["admin", "editor", "commenter", "viewer"],
+    "editor": [],
+    "editor+can_invite": ["editor", "commenter", "viewer"],
+    "commenter": [],
+    "viewer": []
+  },
+  "manages": {
+    "owner": ["owner", "admin", "editor", "commenter", "viewer"],
+    "admin": ["admin", "editor", "commenter", "viewer"],
+    "editor": [],
+    "editor+can_invite": [],
+    "commenter": [],
+    "viewer": []
+  }
+}

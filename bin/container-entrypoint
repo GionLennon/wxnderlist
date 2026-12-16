@@ -1,0 +1,16 @@
+#!/bin/sh
+# Container start: migrate, make sure the storage bucket exists, then run.
+set -e
+
+# Started as root (the image doesn't switch user itself): raise the open-files
+# limit first, since every app's socket is one and the default (Fly's 10,240) is
+# reached before memory is, then run as wx. Started as a user already
+# (docker run --user), it runs with whatever limit it was given.
+if [ "$(id -u)" = 0 ]; then
+  ulimit -n "${WX_OPEN_FILES:-262144}" || echo "couldn't raise the open-files limit; it stays at $(ulimit -n)"
+  export HOME=/home/wx
+  exec setpriv --reuid=wx --regid=wx --init-groups "$0" "$@"
+fi
+/app/bin/wxnderlist eval "Wx.Release.migrate()"
+/app/bin/wxnderlist eval "Wx.Release.setup_storage()" || echo "storage setup failed; attachments won't work until it's reachable"
+exec /app/bin/wxnderlist start

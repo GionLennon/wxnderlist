@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "Add to Wxnderlist",
+  "version": "0.2",
+  "description": "Add the page you're on (or the text you selected) as a to-do in Wxnderlist.",
+  "action": {"default_popup": "popup.html", "default_title": "Add to Wxnderlist"},
+  "options_page": "options.html",
+  "permissions": ["activeTab", "storage", "scripting", "contextMenus", "identity"],
+  "optional_host_permissions": ["http://*/*", "https://*/*"],
+  "background": {"service_worker": "background.js", "type": "module"},
+  "commands": {
+    "_execute_action": {"suggested_key": {"default": "Alt+Shift+W"}, "description": "Add this page to Wxnderlist"}
+  }
+}

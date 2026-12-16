@@ -1,0 +1,375 @@
+// The to-do list's interactions on the web: clicks with modifier keys
+// (⌘ toggles one in the selection, ⇧ selects a range), drag to reorder,
+// drag onto a list in the sidebar to move, keyboard shortcuts, sounds.
+import {PHONE} from "./phone"
+
+// ⌘ on a Mac, Ctrl elsewhere: the page draws both names and CSS shows this platform's.
+const isMac = /mac|iphone|ipad/i.test(navigator.userAgentData?.platform || navigator.platform || navigator.userAgent)
+document.documentElement.dataset.platform = isMac ? "mac" : "other"
+
+// A finger on a phone: no dragging there (a long press would start one over the scrolling,
+// and nothing scrolls along under it). The list's Sort says the order.
+const noDragging = e => {
+  if (!matchMedia(PHONE).matches || !matchMedia("(pointer: coarse)").matches) return false
+  e.preventDefault()
+  return true
+}
+
+const isTyping = el => el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable)
+
+export const Rows = {
+  mounted() {
+    // A right-click (or a Mac's control-click, which some browsers follow with a click)
+    // opens the browser's menu, never the to-do.
+    let menuClick = false
+    this.el.addEventListener("pointerdown", () => { menuClick = false })
+    this.el.addEventListener("contextmenu", () => { menuClick = true })
+    this.el.addEventListener("click", e => {
+      if (menuClick || e.button !== 0) return
+      if (e.target.closest("input, button, a, select, textarea")) return
+      const row = e.target.closest("li[data-id]")
+      if (!row) return
+      this.pushEvent("row_click", {id: row.dataset.id, meta: e.metaKey || e.ctrlKey, shift: e.shiftKey})
+    })
+    // Drag to reorder: a line between two rows shows where the to-do goes
+    // (above the first row, or below the last).
+    const nextRow = row => {
+      let next = row.nextElementSibling
+      while (next && !next.matches("li[data-id]")) next = next.nextElementSibling
+      return next
+    }
+    // Where a drop over this row goes: the id it lands before (null: the end),
+    // and which edge of the row the line is on.
+    const spot = (row, e) => {
+      const rect = row.getBoundingClientRect()
+      if (e.clientY < rect.top + rect.height / 2) return {before: row.dataset.id, edge: "wx-drop-before"}
+      return {before: nextRow(row)?.dataset.id ?? null, edge: "wx-drop-after"}
+    }
+    const clear = () => this.el.querySelectorAll(".wx-drop-before, .wx-drop-after").forEach(r => r.classList.remove("wx-drop-before", "wx-drop-after"))
+    this.el.addEventListener("dragstart", e => {
+      if (noDragging(e)) return
+      const row = e.target.closest("li[data-id]")
+      if (!row) return
+      e.dataTransfer.setData("application/x-wx-task", row.dataset.id)
+      e.dataTransfer.effectAllowed = "move"
+      this.dragging = row.dataset.id
+      row.classList.add("wx-dragging")
+    })
+    this.el.addEventListener("dragend", e => {
+      e.target.closest("li")?.classList.remove("wx-dragging")
+      this.dragging = null
+      clear()
+    })
+    this.el.addEventListener("dragover", e => {
+      if (this.el.dataset.reorder !== "true") return
+      const row = e.target.closest("li[data-id]")
+      if (!row) return
+      e.preventDefault()
+      const {before, edge} = spot(row, e)
+      clear()
+      // No line where the drop wouldn't move it: on itself, or right next to it.
+      const own = this.dragging && this.el.querySelector(`li[data-id="${this.dragging}"]`)
+      if (row === own || before === this.dragging || (own && before === (nextRow(own)?.dataset.id ?? null))) return
+      row.classList.add(edge)
+    })
+    // Leaving the rows (not just moving between them) takes the line away.
+    this.el.addEventListener("dragleave", e => { if (!this.el.contains(e.relatedTarget)) clear() })
+    this.el.addEventListener("drop", e => {
+      if (this.el.dataset.reorder !== "true") return
+      const id = e.dataTransfer.getData("application/x-wx-task")
+      const row = e.target.closest("li[data-id]")
+      clear()
+      if (!id || !row) return
+      e.preventDefault()
+      const {before} = spot(row, e)
+      if (row.dataset.id === id || before === id) return
+      this.pushEvent("reorder", before ? {id, before} : {id})
+    })
+  }
+}
+
+// Presence: this tab is idle when it's hidden or nobody has touched it for five
+// minutes; it tells the server when that changes (others see a yellow ring).
+export const Idle = {
+  mounted() {
+    this.idle = false
+    const set = idle => { if (idle !== this.idle) { this.idle = idle; this.pushEvent("idle", {idle}) } }
+    const wake = () => {
+      clearTimeout(this.timer)
+      this.timer = setTimeout(() => set(true), 5 * 60 * 1000)
+      if (!document.hidden) set(false)
+    }
+    this.wake = wake
+    this.onVisible = () => document.hidden ? set(true) : wake()
+    this.events = ["pointerdown", "keydown", "wheel", "pointermove"]
+    this.events.forEach(e => window.addEventListener(e, wake, {passive: true}))
+    document.addEventListener("visibilitychange", this.onVisible)
+    wake()
+  },
+  reconnected() { if (this.idle) this.pushEvent("idle", {idle: true}) },
+  destroyed() {
+    clearTimeout(this.timer)
+    this.events.forEach(e => window.removeEventListener(e, this.wake))
+    document.removeEventListener("visibilitychange", this.onVisible)
+  }
+}
+
+// A modal <dialog> (the dialog component): open as a modal, so the page behind
+// dims and focus stays inside; Esc and a click on the backdrop ask the server to
+// close it (data-close), which removes it.
+export const Dialog = {
+  mounted() {
+    if (!this.el.open) this.el.showModal()
+    this.el.addEventListener("cancel", e => { e.preventDefault(); this.pushEvent(this.el.dataset.close, {}) })
+    // A click on the dialog element itself (not its contents) is on the backdrop.
+    this.el.addEventListener("click", e => { if (e.target === this.el) this.pushEvent(this.el.dataset.close, {}) })
+  },
+  updated() { if (!this.el.open) this.el.showModal() }
+}
+
+// The sidebar, as on the Mac: to-dos dropped on a list move there; dropped on
+// Starred, Today or Assigned to me they're starred, due today or yours. Lists
+// and folders drag to reorder (a line shows where): among their own group
+// (the top level, or a folder's lists), a list from a private folder out to the
+// top level, or a list onto the middle of a private folder to file it there.
+export const Sidebar = {
+  mounted() {
+    const TASK = "application/x-wx-task", ITEM = "application/x-wx-sidebar"
+    const marks = ["wx-drop-target", "wx-drop-before", "wx-drop-after", "wx-drop-into"]
+    const clear = () => this.el.querySelectorAll(marks.map(m => "." + m).join(",")).forEach(el => el.classList.remove(...marks))
+    // What a drop here would do: the row to mark, its mark, and the event to send (null: nothing).
+    const plan = e => {
+      const types = e.dataTransfer.types
+      if (types.includes(TASK)) {
+        const list = e.target.closest("[data-list-id]")
+        if (list) return {el: list, mark: "wx-drop-target", event: "drop_on_list", params: {list_id: list.dataset.listId}}
+        const smart = e.target.closest("[data-smart]")
+        if (smart) return {el: smart, mark: "wx-drop-target", event: "drop_on_smart", params: {kind: smart.dataset.smart}}
+        return null
+      }
+      if (!types.includes(ITEM) || !this.dragging) return null
+      const row = e.target.closest("[data-sidebar-id]")
+      if (!row || row === this.dragging) return null
+      const d = this.dragging.dataset, r = row.dataset
+      const rect = row.getBoundingClientRect()
+      const y = (e.clientY - rect.top) / rect.height
+      if (r.sidebarKind === "private_folder" && d.sidebarKind === "list" && !d.sidebarGroup.startsWith("shared:") && y > 0.25 && y < 0.75)
+        return {el: row, mark: "wx-drop-into", event: "sidebar_into_folder", params: {id: d.sidebarId, folder: r.sidebarId}}
+      const fits = r.sidebarGroup === d.sidebarGroup || (r.sidebarGroup === "top" && d.sidebarKind === "list" && d.sidebarGroup.startsWith("folder:"))
+      if (!fits) return null
+      const edge = y < 0.5 ? "before" : "after"
+      return {el: row, mark: "wx-drop-" + edge, event: "sidebar_move",
+              params: {kind: d.sidebarKind, id: d.sidebarId, target_kind: r.sidebarKind, target: r.sidebarId, edge}}
+    }
+    this.el.addEventListener("dragstart", e => {
+      if (noDragging(e)) return
+      const row = e.target.closest && e.target.closest("[data-sidebar-id]")
+      if (!row) return
+      e.dataTransfer.setData(ITEM, row.dataset.sidebarId)
+      e.dataTransfer.effectAllowed = "move"
+      this.dragging = row
+      row.classList.add("wx-dragging")
+    })
+    this.el.addEventListener("dragend", () => {
+      this.dragging?.classList.remove("wx-dragging")
+      this.dragging = null
+      clear()
+    })
+    this.el.addEventListener("dragover", e => {
+      const p = plan(e)
+      clear()
+      if (!p) return
+      e.preventDefault()
+      p.el.classList.add(p.mark)
+    })
+    this.el.addEventListener("dragleave", e => { if (!this.el.contains(e.relatedTarget)) clear() })
+    this.el.addEventListener("drop", e => {
+      const p = plan(e)
+      clear()
+      if (!p) return
+      e.preventDefault()
+      if (p.event === "drop_on_list" || p.event === "drop_on_smart") {
+        const id = e.dataTransfer.getData(TASK)
+        if (id) this.pushEvent(p.event, {id, ...p.params})
+      } else {
+        this.pushEvent(p.event, p.params)
+      }
+    })
+  }
+}
+
+// The sidebar folders' ⋯ menus: Esc closes one (the focus back on its ⋯), as
+// does a click outside it or anything done from it (a button, a form sent).
+const closeFolderMenu = (menu, focus) => {
+  menu.removeAttribute("open")
+  if (focus) menu.querySelector("summary")?.focus()
+}
+document.addEventListener("keydown", e => {
+  const menu = e.key === "Escape" && e.target.closest?.("details.wx-folder-more[open]")
+  if (!menu) return
+  e.preventDefault()
+  e.stopPropagation()
+  closeFolderMenu(menu, true)
+}, true)
+document.addEventListener("click", e => {
+  document.querySelectorAll("details.wx-folder-more[open]").forEach(menu => {
+    if (!menu.contains(e.target)) closeFolderMenu(menu, false)
+    else if (e.target.closest(".wx-menu button[type=button]")) setTimeout(() => closeFolderMenu(menu, false), 0)
+  })
+})
+document.addEventListener("submit", e => {
+  const menu = e.target.closest?.("details.wx-folder-more[open]")
+  if (menu) setTimeout(() => closeFolderMenu(menu, false), 0)
+})
+// One open at a time; one near the bottom of the window opens upwards.
+document.addEventListener("toggle", e => {
+  if (!e.target.matches?.("details.wx-folder-more[open]")) return
+  document.querySelectorAll("details.wx-folder-more[open]").forEach(m => { if (m !== e.target) m.removeAttribute("open") })
+  const menu = e.target.querySelector(".wx-menu")
+  e.target.classList.toggle("wx-up", e.target.getBoundingClientRect().bottom + 30 + menu.offsetHeight > window.innerHeight)
+}, true)
+
+// Browsers have navigator.clipboard only on https (and localhost). A self-hosted server on plain
+// http copies the older way, from a field that's there for a moment.
+function copyText(value) {
+  if (navigator.clipboard) return navigator.clipboard.writeText(value)
+  const field = document.createElement("textarea")
+  field.value = value
+  field.style.cssText = "position: fixed; opacity: 0"
+  // In an open dialog, only what's inside it can be selected.
+  const open = document.querySelectorAll("dialog[open]")
+  ;(open[open.length - 1] || document.body).appendChild(field)
+  field.select()
+  document.execCommand("copy")
+  field.remove()
+}
+
+// Copy buttons: JS.dispatch("wx:copy", to: input) copies the input's value (invite
+// links); JS.dispatch("wx:copy") on an element with data-copy copies that text
+// (a link's address, a list as text). Synchronous with the click, as Safari asks.
+window.addEventListener("wx:copy", e => {
+  const value = e.target.dataset.copy ?? e.target.value
+  copyText(value)
+  if (e.target.dataset.copy === undefined) e.target.select?.()
+  // A copy from a menu closes the menu.
+  else e.target.closest("details.wx-more[open]")?.removeAttribute("open")
+  // data-copied: a moment's note that it worked (Copy Link's "Link copied").
+  if (e.target.dataset.copied) {
+    const note = document.createElement("div")
+    note.className = "wx-toast wx-copied"
+    note.setAttribute("role", "status")
+    note.textContent = e.target.dataset.copied
+    document.body.appendChild(note)
+    setTimeout(() => note.remove(), 1600)
+  }
+})
+
+// Keyboard shortcuts (see the ? panel); ignored while typing.
+export const Keys = {
+  mounted() {
+    this.onKey = e => {
+      // ⌘K on a Mac, Ctrl+K elsewhere: the command bar, from anywhere (even while typing).
+      if ((isMac ? e.metaKey : e.ctrlKey) && !e.altKey && !e.shiftKey && (e.key === "k" || e.key === "K")) {
+        e.preventDefault()
+        return this.pushEvent("key", {key: "command_bar"})
+      }
+      if (isTyping(document.activeElement)) {
+        if (e.key === "Escape") document.activeElement.blur()
+        return
+      }
+      // ⌘↩: complete the selected to-do.
+      if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+        e.preventDefault()
+        return this.pushEvent("key", {key: "complete"})
+      }
+      // ⌘⌫ on a Mac, Ctrl+Backspace elsewhere (or with Delete): delete the selected to-dos, asked first.
+      // Plain Backspace and Delete do nothing to them.
+      if ((isMac ? e.metaKey : e.ctrlKey) && !e.altKey && !e.shiftKey && (e.key === "Backspace" || e.key === "Delete")) {
+        e.preventDefault()
+        return this.pushEvent("key", {key: "delete"})
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return
+      // Tab nests the selected to-do under the one above (only with one selected).
+      if (e.key === "Tab" && !e.shiftKey && document.querySelector(".wx-task.wx-selected")) {
+        e.preventDefault()
+        return this.pushEvent("key", {key: "Tab"})
+      }
+      const keys = ["j", "k", "x", "s", "e", "n", "/", "?", "Escape", "ArrowUp", "ArrowDown"]
+      if (!keys.includes(e.key)) return
+      e.preventDefault()
+      this.pushEvent("key", {key: e.key})
+    }
+    window.addEventListener("keydown", this.onKey)
+    // Focus a field; one inside a closed menu (the sidebar's New List) opens it first.
+    this.handleEvent("focus", ({selector}) => {
+      const el = document.querySelector(selector)
+      if (!el) return
+      // New List or New Folder (⌘K) on a phone, with the sidebar not shown: there first.
+      if (el.closest("#sidebar") && !el.closest("#sidebar").offsetParent) {
+        window.addEventListener("phx:page-loading-stop", () => {
+          el.closest("details:not([open])")?.setAttribute("open", "")
+          el.focus()
+        }, {once: true})
+        return this.js().patch("/app")
+      }
+      el.closest("details:not([open])")?.setAttribute("open", "")
+      el.focus()
+    })
+    this.handleEvent("completing", ({id}) => {
+      if (matchMedia("(prefers-reduced-motion: reduce)").matches) return
+      // Every row of it: grouped by tag, one to-do can show in two sections.
+      this.el.querySelectorAll(`li[data-id="${CSS.escape(id)}"]`).forEach(row => {
+        if (!row.classList.contains("wx-done")) row.setAttribute("phx-remove", this.el.dataset.completeExit)
+      })
+    })
+    this.handleEvent("action-motion", ({id, action}) => {
+      if (matchMedia("(prefers-reduced-motion: reduce)").matches) return
+      const target = action === "star" ? "button.wx-on" : "input[type=checkbox]:checked"
+      this.el.querySelectorAll(`${target}[phx-value-id="${CSS.escape(id)}"]`).forEach(control => {
+        control.classList.add("wx-acting")
+        Promise.allSettled(control.getAnimations({subtree: true}).map(a => a.finished))
+          .then(() => control.classList.remove("wx-acting"))
+      })
+    })
+    this.handleEvent("sound", ({name}) => play(name, this.el.dataset.sound))
+    this.handleEvent("open", ({url}) => window.open(url, "_blank", "noopener"))
+    // Click a control (⌘K's Add file… opens the add bar's file picker).
+    this.handleEvent("click", ({selector}) => document.querySelector(selector)?.click())
+  },
+  destroyed() { window.removeEventListener("keydown", this.onKey) }
+}
+
+// A short "tick" when a to-do is completed (Web Audio; no files).
+let audio
+// The theme's completion sounds, as the design synthesizes them: a few notes,
+// each an oscillator with a 12 ms rise and an exponential fall (Wx.Theme.sounds).
+const SOUNDS = {
+  pop: {type: "sine", notes: [784, 1175], gap: 0.06, len: 0.18, vol: 0.14},
+  paper: {type: "triangle", notes: [523, 392], gap: 0.05, len: 0.12, vol: 0.12},
+  typewriter: {type: "square", notes: [1760, 2637], gap: 0.03, len: 0.04, vol: 0.05},
+  synth: {type: "sawtooth", notes: [440, 659, 880], gap: 0.06, len: 0.16, vol: 0.05},
+  wood: {type: "sine", notes: [330, 495], gap: 0.05, len: 0.1, vol: 0.2},
+  arcade: {type: "square", notes: [659, 988, 1319], gap: 0.05, len: 0.08, vol: 0.05},
+  chime: {type: "sine", notes: [1047, 1319, 1568], gap: 0.08, len: 0.5, vol: 0.08},
+  pencil: {type: "triangle", notes: [1568], gap: 0, len: 0.06, vol: 0.08}
+}
+
+function play(name, themeSound) {
+  try {
+    audio = audio || new AudioContext()
+    const sp = SOUNDS[name === "complete" ? (themeSound || "pop") : "pop"]
+    const t0 = audio.currentTime + 0.01
+    sp.notes.forEach((f, k) => {
+      const o = audio.createOscillator(), g = audio.createGain()
+      o.type = sp.type
+      o.frequency.value = f
+      const t = t0 + k * sp.gap
+      g.gain.setValueAtTime(0.0001, t)
+      g.gain.exponentialRampToValueAtTime(sp.vol, t + 0.012)
+      g.gain.exponentialRampToValueAtTime(0.0001, t + sp.len)
+      o.connect(g).connect(audio.destination)
+      o.start(t)
+      o.stop(t + sp.len + 0.03)
+    })
+  } catch (_) {}
+}

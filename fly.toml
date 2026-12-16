@@ -1,0 +1,64 @@
+# wx-staging on Fly.io: the server built from the Dockerfile here.
+# Postgres is Fly Managed Postgres (DATABASE_URL) and storage is Tigris (STORAGE_*),
+# both set as secrets. See docs/operations.md.
+#
+#   fly deploy            # from the repository root
+
+app = "wx-staging"
+primary_region = "ams"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  # deleted_at sweeping: permanently delete what was deleted 30 days ago (docs/deleted-at-sweeping.md).
+  SWEEP_DELETED_AT = "on"
+  TRY_WITHOUT_ACCOUNT = "on"
+  # Reports of invitations, comments and people go here (Wx.Reports, docs/features.md, Report and block).
+  SUPPORT_EMAIL = "support@wxnderlist.app"
+  # Apple's web sign-in (the web app and the Mac download): the Services ID from the Apple developer site.
+  APPLE_SERVICES_ID = "app.wxlist.signin"
+  CLIENT_IP_HEADER = "fly-client-ip"
+  PHX_HOST = "staging.wxnderlist.app"
+  # Also served here (the apps' new name): sockets from it are let in, Apple's web sign-in returns to it.
+  PHX_OTHER_HOSTS = "staging.wxlist.app"
+  PHX_SCHEME = "https"
+  PORT = "4000"
+  # Prometheus metrics on their own port, scraped by Fly over its private network (Wx.Metrics, [metrics] below).
+  METRICS_PORT = "9091"
+  STORAGE_HOST = "fly.storage.tigris.dev"
+  STORAGE_REGION = "auto"
+  # Email goes through Cloudflare Email Service (secrets: CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_EMAIL_TOKEN).
+  MAIL_FROM = "hello@wxnderlist.app"
+  ECTO_IPV6 = "true"
+  # Fly's internal network is IPv6; this also lets machines find each other.
+  ERL_AFLAGS = "-proto_dist inet6_tcp"
+
+[metrics]
+  # Fly scrapes these into its Prometheus; its Grafana (fly-metrics.net) draws them. Not public.
+  port = 9091
+  path = "/metrics"
+
+[http_service]
+  internal_port = 4000
+  force_https = true
+  # Staging sleeps when nobody uses it, and wakes on the next request.
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [http_service.concurrency]
+    type = "connections"
+    soft_limit = 1000
+    hard_limit = 1000
+
+  [[http_service.checks]]
+    grace_period = "30s"
+    interval = "30s"
+    method = "GET"
+    path = "/_health"
+    timeout = "5s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1gb"

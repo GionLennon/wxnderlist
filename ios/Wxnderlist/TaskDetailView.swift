@@ -1,0 +1,833 @@
+import PhotosUI
+import SwiftUI
+import UniformTypeIdentifiers
+import WxCore
+
+/// One item (WxCore's PhoneDetail has its measures): no bar at the top; the
+/// page edge to edge just under the status bar (no card, no corners) holding one scroll view: the checkbox (a to-do) or
+/// the kind's icon, the title and the star; When and Who; a file's or link's
+/// preview; related items; the page; comments, which start below the fold
+/// with the newest one in a glass bubble. The title and pills stay pinned at
+/// the top, the star hangs from the sheet's top-right. The navigation floats
+/// at the bottom on glass (iOS's own): Back · the comment capsule with its +
+/// (add to this item) · ⋯ (options); writing a comment, Back and ⋯ step aside
+/// for Send and ×. Every kind opens as its page.
+///
+/// For a finger: every touch area is at least 44 points (the 20-point
+/// checkbox and the star are touched around what's drawn); long-press menus
+/// where the Mac has right-click; "Move to…" in ⋯ (no dragging between lists
+/// on a phone).
+struct TaskDetailView: View {
+    @Environment(Session.self) var session
+    @Environment(\.dismiss) var dismiss
+    let taskID: String
+    /// The title being edited, and the stored title it started from: only a
+    /// change from `titleBase` is written, and a rename that arrives while the
+    /// field is untouched replaces both (so leaving never reverts it).
+    @State private var title = ""
+    @State private var titleBase = ""
+    @State private var comment = ""
+    /// The keyboard is in the comment field: Back and ⋯ step aside, + is Send, and an × leaves it.
+    @FocusState private var writingComment: Bool
+    /// Writing the title (its × is here; the page's is in the bar above the keyboard).
+    @FocusState private var writingTitle: Bool
+    /// The keyboard is up for the page or the title (not the comment): only an × shows, where ⋯ is.
+    /// From the keyboard showing until it has gone, so nothing else rides it down.
+    @State private var writingPage = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var editingComment: CommentRecord?
+    @State private var editedText = ""
+    /// + ▸ Subtask: counts up each time (the page starts a subtask line at its end).
+    @State private var subtaskRequest = 0
+    /// A tap on the empty space below the page: counts up each time (the page's caret goes to its end).
+    @State private var writeRequest = 0
+    /// The + menu's pickers (showing while picking).
+    @State private var pickingPhoto = false
+    @State private var photo: PhotosPickerItem?
+    @State private var takingPhoto = false
+    @State private var importing = false
+    /// + ▸ Add Link: the address being typed.
+    @State private var addingLink = false
+    @State private var newLink = ""
+    /// + ▸ Link an Item: its search sheet is showing.
+    @State private var linkingItem = false
+    /// Layout, measured (where the comments go and whether their bubble shows):
+    /// the pinned title and pills, what's above the comments, the visible part, the comments' top.
+    @State private var headerHeight: CGFloat = 0
+    @State private var aboveHeight: CGFloat = 0
+    @State private var visibleHeight: CGFloat = 0
+    @State private var commentsTop: CGFloat = .infinity
+    /// The newest comment's bubble shows (their top is below what shows). Kept, not where the
+    /// scroll is: a value that changes as it scrolls would redraw the detail every frame.
+    @State private var bubbleShows = false
+    /// A comment just sent, to scroll to once it's drawn and the keyboard has gone.
+    @State private var newCommentID: String?
+    @State private var keyboardUp = false
+    /// The bottom of what shows, without drawing anything (not observed).
+    @State private var visibleBottom = VisibleBottom()
+    final class VisibleBottom { var y: CGFloat = 0 }
+
+    nonisolated static let contentSpace = "detail-content"
+
+    var body: some View {
+        let _ = session.version
+        #if DEBUG
+        let _ = Draws.count("detail")
+        #endif
+        let swatch = session.swatch
+        if let task = session.task(taskID) {
+            let comments = (try? session.store.comments(forTask: task.id)) ?? []
+            ScrollViewReader { proxy in
+                ZStack(alignment: .bottom) {
+                    // The sheet runs to the screen's bottom, under the navigation (which floats over it).
+                    sheet(task, comments: comments, swatch: swatch, proxy: proxy)
+                        .padding(.top, D.sheetBelowStatusBar)
+                        .ignoresSafeArea(.container, edges: .bottom)
+                    let bubble = !writingComment && !writingPage && bubbleShows
+                    // No fade under the navigation: the writing runs under the glass as it is.
+                    VStack(spacing: D.navGap) {
+                        if bubble, let latest = comments.last {
+                            // In a glass container as the buttons are: glass on its own draws a softer,
+                            // thicker rim than glass in a container.
+                            GlassEffectContainer {
+                                LatestCommentBubble(latest: latest, count: comments.count, swatch: swatch) {
+                                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) { scroll(to: "comments", proxy) }
+                                }
+                            }
+                        }
+                        navigation(task, swatch: swatch, proxy: proxy)
+                    }
+                    .padding(.horizontal, D.navSide(writing: writingComment || writingPage))
+                    // Where the system's bottom search field sits (28 above the screen's bottom, into the
+                    // home indicator's room); on the keyboard while writing.
+                    .padding(.bottom, writingComment || writingPage ? D.navAboveKeyboard : D.navBottom(homeIndicator: HomeIndicator.height))
+                }
+                    // Edge to edge: the page's colour behind the status bar too (no card on the list's colour).
+                    .background(swatch.bgRaised.ignoresSafeArea())
+                    .toolbar(.hidden, for: .navigationBar)
+                    .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+                        keyboardUp = true
+                        if !writingComment { writingPage = true }
+                    }
+                    .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
+                        writingPage = false
+                        keyboardUp = false
+                        revealNewComment(comments, proxy)
+                    }
+                    .onChange(of: comments.last?.id) { _, _ in revealNewComment(comments, proxy) }
+                    #if DEBUG
+                    .onChange(of: comment, initial: true) { _, text in DetailMeasure.commentField = text }
+                    #endif
+                    .onChange(of: session.sendCommentRequest) { _, words in
+                        guard let words else { return }
+                        session.sendCommentRequest = nil
+                        comment = words
+                        sendComment(task.id, proxy: proxy)
+                    }
+                    .onChange(of: writingComment) { _, now in if now { writingPage = false } }
+                    .task { if let agents = try? await session.engine.agents(), agents != session.ownAgents { session.ownAgents = agents } }
+                    .onAppear {
+                        title = task.title
+                        titleBase = task.title
+                        session.perform { try await $0.markRead(task: task.id) }
+                    }
+                    .onChange(of: task.title) { _, stored in
+                        // Untouched field: show the new title. Edited: keep the edit (it's written on leaving).
+                        if title == titleBase { title = stored }
+                        titleBase = stored
+                    }
+                    .onDisappear(perform: saveTitle)
+                    .task {
+                        // Automation (and links) can ask for a part, once.
+                        if let target = session.scrollTarget {
+                            session.scrollTarget = nil
+                            try? await Task.sleep(for: .milliseconds(400))
+                            withAnimation { scroll(to: target, proxy) }
+                        }
+                    }
+            }
+            .alert("Add Link", isPresented: $addingLink) {
+                TextField("https://…", text: $newLink)
+                    .textInputAutocapitalization(.never)
+                    .keyboardType(.URL)
+                    .autocorrectionDisabled()
+                Button("Add") { AddLink.add(session, taskID: task.id, newLink) }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("A web page, an email or any address.")
+            }
+            .alert("Edit Comment", isPresented: Binding(get: { editingComment != nil }, set: { if !$0 { editingComment = nil } })) {
+                TextField("Comment", text: $editedText)
+                Button("Save") {
+                    guard let c = editingComment else { return }
+                    let text = editedText
+                    session.perform { try await $0.editComment(c.id, text: text) }
+                }
+                Button("Cancel", role: .cancel) {}
+            }
+            .photosPicker(isPresented: $pickingPhoto, selection: $photo, matching: .images)
+            .onChange(of: photo) { _, item in
+                guard let item else { return }
+                Task {
+                    if let data = try? await item.loadTransferable(type: Data.self) { AttachButtons.attach(session, taskID: task.id, data: data, name: "Photo.jpg", type: "image/jpeg") }
+                    photo = nil
+                }
+            }
+            .fileImporter(isPresented: $importing, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
+                for url in (try? result.get()) ?? [] {
+                    let scoped = url.startAccessingSecurityScopedResource()
+                    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                    AttachButtons.attach(session, taskID: task.id, copying: url,
+                                         type: UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream")
+                }
+            }
+            .sheet(isPresented: $linkingItem) {
+                LinkItemSheet(taskID: task.id)
+                    .presentationBackground(swatch.bgRaised)
+            }
+            .sheet(isPresented: $takingPhoto) {
+                CameraPicker { image in
+                    if let data = image.jpegData(compressionQuality: 0.85) { AttachButtons.attach(session, taskID: task.id, data: data, name: "Photo.jpg", type: "image/jpeg") }
+                }
+                .ignoresSafeArea()
+            }
+            .sheet(isPresented: Binding(get: { session.showDuePlan }, set: { session.showDuePlan = $0 })) {
+                // Its detents and surface are its own (it fits its content as Repeat to-do and Remind me change).
+                DuePlanView(taskID: task.id)
+            }
+        } else {
+            ContentUnavailableView("Deleted", systemImage: "trash")
+        }
+    }
+
+    /// Empty space below the page: a tap there writes on the page (the caret at its end).
+    func writeHere(height: CGFloat) -> some View {
+        Color.clear
+            .frame(maxWidth: .infinity)
+            .frame(height: height)
+            .contentShape(Rectangle())
+            .onTapGesture { writeRequest += 1 }
+            .accessibilityHidden(true)
+    }
+
+    /// Scrolls to a part ("comments": their top just under the pinned title and pills).
+    func scroll(to target: String, _ proxy: ScrollViewProxy) {
+        if target == "comments", visibleHeight > 0 {
+            proxy.scrollTo(target, anchor: UnitPoint(x: 0.5, y: min(1, headerHeight / visibleHeight)))
+        } else {
+            proxy.scrollTo(target, anchor: .top)
+        }
+    }
+
+    /// The sheet: the full width on c.row, top corners 24, its scroll view
+    /// (title and pills pinned at the top; 12 in at the top and sides, 132 at
+    /// the bottom for the navigation), the star hanging from its top-right.
+    @ViewBuilder func sheet(_ task: TaskRecord, comments: [CommentRecord], swatch: Swatch, proxy: ScrollViewProxy) -> some View {
+        let shape = UnevenRoundedRectangle(topLeadingRadius: D.cardRadius, topTrailingRadius: D.cardRadius, style: .continuous)
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+                Section {
+                    // One item, so all of it stays made while it scrolls (the page keeps its editing).
+                    VStack(alignment: .leading, spacing: 0) {
+                        // The body, inside its 0 6 wrapper.
+                        VStack(alignment: .leading, spacing: 0) {
+                            top(task, swatch: swatch)
+                            RelatedSection(task: task)
+                            PageView(taskID: task.id, hiding: Self.ownFiles(task, session: session),
+                                     addLink: { newLink = ""; addingLink = true }, addPhoto: { pickingPhoto = true }, addFile: { importing = true },
+                                     subtaskRequest: subtaskRequest, writeRequest: writeRequest)
+                                .equatable()
+                            writeHere(height: D.pageBottom)
+                            Color.clear.frame(height: 0).id("files")
+                        }
+                        .padding(.horizontal, D.bodyInset)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { aboveHeight = $0 }
+                        if !comments.isEmpty {
+                            // Comments start below the fold (the screen's bottom: nothing of them shows behind the navigation).
+                            writeHere(height: CommentsFold.spacer(visible: visibleHeight, above: headerHeight + aboveHeight))
+                            Color.clear.frame(height: 0).id("comments")
+                            commentList(comments, swatch: swatch)
+                                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.contentSpace)).minY } action: { commentsTop = $0 }
+                                .padding(.bottom, D.scrollBottom)
+                            // The thread's end, below the room kept for the navigation: scrolled to the
+                            // bottom, the newest comment shows whole above the comment box.
+                            Color.clear.frame(height: 0).id("comments-end")
+                        } else {
+                            // The rest of the screen (at least the room left for the navigation).
+                            writeHere(height: CommentsFold.spacer(visible: visibleHeight, above: headerHeight + aboveHeight + D.scrollBottom) + D.scrollBottom)
+                        }
+                    }
+                } header: {
+                    header(task, swatch: swatch)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
+                        .measured("pinned-header", global: true)
+                }
+            }
+            .padding(.horizontal, D.cardPadding)
+            .coordinateSpace(.named(Self.contentSpace))
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .onScrollGeometryChange(for: CGFloat.self) { $0.visibleRect.height } action: { _, height in visibleHeight = height }
+        .onScrollGeometryChange(for: CGFloat.self) { $0.visibleRect.maxY } action: { _, bottom in
+            visibleBottom.y = bottom
+            let shows = CommentsFold.bubbleShows(count: comments.count, commentsTop: commentsTop, visibleBottom: bottom)
+            if shows != bubbleShows { bubbleShows = shows }
+        }
+        .onChange(of: commentsTop) { _, top in
+            bubbleShows = CommentsFold.bubbleShows(count: comments.count, commentsTop: top, visibleBottom: visibleBottom.y)
+        }
+        .onChange(of: comments.count) { _, count in
+            bubbleShows = CommentsFold.bubbleShows(count: count, commentsTop: commentsTop, visibleBottom: visibleBottom.y)
+        }
+        .clipShape(shape)
+        .background(shape.fill(swatch.bgRaised))
+        // The star hangs from the sheet's top edge, 18 from its right (touched 42 × 52).
+        .overlay(alignment: .topTrailing) {
+            Button {
+                session.toggleStar(task)
+            } label: {
+                DetailStar(starred: task.starred, swatch: swatch, start: session.actionStart(.star(task.id)))
+                    .frame(width: D.ribbonWidth, height: D.ribbonHeight)
+                    .frame(width: D.starTarget.width, height: D.starTarget.height, alignment: .top)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.trailing, D.ribbonRight - (D.starTarget.width - D.ribbonWidth) / 2)
+            .accessibilityLabel(task.starred ? "Unstar" : "Star")
+        }
+        .measured("card", global: true)
+        .coordinateSpace(.named(DetailMeasure.space))
+    }
+
+    /// Pinned at the scroll view's top (on c.row, covering what scrolls under):
+    /// 12 above, the title, then When and Who.
+    func header(_ task: TaskRecord, swatch: Swatch) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Color.clear.frame(height: D.topSpacer)
+            titleBlock(task, swatch: swatch)
+            pills(task, swatch: swatch)
+                .padding(.top, D.pillsTop)
+                .padding(.bottom, D.pillsBottom)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background { swatch.bgRaised.padding(.horizontal, -D.cardPadding) }
+    }
+
+    /// The title, 24 / 30 bold, its text 40 in and 40 short of the right (the star's room);
+    /// a to-do's checkbox, 22, 6 in, in the middle of the first line. A page, link or file has
+    /// no checkbox: its title starts 6 in, where the checkbox would.
+    func titleBlock(_ task: TaskRecord, swatch: Swatch) -> some View {
+        ZStack(alignment: .topLeading) {
+            TextField(text: $title, prompt: Text("To-do").foregroundStyle(swatch.fgTertiary), axis: .vertical) { Text("Title") }
+                .font(DetailFont.font(D.titleSize, .bold, .title3))
+                .lineSpacing(DetailFont.lineSpacing(D.titleSize, line: D.titleLine, .title3))
+                .foregroundStyle(swatch.fgPrimary)
+                .onSubmit(saveTitle)
+                .focused($writingTitle)
+                .accessibilityIdentifier("detail-title")
+                .frame(minHeight: DetailFont.scaled(D.titleLine, .title3))
+                .measured("title")
+                .padding(.vertical, D.titlePadding)
+                .padding(.leading, D.titleInset(for: task.kind))
+                .padding(.trailing, D.titleTrailing)
+            if task.kind == .todo {
+                // The same state and tap as the row's checkbox.
+                let state = TaskRowState(task: task, pending: session.pendingCompletions)
+                Button {
+                    session.tapComplete(task, pause: reduceMotion ? 0.15 : 0.5)
+                } label: {
+                    ThemeCheckbox(checked: state.checked, swatch: swatch, side: D.checkbox, start: session.actionStart(.check(task.id)))
+                        .touchArea(width: D.checkbox, height: D.checkbox)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(state.actionTitle)
+                .frame(width: D.checkbox, height: D.checkbox)
+                .measured("checkbox")
+                .padding(.leading, D.checkboxInset)
+                .padding(.top, D.checkboxTop)
+            }
+        }
+    }
+
+    /// Under the pills: a link item's preview (its page's picture, then its
+    /// host and description), a file item's file (a tap shows it in Quick
+    /// Look). Nothing for a to-do or a page item.
+    @ViewBuilder func top(_ task: TaskRecord, swatch: Swatch) -> some View {
+        switch task.kind {
+        case .link:
+            if let address = task.url, URL(string: address) != nil {
+                LinkTile(address: address, name: nil, height: D.previewHeight)
+                    .measured("preview")
+                    .padding(.bottom, D.previewBottom)
+            }
+        case .file:
+            if let file = (try? session.store.ownFile(of: task)) ?? nil {
+                FileTile(file: file, height: D.previewHeight)
+                    .measured("preview")
+                    .padding(.bottom, D.previewBottom)
+            }
+        case .todo, .page:
+            EmptyView()
+        }
+    }
+
+    /// A file item's own file shows above the page, so the page doesn't draw it again.
+    static func ownFiles(_ task: TaskRecord, session: Session) -> Set<String> {
+        guard let file = (try? session.store.ownFile(of: task)) ?? nil else { return [] }
+        return [file.id.lowercased()]
+    }
+
+    /// When and Who, 8 apart, starting where the title's text starts. When
+    /// opens the due plan; Who lists the people it can be assigned to.
+    func pills(_ task: TaskRecord, swatch: Swatch) -> some View {
+        let today = Store.localDate()
+        let overdue = task.dueDate.map { $0 < today && !task.completed } ?? false
+        let reminder = ((try? session.store.reminder(forTask: task.id)) ?? nil).flatMap { ReminderRule.effectiveDate($0, due: task.dueDate) }
+        let repeats = task.recurrenceType != nil
+        let when = DueLabel.summary(due: task.dueDate, reminder: reminder, repeats: false, today: today)
+        let set = when != nil || repeats
+        let whenColor = overdue ? swatch.fgDanger : swatch.pills
+        return HStack(spacing: D.pillGap) {
+            Button { session.showDuePlan = true } label: {
+                // Repeat with no date still says When (as on the web: "When ↻").
+                DetailPill(text: when ?? String(localized: "When"), repeats: repeats, textColor: whenColor,
+                           fill: swatch.bgBase, leadingPadding: 10) {
+                    Image(systemName: "calendar").font(.system(size: 14, weight: .medium)).foregroundStyle(whenColor)
+                        .frame(width: D.pillIcon, height: D.pillIcon)
+                }
+            }
+            .buttonStyle(.plain)
+            .measured("pill-when")
+            .accessibilityLabel(task.dueDate.map { "Due \(DueLabel.long($0, today: today))" } ?? "When")
+            // A native menu of people, as Reminders does it (not a sheet).
+            Menu { AssignMenuItems(task: task) } label: {
+                if let who = task.assigneeID {
+                    DetailPill(text: who == session.me ? String(localized: "Me") : session.member(who).name,
+                               owner: who == session.me ? nil : session.member(who).owner, ownerColor: swatch.fgSecondary, textColor: swatch.fgPrimary,
+                               fill: swatch.bgBase, leadingPadding: 5) {
+                        AvatarView(userID: who, size: D.pillAvatar, initialSize: 11)
+                    }
+                } else {
+                    DetailPill(text: String(localized: "Who"), textColor: swatch.pills, fill: swatch.bgBase, leadingPadding: 10) {
+                        Image(systemName: "person").font(.system(size: 13, weight: .medium)).foregroundStyle(swatch.pills)
+                            .frame(width: D.pillIcon, height: D.pillIcon)
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+            .measured("pill-who")
+            .accessibilityLabel(task.assigneeID.map { "Assigned to \($0 == session.me ? session.userName($0) : session.member($0).spoken)" } ?? "Who")
+            Spacer(minLength: 0)
+        }
+        .padding(.leading, D.titleInset(for: task.kind))
+    }
+
+    static func parseDate(_ iso: String) -> Date? {
+        let p = ISO8601DateFormatter()
+        p.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return p.date(from: iso) ?? ISO8601DateFormatter().date(from: iso)
+    }
+
+    /// The comments: 26 below the page, a 1 c.line rule, 18, then 16 between each.
+    func commentList(_ comments: [CommentRecord], swatch: Swatch) -> some View {
+        // "just now", "5 minutes ago": redrawn as each minute passes.
+        TimelineView(.everyMinute) { context in
+            VStack(alignment: .leading, spacing: D.commentGap) {
+                ForEach(Array(comments.enumerated()), id: \.element.id) { i, c in
+                    DetailComment(comment: c, now: context.date, swatch: swatch) { editedText = c.text; editingComment = c }
+                        .measured(i == 0 ? "comment" : "comment-\(i)")
+                        .measured(i == comments.count - 1 ? "comment-last" : "comment-earlier-\(i)", global: true)
+                }
+            }
+            .padding(.top, D.commentsRuleGap)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(alignment: .top) { Rectangle().fill(swatch.borderSubtle).frame(height: 1) }
+            .padding(.top, D.commentsAbove)
+            .padding(.bottom, 4)
+        }
+    }
+
+    /// The navigation, floating at the bottom on glass: Back (52) · the
+    /// comment capsule (52 tall: "Add a comment…" and, at its end, a 36 + for
+    /// what goes on the page) · ⋯ (52, the options), 10 apart. Writing a
+    /// comment, Back and ⋯ step aside: the capsule is the field (it grows with
+    /// what's typed, up to six lines) with a 40 Send at its end, and an × (52)
+    /// puts the keyboard away (what's typed stays). Return sends; sending empties
+    /// the field, puts the keyboard away and shows the comment in the thread.
+    func navigation(_ task: TaskRecord, swatch: Swatch, proxy: ScrollViewProxy) -> some View {
+        let listName = session.list(task.listID)?.displayName ?? ""
+        let empty = comment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        // "@" and some letters at the comment's end: the people it could be, to tap.
+        let typing = writingComment ? Mention.typing(comment, caret: comment.count) : nil
+        let names: [String] = mentionOffers(typing, listID: task.listID)
+        return VStack(alignment: .leading, spacing: 8) {
+        if let typing, !names.isEmpty {
+            mentionChips(typing, names: names, listID: task.listID, swatch: swatch)
+        }
+        // One glass group (the native way to draw glass side by side).
+        GlassEffectContainer(spacing: D.navGap) { HStack(alignment: .bottom, spacing: D.navGap) {
+            if writingPage {
+                // Writing the page, its × is in the bar above the keyboard, beside the block buttons
+                // (PageTextView's blockBar), so it never sits over them; writing the title, it's here.
+                if writingTitle {
+                    Spacer(minLength: 0)
+                    Button {
+                        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                    } label: { DetailControl(symbol: "xmark", swatch: swatch) }
+                        .buttonStyle(PressScale())
+                        .measured("control-cancel", global: true)
+                        .accessibilityLabel("Stop writing")
+                        .transition(.scale(scale: 0.01, anchor: .center).combined(with: .opacity))
+                }
+            } else {
+            if !writingComment {
+                Button { saveTitle(); dismiss() } label: { DetailControl(symbol: "chevron.left", swatch: swatch) }
+                    .buttonStyle(PressScale())
+                    .measured("control-back", global: true)
+                    .accessibilityLabel(listName.isEmpty ? "Back" : "Back to \(listName)")
+                    .transition(.scale(scale: 0.01, anchor: .center).combined(with: .opacity))
+            }
+            HStack(alignment: .bottom, spacing: 8) {
+                TextField(text: $comment, prompt: Text("Add a comment…").foregroundStyle(swatch.fgSecondary), axis: .vertical) { Text("Comment") }
+                    .font(DetailFont.font(D.fieldText))
+                    .foregroundStyle(swatch.fgPrimary)
+                    .focused($writingComment)
+                    .accessibilityIdentifier("comment-text")
+                    .lineLimit(1...6)
+                    .submitLabel(.send)
+                    .onSubmit { sendComment(task.id, proxy: proxy) }
+                    .padding(.vertical, D.navFieldVertical)
+                    // One line (17 type, about 22) is the capsule's 48, so the + and Send sit centred in it.
+                    .frame(maxWidth: .infinity, minHeight: D.navControl, alignment: .leading)
+                    .contentShape(Rectangle())
+                    // The capsule's padding is the field too (not the + beside it).
+                    .onTapGesture { writingComment = true }
+                    .measured("comment-text", global: true)
+                if writingComment {
+                    Button { sendComment(task.id, proxy: proxy) } label: {
+                        Image(systemName: "arrow.up").font(.system(size: 17, weight: .bold))
+                            .foregroundStyle(empty ? swatch.fgSecondary : swatch.onSolid)
+                            .frame(width: D.navSend, height: D.navSend)
+                            .background(Circle().fill(empty ? swatch.bgBase : swatch.solidBase))
+                            .touchArea(width: D.navSend, height: D.navSend)
+                    }
+                    .buttonStyle(PressScale())
+                    .disabled(empty)
+                    .padding(.bottom, (D.navControl - D.navSend) / 2)
+                    .measured("control-send", global: true)
+                    .accessibilityLabel("Send")
+                    .accessibilityIdentifier("comment-send")
+                } else {
+                    plusMenu(task, swatch: swatch)
+                        .padding(.bottom, (D.navControl - D.navPlus) / 2)
+                }
+            }
+            .padding(.leading, D.navFieldLeading)
+            .padding(.trailing, D.navFieldTrailing)
+            .frame(minHeight: D.navControl)
+            // A capsule while it's one line.
+            .navGlass(RoundedRectangle(cornerRadius: D.navControl / 2, style: .continuous), swatch: swatch)
+            .measured("comment-field", global: true)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("comment-field")
+            if writingComment {
+                Button { writingComment = false } label: { DetailControl(symbol: "xmark", swatch: swatch) }
+                    .buttonStyle(PressScale())
+                    .measured("control-cancel", global: true)
+                    .accessibilityLabel("Stop writing")
+                    .transition(.scale(scale: 0.01, anchor: .center).combined(with: .opacity))
+            } else {
+                optionsMenu(task, swatch: swatch)
+                    .accessibilityIdentifier("detail-more")
+                    .transition(.scale(scale: 0.01, anchor: .center).combined(with: .opacity))
+            }
+            }
+        }
+        // One short, eased movement; none with Reduce Motion.
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: writingComment)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: writingPage) }
+        .sheet(isPresented: Binding(get: { session.showHistoryFor == task.id }, set: { if !$0 { session.showHistoryFor = nil } })) {
+            NavigationStack { HistoryView(subject: .task(task.id)) }
+        }
+        }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.15), value: names)
+    }
+
+    /// The names to offer for the mention being typed (none: not typing one).
+    func mentionOffers(_ typing: Mention.Typing?, listID: String) -> [String] {
+        guard let typing else { return [] }
+        let all: [String] = (try? session.store.mentionNames(inList: listID, me: session.me)) ?? []
+        return Mention.offers(typing.query, names: all).map { all[$0] }
+    }
+
+    /// The people an "@…" at the comment's end could be, to tap: a tap writes "@Name ".
+    func mentionChips(_ typing: Mention.Typing, names: [String], listID: String, swatch: Swatch) -> some View {
+        let members = (try? session.store.mentionMembers(inList: listID, me: session.me)) ?? [:]
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(names, id: \.self) { name in
+                    Button { comment = Mention.complete(comment, typing, name: name).text } label: {
+                        // An agent: whose it is after its name, dimmer.
+                        Text("\(Text("@" + name))\(members[name]?.owner.map { Text(" " + $0).fontWeight(.regular).foregroundStyle(swatch.onButtons.opacity(0.75)) } ?? Text(""))")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(swatch.onButtons)
+                            .padding(.horizontal, 16)
+                            .frame(height: 32)
+                            .background(swatch.buttons, in: Capsule())
+                    }
+                    .buttonStyle(PressScale())
+                    .accessibilityLabel("Mention \(members[name]?.spoken ?? name)")
+                    .accessibilityIdentifier("mention:" + name)
+                }
+            }
+            .padding(.vertical, 2)
+        }
+        .scrollClipDisabled()
+        .transition(.opacity)
+    }
+
+    /// + at the comment capsule's end: what goes on the page (every kind has one), and linking an item.
+    func plusMenu(_ task: TaskRecord, swatch: Swatch) -> some View {
+        let canLink = session.list(task.listID) != nil && !session.linkCandidates(for: task.id, matching: "", otherLists: true).items.isEmpty
+        return Menu {
+            Button { subtaskRequest += 1 } label: { Label("Subtask", systemImage: "checkmark.square") }
+            Button { pickingPhoto = true } label: { Label("Photo", systemImage: "photo") }
+            if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                Button { takingPhoto = true } label: { Label("Camera", systemImage: "camera") }
+            }
+            Button { importing = true } label: { Label("File", systemImage: "doc") }
+            Button {
+                // The clipboard's address, when it holds one.
+                newLink = UIPasteboard.general.string.flatMap { LinkRecord.isAddress($0) ? $0 : nil } ?? ""
+                addingLink = true
+            } label: { Label("Add Link", systemImage: "link") }
+            if canLink {
+                Button { linkingItem = true } label: { Label("Link an Item", systemImage: "link") }
+            }
+        } label: {
+            Image(systemName: "plus").font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(swatch.buttons)
+                .frame(width: D.navPlus, height: D.navPlus)
+                .background(Circle().fill(swatch.bgBase))
+                .touchArea(width: D.navPlus, height: D.navPlus)
+        }
+        .measured("control-plus", global: true)
+        .accessibilityLabel("Add to this to-do")
+    }
+
+    /// ⋯: Star, Move to…, Share, History…, Delete (and who made it, who ticked it).
+    func optionsMenu(_ task: TaskRecord, swatch: Swatch) -> some View {
+        Menu {
+            // Who made it, and who ticked it (as the web's ⋯ says): lines, not actions.
+            if task.createdByID != nil || (task.completed && task.completedByID != nil) {
+                Section {
+                    if let creator = task.createdByID { Text("Created by \(session.userName(creator))") }
+                    if task.completed, let finisher = task.completedByID { Text("Completed by \(session.userName(finisher))") }
+                }
+            }
+            Button {
+                session.toggleStar(task)
+            } label: { Label(task.starred ? "Remove Star" : "Star", systemImage: task.starred ? "star.slash" : "star") }
+            if task.kind != .todo {
+                Button { session.perform { try await $0.setKind(task.id, .todo) } } label: { Label("Turn Into To-Do", systemImage: "checkmark.square") }
+            }
+            Menu {
+                ForEach(((try? session.store.lists()) ?? []).filter { $0.id != task.listID }, id: \.id) { l in
+                    Button(l.displayName) { session.perform { try await $0.moveTask(task.id, toList: l.id) } }
+                }
+            } label: { Label("Move to List…", systemImage: "arrow.right") }
+            ShareLink(item: task.url.map { "\(task.title)\n\($0)" } ?? task.title) { Label("Share…", systemImage: "square.and.arrow.up") }
+            Button { session.copyLink(task) } label: { Label("Copy Link", systemImage: "link") }
+            Button { session.showHistoryFor = task.id } label: { Label("History…", systemImage: "clock.arrow.circlepath") }
+            Divider()
+            Button(role: .destructive) {
+                session.deleteWithUndo(task)
+                dismiss()
+            } label: { Label(task.kind == .todo ? "Delete To-Do" : "Delete", systemImage: "trash") }
+        } label: { DetailControl(symbol: "ellipsis", swatch: swatch) }
+        .measured("control-more", global: true)
+        .accessibilityLabel("To-do options")
+    }
+
+    /// Writes the title only if it was changed from what it started as.
+    func saveTitle() {
+        let new = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !new.isEmpty, title != titleBase, new != titleBase else { return }
+        let id = taskID
+        titleBase = new
+        session.perform({ try await $0.updateTask(id) { $0.title = new } }, then: {
+            // A failed write redraws from state (the stored title), not the text that failed.
+            if let stored = session.task(id)?.title, stored != new {
+                title = stored
+                titleBase = stored
+            }
+        })
+    }
+
+    /// Once the comment just sent is in the thread and the keyboard has gone: scrolled to the
+    /// thread's end, so all of it shows above the comment box, however many lines it has.
+    func revealNewComment(_ comments: [CommentRecord], _ proxy: ScrollViewProxy) {
+        guard let id = newCommentID, !keyboardUp, comments.last?.id == id else { return }
+        newCommentID = nil
+        Task { @MainActor in
+            // After this pass: the thread has just grown by the new comment.
+            await Task.yield()
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) { proxy.scrollTo("comments-end", anchor: .bottom) }
+        }
+    }
+
+    /// Send: the field empties at once and the keyboard goes, and the comment (in the store as
+    /// soon as it's written here) is scrolled to in the thread; a failure puts the words back
+    /// and says why (WxCore's CommentDraft).
+    func sendComment(_ taskID: String, proxy: ScrollViewProxy) {
+        guard let text = CommentDraft.toSend(comment) else { return }
+        // The keyboard first: going, it commits a word it was still suggesting into the field,
+        // which would come back after the field is emptied.
+        writingComment = false
+        comment = ""
+        let session = session
+        Task { @MainActor in
+            await Task.yield()
+            comment = ""
+            do {
+                let posted = try await session.engine.addComment(to: taskID, text: text)
+                newCommentID = posted.id
+                revealNewComment((try? session.store.comments(forTask: taskID)) ?? [], proxy)
+                await session.coordinator.nudge()
+            } catch {
+                comment = CommentDraft.afterFailure(sent: text, field: comment)
+                session.showToast(CommentDraft.failure(Session.describe(error)))
+            }
+        }
+    }
+}
+
+/// Items linked to this one (WxCore's `Store.relatedItems`), under the
+/// preview, drawn as the page's subtask rows: 48 tall on c.sub (radius 12, 4
+/// apart), a 22 mark 14 in, the title in 17 where a subtask's is, and an unlink button. Tap a row to open it, the button to unlink (or
+/// long-press for Unlink). One in another list shows its list's name and
+/// opens there. One made on an item in another list says "Linked from … in
+/// …" (that list's to undo: no button). One whose item you can't see says
+/// only that (never its title). Linking one is in the + menu (as on the Mac).
+struct RelatedSection: View {
+    @Environment(Session.self) var session
+    let task: TaskRecord
+
+    var body: some View {
+        let related = (try? session.store.relatedItems(to: task.id)) ?? []
+        let swatch = session.swatch
+        if !related.isEmpty {
+            VStack(alignment: .leading, spacing: D.relatedGap) {
+                ForEach(Array(related.enumerated()), id: \.element.link.id) { i, entry in
+                    row(entry, swatch: swatch, first: i == 0)
+                        .measured(i == 0 ? "related" : "related-\(i)")
+                }
+            }
+            .padding(.bottom, D.relatedBottom)
+        }
+    }
+
+    func unlink(_ entry: RelatedItem) {
+        let id = entry.link.id
+        session.perform { try await $0.unlink(id) }
+    }
+
+    @ViewBuilder
+    func row(_ entry: RelatedItem, swatch: Swatch, first: Bool) -> some View {
+        if let item = entry.item {
+            let listName = entry.list?.displayName
+            HStack(spacing: 12) {
+                Button {
+                    // In this list: on top of it. In another: that list, then the item.
+                    if entry.list == nil { session.path.append(.task(item.id)) } else { session.open(taskID: item.id) }
+                } label: {
+                    HStack(spacing: Self.markGap) {
+                        mark(item, swatch: swatch)
+                            .measured(first ? "related-mark" : "related-mark-other")
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(entry.isFrom ? "Linked from \(item.title)" : item.title)
+                                .font(DetailFont.font(D.relatedLabel)).foregroundStyle(swatch.fgPrimary).lineLimit(1)
+                                .measured(first ? "related-title" : "related-title-other")
+                            if let listName {
+                                Text(entry.isFrom ? "in \(listName)" : listName)
+                                    .font(DetailFont.font(11, .regular, .caption1)).foregroundStyle(swatch.fgSecondary).lineLimit(1)
+                            }
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: D.relatedRow)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                // A link made in another list is that list's to undo.
+                if !entry.isFrom { unlinkButton(entry, swatch: swatch) }
+            }
+            .padding(.leading, D.rowMarkInset)
+            .padding(.trailing, 8)
+            .background(RoundedRectangle(cornerRadius: D.rowRadius, style: .continuous).fill(swatch.bgBase))
+            .contextMenu {
+                if !entry.isFrom { Button("Unlink", role: .destructive) { unlink(entry) } }
+            }
+        } else {
+            HStack(spacing: Self.markGap) {
+                Image(systemName: "link").font(.system(size: 12, weight: .medium)).foregroundStyle(swatch.fgSecondary)
+                    .frame(width: D.relatedMark, height: D.relatedMark)
+                Text(entry.title).font(DetailFont.font(D.relatedLabel)).foregroundStyle(swatch.fgSecondary).lineLimit(1)
+                Spacer(minLength: 0)
+                unlinkButton(entry, swatch: swatch)
+            }
+            .padding(.leading, D.rowMarkInset)
+            .padding(.trailing, 8)
+            .frame(minHeight: D.relatedRow)
+            .background(RoundedRectangle(cornerRadius: D.rowRadius, style: .continuous).fill(swatch.bgBase))
+            .contextMenu { Button("Unlink", role: .destructive) { unlink(entry) } }
+        }
+    }
+
+    func unlinkButton(_ entry: RelatedItem, swatch: Swatch) -> some View {
+        Button { unlink(entry) } label: {
+            Image(systemName: "link").font(.system(size: 13, weight: .medium))
+                .foregroundStyle(swatch.buttons)
+                .frame(width: D.unlinkButton, height: D.unlinkButton)
+                .contentShape(Circle())
+                .touchArea(width: D.unlinkButton, height: D.unlinkButton)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Unlink")
+    }
+
+    /// Between a row's mark and its title: 12, as a subtask's.
+    static let markGap = D.markGap
+
+    /// The row's 22 mark (a subtask's box): a to-do's box, a page's four lines, a picture's or link's thumbnail.
+    @ViewBuilder func mark(_ item: TaskRecord, swatch: Swatch) -> some View {
+        let side = D.relatedMark
+        switch item.kind {
+        case .todo:
+            ThemeCheckbox(checked: item.completed, swatch: swatch, side: side)
+        case .page:
+            VStack(alignment: .leading, spacing: 3) {
+                ForEach(0..<4, id: \.self) { i in
+                    Capsule().fill(swatch.fillBase).frame(width: i == 3 ? side * 0.62 : side, height: 2.5)
+                }
+            }
+            .frame(width: side, height: side)
+        case .link, .file:
+            KindTileView(task: item, fileType: ItemFilter.fileType(item, store: session.store), side: side, radius: side * 7 / 24, edge: true)
+        }
+    }
+}
+
+/// + ▸ Add Link: a link on the item's page.
+enum AddLink {
+    /// Adds a link (a bare "example.com" gets https://); the page then fills in its title and description.
+    static func add(_ session: Session, taskID: String, _ text: String) {
+        var address = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !LinkRecord.isAddress(address), address.contains("."), !address.contains(" ") { address = "https://" + address }
+        let url = address
+        session.perform { engine in
+            let link = try await engine.addLink(to: taskID, url: url)
+            await engine.describeFromPage(link.id)
+        }
+    }
+}

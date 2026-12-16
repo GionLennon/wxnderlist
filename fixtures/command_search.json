@@ -1,0 +1,24 @@
+{
+  "description": "⌘K as commands and search in one field: what it shows for a query, given the commands (fixtures/command_bar.json's rules, here with nothing selected, nothing open and the sound on), the lists ([id, title]) and the search's item hits (in rank order). Nothing typed: CommandBar's defaults. \">\" first: commands only, matched on what follows. Otherwise: up to 3 matching commands, then lists whose name holds every word (case-insensitive, 5 at most), then items (8 at most), then \"Show all results\" when there are items, and last, always, adding what's typed as a to-do (add:<query>). `sections`: how the bar titles them ([title, count]; the quick add row is untitled). WxCore (CommandSearch, CommandBarSections) and the server (Wx.CommandBar.results, sections) pass the same cases.",
+  "themes": ["Mint", "Nord Light", "Nord"],
+  "lists": [["l0", "Inbox"], ["l1", "Groceries"], ["l2", "Garden"], ["l3", "Garden party"]],
+  "hit_pool": {
+    "h1": ["t1", "Water the garden", "Garden", "task", "Water the [garden]"],
+    "h2": ["t2", "Buy seeds", "Groceries", "page", "for the [garden]"],
+    "h3": ["t3", "Call Anna", "Inbox", "comment", "theme for the party"]
+  },
+  "cases": [
+    { "query": "", "hits": [], "results": ["command:new-todo", "command:new-page", "command:add-link", "command:add-file", "command:new-list", "command:go:inbox", "command:go:today", "command:go:starred"],
+      "sections": [["Add to Inbox", 5], ["Go to", 3]] },
+    { "query": "   ", "hits": [], "results": ["command:new-todo", "command:new-page", "command:add-link", "command:add-file", "command:new-list", "command:go:inbox", "command:go:today", "command:go:starred"] },
+    { "query": "garden", "hits": ["h1", "h2"], "results": ["list:l2", "list:l3", "item:t1", "item:t2", "all:garden", "add:garden"],
+      "sections": [["Lists", 2], ["Items", 3], ["", 1]] },
+    { "query": "Garden Party", "hits": [], "results": ["list:l3", "add:Garden Party"] },
+    { "query": "theme", "hits": ["h3"], "results": ["command:drill:theme", "command:theme:Mint", "command:theme:Nord Light", "item:t3", "all:theme", "add:theme"],
+      "sections": [["Themes", 3], ["Items", 2], ["", 1]] },
+    { "query": ">theme", "hits": ["h3"], "results": ["command:drill:theme", "command:theme:Mint", "command:theme:Nord Light", "command:theme:Nord", "command:font:theme"] },
+    { "query": "> nord", "hits": [], "results": ["command:theme:Nord Light", "command:theme:Nord"] },
+    { "query": "new today", "hits": [], "results": ["add:new today"], "sections": [["", 1]] },
+    { "query": "buy milk tomorrow", "hits": [], "results": ["add:buy milk tomorrow"] }
+  ]
+}

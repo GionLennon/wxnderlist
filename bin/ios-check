@@ -1,0 +1,1477 @@
+#!/usr/bin/env python3
+"""Automated runs of the iPhone app in the simulator.
+
+Each scenario launches the real app (simctl, launch-time automation; see
+ios/Wxnderlist/Automation.swift), waits for the report it writes, and checks
+both the report and the server's database. A second user drives the other
+side through the `wx` CLI. Needs the test server (`bin/test-server start`), `make ios`, and the CLI built
+(bin/swift build --product wx). Screenshots of each scenario land in
+<bin/test-server out>/ios-check/.
+
+    bin/ios-check            # all scenarios
+    bin/ios-check notes      # scenarios whose name contains "notes"
+    bin/ios-check quick_add reminders   # either, in the full run's order
+"""
+import json, os, plistlib, select, struct, subprocess, sys, threading, time
+sys.dont_write_bytecode = True  # no bin/__pycache__
+from simctl_limits import boot, settle_notifications, simctl
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# One run at a time on the simulator: run again under bin/with-simulator-lock.
+if os.environ.get("WX_SIMULATOR_LOCKED") != "1":
+    os.environ["WX_SIMULATOR_LOCKED"] = "1"
+    os.execv(os.path.join(ROOT, "bin/with-simulator-lock"), ["with-simulator-lock", sys.executable, os.path.abspath(__file__), *sys.argv[1:]])
+# WX_IOS_APP: check another build (e.g. an older one, to see a scenario fail without a fix).
+APP = os.environ.get("WX_IOS_APP") or os.path.join(ROOT, "ios/.build/Build/Products/Debug-iphonesimulator/Wxnderlist.app")
+WX = os.path.join(ROOT, "core/.build/debug/wx")
+def test_server(what):
+    # This checkout's test server (bin/test-server): its port, database, simulator, output folder.
+    r = subprocess.run([os.path.join(ROOT, "bin/test-server"), what], capture_output=True, text=True)
+    if r.returncode != 0:
+        raise SystemExit(r.stderr.strip() or f"bin/test-server {what} failed")
+    return r.stdout.strip()
+
+
+# The test server (bin/test-server) and its database.
+SERVER = os.environ.get("WX_SERVER_URL") or test_server("url")
+DB = os.environ.get("WX_DEV_DB") or test_server("db")
+# Read from the built app, so your own bundle IDs (Signing.local.xcconfig) work too.
+try:
+    with open(os.path.join(APP, "Info.plist"), "rb") as f:
+        _info = plistlib.load(f)
+except FileNotFoundError:
+    raise SystemExit(f"no app at {APP}: run make ios first")
+BUNDLE = _info["CFBundleIdentifier"]
+APP_GROUP = _info["WXAppGroup"]
+OUT = os.path.join(test_server("out"), "ios-check")
+TAG = str(int(time.time()))
+ANN = f"ioscheck-ann-{TAG}@example.com"
+BOB = f"ioscheck-bob-{TAG}@example.com"
+os.makedirs(OUT, exist_ok=True)
+CLI_HOME = os.path.join(OUT, "cli")
+
+
+def run(*args, env=None, check=True):
+    r = subprocess.run(args, capture_output=True, text=True, env={**os.environ, **(env or {})})
+    if check and r.returncode != 0:
+        raise SystemExit(f"command failed: {' '.join(args)}\n{r.stdout}\n{r.stderr}")
+    return r.stdout
+
+
+def quiet_simctl(*args):
+    return simctl(*args).stdout
+
+
+def simulator():
+    # WX_IOS_SIM: a simulator of your own (a UDID), so other sessions' runs can't touch it.
+    if os.environ.get("WX_IOS_SIM"):
+        sim = os.environ["WX_IOS_SIM"]
+        boot(sim)
+        return sim
+    # The simulator every checkout shares (bin/test-server simulator, or WX_SIMULATOR), taken in
+    # turns: two runs at once would reinstall and relaunch the app under each other.
+    name = test_server("simulator")
+    booted = [l for l in quiet_simctl("list", "devices", "booted").splitlines() if "Booted" in l and f"{name} (" in l]
+    if booted:
+        sim = booted[0].split("(")[1].split(")")[0]
+    else:
+        line = next(l for l in quiet_simctl("list", "devices", "available").splitlines() if f"{name} (" in l)
+        sim = line.split("(")[1].split(")")[0]
+        boot(sim)
+    # Old builds under another bundle ID take our links (bin/drop-stale-apps).
+    if subprocess.run([os.path.join(ROOT, "bin/drop-stale-apps"), sim]).returncode != 0:
+        sys.exit(1)  # it said why
+    return sim
+
+
+def sql(query):
+    return run("psql", "-h", "localhost", DB, "-Atc", query).strip()
+
+
+def wx(profile, *args):
+    return run(WX, *args, "-p", profile, env={"WX_HOME": CLI_HOME})
+
+
+SIM = simulator()
+
+
+SIGNED_IN = None  # who the app on the simulator is signed in as, this run
+INSTALLED = False  # this run's build is on the simulator (installed once, unless uninstalled)
+
+
+def watch_for(path, timeout):
+    """True once `path` exists, at most `timeout` seconds: its folder is watched (kqueue)
+    and looked at when something is written there, not again and again."""
+    folder = os.path.dirname(path)
+    os.makedirs(folder, exist_ok=True)
+    fd = os.open(folder, os.O_RDONLY)
+    kq = select.kqueue()
+    try:
+        kq.control([select.kevent(fd, select.KQ_FILTER_VNODE, select.KQ_EV_ADD | select.KQ_EV_CLEAR, select.KQ_NOTE_WRITE)], 0)
+        deadline = time.time() + timeout
+        while not os.path.exists(path):
+            left = deadline - time.time()
+            if left <= 0:
+                return False
+            kq.control(None, 1, left)
+        return True
+    finally:
+        kq.close()
+        os.close(fd)
+
+
+def screenshot_when_still(path, most=10):
+    """The screen once it has stopped changing: screenshots until two in a row are the same.
+    The app says when it has drawn; what the system still moves after that (the glass search
+    field settling) it can't see, so this looks at the screen itself."""
+    previous = path[:-4] + ".previous.png"
+    quiet_simctl("io", SIM, "screenshot", previous)
+    for _ in range(most):
+        quiet_simctl("io", SIM, "screenshot", path)
+        # A text cursor blinks for as long as the keyboard is up: a strip that thin isn't movement.
+        if open(path, "rb").read() == open(previous, "rb").read() or (lambda b: b is None or b[2] - b[0] <= 10)(differing_box(previous, path)):
+            for leftover in [previous, previous[:-4] + ".bmp", path[:-4] + ".bmp"]:
+                if os.path.exists(leftover):
+                    os.remove(leftover)
+            return
+        os.replace(path, previous)
+    raise AssertionError(f"the screen never stopped changing ({path})")
+
+
+def tell_app(event):
+    """A Darwin notification the app waits for (ScriptSignal in the app)."""
+    quiet_simctl("spawn", SIM, "notifyutil", "-p", f"app.wx.automation.{event}")
+
+
+CHANNEL = None  # the app's Documents folder while it runs as the checks' channel (one launch for the run)
+
+
+def documents():
+    return os.path.join(quiet_simctl("get_app_container", SIM, BUNDLE, "data").strip(), "Documents")
+
+
+def start_channel():
+    """Launches the app once to take the checks' commands (WX_CHANNEL; Automation.Channel)."""
+    global INSTALLED
+    if not INSTALLED:
+        quiet_simctl("install", SIM, APP)
+        INSTALLED = True
+    launch_channel()
+
+
+def reinstall():
+    quiet_simctl("uninstall", SIM, BUNDLE)
+    quiet_simctl("install", SIM, APP)
+
+
+def notifications_answer():
+    """What iOS's notification service says to the app (Notifications.takesOne): True, False,
+    or None when it hasn't answered in 20 minutes (normally it answers at once, but
+    after some boots it takes more than 15)."""
+    global INSTALLED
+    if not INSTALLED:
+        reinstall()
+        INSTALLED = True
+    launch_channel(probe=True)
+    answer = os.path.join(CHANNEL, "automation-notifications")
+    if not watch_for(answer, 30):
+        print("waiting for iOS's notification service: after a boot it can be stuck for 10 minutes or more…", flush=True)
+        if not watch_for(answer, 1200):
+            return None
+    return open(answer).read() == "taken"
+
+
+def launch_channel(probe=False):
+    global CHANNEL
+    quiet_simctl("terminate", SIM, BUNDLE)
+    folder = documents()
+    ready = os.path.join(folder, "automation-ready")
+    for path in [ready, os.path.join(folder, "automation-notifications")]:
+        if os.path.exists(path):
+            os.remove(path)
+    env = {"SIMCTL_CHILD_WX_SERVER_URL": SERVER, "SIMCTL_CHILD_WX_CHANNEL": "1", "SIMCTL_CHILD_WX_NO_ANIMATIONS": "1"}
+    if probe:
+        env["SIMCTL_CHILD_WX_PROBE_NOTIFICATIONS"] = "1"
+    simctl("launch", SIM, BUNDLE, env=env)
+    if not watch_for(ready, 60):
+        raise AssertionError("the app never said it was ready for the checks' commands")
+    CHANNEL = folder
+
+
+def launch(name, route="", actions="", email=ANN, fresh=False, wait=60, on_signal=None, report="automation-report.json"):
+    """Runs a scenario in the app and returns its report: signs `email` in (a new account
+    starts from nothing), does `actions`, opens `route`, and the screenshot is taken once
+    it's drawn. The app running for the checks does it (Automation.Channel): `fresh` starts
+    over in it (the app's Sign Out, then sign-in). A scenario as whoever is signed in already
+    is a cold launch on the same data (the state oracles' fresh side): the app is launched
+    again, not reinstalled. A background refresh's own report needs a fresh install. `on_signal` runs (in the background) once the app's `signal` or `remote` step
+    fires; then the app is told it's done (a `remote` step waits for that)."""
+    global SIGNED_IN, CHANNEL
+    if report != "automation-report.json":
+        return launch_for_real(name, route, actions, email, wait, on_signal, report)
+    fresh = fresh or email != SIGNED_IN
+    SIGNED_IN = email
+    marks = [("start", time.time())]
+    if CHANNEL is None or not fresh:
+        start_channel()
+        marks.append(("channel", time.time()))
+    report_path = os.path.join(CHANNEL, report)
+    signal_path = os.path.join(CHANNEL, "automation-signal")
+    # Written once the route is open and drawn (after the report): the screenshot's moment.
+    drawn_path = os.path.join(CHANNEL, "automation-drawn")
+    # The step it's on, for the message when it doesn't finish (Session.automationStep).
+    step_path = os.path.join(CHANNEL, "automation-step")
+    for path in [report_path, signal_path, drawn_path, step_path]:
+        if os.path.exists(path):
+            os.remove(path)
+    if on_signal:
+        def wait_for_signal():
+            if watch_for(signal_path, wait):
+                on_signal()
+                tell_app("remote-done")
+        threading.Thread(target=wait_for_signal, daemon=True).start()
+    command = {"email": email, "reset": fresh, "route": route or None, "actions": actions}
+    with open(os.path.join(CHANNEL, "automation-command.json"), "w") as f:
+        json.dump(command, f)
+    tell_app("command")
+    marks.append(("command", time.time()))
+    drawn = watch_for(drawn_path, wait)
+    marks.append(("app", time.time()))
+    if not drawn:
+        CHANNEL = None  # it may be stuck: the next scenario launches it again
+        at = f"it was at {open(step_path).read()!r}" if os.path.exists(step_path) else "it never got to its first step"
+        raise AssertionError(f"{name}: the app didn't finish within {wait}s ({at})")
+    r = finish_launch(name, marks, report_path)
+    # No one signed in (the server refused, say): the report has only why.
+    if "user_id" not in r:
+        raise AssertionError(f"{name}: the app couldn't run it: {r['automation_problems']}")
+    return r
+
+
+def launch_for_real(name, route, actions, email, wait, on_signal, report):
+    """A real launch (a fresh install), for what needs one: a background refresh."""
+    global SIGNED_IN, INSTALLED, CHANNEL
+    CHANNEL = None
+    SIGNED_IN = email
+    marks = [("start", time.time())]
+    quiet_simctl("uninstall", SIM, BUNDLE)
+    quiet_simctl("install", SIM, APP)
+    INSTALLED = True
+    marks.append(("install", time.time()))
+    folder = documents()
+    report_path = os.path.join(folder, report)
+    signal_path = os.path.join(folder, "automation-signal")
+    if on_signal:
+        def wait_for_signal():
+            if watch_for(signal_path, wait):
+                on_signal()
+                tell_app("remote-done")
+        threading.Thread(target=wait_for_signal, daemon=True).start()
+    env = {"SIMCTL_CHILD_WX_SERVER_URL": SERVER, "SIMCTL_CHILD_WX_SIGN_IN_EMAIL": email, "SIMCTL_CHILD_WX_ROUTE": route, "SIMCTL_CHILD_WX_ACTIONS": actions,
+           "SIMCTL_CHILD_WX_REPORT": "1", "SIMCTL_CHILD_WX_NO_ANIMATIONS": "1"}
+    simctl("launch", SIM, BUNDLE, env=env)
+    marks.append(("launch", time.time()))
+    watch_for(report_path, wait)
+    marks.append(("app", time.time()))
+    return finish_launch(name, marks, report_path)
+
+
+def finish_launch(name, marks, report_path):
+    screenshot_when_still(os.path.join(OUT, f"{name}.png"))
+    # What UIKit drew that the store doesn't say (Automation.writeDrawn), beside the screenshot.
+    drawn = os.path.join(os.path.dirname(report_path), "automation-drawn.json")
+    if os.path.exists(drawn):
+        os.replace(drawn, os.path.join(OUT, f"{name}.drawn.json"))
+    marks.append(("screenshot", time.time()))
+    # Where each scenario's time went (launch-timings.txt), to see what's slow.
+    with open(os.path.join(OUT, "launch-timings.txt"), "a") as f:
+        f.write(f"{name}: " + " ".join(f"{k} {b - a:.1f}" for (_, a), (k, b) in zip(marks, marks[1:])) + f" = {marks[-1][1] - marks[0][1]:.1f}s\n")
+    if not os.path.exists(report_path):
+        raise AssertionError(f"{name}: the app wrote no report")
+    with open(report_path) as f:
+        return json.load(f)
+
+
+def expect(cond, message):
+    if not cond:
+        raise AssertionError(message)
+
+
+# ── The state oracle ─────────────────────────────────────────────────────────
+# The UI is a function of state if what's on screen after live changes equals
+# what a fresh launch draws from the same data. Each oracle scenario signs a new
+# account in (a fresh install), runs the app with a screen open while the CLI,
+# signed in as the same person, changes things ("another device"); then
+# relaunches the app on the same data, straight to the same screen. The two
+# screenshots must match pixel for pixel (the status bar is frozen).
+
+def freeze_status_bar():
+    quiet_simctl("status_bar", SIM, "override", "--time", "9:41", "--batteryState", "charged", "--batteryLevel", "100",
+                 "--wifiBars", "3", "--cellularMode", "active", "--cellularBars", "4", "--dataNetwork", "wifi")
+
+
+def pixels(png):
+    """Raw pixels of a PNG (via sips to BMP): (width, height, rows)."""
+    bmp = png[:-4] + ".bmp"
+    run("sips", "-s", "format", "bmp", png, "--out", bmp)
+    data = open(bmp, "rb").read()
+    offset, = struct.unpack_from("<I", data, 10)
+    width, height = struct.unpack_from("<ii", data, 18)
+    bpp, = struct.unpack_from("<H", data, 28)
+    stride = ((width * bpp + 31) // 32) * 4
+    rows = [data[offset + r * stride: offset + r * stride + width * bpp // 8] for r in range(abs(height))]
+    if height > 0:
+        rows.reverse()  # bottom-up BMP
+    return width, abs(height), rows, bpp // 8
+
+
+# Glass-style controls sample what's behind them, so the same screen renders
+# with tiny per-pixel differences (a few levels out of 255). Content differs by
+# far more (text is ~100+): count a pixel as different past this.
+TOLERANCE = 48
+# The status bar isn't the app's: iOS picks its colour by sampling what's under it.
+STATUS_BAR_ROWS = 150
+# Nor is the home indicator: iOS shows it for a while after switching apps (a check that
+# opened Safari) and hides it otherwise. It sits 25 to 39 pixels above the bottom edge;
+# the app draws nothing there but its background.
+HOME_INDICATOR_ROWS = 45
+
+
+def differing_box(a_png, b_png):
+    """The bounding box (x0, y0, x1, y1) of pixels that visibly differ, or None."""
+    wa, ha, ra, ba = pixels(a_png)
+    wb, hb, rb, bb = pixels(b_png)
+    if (wa, ha) != (wb, hb):
+        return (0, 0, wa, ha)
+    box = None
+    for y in range(STATUS_BAR_ROWS, ha - HOME_INDICATOR_ROWS):
+        if ra[y] == rb[y]:
+            continue
+        for x in range(wa):
+            pa, pb = ra[y][x * ba:(x + 1) * ba], rb[y][x * bb:(x + 1) * bb]
+            if pa != pb and max(abs(pa[i] - pb[i]) for i in range(3)) > TOLERANCE:
+                box = (x, y, x, y) if box is None else (min(box[0], x), min(box[1], y), max(box[2], x), max(box[3], y))
+    return box
+
+
+def cli_as(email, profile, name=None):
+    run(WX, "login", "-p", profile, "--dev", "--server", SERVER, "--email", email, "--name", name or profile.title(), env={"WX_HOME": CLI_HOME})
+    return lambda *args: wx(profile, *args)
+
+
+def same_search_fields(name):
+    """The system's search fields are the same on both screens as UIKit has them (font, size,
+    frame: Automation.writeDrawn). Says what differs when they don't: a font that reached the
+    field one way live and another at a fresh launch looked like a few pixels of placeholder."""
+    live, fresh = (json.load(open(os.path.join(OUT, f"{name}-{k}.drawn.json"))) for k in ("live", "fresh"))
+    expect(live["search_fields"] == fresh["search_fields"],
+           f"the search field differs from a fresh launch's: {live['search_fields']} vs {fresh['search_fields']}")
+
+
+def oracle(name, route, actions, remote=None, setup=None, fresh_actions="wait:2500"):
+    """Live run (`remote` runs when the app signals its screen is open) vs. a fresh launch to `route`
+    (`fresh_actions` first: session state the live run chose, such as Group by)."""
+    freeze_status_bar()
+    email = f"ioscheck-{name}-{TAG}@example.com"
+    cli = cli_as(email, f"o{name.replace('-', '')}")
+    if setup:
+        setup(cli)
+    live = launch(f"{name}-live", route=route, actions=actions, email=email, fresh=True, on_signal=(lambda: remote(cli)) if remote else None)
+    fresh = launch(f"{name}-fresh", route=route, actions=fresh_actions, email=email)
+    same_search_fields(name)
+    box = differing_box(os.path.join(OUT, f"{name}-live.png"), os.path.join(OUT, f"{name}-fresh.png"))
+    expect(box is None, f"the screen after live changes differs from a fresh launch at pixels {box} "
+                        f"(see {OUT}/{name}-live.png and {name}-fresh.png)")
+    return live, fresh, email
+
+
+def state_comment_from_another_device():
+    oracle("comment", "list:Inbox", "route:list:Inbox; wait:1500; remote",
+           setup=lambda cli: cli("add", "Inbox", "Milk"),
+           remote=lambda cli: cli("comment", "add", "Milk", "from the mac"))
+
+
+def state_page_from_another_device():
+    oracle("page", "list:Inbox", "route:list:Inbox; wait:1500; remote",
+           setup=lambda cli: cli("add", "Inbox", "Milk"),
+           remote=lambda cli: cli("page", "write", "Milk", "--text", "Oat, not whole\nTwo cartons"))
+
+
+def state_detail_keeps_a_remote_rename():
+    # Leaving the open to-do mustn't write its old title over a rename from elsewhere.
+    _, _, email = oracle("rename", "list:Inbox", "route:task:Milk; wait:1500; remote; route:list:Inbox; wait:3000",
+                         setup=lambda cli: cli("add", "Inbox", "Milk"),
+                         remote=lambda cli: cli("edit", "Milk", "--title", "Oat milk"))
+    title = sql(f"select t.title from tasks t join users u on u.id = t.created_by_id where u.email = '{email}'")
+    expect(title == "Oat milk", f"the rename was reverted: {title!r}")
+
+
+def state_page_keeps_a_remote_edit():
+    # An open page that hasn't been typed in mustn't save its old text over an edit from elsewhere.
+    def setup(cli):
+        cli("add", "Inbox", "Milk")
+        cli("page", "write", "Milk", "--text", "first")
+    _, _, email = oracle("page-edit", "task:Milk", "route:task:Milk; wait:1500; remote; route:list:Inbox; wait:3000",
+                         setup=setup, remote=lambda cli: cli("page", "write", "Milk", "--text", "from the mac"))
+    text = sql(f"select p.plain_text from pages p join tasks t on t.id = p.task_id join users u on u.id = t.created_by_id where u.email = '{email}' and p.deleted_at is null")
+    expect(text == "first\nfrom the mac", f"the page edit was reverted: {text!r}")
+
+
+def state_leave_ask_follows_a_rename():
+    # ⋯ ▸ Delete List… asks first; renamed elsewhere while it asks, the alert says the new name.
+    oracle("leave-ask", "leave:Holiday", "route:leave:Trip; wait:1500; remote",
+           setup=lambda cli: cli("list", "add", "Trip"),
+           remote=lambda cli: cli("list", "rename", "Trip", "Holiday"))
+
+
+def state_smart_list_from_another_device():
+    oracle("smart", "smart:today", "route:smart:today; wait:1500; remote",
+           remote=lambda cli: (cli("add", "Inbox", "Pay rent", "--due", "today"), cli("add", "Inbox", "Call mom", "--due", "today", "--star")))
+
+
+def state_tomorrow_comes_and_goes():
+    # Tomorrow (auto) on the home screen: a to-do due tomorrow from another device shows it right
+    # after Today; completed there, it goes. Each as a fresh launch draws the home screen.
+    live, _, _ = oracle("tomorrow", "home", "route:home; wait:1500; remote",
+                        remote=lambda cli: cli("add", "Inbox", "Call mom", "--due", "tomorrow"))
+    expect(live["smart_lists"] == ["Today", "Tomorrow"], f"the home screen's smart lists: {live['smart_lists']}")
+    live, _, _ = oracle("tomorrow-goes", "home", "route:home; wait:1500; remote",
+                        setup=lambda cli: cli("add", "Inbox", "Call mom", "--due", "tomorrow"),
+                        remote=lambda cli: cli("complete", "Call mom"))
+    expect(live["smart_lists"] == ["Today"], f"Tomorrow stayed after its last to-do was done: {live['smart_lists']}")
+
+
+def state_detail_like_the_mac():
+    # The open to-do is the Mac's detail pane: header with the ribbon, Due date and Assign to,
+    # subtasks, the page, comments, and the + / comment / ⋯ bar; a comment from another device
+    # draws as a fresh launch would.
+    def setup(cli):
+        cli("add", "Inbox", "Tiles")
+        cli("edit", "Tiles", "--star", "--due", "2026-12-03")
+        cli("subtask", "add", "Tiles", "Get quotes")
+        cli("subtask", "add", "Tiles", "Pick a colour")
+        cli("page", "write", "Tiles", "--text", "Grout: warm grey")
+    oracle("detail", "task:Tiles", "route:task:Tiles; wait:1500; remote", setup=setup,
+           remote=lambda cli: cli("comment", "add", "Tiles", "Samples arrive Friday"))
+
+
+def state_row_counts_from_another_device():
+    # A row's subtask, link and comment counts (no pills; each icon beside its number)
+    # follow changes made elsewhere, as a fresh launch draws them.
+    def setup(cli):
+        cli("add", "Inbox", "Tiles")
+        cli("subtask", "add", "Tiles", "Get quotes")
+    oracle("counts", "list:Inbox", "route:list:Inbox; wait:1500; remote", setup=setup,
+           remote=lambda cli: (cli("subtask", "add", "Tiles", "Pick a colour"), cli("comment", "add", "Tiles", "Ordered"),
+                               cli("url", "add", "Tiles", "mailto:tiler@example.com")))
+
+
+def state_home_in_a_serif_theme():
+    # The home screen in a theme with its own font: the name as the big title in that font,
+    # icons in the theme's colour; a list added elsewhere draws as a fresh launch would.
+    oracle("home", "home", "route:home; wait:1500; remote",
+           setup=lambda cli: cli("set", "theme", "Rosé Pine"),
+           remote=lambda cli: cli("list", "add", "Garden"))
+
+
+def state_link_from_another_device():
+    # A link added on another device shows in the open to-do and on its row, as a fresh launch draws them.
+    oracle("link", "task:Reply", "route:task:Reply; wait:1500; remote",
+           setup=lambda cli: cli("add", "Inbox", "Reply"),
+           remote=lambda cli: cli("url", "add", "Reply", "message://%3Cicons@example.com%3E", "--title", "Juno: Icons"))
+
+
+def page_in_the_theme_font():
+    # A to-do's page writes in the chosen font (rounded here), as the rest of the app does
+    # (UIKit's system font alone isn't the theme's).
+    email = f"ioscheck-pagefont-{TAG}@example.com"
+    cli = cli_as(email, "opagefont")
+    cli("set", "font", "rounded")
+    cli("add", "Inbox", "Tiles")
+    cli("page", "write", "Tiles", "Matte or gloss")
+    launch("page-font", route="task:Tiles", actions="wait:1500", email=email, fresh=True)
+    fonts = json.load(open(os.path.join(OUT, "page-font.drawn.json")))["page_fonts"]
+    expect(fonts and all("Rounded" in f for f in fonts), f"the page's fonts: {fonts}")
+
+
+def links_on_a_todo():
+    # + ▸ Add Link on the open to-do: it's stored and listed (an email by its title).
+    r = launch("links", actions="add:Reply2; wait:800; route:task:Reply2; wait:1200; add-link:message://%3Cx@example.com%3E|Juno: Icons; wait:1500")
+    expect("Juno: Icons" in r["links"], f"the link wasn't added: {r['links']}")
+
+
+def due_plan_and_ribbon():
+    # The open to-do: a starred one's ribbon hangs from the card's top; Due date opens the
+    # plan (quick days, the month, time, repeat). Picking a day in it sets the due date.
+    import datetime
+    r = launch("due-plan",
+               actions="add:Trip; wait:800; star:Trip; wait:500; route:task:Trip; wait:1500; open-due; wait:1500")
+    expect("Trip" in r["task_titles"], f"the to-do wasn't added: {r['task_titles']}")
+    later = (datetime.date.today() + datetime.timedelta(days=3)).isoformat()
+    r = launch("due-pick", actions="add:Trip2; wait:800; route:task:Trip2; wait:1200; open-due; wait:800; pick-due:+3; wait:1500")
+    expect(later in r["due_dates"], f"picking a day didn't make it due: {r['due_dates']}")
+    r = launch("due-unpick", actions="add:Trip3; wait:800; route:task:Trip3; wait:1200; open-due; wait:800; pick-due:+3; wait:1500; pick-due:+3; wait:2500", fresh=True)
+    # Trip3 itself (Trip2, from the launch before, is still due that day in the same account).
+    due = sql(f"select coalesce(t.due_date::text, 'none') from tasks t join users u on u.id = t.created_by_id where u.email = '{ANN}' and t.title = 'Trip3'")
+    expect(due == "none", f"picking the due day again didn't clear it: {due!r}")
+
+
+def state_theme_from_another_device():
+    # Themes are per account: one set on another device redraws this one.
+    oracle("theme", "list:Inbox", "route:list:Inbox; wait:1500; remote",
+           setup=lambda cli: cli("add", "Inbox", "Milk"),
+           remote=lambda cli: (cli("set", "theme", "Everforest"), cli("set", "appearance", "dark")))
+
+
+def state_subtasks_from_another_device():
+    # Subtasks added and ticked on another device while the to-do is open; its row's chip.
+    oracle("subtasks", "task:Milk", "route:task:Milk; wait:1500; remote",
+           setup=lambda cli: (cli("add", "Inbox", "Milk"), cli("subtask", "add", "Milk", "oat")),
+           remote=lambda cli: (cli("subtask", "add", "Milk", "whole"), cli("subtask", "check", "Milk", "oat")))
+
+
+def state_mixed_from_another_device():
+    # A link and a page item arrive from another device (kind icons, pills, the link's host).
+    oracle("mixed", "list:Inbox", "route:list:Inbox; wait:1500; remote",
+           setup=lambda cli: cli("add", "Inbox", "Milk"),
+           remote=lambda cli: (cli("item", "add", "Inbox", "Grout colours https://example.com/grout"),
+                               cli("item", "add", "Inbox", "Measurements\\nWall: 3.2 m")))
+
+
+def state_presence_of_a_friend():
+    # A friend opens the shared list (and Milk) while it's open here: who's here, and the pill on Milk.
+    friend_email = f"ioscheck-presence-friend-{TAG}@example.com"
+    friend = cli_as(friend_email, "opresencefriend")
+    holders = []
+    def setup(cli):
+        cli("list", "add", "Trip"); cli("add", "Trip", "Milk"); cli("share", "Trip", friend_email)
+        friend("sync"); friend("accept", "Trip")
+    def remote(cli):
+        holders.append(subprocess.Popen([WX, "presence", "Trip", "--open", "Milk", "--seconds", "90", "-p", "opresencefriend"],
+                                        env={**os.environ, "WX_HOME": CLI_HOME}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+    try:
+        oracle("presence", "list:Trip", "route:list:Trip; wait:1500; remote:presence", setup=setup, remote=remote)
+    finally:
+        for h in holders: h.kill()
+
+
+def state_invite_link():
+    # A list's invite link (made as viewer on another device) in its sharing sheet: who can join, the role, share, reset.
+    oracle("invitelink", "sharing:Trip", "route:sharing:Trip; wait:5000",
+           setup=lambda cli: (cli("list", "add", "Trip"), cli("link", "Trip", "--role", "viewer")))
+
+
+def state_command_bar():
+    # ⌘K on the open to-do: due tomorrow, star, move to another list; then the server has it.
+    _, _, email = oracle("command", "task:Milk", "route:task:Milk; wait:1500; command:due tomorrow; wait:900; command:star; wait:900; command:move errands; wait:3000",
+                         setup=lambda cli: (cli("list", "add", "Errands"), cli("add", "Inbox", "Milk")))
+    row = sql(f"select t.starred, t.due_date = DATE '{local_day(1)}', l.title from tasks t join lists l on l.id = t.list_id "
+              f"join users u on u.id = t.created_by_id where u.email = '{email}' and t.title = 'Milk'")
+    expect(row == "t|t|Errands", f"the commands didn't all land: {row!r}")
+
+
+def serve_link_page():
+    """A page with an og:image on this machine (fresh address each run): (url, stop)."""
+    import http.server, socketserver, threading, tempfile, zlib, struct
+    folder = tempfile.mkdtemp(prefix="wx-link-page-")
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xffffffff)
+    rows = b"".join(b"\x00" + bytes([40, 120, 200]) * 64 for _ in range(32))
+    png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 64, 32, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
+    open(os.path.join(folder, "cover.png"), "wb").write(png)
+    open(os.path.join(folder, "page.html"), "w").write('<html><head><meta property="og:title" content="Tile catalogue">'
+                                                     '<meta property="og:image" content="/cover.png"></head></html>')
+    class Quiet(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+    handler = lambda *a, **k: Quiet(*a, directory=folder, **k)
+    server = socketserver.TCPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return f"http://127.0.0.1:{server.server_address[1]}/page.html?{TAG}", server.shutdown
+
+
+def state_link_preview():
+    # A link to a page with an og:image: its detail shows the preview, read on the phone.
+    url, stop = serve_link_page()
+    try:
+        live, _, _ = oracle("linkpreview", "task:Tiles", "route:task:Tiles; wait:5000",
+                            setup=lambda cli: cli("item", "add", "Inbox", "Tiles " + url))
+        w, h, rows, bpp = pixels(os.path.join(OUT, "linkpreview-live.png"))
+        blue = sum(1 for y in range(0, h, 4) for x in range(0, w, 4)
+                   if all(abs(rows[y][x * bpp + c] - v) < 12 for c, v in enumerate((200, 120, 40))))  # BMP: blue, green, red
+        expect(blue > 200, f"no preview image in the link's detail ({blue} preview-coloured samples)")
+    finally:
+        stop()
+
+
+def state_link_item_page_from_another_device():
+    # A link item opens as its page (every kind does): the preview and "Open <host>" above,
+    # then When and Who and the page. A subtask added on another device draws on its page
+    # as a fresh launch would.
+    url, stop = serve_link_page()
+    try:
+        oracle("linkpage", "task:Tiles", "route:task:Tiles; wait:2500; remote",
+               setup=lambda cli: cli("item", "add", "Inbox", "Tiles " + url),
+               remote=lambda cli: cli("subtask", "add", "Tiles", "Pick a grout"))
+    finally:
+        stop()
+
+
+def detail_latest_layout():
+    # The open item, with the measures in WxCore's PhoneDetail: the app reports where it
+    # drew each part (DetailMeasure, in the sheet's points; the navigation in the screen's) and this
+    # checks them. No bar at the top: a full-width sheet, the scroll padded 12; the title row (a 20
+    # checkbox 6 in, the words at 38), 32-tall pills; the body in a 0 6 wrapper: 48-tall subtask and
+    # related rows (a 22 box 14 in, the words 12 after it), the writing at the wrapper's edge; the
+    # ribbon 26 x 48, 18 from the right. The navigation floats where the system's bottom search field
+    # does, on glass: 28 above the bottom and from the sides, Back (48), the comment capsule (48, its
+    # 28 + at the end), ⋯ (48), 10 apart; the newest comment's 52 bubble 10 above it, as wide.
+    # The title is 24 / 30.
+    email = f"ioscheck-layout-{TAG}@example.com"
+    cli = cli_as(email, "olayout")
+    cli("add", "Inbox", "Tiles")
+    cli("edit", "Tiles", "--star", "--due", "tomorrow", "--assign", email)
+    cli("subtask", "add", "Tiles", "Get quotes")
+    cli("subtask", "add", "Tiles", "Pick a colour")
+    cli("page", "write", "Tiles", "--text", "Grout: warm grey")
+    cli("item", "add", "Inbox", "page: Grout; Warm grey")
+    cli("item", "link", "Tiles", "Grout")
+    cli("comment", "add", "Tiles", "Samples arrive Friday")
+    cli("comment", "add", "Tiles", "Ordered")
+    # A fresh install: the route waits for the first sync (syncNow waits out the launch's), and the
+    # report waits until the detail has drawn every part this checks.
+    parts = ("card,checkbox,title,ribbon,ribbon-star,pill-when,pill-who,control-back,control-plus,comment-field,control-more,"
+             "related,related-mark,related-title,subtask,subtask-box,page-text,bubble")
+    r = launch("layout", actions=f"route:task:Tiles; measured:{parts}", email=email, fresh=True)
+    expect(r["automation_problems"] == [], f"the app couldn't: {r['automation_problems']}")
+    expect(r["open_task"] == "Tiles", f"Tiles isn't open: {r['open_task']!r}")
+    frames = r["detail_layout"]
+
+    def at(name):
+        expect(name in frames, f"the detail didn't report {name!r}: {sorted(frames)}")
+        x, y, w, h = frames[name]
+        return {"x": x, "y": y, "w": w, "h": h, "maxX": x + w, "maxY": y + h}
+
+    def near(what, got, want):
+        expect(abs(got - want) <= 0.5, f"{what}: {got}, the design's {want}")
+
+    card = at("card")
+    # The sheet: the screen's full width, from just under the status bar to the bottom.
+    near("the sheet's left", card["x"], 0)
+    width, bottom = card["w"], card["maxY"]
+    expect(card["y"] < 80, f"the sheet starts under a bar, not under the status bar: {card['y']}")
+    box = at("checkbox")
+    near("checkbox x", box["x"], 18); near("checkbox y", box["y"], 20); near("checkbox size", box["w"], 22); near("checkbox height", box["h"], 22)
+    title = at("title")
+    near("title text x", title["x"], 52); near("title top", title["y"], 16); near("title line", title["h"], 30)
+    near("title's room for the star", title["maxX"], width - 52)
+    ribbon, star = at("ribbon"), at("ribbon-star")
+    near("ribbon top", ribbon["y"], 0); near("ribbon width", ribbon["w"], 26); near("ribbon height", ribbon["h"], 48)
+    near("ribbon's right edge from the sheet's", width - ribbon["maxX"], 18)
+    # The row's ribbon star (RibbonPath.rowStarSide: 24 × 11.9938 / 18.2).
+    near("ribbon star size", star["w"], 24 * 11.9938 / 18.2)
+    near("ribbon star centred across", star["x"] + star["w"] / 2, ribbon["x"] + 13); near("ribbon star 26 down", star["y"] + star["h"] / 2, 26)
+    when, who = at("pill-when"), at("pill-who")
+    near("When x, under the title's words", when["x"], 52); near("When 10 under the title row", when["y"], title["maxY"] + 4 + 10); near("When height", when["h"], 32)
+    near("Who after When", who["x"], when["maxX"] + 8); near("Who height", who["h"], 32)
+    # The navigation floats over the sheet (the screen's points): 28 above the bottom, 16 from the sides.
+    back, field, plus, more = at("control-back"), at("comment-field"), at("control-plus"), at("control-more")
+    near("Back x", back["x"], 16); near("Back size", back["w"], 48); near("Back height", back["h"], 48)
+    near("the navigation 28 above the bottom", back["maxY"], bottom - 28)
+    near("comment capsule x", field["x"], back["maxX"] + 10); near("comment capsule height", field["h"], 48)
+    near("comment capsule top", field["y"], back["y"])
+    near("+ size", plus["w"], 28); near("+ at the capsule's end", plus["maxX"], field["maxX"] - 7)
+    near("+ centred in the capsule", plus["y"] + plus["h"] / 2, field["y"] + 24)
+    near("⋯ size", more["w"], 48); near("⋯ x", more["x"], field["maxX"] + 10); near("⋯ 16 from the right", more["maxX"], width - 16)
+    # The body's 0 6 wrapper: rows at 18, their 22 boxes 14 in, the words 12 after.
+    related, rmark, rtitle = at("related"), at("related-mark"), at("related-title")
+    near("related row x", related["x"], 18); near("related row height", related["h"], 48); near("related row width", related["w"], width - 36)
+    near("related mark size", rmark["w"], 22); near("related mark x", rmark["x"], 32); near("related title x", rtitle["x"], 66)
+    subtask, sbox = at("subtask"), at("subtask-box")
+    # A subtask is set like a list item (no background): one line of writing, 25, with 12 and 4 around it (two in a group).
+    near("subtask row x", subtask["x"], 18); near("subtask row height", subtask["h"], 41); near("subtask row width", subtask["w"], width - 36)
+    near("subtask box x", sbox["x"], 18); near("subtask box size", sbox["w"], 22)
+    # Two subtasks are a group: 8 between them, 12 at its edges (the first's top, the last's bottom), its box
+    # centred on its title's letters (the font's line, 20.2: the line's spacing below them doesn't count).
+    centre = sbox["y"] + 11 - subtask["y"]
+    expect(min(abs(centre - 22.1), abs(centre - 14.1)) <= 0.5, f"subtask box centred on its letters: {centre}, 22.1 (first) or 14.1 (last)")
+    near("page text x", at("page-text")["x"], 18)
+    bubble = at("bubble")
+    near("the newest comment's bubble", bubble["h"], 52); near("bubble x", bubble["x"], 16); near("bubble width", bubble["w"], width - 32)
+    near("the bubble 86 above the bottom", bubble["maxY"], bottom - 86)
+    # One edge for the body's blocks, one column of box centres, one of the rows' words.
+    edges = {"related": related["x"], "subtask": subtask["x"]}
+    expect(all(abs(x - 18) <= 0.5 for x in edges.values()), f"the body's blocks share the wrapper's edge (18): {edges}")
+    # A subtask's box under the title's checkbox (both 22, at the body's edge); a related row's mark
+    # is 14 into its own row.
+    centres = {"title checkbox": box["x"] + 11, "subtask box": sbox["x"] + 11}
+    expect(all(abs(c - 29) <= 0.5 for c in centres.values()), f"the title's and subtasks' boxes share a centre (29): {centres}")
+    words = {"title": title["x"], "When": when["x"]}
+    expect(all(abs(x - 52) <= 0.5 for x in words.values()), f"the title and pills share a column (52): {words}")
+    # The comments, scrolled to: a 28 avatar at the content's edge.
+    r = launch("layout-comments", actions="scroll:comments; route:task:Tiles; measured:comment-avatar", email=email)
+    expect(r["automation_problems"] == [], f"the app couldn't: {r['automation_problems']}")
+    frames = r["detail_layout"]
+    avatar = at("comment-avatar")
+    near("comment avatar", avatar["w"], 28); near("comment avatar x", avatar["x"], 12)
+
+def sending_a_comment_shows_it_whole():
+    # Send empties the field and puts the keyboard away, and the detail scrolls to the thread's end:
+    # all of the new comment shows, below the pinned title and above the comment box, a long one too.
+    email = f"ioscheck-send-comment-{TAG}@example.com"
+    cli = cli_as(email, "osendcomment")
+    cli("add", "Inbox", "Tiles")
+    cli("page", "write", "Tiles", "--text", "Grout: warm grey\n\nTwo boxes\n\nThe white ones\n\nAsk at the shop")
+    for i in range(12):
+        cli("comment", "add", "Tiles", f"Earlier comment {i}")
+    long = "Bring the receipt.\\nThe tiles are in the boot\\nand the grout is on the shelf by the door,\\nnext to the paint we didn't use last time."
+    r = launch("send-comment", actions=f"route:task:Tiles; wait:1500; send-comment:{long}; wait:2500; measured:comment-last,comment-field,pinned-header",
+               email=email, fresh=True)
+    expect(r["automation_problems"] == [], f"the app couldn't: {r['automation_problems']}")
+    expect(any("Bring the receipt" in c for c in r["comments"]), f"the comment isn't on the phone: {r['comments']}")
+    frames = r["detail_layout"]
+    for name in ["comment-last", "comment-field", "pinned-header"]:
+        expect(name in frames, f"the detail didn't report {name!r}: {sorted(frames)}")
+    x, y, w, h = frames["comment-last"]
+    _, field_y, _, _ = frames["comment-field"]
+    _, header_y, _, header_h = frames["pinned-header"]
+    expect(h > 60, f"the new comment isn't the long one: {h} tall")
+    expect(y >= header_y + header_h - 0.5, f"the new comment's top ({y}) is under the pinned title (its bottom {header_y + header_h})")
+    expect(y + h <= field_y + 0.5, f"the new comment's bottom ({y + h}) is behind the comment box (its top {field_y})")
+    expect(r["comment_field"] == "", f"the field kept {r['comment_field']!r}")
+
+
+def new_account_is_asked_its_name():
+    # Signing in with an emailed code: a new account gets the name sheet, prefilled only with a
+    # plausible name (SignInName.guess: "iosname<digits>" looks machine-made, so it starts empty);
+    # Continue saves what's typed; signing in again never asks.
+    first = f"iosname{TAG}"
+    r = launch("name-step", actions="wait:1500", email=f"code:{first}@example.com", fresh=True)
+    expect(r["ask_name"] == "", f"the name step shows {r['ask_name']!r}")
+    # Letters only, new each run: the run's tag spelled in syllables ("ba" for 0 … "du" for 9).
+    # Iris here, Nora in bin/mac-check: the full run starts both in the same second, so with the same
+    # tag, and the second to sign up as nora.<tag> had an account already and wasn't asked.
+    word = "".join(["ba", "be", "bi", "bo", "bu", "da", "de", "di", "do", "du"][int(d)] for d in TAG)
+    r = launch("name-step-plausible", actions="wait:1500", email=f"code:iris.{word}@example.com", fresh=True)
+    expect(r["ask_name"] == f"Iris {word.capitalize()}", f"the name step shows {r['ask_name']!r}")
+    second = f"iosnamesave{TAG}@example.com"
+    r = launch("name-step-continue", actions="name-continue:Nora Named; wait:2000", email=f"code:{second}", fresh=True)
+    expect(r["ask_name"] is None, f"still asking after Continue: {r['ask_name']!r}")
+    expect(sql(f"select name from users where email = '{second}'") == "Nora Named", "Continue didn't save the name")
+    r = launch("name-step-again", actions="wait:1000", email=f"code:{second}", fresh=True)
+    expect(r["ask_name"] is None, f"an existing account was asked: {r['ask_name']!r}")
+
+
+def blocked_in_db(email, friend_email):
+    return sql(f"select count(*) from blocks b join users u on u.id = b.user_id join users f on f.id = b.blocked_user_id "
+               f"where u.email = '{email}' and f.email = '{friend_email}' and b.deleted_at is null")
+
+
+def report_and_block():
+    # Report or Block (docs/features.md): on an open invitation (Report with "Also block" on: the
+    # inviter is blocked, the invitation declined and closed), someone else's comment (Report
+    # without blocking), a person (Block without reporting); Settings ▸ Blocked People unblocks.
+    email = f"ioscheck-report-{TAG}@example.com"
+    friend_email = f"ioscheck-report-pat-{TAG}@example.com"
+    launch("report-start", actions="wait:300", email=email, fresh=True)
+    pat = cli_as(friend_email, "oreportpat")
+    pat("list", "add", "Trip")
+    pat("share", "Trip", email)
+    r = launch("report-invitation", route="list:Trip", actions="wait:1500; report-invitation:Trip", email=email)
+    expect(r["reporting"] == "Report this invitation from Oreportpat to the people who run Wxnderlist?", f"the sheet asks {r['reporting']!r}")
+    r = launch("report-invitation-sent", route="list:Trip", actions="wait:1500; report-invitation:Trip; report-send:spam; wait:2000", email=email)
+    expect(r["automation_problems"] == [], f"the app couldn't: {r['automation_problems']}")
+    expect(r["report_outcome"] == "Thanks for telling us. We'll look at it soon.", f"ended with {r['report_outcome']!r}")
+    expect(blocked_in_db(email, friend_email) == "1", "the inviter isn't blocked")
+    expect("Trip" not in r["lists"] and r["path_depth"] == 0, f"the invitation is still open: {r['lists']} depth {r['path_depth']}")
+    # Unblock in Settings, then a shared list with a comment from them.
+    r = launch("report-unblock", actions="unblock:Oreportpat; wait:1500", email=email)
+    expect(r["blocks"] == [] and blocked_in_db(email, friend_email) == "0", f"still blocked: {r['blocks']}")
+    pat("list", "add", "Camp")
+    pat("add", "Camp", "Tent")
+    pat("share", "Camp", email)
+    launch("report-accept", actions="wait:1000; accept; wait:1500", email=email)
+    pat("comment", "add", "Tent", "buy it now!!")
+    r = launch("report-comment", route="task:Tent", actions="wait:1500; comment:Tent=mine; wait:1000; report-comment:Tent; report-send:rude; wait:1500", email=email)
+    expect(r["automation_problems"] == [], f"the app couldn't: {r['automation_problems']}")
+    expect(r["report_outcome"] == "Thanks for telling us. We'll look at it soon.", f"ended with {r['report_outcome']!r}")
+    expect(blocked_in_db(email, friend_email) == "0", "reporting a comment blocked them (Also block starts off)")
+    r = launch("report-person", actions="report-person:Oreportpat; report-block; wait:1500", email=email)
+    expect(r["automation_problems"] == [], f"the app couldn't: {r['automation_problems']}")
+    expect(r["blocks"] == [{"name": "Oreportpat", "email": friend_email}], f"blocks: {r['blocks']}")
+    expect(blocked_in_db(email, friend_email) == "1", "Block without reporting didn't block")
+    # Reporting yourself is never offered (the cold launch keeps no sheet open).
+    r = launch("report-me", actions=f"report-person:{email.split('@')[0].capitalize()}; wait:300", email=email)
+    expect(r["reporting"] is None, f"offered to report yourself: {r['reporting']!r}")
+
+
+def history_draws_like_activity():
+    # A to-do's History is the activity's feed (ActivityView given the entries): who did what, the
+    # to-do on a card, a rename as "made a change in" with what changed after the to-do's name.
+    email = f"ioscheck-history-{TAG}@example.com"
+    cli = cli_as(email, "ohistory")
+    cli("add", "Inbox", "Milk")
+    cli("comment", "add", "Milk", "oat please")
+    cli("edit", "Milk", "--title", "Oat milk")
+    r = launch("history", route="history:Oat milk", actions="wait:2500", email=email, fresh=True)
+    expect(r["automation_problems"] == [], f"the app couldn't: {r['automation_problems']}")
+
+
+ORACLES = [state_comment_from_another_device, state_page_from_another_device, state_detail_keeps_a_remote_rename,
+           state_page_keeps_a_remote_edit, state_leave_ask_follows_a_rename, state_smart_list_from_another_device, state_tomorrow_comes_and_goes,
+           state_theme_from_another_device, state_subtasks_from_another_device, state_mixed_from_another_device, due_plan_and_ribbon, state_detail_like_the_mac, state_link_from_another_device, links_on_a_todo, state_home_in_a_serif_theme, state_row_counts_from_another_device,
+           state_presence_of_a_friend, state_invite_link, state_command_bar, state_link_preview, state_link_item_page_from_another_device]
+
+
+# ── Scenarios ────────────────────────────────────────────────────────────────
+
+def sign_in_and_inbox():
+    r = launch("sign-in", fresh=True)
+    expect("Inbox" in r["lists"], f"no Inbox: {r['lists']}")
+    expect(sql(f"select count(*) from users where email = '{ANN}'") == "1", "no account on the server")
+
+
+def local_day(offset):
+    # The app's "today" is the device's local day; Postgres's current_date is UTC's.
+    import datetime
+    return (datetime.date.today() + datetime.timedelta(days=offset)).isoformat()
+
+
+def quick_add():
+    r = launch("quick-add", route="list:Inbox", actions="add-dated:buy milk tomorrow *; add-dated:water plants every 2 weeks; wait:800")
+    expect("buy milk" in r["task_titles"], f"quick add: {r['task_titles']}")
+    row = sql(f"select starred, due_date = DATE '{local_day(1)}' from tasks t join users u on u.id = t.created_by_id where u.email = '{ANN}' and t.title = 'buy milk'")
+    expect(row == "t|t", f"server row for 'buy milk': {row}")
+    rec = sql(f"select recurrence_type, recurrence_interval from tasks t join users u on u.id = t.created_by_id where u.email = '{ANN}' and t.title = 'water plants'")
+    expect(rec == "week|2", f"repeat: {rec}")
+
+
+def page_and_comments():
+    # Writing goes on the to-do's page (never a note row), and a comment beside it.
+    r = launch("page-and-comments", route="list:Inbox", actions="add:pick up milk; wait:1200; write:pick up milk=oat or whole\\nthe big one; comment:pick up milk=from the phone; wait:1500")
+    page = sql(f"select p.plain_text from pages p join tasks t on t.id = p.task_id join users u on u.id = t.created_by_id where u.email = '{ANN}' and t.title = 'pick up milk'")
+    expect(page == "oat or whole\nthe big one", f"page on the server: {page!r}")
+    notes = sql(f"select count(*) from notes n join tasks t on t.id = n.task_id join users u on u.id = t.created_by_id where u.email = '{ANN}' and t.title = 'pick up milk'")
+    expect(notes == "0", f"note rows were made: {notes!r}")
+    expect("oat or whole\nthe big one" in r["pages"], f"pages on the phone: {r['pages']}")
+    expect("from the phone" in r["comments"], f"comments: {r['comments']}")
+
+
+def page_paste_picture():
+    # A picture copied from Messages (its image and its file's address as text) pasted into a
+    # to-do's page goes in as a file, never as the address typed (PagePaste; PageTextView.paste).
+    r = launch("page-paste-picture", route="task:paste a picture", actions="add:paste a picture; wait:1200; route:task:paste a picture; wait:1500; paste-image; wait:3000")
+    expect(not r["automation_problems"], f"automation: {r['automation_problems']}")
+    expect("Pasted Image.png image/png" in r["files"], f"files on the phone: {r['files']}")
+    expect(not any("file://" in p for p in r["pages"]), f"the address was typed: {r['pages']}")
+    on_server = sql(f"select f.name || ' ' || f.content_type from files f join tasks t on t.id = f.task_id join users u on u.id = t.created_by_id where u.email = '{ANN}' and t.title = 'paste a picture'")
+    expect(on_server == "Pasted Image.png image/png", f"file on the server: {on_server!r}")
+
+
+def day(offset):
+    import datetime
+    return (datetime.date.today() + datetime.timedelta(days=offset)).isoformat()
+
+
+LIST_CHOICES = ["None", "Tag", "Date", "Date added", "Person", "Agent", "Agent status"]
+
+
+def group_items(choices, on):
+    return ["Group By"] + [f"Group By>{c}" + (" ✓" if c == on else "") for c in choices]
+
+
+def list_menu():
+    # The ⋯ is one menu, the Mac's. The pill row shows only when there's something to filter. An account of its own (a clean Inbox).
+    email = f"ioscheck-listmenu-{TAG}@example.com"
+    r = launch("list-menu", route="list:Inbox", actions="add:Milk #shop; add:Fence #home; add:Call Sam; wait:1500; route:list:Inbox; wait:300", email=email)
+    expect(r["list_menu"] == group_items(LIST_CHOICES, "None") + ["Sort By", "Sort By>Manual order ✓", "Sort By>Alphabetically", "Sort By>Newest first",
+                                                                  "-", "Copy as Text", "Share as Text…"], f"the Inbox's ⋯ menu: {r['list_menu']}")
+    expect(r["pill_row"] and r["row_lines"] == ["Call Sam", "Fence #home", "Milk #shop"], f"tags: a pill row, not grouped: {r['pill_row']} {r['row_lines']}")
+    # Grouping from the menu (what its Group By writes) sections the rows, ticked in the submenu.
+    r = launch("list-menu-group-tag", route="list:Inbox", actions="group:Inbox=tag; wait:500; route:list:Inbox; wait:300", email=email)
+    expect(r["list_menu"][:8] == group_items(LIST_CHOICES, "Tag"), f"Group By after Tag: {r['list_menu']}")
+    expect(r["row_lines"] == ["# #home", "Fence #home", "# #shop", "Milk #shop", "# No tag", "Call Sam"], f"by tag: {r['row_lines']}")
+    # By date added: all made today, under Today, in their order (the sections are WxCore's, fixtures/grouping.json).
+    r = launch("list-menu-group-added", route="list:Inbox", actions="group:Inbox=added; wait:500; route:list:Inbox; wait:300", email=email)
+    expect(r["list_menu"][:8] == group_items(LIST_CHOICES, "Date added"), f"Group By after Date added: {r['list_menu']}")
+    expect(r["row_lines"] == ["# Today", "Call Sam", "Fence #home", "Milk #shop"], f"by date added: {r['row_lines']}")
+    # Starred groups by list until something else is picked; its ⋯ is Group By alone.
+    r = launch("list-menu-starred", route="smart:starred", actions="star:Milk #shop; star:Call Sam; wait:1500; route:smart:starred; wait:300", email=email)
+    expect(r["list_menu"] == group_items(["None", "List", "Tag", "Date", "Date added", "Person", "Agent", "Agent status"], "List")
+           and r["row_lines"] == ["# Inbox", "Call Sam", "Milk #shop"], f"Starred: {r['list_menu']} {r['row_lines']}")
+    # A list with only to-dos and no tags: no pill row. Mine: History and Share, and Delete List…, asked first.
+    other_email = f"ioscheck-listmenu-trip-{TAG}@example.com"
+    me = cli_as(other_email, "listmenutrip")
+    me("list", "add", "Trip")
+    me("add", "Trip", "Tent")
+    r = launch("list-menu-trip", route="list:Trip", actions="wait:1500; route:list:Trip; wait:300", email=other_email)
+    expect(not r["pill_row"], "a pill row in a list with nothing to filter")
+    expect(r["list_menu"] == group_items(LIST_CHOICES, "None") + ["Sort By", "Sort By>Shared order ✓", "Sort By>Alphabetically", "Sort By>Newest first", "Sort By>My own order",
+                                                                  "-", "Show History", "Share…", "-", "Copy as Text", "Share as Text…", "-", "Delete List…"], f"Trip's ⋯ menu: {r['list_menu']}")
+    r = launch("list-menu-delete-asks", route="leave:Trip", actions="wait:1500; route:leave:Trip; wait:1000", email=other_email)
+    expect(r["leave_ask"] == "Delete “Trip”? | Its to-dos are deleted for everyone on the list. | Delete", f"the ask: {r['leave_ask']!r}")
+    count = sql(f"select count(*) from lists l join users u on u.id = l.created_by_id where u.email = '{other_email}' and l.title = 'Trip' and l.deleted_at is null")
+    expect(count == "1", "Trip was deleted before it was asked")
+
+
+def trip_with_people(name):
+    """A shared list (Trip) with a friend (Sam) and the account's agent (Claude) on it, to-dos
+    assigned to each, tagged and dated. Returns the account's email (its CLI profile is set up)."""
+    email = f"ioscheck-{name}-{TAG}@example.com"
+    friend_email = f"ioscheck-{name}-sam-{TAG}@example.com"
+    me = cli_as(email, f"ann{name.replace('-', '')}", name="Ann")
+    sam = cli_as(friend_email, f"sam")
+    me("list", "add", "Trip")
+    me("share", "Trip", friend_email)
+    sam("accept", "Trip")
+    me("agent", "create", "Claude", "--agent-profile", f"claude{name.replace('-', '')}")
+    me("agent", "invite", "Claude", "Trip")
+    for args in [["Book the flights #travel", "--due", day(-1), "--assign", email], ["Pack the tent #gear", "--due", day(0), "--assign", friend_email],
+                 ["Find a campsite #travel", "--due", day(1), "--assign", "Claude"], ["Plan the route", "--due", day(5), "--assign", "Claude"],
+                 ["Buy snacks #food"], ["Rent a car #travel", "--due", day(2), "--assign", friend_email]]:
+        me("add", "Trip", *args)
+    return email, me
+
+
+def group_by_people_shots():
+    # A shared list grouped by person, by date and by agent, light and dark.
+    for mode in ["light", "dark"]:
+        email, me = trip_with_people(f"group-{mode}")
+        me("set", "appearance", mode)
+        r = launch(f"group-by-person-{mode}", route="list:Trip", actions="wait:1500; group:Trip=person; wait:800; route:list:Trip; wait:300", email=email, fresh=True)
+        heads = [l for l in r["row_lines"] if l.startswith("# ")]
+        expect(heads[-1] == "# Unassigned" and "# Sam" in heads and any("Claude" in h for h in heads), f"by person: {r['row_lines']}")
+        expect("Group By>Person ✓" in r["list_menu"], f"the ⋯ menu: {r['list_menu']}")
+        r = launch(f"group-by-date-{mode}", route="list:Trip", actions="wait:800; group:Trip=date; wait:800; route:list:Trip; wait:300", email=email)
+        expect([l for l in r["row_lines"] if l.startswith("# ")] == ["# Overdue", "# Today", "# Tomorrow", "# Later", "# No date"], f"by date: {r['row_lines']}")
+        r = launch(f"group-by-agent-{mode}", route="list:Trip", actions="wait:800; group:Trip=agent; wait:800; route:list:Trip; wait:300", email=email)
+        lines = r["row_lines"]
+        expect(lines[0].startswith("# Claude ") and sorted(lines[1:3]) == ["Find a campsite #travel", "Plan the route"] and lines[3] == "# No agent" and len(lines) == 8,
+               f"by agent: {lines}")
+
+
+def agents_smart_list():
+    # Agents (beside Today): my agents' open to-dos by status; Everyone's adds Sam's Helper. Light and dark.
+    for mode in ["light", "dark"]:
+        name = f"agents-{mode}"
+        email, me = trip_with_people(name)
+        wx(f"claude{name.replace('-', '')}", "comment", "add", "Find a campsite #travel", "Looking at three near the lake")
+        sam = cli_as(f"ioscheck-{name}-sam-{TAG}@example.com", "sam", name="Sam")
+        sam("agent", "create", "Helper", "--agent-profile", f"helper{name.replace('-', '')}")
+        sam("agent", "invite", "Helper", "Trip")
+        sam("edit", "Rent a car #travel", "--assign", "Helper")
+        me("set", "appearance", mode)
+        r = launch(f"agents-mine-{mode}", route="smart:agents", actions="wait:1500; route:smart:agents; wait:300", email=email, fresh=True)
+        expect("Agents" in r["smart_lists"], f"the home screen's smart lists: {r['smart_lists']}")
+        expect("Group By>Agent status ✓" in r["list_menu"] and r["row_lines"] == ["# Working", "Find a campsite #travel", "# Queued", "Plan the route"], f"mine: {r['list_menu']} {r['row_lines']}")
+        r = launch(f"agents-everyone-{mode}", route="smart:agents", actions="wait:800; agents-scope:everyone; route:smart:agents; wait:500", email=email)
+        expect(sorted(r["row_lines"][3:]) == ["Plan the route", "Rent a car #travel"] and r["row_lines"][:3] == ["# Working", "Find a campsite #travel", "# Queued"],
+               f"everyone's: {r['row_lines']}")
+
+
+def state_agents_from_another_device():
+    # The Agents list open while the agent answers (another device): Queued becomes Working, as a fresh launch draws it.
+    tag = TAG[-4:]
+    def setup(cli):
+        cli("list", "add", "Trip")
+        cli("agent", "create", "Claude", "--agent-profile", f"claudeo{tag}")
+        cli("agent", "invite", "Claude", "Trip")
+        cli("add", "Trip", "Plan the route", "--assign", "Claude")
+    live, _, _ = oracle("agents", "smart:agents", "route:smart:agents; wait:1500; remote", setup=setup,
+                        remote=lambda cli: wx(f"claudeo{tag}", "comment", "add", "Plan the route", "On it"))
+    expect(live["row_lines"] == ["# Working", "Plan the route"], f"after the agent answered: {live['row_lines']}")
+
+
+def group_by_agent_status_and_two_tags():
+    # Agent status in any list: Working, Queued, then No agent. By tag, a to-do with two tags is
+    # under both. A grouped row draws as it does ungrouped: in Today, Pack the tent says its list
+    # and who, not its day, grouped or not. Light and dark.
+    for mode in ["light", "dark"]:
+        name = f"gstatus-{mode}"
+        email, me = trip_with_people(name)
+        wx(f"claude{name.replace('-', '')}", "comment", "add", "Find a campsite #travel", "Looking at three near the lake")
+        me("add", "Trip", "Bring the map #travel #gear", "--due", day(3))
+        me("set", "appearance", mode)
+        r = launch(f"group-by-agent-status-{mode}", route="list:Trip", actions="wait:1500; group:Trip=status; wait:800; route:list:Trip; wait:300", email=email, fresh=True)
+        lines = r["row_lines"]
+        expect("Group By>Agent status ✓" in r["list_menu"] and [l for l in lines if l.startswith("# ")] == ["# Working", "# Queued", "# No agent"], f"by agent status: {r['list_menu']} {lines}")
+        expect(lines[:4] == ["# Working", "Find a campsite #travel", "# Queued", "Plan the route"], f"by agent status: {lines}")
+        r = launch(f"group-by-two-tags-{mode}", route="list:Trip", actions="wait:800; group:Trip=tag; wait:800; route:list:Trip; wait:300", email=email)
+        lines = r["row_lines"]
+        gear, travel = lines.index("# #gear"), lines.index("# #travel")
+        expect(lines.count("Bring the map #travel #gear") == 2 and "Bring the map #travel #gear" in lines[gear:travel] and "Bring the map #travel #gear" in lines[travel:],
+               f"the map under #gear and #travel: {lines}")
+        if mode == "dark": continue
+        plain = launch("group-by-today-plain", route="smart:today", actions="wait:800; group:smart:today=none; wait:500; route:smart:today; wait:300", email=email)
+        grouped = launch("group-by-today-tag", route="smart:today", actions="wait:800; group:smart:today=tag; wait:500; route:smart:today; wait:300", email=email)
+        a, b = plain["row_accessories"].get("Pack the tent #gear"), grouped["row_accessories"].get("#gear › Pack the tent #gear")
+        expect(a == b == ["list: Trip", "assignee"], f"in Today, ungrouped {a} and grouped {b}")
+
+
+def state_two_tags_from_another_device():
+    # Grouped by tag with a to-do under two tags while another device completes it and gives another
+    # one a second tag: what a fresh launch grouped by tag draws.
+    oracle("twotags", "list:Inbox", "group:Inbox=tag; route:list:Inbox; wait:1500; remote",
+           setup=lambda cli: [cli("add", "Inbox", "Eggs #shop #weekend"), cli("add", "Inbox", "Bread #shop"), cli("add", "Inbox", "Call Sam")],
+           remote=lambda cli: [cli("edit", "Bread #shop", "--title", "Bread #shop #weekend"), cli("complete", "Eggs #shop #weekend")],
+           fresh_actions="group:Inbox=tag; wait:2500")
+
+
+def state_grouped_from_another_device():
+    # Grouped by date while another device adds and moves dates: what a fresh launch grouped by date draws.
+    oracle("grouped", "list:Inbox", "group:Inbox=date; route:list:Inbox; wait:1500; remote",
+           setup=lambda cli: cli("add", "Inbox", "Pay rent", "--due", "today"),
+           remote=lambda cli: [cli("add", "Inbox", "Call mom", "--due", "tomorrow"), cli("edit", "Pay rent", "--due", day(-2)), cli("add", "Inbox", "Someday #home")],
+           fresh_actions="group:Inbox=date; wait:2500")
+
+
+def reminders_ring():
+    global SIGNED_IN
+    # The one check that needs iOS's notification service.
+    taken = settle_notifications(reinstall, notifications_answer)
+    expect(taken is not None, "iOS's notification service (SpringBoard) never answered the app")
+    expect(taken, "iOS's notification service refuses the app's notifications, also after installing it again")
+    SIGNED_IN = None  # it may have been installed again
+    r = launch("reminders", route="task:feed the cat", actions="add:feed the cat; wait:800; remind:feed the cat; wait:1500")
+    expect(r["reminders"] >= 1, f"no reminder rows: {r}")
+    expect(r["pending_notifications"] >= 1, f"no local notification scheduled: {r['pending_notifications']}")
+
+
+def complete_then_reopen():
+    # Reopening a just-completed to-do unticks its box.
+    # Taps go through the same path as a finger (Session.tapComplete); the row
+    # state comes from the same function the row draws with (TaskRowState).
+    r = launch("complete-reopen", route="list:Inbox", actions="add:reopen me; add:changed my mind; wait:1200; tap:reopen me; wait:1500; tap:reopen me; wait:1500; tap:changed my mind; tap:changed my mind; wait:1500")
+    row = r["rows"].get("reopen me", {})
+    expect(row == {"checked": False, "struck": False, "completing": False, "completed": False}, f"reopened row: {row}")
+    done = sql(f"select t.completed from tasks t join users u on u.id = t.created_by_id where u.email = '{ANN}' and t.title = 'reopen me'")
+    expect(done == "f", f"server says reopen me completed={done!r}")
+    # Ticking and unticking before the write writes nothing and leaves it open.
+    row = r["rows"].get("changed my mind", {})
+    expect(row == {"checked": False, "struck": False, "completing": False, "completed": False}, f"cancelled tick: {row}")
+    rev = sql(f"select t.completed, t.completed_at is null from tasks t join users u on u.id = t.created_by_id where u.email = '{ANN}' and t.title = 'changed my mind'")
+    expect(rev == "f|t", f"a cancelled tick was written: {rev!r}")
+
+
+def delete_and_undo():
+    launch("delete-undo", route="list:Inbox", actions="add:temporary thing; wait:1200; delete:temporary thing; wait:1500; undo; wait:2500")
+    alive = sql(f"select t.deleted_at is null from tasks t join users u on u.id = t.created_by_id where u.email = '{ANN}' and t.title = 'temporary thing'")
+    expect(alive == "t", f"undo didn't bring it back: {alive!r}")
+
+
+def tag_search():
+    r = launch("tag-search", actions="add:call grandma #family; wait:1000; search:#family")
+    expect(r["search"] == ["call grandma #family"], f"tag search: {r['search']}")
+
+
+def sharing_and_live_notes():
+    # Bob uses the CLI; Ann shares a new list with him from the phone.
+    wx("bob", "login", "--dev", "--server", SERVER, "--email", BOB, "--name", "Bob")
+    launch("share", actions="wait:300", fresh=True)  # signed in as this run's Ann, and synced
+    run(WX, "login", "-p", "ann", "--dev", "--server", SERVER, "--email", ANN, env={"WX_HOME": CLI_HOME})
+    wx("ann", "list", "add", "Trip")
+    launch("invite", route="list:Trip", actions=f"invite:Trip={BOB}; wait:1500")
+    expect(sql(f"select m.status from list_memberships m join users u on u.id = m.user_id join lists l on l.id = m.list_id where u.email = '{BOB}' and l.title = 'Trip'") == "pending", "no pending invite for Bob")
+    wx("bob", "accept", wx("bob", "invites").split()[0])
+    wx("bob", "add", "Trip", "sunscreen")
+    wx("bob", "page", "write", "sunscreen", "--text", "SPF 50")
+    r = launch("shared-list", route="task:sunscreen", actions="wait:1500")
+    expect("sunscreen" in r["task_titles"], f"Bob's to-do isn't on the phone: {r['task_titles']}")
+    expect("SPF 50" in r["pages"], f"Bob's page isn't on the phone: {r['pages']}")
+
+
+def folder_invitation():
+    # Bob invites Ann to a shared folder: it's a row in her sidebar, and opening it shows who asked
+    # with Accept and Decline (FolderInvitationView), not an alert.
+    title = f"Family {int(time.time())}"
+    wx("bob", "login", "--dev", "--server", SERVER, "--email", BOB, "--name", "Bob")
+    launch("folder-invitation-sync", actions="wait:300", fresh=True)  # signs Ann in (makes her account)
+    wx("bob", "folder", "add", "--shared", title)
+    wx("bob", "list", "add", "--folder", title, "Groceries")
+    wx("bob", "folder", "share", title, ANN)
+    r = launch("folder-invitation", actions=f"wait:1500; route:folder-invitation:{title}; wait:1500")
+    expect(r["open_folder_invitation"] == title, f"the folder invitation didn't open: {r['open_folder_invitation']!r}")
+
+
+def tomorrow_smart_list():
+    # Tomorrow is auto by default: hidden with nothing due tomorrow (overdue and today's to-dos stay in
+    # Today); a to-do added in Tomorrow is due tomorrow (as one added in Today is due today) and shows
+    # it after Today; completing it hides it again.
+    email = f"ioscheck-tomorrow-list-{TAG}@example.com"  # not the oracle's ioscheck-tomorrow-…
+    r = launch("tomorrow-none", route="smart:today", actions="add:Pay rent; wait:1500", email=email, fresh=True)
+    expect(r["smart_lists"] == ["Today"], f"with only today's to-do: {r['smart_lists']}")
+    r = launch("tomorrow-add", route="smart:tomorrow", actions="add:Call mom; wait:2000", email=email)
+    due = sql(f"select t.due_date from tasks t join users u on u.id = t.created_by_id where u.email = '{email}' and t.title = 'Call mom'")
+    expect(due == local_day(1), f"added in Tomorrow, it's due {due!r}")
+    expect(r["smart_lists"] == ["Today", "Tomorrow"], f"the home screen's smart lists: {r['smart_lists']}")
+    # The home screen with Tomorrow (its screenshot: tomorrow-home.png).
+    launch("tomorrow-home", route="home", actions="wait:1500", email=email)
+    r = launch("tomorrow-done", route="home", actions="complete:Call mom; wait:2500", email=email)
+    expect(r["smart_lists"] == ["Today"], f"Tomorrow stayed after its last to-do was done: {r['smart_lists']}")
+
+
+def settings_round_trip():
+    launch("settings", actions="wait:300")
+    wx("ann", "set", "smart_list.all", "show")
+    r = launch("settings-synced", route="smart:all", actions="wait:1000")
+    expect(sql(f"select value from settings s join users u on u.id = s.user_id where u.email = '{ANN}' and key = 'smart_list.all'") == "show", "setting not saved")
+    expect(not r["pending_changes"], "the phone still has unsent changes")
+
+
+def agents_settings_inline():
+    # Settings ▸ Agents: Add ▸ An agent ▸ Make Agent opens its Setup prompt (signing in on this server,
+    # nothing secret in it); a token shown once, kept while Settings is open and forgotten on close.
+    r = launch("agents-pane", route="app-settings", actions="; ".join([
+        "agents-pane:add=claude", "agents-pane:copy-watch", "wait:300"]))
+    pane = r["agents_pane"]
+    for part in ["wx login -p agent-claude --agent ", f" --server {SERVER}`", "wx skill install", "--only assigned,comment --others --exit-on-event --json"]:
+        expect(part in pane["clipboard"], f"the copied prompt lacks {part!r}: {pane['clipboard']}")
+    expect("--token" not in pane["clipboard"] and pane["copied"] == "Copied the prompt." and pane["setup_open"], f"copying the prompt: {pane}")
+    r = launch("agents-pane-all", route="app-settings", actions="; ".join([
+        "route:app-settings", "agents-pane:add=claude", "agents-pane:new-token", "wait:300"]))
+    pane = r["agents_pane"]
+    expect(r["settings_open"] and pane["setup_open"] and pane["token_shown"] and pane["confirm"] == "" and pane["errors"] == [],
+           f"not everything is kept: {pane}")
+    r = launch("agents-pane-closed", actions="; ".join([
+        "route:app-settings", "wait:800", "agents-pane:add=claude", "agents-pane:new-token",
+        "close-settings", "wait:800", "route:app-settings", "wait:300"]))
+    pane = r["agents_pane"]
+    expect(r["settings_open"] and not pane["token_shown"] and not pane["setup_open"], f"still there after closing Settings: {pane}")
+
+
+def agents_as_members():
+    # Ann makes an agent on the phone, adds it to a list and assigns it a to-do (its own list, so it runs alone too).
+    run(WX, "login", "-p", "ann", "--dev", "--server", SERVER, "--email", ANN, env={"WX_HOME": CLI_HOME})
+    wx("ann", "list", "add", "Camping")
+    r = launch("agent", route="list:Camping", actions="wait:1500; make-agent:Helper; wait:500; add-agent:Camping=Helper; add:pick a campsite; wait:1500; assign:pick a campsite=Helper; wait:1500", fresh=True)
+    expect("Helper" in r["agents"], f"the phone doesn't know the agent: {r['agents']}")
+    status = sql(f"select m.status from list_memberships m join users u on u.id = m.user_id join lists l on l.id = m.list_id join users o on o.id = u.owner_id where o.email = '{ANN}' and l.title = 'Camping' and u.kind = 'agent'")
+    expect(status == "accepted", f"agent membership: {status!r}")
+    assignee = sql(f"select u.kind from tasks t join users u on u.id = t.assignee_id where t.title = 'pick a campsite' and t.list_id in (select l.id from lists l join users o on o.id = l.created_by_id where o.email = '{ANN}')")
+    expect(assignee == "agent", f"assignee: {assignee!r}")
+    # Run it with a cloud model through Ollama, when Ollama is up; it replies in a comment.
+    if subprocess.run(["curl", "-sf", "localhost:11434/api/version"], capture_output=True).returncode != 0:
+        print("  (Ollama isn't running; skipping the model run)")
+        return
+    wx("ann", "agent", "token", "Helper", "--save", "helper")
+    run(WX, "agent", "run", "-p", "helper", "--once", "--model", os.environ.get("WX_AGENT_MODEL", "gpt-oss:120b-cloud"), env={"WX_HOME": CLI_HOME})
+    r = launch("agent-replied", route="task:pick a campsite", actions="wait:1500")
+    replies = sql(f"select count(*) from comments c join users u on u.id = c.author_id join users o on o.id = u.owner_id where o.email = '{ANN}'")
+    expect(replies != "0", "the agent didn't reply")
+    expect(len(r["comments"]) > 0, "the agent's reply isn't on the phone")
+
+
+def uuid7():
+    import secrets
+    ms = int(time.time() * 1000)
+    rand = secrets.token_bytes(10)
+    b = ms.to_bytes(6, "big") + bytes([0x70 | (rand[0] & 0x0F), rand[1], 0x80 | (rand[2] & 0x3F)]) + rand[3:]
+    h = b.hex()
+    return f"{h[:8]}-{h[8:12]}-{h[12:16]}-{h[16:20]}-{h[20:]}"
+
+
+def share_sheet():
+    # What the share extension writes (SharedInbox) into the app group; the
+    # app adds it to the Inbox when it opens.
+    # Signed in as this run's Ann first: run alone, the app opens as an earlier run's account, which
+    # would take a capture that doesn't say whose it is.
+    if SIGNED_IN != ANN:
+        launch("share-signed-in", actions="wait:300")
+    group = quiet_simctl("get_app_container", SIM, BUNDLE, APP_GROUP).strip()
+    expect(group, "no app group container (is the build signed?)")
+    inbox = os.path.join(group, "SharedInbox")
+    os.makedirs(inbox, exist_ok=True)
+    # Captured in another account: it waits for that one, and never shows up here.
+    others = os.path.join(inbox, f"{uuid7()}.json")
+    with open(others, "w") as f:
+        json.dump({"id": uuid7(), "title": "Not Ann's", "userID": uuid7(), "createdAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}, f)
+    item_id = uuid7()
+    with open(os.path.join(inbox, f"{item_id}.json"), "w") as f:
+        json.dump({"id": item_id, "title": "Tomato soup recipe", "url": "https://example.com/soup", "createdAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}, f)
+    r = launch("share-sheet", route="list:Inbox", actions="wait:1500")
+    expect("Tomato soup recipe" in r["task_titles"], f"shared item not added: {r['task_titles']}")
+    # Lists hold mixed items, so a shared web page becomes a link item (not a page item or a pasted address).
+    expect("Not Ann's" not in r["task_titles"], "another account's capture was added to Ann's")
+    expect(os.listdir(inbox) == [os.path.basename(others)], f"left in the shared inbox: {os.listdir(inbox)}")
+    os.remove(others)
+    row = sql(f"select l.is_inbox, t.kind, t.url from tasks t join lists l on l.id = t.list_id where t.id = '{item_id}'")
+    expect(row == "t|link|https://example.com/soup", f"server row: {row!r}")
+    # The app publishes its lists for the extension's picker; an item for a chosen list goes there.
+    expect("Inbox" in r["share_lists"], f"lists for the share sheet: {r['share_lists']}")
+    # Its own list to share into (made on another device; this one hasn't synced it yet).
+    if not sql(f"select l.id from lists l join users u on u.id = l.created_by_id where u.email = '{ANN}' and l.title = 'Trip' and l.deleted_at is null"):
+        cli_as(ANN, "annshare")("list", "add", "Trip")
+    trip = sql(f"select l.id from lists l join users u on u.id = l.created_by_id where u.email = '{ANN}' and l.title = 'Trip' and l.deleted_at is null")
+    item_id = uuid7()
+    with open(os.path.join(inbox, f"{item_id}.json"), "w") as f:
+        json.dump({"id": item_id, "title": "Beach umbrella", "listID": trip, "createdAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}, f)
+    r = launch("share-to-list", route="list:Trip", actions="wait:1500")
+    expect("Trip" in r["share_lists"], f"a list just synced isn't in the share sheet's: {r['share_lists']}")
+    where = sql(f"select l.title from tasks t join lists l on l.id = t.list_id where t.id = '{item_id}'")
+    expect(where == "Trip", f"shared to Trip, landed in {where!r}")
+    # The extension itself is installed and registered with the system.
+    plugins = quiet_simctl("spawn", SIM, "pluginkit", "-m", "-i", BUNDLE + ".share")
+    expect(BUNDLE + ".share" in plugins, "the share extension isn't registered")
+
+
+def shortcuts_widget_spotlight():
+    # Shortcuts/Siri run AddToDoIntent; the Today widget and Spotlight follow the store.
+    r = launch("intent", route="list:Inbox", actions="intent:water the ferns today; wait:2500")
+    expect("water the ferns" in r["task_titles"], f"the intent didn't add it: {r['task_titles']}")
+    due = sql(f"select t.due_date = DATE '{local_day(0)}' from tasks t join users u on u.id = t.created_by_id where u.email = '{ANN}' and t.title = 'water the ferns'")
+    expect(due == "t", f"the intent's quick-add text wasn't understood: {due!r}")
+    expect("water the ferns" in r["widget"], f"not in the widget snapshot: {r['widget']}")
+    expect(r["spotlight"] >= len([t for t in r["task_titles"]]) // 2, f"spotlight indexed {r['spotlight']}")
+    # A widget row opens its to-do (wxnderlist://task/<id>).
+    task_id = sql(f"select t.id from tasks t join users u on u.id = t.created_by_id where u.email = '{ANN}' and t.title = 'water the ferns'")
+    r = launch("widget-link", actions=f"open-url:wxnderlist://task/{task_id}; wait:800")
+    expect(r["open_task"] == "water the ferns", f"the link didn't open the to-do: {r['open_task']!r}")
+    # The box on a widget row completes it on the server (no app), and the app catches up.
+    r = launch("widget-complete", actions="widget-complete:water the ferns; wait:1500")
+    done = sql(f"select t.completed from tasks t join users u on u.id = t.created_by_id where u.email = '{ANN}' and t.title = 'water the ferns'")
+    expect(done == "t", f"the widget's complete didn't reach the server: {done!r}")
+    expect("water the ferns" not in r["widget"], f"still in the widget: {r['widget']}")
+    # The Add widget and the Control Center button open the Inbox ready to type.
+    r = launch("widget-add", actions="open-url:wxnderlist://add; wait:300")
+    expect(r["open_list"] == "Inbox", f"wxnderlist://add opened {r['open_list']!r}")
+    plugins = quiet_simctl("spawn", SIM, "pluginkit", "-m", "-i", BUNDLE + ".widget")
+    expect(BUNDLE + ".widget" in plugins, "the widget extension isn't registered")
+
+
+def task_links():
+    # Copy Link (long-press ▸ Copy Link; ios-touch taps it for real) puts wx://task/<id> on the
+    # pasteboard (the run's own), as a URL and as text, and says so in the toast.
+    r = launch("copy-link", route="list:Inbox", actions="add:call the plumber; wait:1500; copy-link:call the plumber; wait:300")
+    task_id = r["ids"]["call the plumber"]
+    expect(r["pasteboard"] == f"wx://task/{task_id}" and r["pasteboard_url"] == f"wx://task/{task_id}", f"copied {r['pasteboard']!r} / {r['pasteboard_url']!r}")
+    expect(r["toast"] == "Copied a link to “call the plumber”", f"toast: {r['toast']!r}")
+    # The link opens the to-do: wx:// and wxnderlist:// (the widget's), in either case.
+    for link in [f"wx://task/{task_id}", f"WXNDERLIST://TASK/{task_id.upper()}/"]:
+        r = launch("open-link", route="home", actions=f"open-url:{link}; wait:800")
+        expect(r["open_task"] == "call the plumber", f"{link} opened {r['open_task']!r}")
+    # The app is registered for both schemes (a link opened from elsewhere asks "Open in Wxnderlist?",
+    # which only a finger can answer: ios-touch's testOpeningATaskLink taps Open).
+    schemes = [s for t in _info.get("CFBundleURLTypes", []) for s in t.get("CFBundleURLSchemes", [])]
+    expect("wx" in schemes and "wxnderlist" in schemes, f"URL schemes: {schemes}")
+    # A to-do that isn't in this account says so, and opens nothing.
+    r = launch("open-link-missing", route="home", actions=f"open-url:wx://task/{uuid7()}; wait:1500")
+    expect(r["open_task"] == "" and r["toast"] == "That to-do isn't in this account", f"a missing to-do: open {r['open_task']!r}, toast {r['toast']!r}")
+
+
+def try_without_an_account():
+    # The sign-in screen's button, then everything works; Settings adds an email and keeps it all.
+    r = launch("guest", route="list:Inbox", actions="add:Buy milk; wait:1500", email="guest", fresh=True)
+    expect(r["guest"] and "Buy milk" in r["task_titles"], f"guest: {r['guest']} {r['task_titles']}")
+    launch("guest-settings", route="app-settings", actions="wait:1000", email="guest")
+    launch("guest-leave", route="app-settings", actions="wait:1000; ask-to-leave; wait:800", email="guest")
+    email = f"ioscheck-kept-{TAG}@example.com"
+    launch("guest-code", route="app-settings", actions=f"wait:1000; keep-email:{email}; wait:800", email="guest")
+    r = launch("guest-kept", route="app-settings", actions=f"keep-email:{email}; keep-code; wait:1500", email="guest")
+    expect(not r["guest"] and r["my_email"] == email, f"kept: {r['my_email']} {r['keep_problem']}")
+    expect(sql(f"select count(*) from tasks t join users u on u.id = t.created_by_id where u.email = '{email}' and t.title = 'Buy milk'") == "1", "the to-do isn't in the kept account")
+
+
+def mailbox():
+    """The test server's sent mail (dev keeps it in memory: /dev/mailbox)."""
+    import urllib.request
+    with urllib.request.urlopen(f"{SERVER}/dev/mailbox/json") as r:
+        return json.load(r)["data"]
+
+
+def diagnostic_report():
+    # Settings ▸ Send Diagnostic Report: the report shown first (counts, never a title), then Send gives
+    # a code, and the server emailed it to support with Reply-To the person.
+    seed = json.load(open(os.path.join(ROOT, "fixtures/diagnostic_report.json")))["seeded"]
+    email = f"ioscheck-diagnostic-{TAG}@example.com"
+    r = launch("diagnostic-report", route="app-settings", email=email, fresh=True, actions="; ".join([
+        f"new-list:{seed['list']}", f"add-to:{seed['list']}={seed['task']}", f"add-to:{seed['list']}={seed['completed_task']}",
+        f"complete:{seed['completed_task']}", "wait:1500", "route:app-settings", "wait:500", "diagnostic-report", "wait:1000"]))
+    text = r["diagnostic_text"] or ""
+    expect(not r.get("automation_problems"), f"steps that didn't settle: {r.get('automation_problems')}")
+    for words in ["Wxnderlist diagnostic report", "Platform: iOS", "Device: iPhone", "Signed in: yes", "Account: person, id ",
+                  "Lists: 2", "To-dos: 1 open, 1 completed", "Server: localhost", "Screen: "]:
+        expect(words in text, f"the report doesn't say {words!r}:\n{text}")
+    for words in [seed["list"], seed["task"], seed["completed_task"], email, "ioscheck"]:
+        expect(words not in text, f"the report says {words!r}")
+    expect(r["diagnostic_code"] is None, "sent before Send")
+    expect(r["diagnostic_sheet_shown"], "the report's sheet isn't on screen")
+    r = launch("diagnostic-sent", route="app-settings", email=email, actions="route:app-settings; wait:500; diagnostic-report; wait:1000; send-diagnostic; wait:1000")
+    code, text = r["diagnostic_code"] or "", r["diagnostic_text"] or ""
+    expect(code.startswith("D-") and len(code) == 6, f"no code: {r['diagnostic_problem']!r}")
+    # Where to write is the server's own address (the test server's SUPPORT_EMAIL), never one built in.
+    expect(r.get("diagnostic_support") == "support@wxnderlist.local", f"support address: {r.get('diagnostic_support')!r}")
+    sent = [m for m in mailbox() if m["subject"] == f"Diagnostic report {code}"]
+    expect(len(sent) == 1, f"no email for {code}")
+    expect("support@wxnderlist.local" in json.dumps(sent[0]["to"]), f"to: {sent[0]['to']}")
+    expect(email in json.dumps(sent[0]["reply_to"]), f"reply-to: {sent[0]['reply_to']}")
+    expect(text in sent[0]["text_body"], "the email doesn't carry the report as shown")
+    expect(r["diagnostic_sheet_shown"], "the sheet closed after Send (it says the code)")
+
+
+def delete_account():
+    # Settings ▸ Delete Account…: the question, a code by email, then the code deletes it.
+    email = f"ioscheck-delete-{TAG}@example.com"
+    launch("delete-ask", route="app-settings", actions="wait:1000; ask-delete-account; wait:800", email=email, fresh=True)
+    r = launch("delete-code", route="app-settings", actions="wait:500; request-deletion; wait:1000", email=email)
+    expect(r["deletion_code_sent_to"] == email, f"code sent to {r['deletion_code_sent_to']!r}")
+    # A wrong code says so and deletes nothing.
+    r = launch("delete-wrong", route="app-settings", actions="request-deletion; delete-account:000000; wait:800", email=email)
+    expect("isn't right" in (r["deletion_problem"] or ""), f"a wrong code: {r['deletion_problem']!r}")
+    expect(sql(f"select deleted_at is null from users where email = '{email}'") == "t", "a wrong code deleted the account")
+    # The right code deletes it, and the app signs out.
+    r = launch("delete-done", route="app-settings", actions="request-deletion; delete-account; wait:1500", email=email)
+    expect(r["account_deleted"], f"not deleted: {r['deletion_problem']!r}")
+    expect(sql(f"select count(*) from users where email = '{email}'") == "0", "the account still has its email")
+
+
+def background_refresh():
+    # Background sync (BackgroundSync.swift): the app goes to the background (Settings
+    # comes to the front), syncs on its way out and closes its socket. Another device
+    # adds a to-do; nothing reaches the app. Then a background refresh, as iOS runs one
+    # (the simulator has none: automation hands BackgroundSync.handle a stand-in task),
+    # brings it in, with the app still in the background.
+    # The app has about 30 seconds in the background, so the other device is in the app
+    # (Automation.otherDeviceAdds: its own store and socket): the CLI doing it from here
+    # takes too many of them under load.
+    # The CLI adds one to-do first, so the add while away isn't the server's first.
+    email = f"ioscheck-bgrefresh-{TAG}@example.com"
+    cli = cli_as(email, "obgrefresh")
+    cli("add", "Inbox", "Added before")
+    paths = {}
+    trail = []
+
+    def away():
+        container = quiet_simctl("get_app_container", SIM, BUNDLE, "data").strip()
+        documents = os.path.join(container, "Documents")
+        paths["report"] = os.path.join(documents, "automation-refresh-report.json")
+        paths["steps"] = os.path.join(documents, "automation-refresh-steps")
+        started = time.time()
+        quiet_simctl("launch", SIM, "com.apple.Preferences")
+        trail.append(f"Settings in front after {time.time() - started:.1f}s")
+        deadline = time.time() + 30
+        while time.time() < deadline and not os.path.exists(os.path.join(documents, "automation-backgrounded")):
+            unthrottle()
+            time.sleep(0.2)
+        if not os.path.exists(os.path.join(documents, "automation-backgrounded")):
+            trail.append("the app never said it was in the background")
+            return
+        trail.append(f"the app in the background after {time.time() - started:.1f}s")
+        # A refresh takes a second or two: still nothing after 15, see where the app's threads
+        # are while it still runs (iOS ends it once its background time is up).
+        deadline = time.time() + 15
+        while time.time() < deadline and not os.path.exists(paths["report"]):
+            unthrottle()
+            time.sleep(0.2)
+        trail.append(f"out of Darwin background: {', '.join(sorted(unthrottled)) or 'never'}")
+        if not os.path.exists(paths["report"]):
+            trail.append(f"no report 15s after the app was in the background; its thread then:\n{main_thread('stuck')}")
+            trail.append(f"waiting or starved:\n{starved()}")
+
+    def starved():
+        # Whether the app is getting CPU (its CPU time, twice, a second apart) and whether
+        # the server's replies are waiting unread on its sockets (Recv-Q) — the load
+        # average and swap in use, too.
+        pids = run("pgrep", "-f", f"Devices/{SIM}/data/Containers/Bundle/Application/.*/Wxnderlist.app/Wxnderlist", check=False).split()
+        if not pids:
+            return "  (not running)\n"
+        ps = lambda: subprocess.run(["ps", "-o", "stat=,pri=,time=", "-p", pids[0]], capture_output=True, text=True).stdout.strip()
+        first = ps()
+        time.sleep(1)
+        second = ps()
+        port = SERVER.rstrip("/").rsplit(":", 1)[-1]
+        sockets = [l for l in subprocess.run(["netstat", "-an", "-p", "tcp"], capture_output=True, text=True).stdout.splitlines()
+                   if f".{port} " in l and "ESTABLISHED" in l]
+        load = subprocess.run(["sysctl", "-n", "vm.loadavg", "vm.swapusage"], capture_output=True, text=True).stdout.replace("\n", "; ")
+        return (f"  state, priority, CPU time: {first} then {second}\n" +
+                "".join(f"  {l}\n" for l in sockets) + f"  load and swap: {load}\n")
+
+    unthrottled = set()
+
+    def unthrottle():
+        # The simulated phone runs on this Mac, sharing its CPU and disk with whatever else
+        # runs here (other builds and checks). In the background iOS puts the app behind all
+        # of it (Darwin's background priority), and under load a sync that takes a second
+        # can take more than the 20 seconds a run has. A phone has its
+        # own CPU and disk: the app keeps iOS's background state, timers and time limit, but
+        # not this Mac's background priority. Again and again while it's in the background:
+        # RunningBoard sets the role (and the priority) again as the app's assertions change.
+        pids = run("pgrep", "-f", f"Devices/{SIM}/data/Containers/Bundle/Application/.*/Wxnderlist.app/Wxnderlist", check=False).split()
+        for pid in pids:
+            r = subprocess.run(["taskpolicy", "-B", "-p", pid], capture_output=True, text=True)
+            unthrottled.add(f"pid {pid}" if r.returncode == 0 else f"pid {pid}: {r.stderr.strip()}")
+
+    def main_thread(when="end"):
+        # Where the app's threads are now (a stack sample), if it's still running.
+        pids = run("pgrep", "-f", f"Devices/{SIM}/data/Containers/Bundle/Application/.*/Wxnderlist.app/Wxnderlist", check=False).split()
+        if not pids:
+            return "(not running)\n"
+        out = os.path.join(OUT, f"background-refresh-sample-{when}.txt")
+        subprocess.run(["sample", pids[0], "2", "-file", out], capture_output=True)
+        if not os.path.exists(out):
+            return "(no sample)\n"
+        # The thread running the app's own code (the main thread, though it may show up
+        # under a queue's name), else the first: each thread's stack, up to the next one.
+        lines = open(out).read().splitlines()
+        starts = [i for i, l in enumerate(lines) if l.startswith("    ") and not l.startswith("    +") and "Thread_" in l]
+        blocks = [lines[i:j] for i, j in zip(starts, starts[1:] + [len(lines)])]
+        ours = [b for b in blocks if any("Wxnderlist.debug.dylib" in l or "com.apple.main-thread" in l for l in b)]
+        if not (ours or blocks):
+            return f"(no threads in {out})\n"
+        block = (ours or blocks)[0]
+        stack = [l.strip(" +|:!").split("  [")[0] for l in block[1:] if l.startswith("    +") or l.startswith("    |")]
+        return f"  {block[0].strip()}\n" + "".join(f"  {l}\n" for l in stack[-14:]) + f"  (all of it: {out})\n"
+
+    def why():
+        # The script's steps, the automation's, the app's own markers (os_log, category
+        # "background"), and where its threads are.
+        steps = open(paths["steps"]).read() if os.path.exists(paths.get("steps", "")) else "(no steps)\n"
+        markers = quiet_simctl("spawn", SIM, "log", "show", "--last", "3m", "--style", "compact",
+                               "--predicate", f'subsystem == "{BUNDLE}" AND category == "background"')
+        return f"\nscript: {'; '.join(trail)}\nautomation:\n{steps}markers:\n{markers}the app's thread:\n{main_thread()}"
+
+    try:
+        # It signals once it's ready; done when the refresh's report is written (the app may be suspended after).
+        launch("background-refresh", actions="wait:500; background-refresh", email=email, fresh=True, on_signal=away, wait=90,
+               report="automation-refresh-report.json")
+    except AssertionError as e:
+        raise AssertionError(f"{e}{why()}")
+    finally:
+        quiet_simctl("terminate", SIM, "com.apple.Preferences")
+    expect(os.path.exists(paths.get("report", "")), f"no refresh report{why()}")
+    with open(paths["report"]) as f:
+        r = json.load(f)
+    with open(os.path.join(OUT, "background-refresh-steps.txt"), "w") as f:
+        f.write(f"script: {'; '.join(trail)}\nautomation:\n{r.get('steps', '')}")
+    checks = [
+        ("added on another device" in r["steps"], "the other device didn't add its to-do"),
+        ("background time ran out" not in r["steps"], "the background time ran out before the report (it only just made it)"),
+        (r["app_state"] == "background", f"the refresh ran with the app in {r['app_state']!r}"),
+        (r["connected_before"] is False, "the socket was still open in the background (live updates could have brought it)"),
+        ("Added while away" not in r["titles_before"], f"the to-do arrived before the refresh: {r['titles_before']}"),
+        ("Added while away" in r["titles_after"], f"the refresh didn't bring it in: {r['titles_after']}"),
+        (r["success"] is True and r["completions"] == 1, f"setTaskCompleted: success={r['success']} called {r['completions']} times"),
+        (r["connected_after"] is False, "the socket stayed open after the refresh"),
+        ("Added while away" in r["widget"], f"the widget doesn't show it: {r['widget']}"),
+    ]
+    for ok, message in checks:
+        expect(ok, f"{message}{why()}")
+
+
+SCENARIOS = ORACLES + [detail_latest_layout, sending_a_comment_shows_it_whole, history_draws_like_activity, new_account_is_asked_its_name, report_and_block, sign_in_and_inbox, quick_add, page_and_comments, page_paste_picture, list_menu, group_by_people_shots, state_grouped_from_another_device, agents_smart_list, state_agents_from_another_device, group_by_agent_status_and_two_tags, state_two_tags_from_another_device, page_in_the_theme_font, reminders_ring, complete_then_reopen, delete_and_undo, tag_search, sharing_and_live_notes, folder_invitation, tomorrow_smart_list, settings_round_trip, agents_settings_inline, agents_as_members, share_sheet, shortcuts_widget_spotlight, task_links,
+                               try_without_an_account, diagnostic_report, delete_account, background_refresh]
+
+if __name__ == "__main__":
+    picks = sys.argv[1:] or [""]
+    failures = 0
+    for scenario in SCENARIOS:
+        if not any(p in scenario.__name__ for p in picks):
+            continue
+        start = time.time()
+        try:
+            scenario()
+            print(f"✓ {scenario.__name__} ({time.time() - start:.0f}s)")
+        except AssertionError as e:
+            failures += 1
+            print(f"✗ {scenario.__name__}: {e}")
+    print(f"screenshots in {OUT}")
+    sys.exit(1 if failures else 0)

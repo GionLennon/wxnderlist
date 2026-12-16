@@ -1,0 +1,13 @@
+{
+  "_doc": "The line an empty Inbox or smart list shows above its ruled lines, the same words on every client (WxCore's EmptyState, core/Tests/WxCoreTests/EmptyStateTests.swift; the web's Wx.EmptyState, which reads this file). What shows up there, and how something gets there. Ordinary lists and search have their own (none, and \"Nothing found.\").",
+  "texts": {
+    "inbox": "To-dos without a list land here. Type one in the box to add it.",
+    "today": "To-dos due today show up here, from all your lists. Add one here and it's due today.",
+    "tomorrow": "To-dos due tomorrow show up here. Add one here and it's due tomorrow.",
+    "starred": "Starred to-dos from all your lists show up here. Star one to add it.",
+    "assigned": "To-dos someone assigns to you show up here, from all your lists.",
+    "agents": "To-dos assigned to agents show up here, by what they're doing. Assign one to an agent to add it.",
+    "all": "Every open to-do from all your lists shows up here.",
+    "completed": "To-dos you complete show up here."
+  }
+}

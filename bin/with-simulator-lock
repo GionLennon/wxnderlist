@@ -1,0 +1,22 @@
+#!/usr/bin/env python3
+"""Runs a command while holding the checks' simulator: one run at a time on it.
+
+    bin/with-simulator-lock <command> [args...]
+
+A kernel lock on ~/.wxnderlist/simulator.lock (flock): a second run waits until the
+first is done, and a run that crashes or is killed lets go at once (no stale lock).
+bin/ios-check takes the same lock itself.
+"""
+import fcntl, os, subprocess, sys
+
+if len(sys.argv) < 2:
+    sys.exit(__doc__.strip())
+path = os.path.expanduser("~/.wxnderlist/simulator.lock")
+os.makedirs(os.path.dirname(path), exist_ok=True)
+with open(path, "w") as lock:
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        print("waiting for another run on the simulator…", file=sys.stderr, flush=True)
+        fcntl.flock(lock, fcntl.LOCK_EX)
+    sys.exit(subprocess.run(sys.argv[1:]).returncode)

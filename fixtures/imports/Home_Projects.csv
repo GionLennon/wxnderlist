@@ -1,0 +1,7 @@
+TYPE,CONTENT,DESCRIPTION,PRIORITY,INDENT,AUTHOR,RESPONSIBLE,DATE,DATE_LANG,TIMEZONE
+section,Weekend,,1,1,,,,,
+task,Buy flowers,"For the table, the nice ones",4,1,Ann (1),,every saturday,en,Europe/Berlin
+task,Tulips,,1,2,Ann (1),,,en,
+task,Roses,,1,2,Ann (1),,,en,
+note,Ask about delivery,,,,,,,,
+task,"Call the ""good"" plumber",,1,1,Ann (1),,2030-05-01,en,

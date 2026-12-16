@@ -1,0 +1,12 @@
+#!/bin/bash
+# A git worktree uses its main checkout's Signing.local.xcconfig (your Apple team
+# and bundle IDs; gitignored, so a new worktree has none): this links it in.
+# Does nothing in the main checkout, when this checkout has its own, or when the
+# main checkout has none (then the placeholders in Signing.xcconfig are used).
+# The Makefile, bin/setup-mac, bin/ios-touch and the release scripts run it.
+cd "$(dirname "$0")/.." || exit 0
+if [ -e Signing.local.xcconfig ] || [ -L Signing.local.xcconfig ]; then exit 0; fi
+common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || exit 0
+main=$(dirname "$common")
+if [ -f "$main/Signing.local.xcconfig" ]; then ln -s "$main/Signing.local.xcconfig" Signing.local.xcconfig; fi
+exit 0

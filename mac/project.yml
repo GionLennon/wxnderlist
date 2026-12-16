@@ -1,0 +1,264 @@
+# The Mac app's Xcode project is generated from this file: `make mac-project`
+# (or `cd mac && xcodegen`). Don't edit Wxnderlist.xcodeproj by hand; it isn't checked in.
+name: Wxnderlist
+options:
+  developmentLanguage: en
+  deploymentTarget:
+    macOS: "26.0"
+  createIntermediateGroups: true
+configFiles:
+  Debug: ../Signing.xcconfig
+  Release: ../Signing.xcconfig
+packages:
+  WxCore:
+    path: ../core
+  # Updates for the website download (docs/mac-updates.md).
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    exactVersion: 2.10.1
+  # wx's arguments (the same version core/Package.swift uses).
+  ArgumentParser:
+    url: https://github.com/apple/swift-argument-parser
+    from: 1.8.1
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    # Localization: strings go into Localizable.xcstrings.
+    SWIFT_EMIT_LOC_STRINGS: YES
+    LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+    DEVELOPMENT_LANGUAGE: en
+    SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+    SWIFT_APPROACHABLE_CONCURRENCY: YES
+    MACOSX_DEPLOYMENT_TARGET: "26.0"
+    # DEVELOPMENT_TEAM, WX_BUNDLE_ID and WX_APP_GROUP come from ../Signing.xcconfig.
+    CODE_SIGN_STYLE: Automatic
+    ENABLE_HARDENED_RUNTIME: NO
+    MARKETING_VERSION: "0.1"
+    CURRENT_PROJECT_VERSION: "1"
+    WX_UPDATE_FEED: ""
+    WX_UPDATE_KEY: ""
+  configs:
+    Release:
+      # Notarizing needs it.
+      ENABLE_HARDENED_RUNTIME: YES
+targets:
+  # `wx`, the command line (core/Sources/wx), built here so the app can carry it.
+  wx:
+    type: tool
+    platform: macOS
+    sources:
+      - path: ../core/Sources/wx
+    dependencies:
+      - package: WxCore
+        product: WxCore
+      - package: ArgumentParser
+    settings:
+      base:
+        PRODUCT_NAME: wx
+        PRODUCT_BUNDLE_IDENTIFIER: $(WX_BUNDLE_ID).cli
+        # As SwiftPM builds it: no default main-actor isolation, no string catalog.
+        SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
+        SWIFT_APPROACHABLE_CONCURRENCY: NO
+        SWIFT_EMIT_LOC_STRINGS: NO
+        SKIP_INSTALL: YES
+  Wxnderlist:
+    type: application
+    platform: macOS
+    sources:
+      - path: Wxnderlist
+    dependencies:
+      - package: WxCore
+        product: WxCore
+      - package: Sparkle
+      # wx rides along in Wxnderlist.app/Contents/Helpers/wx, signed (and notarized) with it, so
+      # everyone with the app has it (Wxnderlist ▸ Install Command Line Tool…).
+      - target: wx
+        embed: true
+        codeSign: true
+        copy:
+          destination: wrapper
+          subpath: Contents/Helpers
+      - target: WxnderlistShare
+      - target: WxnderlistWidget
+      - target: WxnderlistSafari
+    # The entitlements are plain files (Wxnderlist.entitlements, and Wxnderlist-DeveloperID.entitlements
+    # for the download), chosen by WX_APP_ENTITLEMENTS below.
+    info:
+      path: Wxnderlist/Info.plist
+      properties:
+        CFBundleName: Wxnderlist
+        CFBundleDisplayName: Wxnderlist
+        # wxnderlist://join/<token>: invite links open the app. wx://task/<id> (Copy Link) and
+        # wxnderlist://task/<id> open a to-do.
+        CFBundleURLTypes:
+          - CFBundleURLName: Wxnderlist
+            CFBundleURLSchemes: [wxnderlist, wx]
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        # Updates: blank (off) unless the release script sets them.
+        SUFeedURL: "$(WX_UPDATE_FEED)"
+        SUPublicEDKey: "$(WX_UPDATE_KEY)"
+        SUEnableAutomaticChecks: true
+        SUAutomaticallyUpdate: true
+        SUVerifyUpdateBeforeExtraction: true
+        # Apple's encryption question: only encryption that's part of Apple's systems (CryptoKit), so nothing to file.
+        ITSAppUsesNonExemptEncryption: false
+        WXAppGroup: "$(WX_APP_GROUP)"
+        LSApplicationCategoryType: public.app-category.productivity
+        NSPrincipalClass: NSApplication
+        NSHumanReadableCopyright: ""
+        NSAppTransportSecurity:
+          # Plain http to a self-hosted server on a private network (Tailscale, LAN).
+          # Not NSAllowsLocalNetworking as well: with it, this key is ignored.
+          NSAllowsArbitraryLoads: true
+        NSRemindersFullAccessUsageDescription: Wxnderlist reads your Reminders lists once, when you choose File ▸ Import from Reminders.
+        # "Add to Wxnderlist" in the Services menu (ServicesProvider).
+        NSAppleEventsUsageDescription: Wxnderlist asks Mail for the email you're capturing and your browser for the page you're on, only when you capture.
+        NSServices:
+          # No input: in every app's Services menu. Mail's selected message, a browser's page or the selected text.
+          - NSMenuItem: {default: Capture to Wxnderlist}
+            NSMessage: captureToWxnderlist
+            NSPortName: Wxnderlist
+            NSRequiredContext: {}
+          - NSMenuItem: {default: Add to Wxnderlist}
+            NSMessage: addToWxnderlist
+            NSPortName: Wxnderlist
+            NSSendTypes: [public.utf8-plain-text, public.url, NSStringPboardType]
+            NSRequiredContext: {}
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(WX_BUNDLE_ID)"
+        GENERATE_INFOPLIST_FILE: NO
+        # bin/mac-release swaps in Wxnderlist-DeveloperID.entitlements for the download from our
+        # website: Apple allows Sign in with Apple only in apps from the App Store.
+        WX_APP_ENTITLEMENTS: Wxnderlist/Wxnderlist.entitlements
+        CODE_SIGN_ENTITLEMENTS: "$(WX_APP_ENTITLEMENTS)"
+        # The icon, light (a Mac icon set takes no dark or tinted).
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    # `make mac-test`: unit tests run inside the app (it skips signing in under a test).
+    scheme:
+      testTargets:
+        - WxnderlistTests
+
+  # The Mac app's unit tests: what AppKit does with the page's text (TextKit lays
+  # out without a window), measured in seconds instead of by eye.
+  WxnderlistTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: WxnderlistTests
+    dependencies:
+      - target: Wxnderlist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(WX_BUNDLE_ID).tests"
+        GENERATE_INFOPLIST_FILE: YES
+
+  # "Wxnderlist" in the Share menu: writes to the app group (SharedInbox);
+  # the app adds it as soon as it's running.
+  # Safari's "Add to Wxnderlist" toolbar button (safari-extension/): the page,
+  # its selection and an optional snapshot, handed to the app like a share.
+  WxnderlistSafari:
+    type: app-extension
+    platform: macOS
+    sources:
+      - path: ../safari-extension/SafariWebExtensionHandler.swift
+      # Safari reads manifest.json at the top of the bundle's resources; the folders keep their shape.
+      - path: ../safari-extension/Resources/manifest.json
+        buildPhase: resources
+      - path: ../safari-extension/Resources/background.js
+        buildPhase: resources
+      - path: ../safari-extension/Resources/_locales
+        type: folder
+        buildPhase: resources
+      - path: ../safari-extension/Resources/images
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - package: WxCore
+        product: WxCore
+    entitlements:
+      path: ../safari-extension/macOS.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.application-groups: ["$(WX_APP_GROUP)"]
+    info:
+      path: ../safari-extension/macOS-Info.plist
+      properties:
+        CFBundleDisplayName: Wxnderlist
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        WXAppGroup: "$(WX_APP_GROUP)"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.Safari.web-extension
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).SafariWebExtensionHandler
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(WX_BUNDLE_ID).safari"
+        GENERATE_INFOPLIST_FILE: NO
+
+  WxnderlistShare:
+    type: app-extension
+    platform: macOS
+    sources:
+      - path: ShareExtension
+    dependencies:
+      - package: WxCore
+        product: WxCore
+    entitlements:
+      path: ShareExtension/ShareExtension.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.application-groups: ["$(WX_APP_GROUP)"]
+    info:
+      path: ShareExtension/Info.plist
+      properties:
+        CFBundleDisplayName: Wxnderlist
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        WXAppGroup: "$(WX_APP_GROUP)"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
+          NSExtensionAttributes:
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsText: true
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+              NSExtensionActivationSupportsWebPageWithMaxCount: 1
+            # Safari runs this in the page first: its title, description, image, site and selection.
+            NSExtensionJavaScriptPreprocessingFile: Preprocess
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(WX_BUNDLE_ID).share"
+        GENERATE_INFOPLIST_FILE: NO
+
+  # Today and Add widgets (same source as the iPhone's).
+  WxnderlistWidget:
+    type: app-extension
+    platform: macOS
+    sources:
+      - path: ../ios/Widget/TodayWidget.swift
+    dependencies:
+      - package: WxCore
+        product: WxCore
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+    entitlements:
+      path: Widget/Widget.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
+        com.apple.security.application-groups: ["$(WX_APP_GROUP)"]
+    info:
+      path: Widget/Info.plist
+      properties:
+        CFBundleDisplayName: Wxnderlist
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        WXAppGroup: "$(WX_APP_GROUP)"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(WX_BUNDLE_ID).widget"
+        GENERATE_INFOPLIST_FILE: NO

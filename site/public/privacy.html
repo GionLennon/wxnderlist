@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Privacy Policy · Wxnderlist</title>
+  <meta name="description" content="What Wxnderlist keeps about you, why, who else sees it, and how to take it with you or delete it.">
+  <meta name="theme-color" content="#F4F1EC" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#121214" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <style>
+    :root {
+      --ground: #F4F1EC;
+      --text: #1C1B1A;
+      --text2: #6B6863;
+      --a: #E8341C;
+      --b: #FF8A5C;
+      --card: rgba(255, 255, 255, 0.55);
+      --rule: rgba(28, 27, 26, 0.12);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --ground: #121214;
+        --text: #F2F0ED;
+        --text2: #9C9893;
+        --card: rgba(255, 255, 255, 0.05);
+        --rule: rgba(242, 240, 237, 0.14);
+      }
+    }
+    * { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0;
+      background: var(--ground);
+      color: var(--text);
+      font: 17px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    /* A still, soft wash of the landing page's colours at the top. */
+    .glow { position: absolute; inset: 0 0 auto 0; height: 420px; pointer-events: none; overflow: hidden; opacity: 0.35;
+            -webkit-mask-image: linear-gradient(black 40%, transparent); mask-image: linear-gradient(black 40%, transparent); }
+    .glow::before, .glow::after { content: ""; position: absolute; width: 60vmax; height: 60vmax; border-radius: 50%; filter: blur(90px); }
+    .glow::before { background: var(--a); left: -20vmax; top: -45vmax; }
+    .glow::after { background: var(--b); right: -20vmax; top: -40vmax; }
+    main { position: relative; max-width: 700px; margin: 0 auto; padding: 40px 24px 24px; }
+    header { display: flex; align-items: center; gap: 12px; margin-bottom: 36px; }
+    header a { display: flex; align-items: center; gap: 12px; color: var(--text); text-decoration: none; font-weight: 600; }
+    header img { width: 40px; height: 40px; }
+    h1 { font-size: 34px; line-height: 1.15; margin: 0 0 6px; letter-spacing: -0.01em; }
+    .meta { color: var(--text2); font-size: 15px; margin: 0 0 28px; }
+    .summary { background: var(--card); border: 1px solid var(--rule); border-radius: 16px; padding: 6px 22px; margin: 0 0 36px; }
+    .summary h2 { margin-top: 18px; }
+    h2 { font-size: 22px; line-height: 1.25; margin: 40px 0 10px; }
+    h3 { font-size: 17px; margin: 24px 0 6px; }
+    p, ul { margin: 0 0 14px; }
+    ul { padding-left: 22px; }
+    li { margin: 0 0 6px; }
+    a { color: var(--a); }
+    code { font: 15px ui-monospace, "SF Mono", Menlo, monospace; }
+    table { width: 100%; border-collapse: collapse; margin: 0 0 16px; font-size: 15px; }
+    th, td { text-align: left; vertical-align: top; padding: 8px 10px 8px 0; border-bottom: 1px solid var(--rule); }
+    th { color: var(--text2); font-weight: 600; }
+    nav.toc { font-size: 15px; columns: 2; column-gap: 24px; margin: 0 0 8px; }
+    nav.toc a { display: block; margin: 0 0 4px; break-inside: avoid; }
+    footer { max-width: 700px; margin: 48px auto 0; padding: 20px 24px calc(32px + env(safe-area-inset-bottom)); border-top: 1px solid var(--rule); color: var(--text2); font-size: 15px; display: flex; gap: 18px; flex-wrap: wrap; }
+    footer a { color: var(--text2); }
+    @media (max-width: 520px) { h1 { font-size: 28px; } nav.toc { columns: 1; } }
+  </style>
+</head>
+<body>
+<!--email_off-->
+  <div class="glow" aria-hidden="true"></div>
+  <main>
+    <header><a href="/"><img src="/icon.svg" alt="" width="40" height="40">Wxnderlist</a></header>
+
+    <h1>Privacy Policy</h1>
+    <p class="meta">Effective December 16, 2026</p>
+
+    <section class="summary">
+      <h2>The short version</h2>
+      <ul>
+        <li>We keep what it takes to run Wxnderlist: your account, your lists and everything in them, and who you share them with.</li>
+        <li>We don't show ads. We don't sell or rent your data. We don't use adtech: no ad networks, no tracking across sites, no profiles of you.</li>
+        <li>We don't train AI on your lists, and our server doesn't send your lists to any AI. If you connect your own AI to your lists, that's your choice, on your own account with that AI company.</li>
+        <li>People you share a list with see what's in it, and see your name, email address and picture.</li>
+        <li>You can download all your data at any time, and delete your account from the app or the web.</li>
+        <li>This policy covers <strong>our</strong> hosted service. If you run your own Wxnderlist server, we never see your data.</li>
+      </ul>
+    </section>
+
+    <nav class="toc" aria-label="On this page">
+      <a href="#who">Who we are</a>
+      <a href="#keep">What we keep</a>
+      <a href="#dont">What we don't collect</a>
+      <a href="#use">How we use it</a>
+      <a href="#people">Other people in your lists</a>
+      <a href="#ai">Your AI and other tools</a>
+      <a href="#services">Services we use</a>
+      <a href="#emails">Emails we send</a>
+      <a href="#cookies">Cookies</a>
+      <a href="#where">Where your data lives</a>
+      <a href="#delete">Deleting and how long we keep things</a>
+      <a href="#export">Taking your data with you</a>
+      <a href="#rights">Your rights</a>
+      <a href="#legal">Government requests</a>
+      <a href="#security">Security</a>
+      <a href="#kids">Kids</a>
+      <a href="#site">This website and the launch list</a>
+      <a href="#selfhost">Running your own server</a>
+      <a href="#changes">Changes to this policy</a>
+      <a href="#contact">Contact</a>
+    </nav>
+
+    <h2 id="who">Who we are</h2>
+    <p>Wxnderlist is a list app: lists that sync between your devices and can be shared with other people. It comes as a Mac app, an iPhone app, a web app, a command line tool called <code>wx</code>, and browser extensions for Safari and Chrome.</p>
+    <p>Wxnderlist is run by Nathan Herald, 440 Monticello Ave Ste 1802, PMB 49240, Norfolk, VA 23510-2670, USA ("we", "us"). We are responsible for the data described here (in European law, the "controller").</p>
+    <p>This policy covers our hosted service: our server, the apps when they're connected to it, and this website. It goes along with our <a href="/terms">Terms of Service</a>.</p>
+
+    <h2 id="keep">What we keep</h2>
+    <p>Everything below is kept so the app works. Most of it is what you type or add. The rest is made as you use it (like your devices and history), or comes from someone else (like a list someone shares with you, or Apple when you sign in with Apple).</p>
+
+    <h3>Your account</h3>
+    <ul>
+      <li><strong>Email address and name.</strong> You sign in with your email (we send you a one-time code or link) or with a sign-in service like Sign in with Apple. There are no passwords.</li>
+      <li><strong>A profile picture</strong>, if you add one.</li>
+      <li><strong>Sign-in services:</strong> they give us an ID for you and an email address. For example, Apple gives us an ID that stays the same for you in our app, and an email address. If you chose "Hide My Email", that's an Apple relay address that forwards to you, and we never see your real one. Apple may give us your name the first time; if it doesn't, we use the start of your email address as your name until you change it.</li>
+      <li><strong>Sign-in requests:</strong> while you're signing in, we keep your email address and a scrambled (hashed) copy of the code we sent. Codes stop working after a short time.</li>
+    </ul>
+
+    <h3>What you put in Wxnderlist</h3>
+    <ul>
+      <li>Folders, lists and to-dos, and everything about them: like due dates, repeats, stars, reminders, order, who they're assigned to, and whether they're done.</li>
+      <li>Everything you add to a to-do or list: like subtasks, notes, pages, comments, links, and files (the files themselves are kept in our file storage).</li>
+      <li>Your settings, like your list sort order, your theme, and which notifications you want.</li>
+      <li>Things you bring in: if you import from Wunderlist, Todoist, Things, TickTick or Apple Reminders, or send an email to your personal mail-in address, we store the to-dos that come out of it.</li>
+    </ul>
+
+    <h3>History</h3>
+    <p>We keep a history of each list and to-do: who changed what, and when. That's so you can see what happened and undo mistakes. It's deleted along with the list it describes.</p>
+
+    <h3>Your devices and security log</h3>
+    <ul>
+      <li><strong>Devices.</strong> Each signed-in app, browser or <code>wx</code> profile gets a token. We keep only a hashed copy, a name for the device, and when it was last used. A device unused for 90 days is signed out. You can see and sign out any device in Settings.</li>
+      <li><strong>Security log.</strong> We record things that matter for your account's safety: sign-ins and which device, sign-outs, signed-out devices, apps you connect (like an AI assistant) and secret URLs, agents added, and exports. Only you can see your log, in Settings. We let you know when a new device signs in.</li>
+      <li><strong>Secret URLs</strong> (for the calendar feed and mail-in, and older AI connector links) are kept only as hashes. We can't show them to you again after we make them.</li>
+    </ul>
+
+    <h3>If you add your own AI</h3>
+    <p>Your AI is an "agent": a member of your lists that belongs to your account. We store its name and its work queue (which to-dos are waiting for it). More in <a href="#ai">Your AI and other tools</a>.</p>
+
+    <h3>What any server sees</h3>
+    <p>Like every website, our server sees your IP address and basic details about each request while it handles it. We don't store IP addresses in our database. Our hosting company's request logs may hold them for up to 30 days. We use them only to keep the service running and to stop abuse.</p>
+
+    <h2 id="dont">What we don't collect</h2>
+    <ul>
+      <li>No ads and no ad networks.</li>
+      <li>No adtech: no ad networks, no tracking across sites, no profiles of you. To keep the service healthy we watch our servers (errors, speed, load), not what you do in your lists. We may count visits to this website without cookies and without identifying you.</li>
+      <li>No crash reporters that send data to other companies.</li>
+      <li>No location, contacts or photo library. You only share photos and files you pick yourself.</li>
+      <li>No passwords.</li>
+      <li>No payment details. Tips go through Apple or Stripe, and we don't record anything about them (see <a href="#services">Services we use</a>).</li>
+      <li>No tokens or passwords for your other accounts. Mail-in works by you forwarding mail to us, not by us logging into your mailbox.</li>
+    </ul>
+    <p>We never sell or rent your data, and we never use it to advertise to you.</p>
+
+    <h2 id="use">How we use it</h2>
+    <ul>
+      <li>To run Wxnderlist: store and sync your lists, show them to the people you share them with, and send the notifications you've asked for.</li>
+      <li>To keep your account safe: the security log, new-device notices, and stopping abuse and spam.</li>
+      <li>To fix problems. People who run the service don't read your lists. The exceptions: you ask us to help and give us permission, we need to look into abuse or a security problem, or the law requires it. Even then, we look only at what we need.</li>
+      <li>To tell you about important changes, like an update to these policies or the service shutting down.</li>
+    </ul>
+    <p><strong>Legal basis</strong> (for people in the EU, UK and similar places): running Wxnderlist for you is the service you signed up for (contract). Keeping it safe (the security log, stopping abuse, server logs) is our legitimate interest. Where the law makes us keep or share something, we rely on legal obligation.</p>
+
+    <h2 id="people">Other people in your lists</h2>
+    <ul>
+      <li><strong>Shared lists and folders.</strong> Everyone in a shared list sees and can work with what's in it, depending on their role (owner, admin, editor, commenter or viewer). They also see your name, email address and picture, and in history, who changed what. If you invite someone by email, we email them the invitation.</li>
+      <li><strong>Who's around.</strong> While you have a shared list open, the people on it can see that you're there, which to-do you have open, and whether you're active or idle. The Mac and iPhone apps also tell our server whether you're using the device (on a Mac, from the time since the last key press or mouse movement, and whether the screen is locked; never what you type). We don't show that to anyone. Both are kept only in memory while you're connected, and never stored.</li>
+      <li><strong>Invite links.</strong> Anyone who has a list's invite link can join it. Only share it with people you trust.</li>
+      <li><strong>Blocking and reporting.</strong> If you block someone, we keep that you blocked them (so their invitations don't reach you) until you unblock them; they aren't told. If you report an invitation, a comment or a person, we email the report to ourselves at support@wxnderlist.app: your name and email, theirs, what you reported (the list or folder's name, or the comment) and your note. We use it only to look into the report.</li>
+      <li><strong>Diagnostic reports.</strong> If something goes wrong, you can send us a report from the Mac or iPhone app. You see all of it before you send it. It has your app version, device model, language, time zone, how syncing is going and how many lists and to-dos you have, but no titles, notes or other people's names. It comes to support@wxnderlist.app with your name, email and account id, so we can write back.</li>
+      <li><strong>What others keep.</strong> Once someone has seen something, they may have a copy (on their device, in an export, or a screenshot). Removing them from a list doesn't erase what they already saw.</li>
+    </ul>
+
+    <h2 id="ai">Your AI and other tools</h2>
+    <p>Our server doesn't run any AI and doesn't send your lists to any AI company. You can connect your own tools, and then your data goes where you send it:</p>
+    <ul>
+      <li><strong>Connecting an AI assistant</strong> (optional). You add our address to an assistant (like Claude), and it sends you to our sign-in page to approve it. There you choose whether it acts as you, or as one of your agents (below), and what it may do: read, write, and manage sharing. Acting as you, it can read <em>all</em> your lists, including lists others share with you, and history shows its changes as “your name via” the assistant. What it reads goes to that AI company, under your own account with them and their terms and privacy policy, not ours. You can see every connected app, take away permissions, or disconnect it in Settings &gt; Agents.</li>
+      <li><strong>Your agents</strong> (optional). An agent is a member of your lists that belongs to your account, like your AI, so you can assign it to-dos. It sees only the lists and folders you add it to. It connects the same way (or signs in with <code>wx</code>), from wherever you use it: a chat, your own scheduled task, or Claude Code on your computer. Our server never starts it.</li>
+      <li><strong>Older connector links</strong>. Before December 2026, assistants connected through a long secret URL. Links made then still work. Anyone with one can use it, so treat it like a password; you can revoke it in Settings.</li>
+      <li><strong>The calendar feed</strong> (optional) puts your open to-dos with due dates into a calendar app, through a secret URL. The calendar service you subscribe with (like Apple, Google or Microsoft) will fetch and store them.</li>
+      <li><strong>The browser extensions</strong> add the page you're on (its title and address, and any text you selected) as a to-do. The Safari one comes with the Mac and iPhone apps: it hands the page to the app on your device, which adds it to your account, with a small picture of the page. The Chrome one signs in to your account the same way an assistant does: you approve it on our sign-in page, it may read your lists (to offer them) and write, and it sends the page straight to our server. Neither reads pages you don't add. You can disconnect the Chrome one in its settings or in Settings &gt; Agents.</li>
+    </ul>
+
+    <h2 id="services">Services we use</h2>
+    <p>We use a few other companies to run the hosted service. They handle data only to do that job for us.</p>
+    <table>
+      <thead><tr><th>Service</th><th>What for</th><th>What it handles</th></tr></thead>
+      <tbody>
+        <tr><td>Fly.io</td><td>Runs our server</td><td>Everything our server handles</td></tr>
+        <tr><td>DigitalOcean</td><td>Runs our database</td><td>Everything stored in our database</td></tr>
+        <tr><td>Tigris (Fly.io's file storage)</td><td>Stores files and profile pictures</td><td>File bytes</td></tr>
+        <tr><td>Cloudflare</td><td>Sends our emails; hosts this website and the launch list</td><td>Your email address and the email's contents; launch list emails</td></tr>
+        <tr><td>Apple</td><td>Sign in with Apple; push notifications; payments in the iPhone and Mac apps</td><td>Apple handles the sign-in and the payment; we don't get your payment details. Push notifications pass through Apple on their way to your device (see below).</td></tr>
+        <tr><td>Stripe</td><td>Payments on the web</td><td>You pay on Stripe's own page. Our server never sees card details and doesn't record tips.</td></tr>
+      </tbody>
+    </table>
+    <p><strong>Link previews.</strong> To show a preview of a link (its title and picture), the Mac and iPhone apps fetch the page themselves. On the web, our server fetches it for you. Either way, the website you linked to sees a visit. On the server, previews are kept only in memory, for up to a week, and never stored.</p>
+    <p><strong>Tips.</strong> Tips are optional and unlock nothing. Apple or Stripe keep the receipt; we don't link tips to your account and don't store anything about them. Stripe may show us the details it shows any seller about a payment, like the amount and the email you gave Stripe.</p>
+    <p><strong>Notifications.</strong> When someone invites you, assigns you a to-do, comments on one of yours or mentions you, and you use the Mac or iPhone app, we tell you with a push notification. It goes through Apple's push service, which delivers it to your device. It holds a short title and text (like who commented, and the to-do's title) and which to-do it's about. We keep a token for each device that takes them, and you can turn them off on each device in Settings. Reminders aren't pushed: your device shows them itself, even offline.</p>
+
+    <h2 id="emails">Emails we send</h2>
+    <ul>
+      <li>Sign-in codes and links, and a note when a new device signs in.</li>
+      <li>Invitations to lists and folders.</li>
+      <li>If you don't use an app that gets push notifications: to-dos assigned to you, comments on your to-dos, mentions, and reminders, when none of your devices is open. You can turn these off in Settings (invitations still come).</li>
+      <li>Rarely, important news about the service or these policies.</li>
+    </ul>
+    <p>No marketing emails.</p>
+
+    <h2 id="cookies">Cookies</h2>
+    <p>The web app uses one cookie, to keep you signed in. That's it: no tracking or advertising cookies. The apps keep their sign-in on your device.</p>
+
+    <h2 id="where">Where your data lives</h2>
+    <p>Our server and database run in Amsterdam, the Netherlands. Files are stored with Tigris, which may keep copies in more than one region so they load fast. Emails go through Cloudflare. These companies may handle data in the United States and other countries. Where the law requires it, we use standard legal safeguards (like the EU's Standard Contractual Clauses) for these transfers.</p>
+
+    <h2 id="delete">Deleting and how long we keep things</h2>
+    <p>We keep your data while you have an account, so it's there when you need it.</p>
+    <ul>
+      <li><strong>Deleting something</strong> (a to-do, list, file…) removes it from your devices as soon as they're online. We keep the deleted copy for 30 days, then delete it permanently. Until then, a to-do can be brought back.</li>
+      <li><strong>Deleting your account</strong>: what only you had is deleted permanently 7 days later. A deleted list that other people were in keeps its 30 days.</li>
+      <li><strong>Backups</strong> of our database are kept for 7 days, then overwritten. Deleted data can live in a backup until then.</li>
+      <li><strong>Sign-in codes</strong> stop working after a short time. <strong>Devices</strong> unused for 90 days are signed out.</li>
+    </ul>
+
+    <h3>Deleting your account</h3>
+    <p>You can delete your account in the Mac app, the iPhone app or on the web. To make sure it's really you, we send a code to your email address to confirm. Then:</p>
+    <ul>
+      <li>You're signed out everywhere, and your security log is deleted.</li>
+      <li>Your email address is removed from your account straight away, so you (or anyone) can sign up with it again.</li>
+      <li>Your Inbox, your private folders, and lists only you were in are deleted, along with their history.</li>
+      <li><strong>Lists you shared with others don't disappear for them.</strong> Each list you owned goes to another member: an editor if there is one, the one who joined earliest. Shared folders work the same way.</li>
+      <li>Lists other people own: you leave them.</li>
+      <li>Things you wrote in lists that others still use (to-dos, comments, history) stay there with your name, so the list still makes sense to them. Your email address, your picture and any Sign in with Apple link are removed.</li>
+      <li>Any AI agents you added are deleted too.</li>
+    </ul>
+    <p>If you'd like your name taken off what you wrote in shared lists too, email us at <a href="mailto:support@wxnderlist.app">support@wxnderlist.app</a>.</p>
+
+    <h2 id="export">Taking your data with you</h2>
+    <p>You can download everything you can see, any time, as a file: in the apps and on the web (Settings), or with <code>wx</code>. You get your profile, settings, folders, lists, to-dos, notes, comments and more as JSON. A full backup also includes your files, and you can import it into another Wxnderlist server, including one you run yourself.</p>
+
+    <h2 id="rights">Your rights</h2>
+    <p>Wherever you live, you can:</p>
+    <ul>
+      <li>see the data we have about you (download it, or ask us),</li>
+      <li>fix it (edit it in the app, or ask us),</li>
+      <li>delete it (in the app, or ask us),</li>
+      <li>take it with you (the export above),</li>
+      <li>object to how we use it, or ask us to limit it.</li>
+    </ul>
+    <p>Email <a href="mailto:support@wxnderlist.app">support@wxnderlist.app</a> from the address on your account. We'll answer within 30 days. If you're in the EU or UK and you're not happy with our answer, you can complain to your data protection authority.</p>
+    <p>We don't sell or "share" personal data as California law defines those words, and we don't use it for targeted advertising.</p>
+
+    <h2 id="legal">Government requests</h2>
+    <p>We hand over data to a government only when the law makes us, for example under a valid court order. We'll push back on requests that are too broad. Unless the law forbids it, we'll tell you before we hand anything over.</p>
+
+    <h2 id="security">Security</h2>
+    <ul>
+      <li>No passwords to steal. Device tokens and secret URLs are stored only as hashes.</li>
+      <li>All connections use HTTPS. Links to download files are signed and expire within an hour.</li>
+      <li>You can see every signed-in device and sign any of them out.</li>
+    </ul>
+    <p>No system is perfectly safe. If something goes wrong that affects your data, we'll tell you quickly and say plainly what happened.</p>
+
+    <h2 id="kids">Kids</h2>
+    <p>Wxnderlist isn't made for children under 13 (or the higher age your country sets for agreeing to this on your own, like 16 in some EU countries). We don't knowingly keep data about them. If you think a child has an account, email <a href="mailto:support@wxnderlist.app">support@wxnderlist.app</a> and we'll delete it.</p>
+
+    <h2 id="site">This website and the launch list</h2>
+    <p>This website (wxnderlist.app) is hosted by Cloudflare. If you joined the launch list (it closed on December 16, 2026), we keep your email address, when you added it and when we wrote to you, in a Cloudflare database. We use it only to tell you when Wxnderlist is ready, and we delete the list 30 days after launch. To be taken off sooner, email <a href="mailto:support@wxnderlist.app">support@wxnderlist.app</a>.</p>
+
+    <h2 id="selfhost">Running your own server</h2>
+    <p>Wxnderlist can run on your own server, and the apps can connect to it instead of ours. Then your data stays on your server and we never see it. This policy doesn't cover that: whoever runs the server is responsible for it.</p>
+
+    <h2 id="changes">Changes to this policy</h2>
+    <p>If we change this policy, we'll update the date at the top. If it's a big change, we'll tell you by email or in the app before it takes effect.</p>
+
+    <h2 id="contact">Contact</h2>
+    <p>Questions about privacy: <a href="mailto:support@wxnderlist.app">support@wxnderlist.app</a><br>
+      By post: Nathan Herald, 440 Monticello Ave Ste 1802, PMB 49240, Norfolk, VA 23510-2670, USA</p>
+  </main>
+  <footer>
+    <a href="/">Wxnderlist</a>
+    <a href="/support">Support</a>
+    <a href="/privacy" aria-current="page">Privacy</a>
+    <a href="/terms">Terms</a>
+  </footer>
+<!--/email_off-->
+</body>
+</html>

@@ -1,0 +1,27 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Add to Wxnderlist: settings</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="options">
+  <h1>Add to Wxnderlist</h1>
+  <form id="sign-in">
+    <div id="signed-out">
+      <p>Sign in to your Wxnderlist account. You'll approve it on Wxnderlist's sign-in page: it can read your lists, to offer them, and add to-dos.</p>
+      <div id="own-server" hidden>
+        <label for="server" class="quiet">Your server's address</label>
+        <input id="server" type="text" inputmode="url" placeholder="wx.example.com" spellcheck="false" autocomplete="url">
+      </div>
+      <div class="row"><button id="other-server" type="button" class="link">Use another server…</button><button>Sign In</button></div>
+    </div>
+  </form>
+  <div id="signed-in" hidden>
+    <p id="who"></p>
+    <div class="row"><span class="quiet">Disconnect it any time here, or in Wxnderlist under Settings ▸ Agents.</span><button id="sign-out" type="button">Sign Out</button></div>
+  </div>
+  <p id="status"></p>
+  <script type="module" src="options.js"></script>
+</body>
+</html>

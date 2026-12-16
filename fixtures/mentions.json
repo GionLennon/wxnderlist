@@ -1,0 +1,26 @@
+{
+  "about": "Mentioning a list member in the add field assigns the new to-do to them (an agent then works it). @name matches the longest member name (ignoring case) that the text after @ starts with, ending at a space or the end of the title (names can have spaces); failing that, a member's first word. @\"Full Name\" (straight or curly quotes) names a member too. The mention is taken out of the title. Only the first match counts; a title that's only a mention stays as typed. Both Swift (Store.mention) and Elixir (Wx.Mention) check these.",
+  "members": ["Ann Lee", "Helper", "Bob", "Garden", "Garden Claude"],
+  "cases": [
+    {"input": "@Helper plan the snacks", "title": "plan the snacks", "assignee": "Helper"},
+    {"input": "plan the snacks @helper", "title": "plan the snacks", "assignee": "Helper"},
+    {"input": "ask @bob about the car", "title": "ask about the car", "assignee": "Bob"},
+    {"input": "@ann book flights", "title": "book flights", "assignee": "Ann Lee"},
+    {"input": "email someone@example.com the invoice", "title": "email someone@example.com the invoice", "assignee": null},
+    {"input": "@carol call the plumber", "title": "@carol call the plumber", "assignee": null},
+    {"input": "@Helper and @Bob split the bill", "title": "and @Bob split the bill", "assignee": "Helper"},
+    {"input": "@Helper", "title": "@Helper", "assignee": null},
+    {"input": "no mentions here", "title": "no mentions here", "assignee": null},
+    {"input": "@Garden Claude fix the build", "title": "fix the build", "assignee": "Garden Claude"},
+    {"input": "fix the build @garden claude", "title": "fix the build", "assignee": "Garden Claude"},
+    {"input": "@Garden fix the build", "title": "fix the build", "assignee": "Garden"},
+    {"input": "@Garden Claudette fix the build", "title": "Claudette fix the build", "assignee": "Garden"},
+    {"input": "@\"Garden Claude\" fix the build", "title": "fix the build", "assignee": "Garden Claude"},
+    {"input": "fix the build @\"garden claude\"", "title": "fix the build", "assignee": "Garden Claude"},
+    {"input": "@“Garden Claude” fix the build", "title": "fix the build", "assignee": "Garden Claude"},
+    {"input": "@\"Nobody Here\" fix the build", "title": "@\"Nobody Here\" fix the build", "assignee": null},
+    {"input": "@Ann Lee book flights", "title": "book flights", "assignee": "Ann Lee"},
+    {"input": "ask @Ann Lee and @Bob", "title": "ask and @Bob", "assignee": "Ann Lee"},
+    {"input": "@Garden Claude", "title": "@Garden Claude", "assignee": null}
+  ]
+}

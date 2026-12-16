@@ -1,0 +1,82 @@
+#!/usr/bin/python3 -I
+"""Signing in with a link, end to end: the real `wx`, a real server, and a person in a browser
+(a script that keeps cookies and sends the page's own form).
+
+  make build-core && bin/test-server start && bin/sign-in-link-check [server]
+"""
+import html, http.cookiejar, json, os, re, shutil, subprocess, sys, tempfile, urllib.error, urllib.parse, urllib.request, uuid
+
+repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+server = sys.argv[1] if len(sys.argv) > 1 else subprocess.check_output([repo + "/bin/test-server", "url"], text=True).strip()
+wx = repo + "/core/.build/debug/wx"
+home = tempfile.mkdtemp(prefix="wx-sign-in-link-")
+env = {**os.environ, "WX_HOME": home}
+for key in ("WX_PROFILE", "WX_SERVER_URL"): env.pop(key, None)
+IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 Version/26.0 Mobile/15E148 Safari/604.1"
+failed = []
+
+def check(what, ok, detail=""):
+    print(("ok    " if ok else "FAIL  ") + what + ("" if ok else f"\n      {detail}"), flush=True)
+    if not ok: failed.append(what)
+
+def run(*args, typed=""):
+    done = subprocess.run([wx, *args], env=env, input=typed, capture_output=True, text=True, timeout=60)
+    return done.returncode, done.stdout + done.stderr
+
+def api(method, path, token=None, **body):
+    request = urllib.request.Request(server + "/api/" + path, method=method, data=json.dumps(body).encode(), headers={"Content-Type": "application/json", **({"Authorization": "Bearer " + token} if token else {})})
+    with urllib.request.urlopen(request, timeout=20) as r: return json.load(r)
+
+def person(name):
+    email = f"{name}-{uuid.uuid4().hex[:8]}@example.com"
+    return email, api("POST", "dev/session", email=email, name=name.capitalize())
+
+def add_device(me): return api("POST", f"users/{me['user_id']}/sign_in_code", me["token"])["link"]
+
+def app_link(page):
+    """The page's app button, as an iPhone shows it."""
+    with urllib.request.urlopen(urllib.request.Request(page, headers={"User-Agent": IPHONE}), timeout=20) as r:
+        return html.unescape(re.search(r'id="open-app" href="([^"]+)"', r.read().decode())[1])
+
+try:
+    email, ann = person("ann")
+    link = add_device(ann)
+    host = urllib.parse.urlparse(server).netloc
+    code, said = run("login", "-p", "me", "--link", link, typed="n\n")
+    check("it says the server and the email, and a no changes nothing", code != 0 and f"Sign in to {host} as {email}" in said and "still works" in said, said)
+    code, said = run("login", "-p", "me", "--link", link)
+    check("with nothing to answer it, it doesn't sign in", code != 0 and "--yes" in said, said)
+    code, said = run("login", "-p", "me", "--link", link, typed="y\n")
+    check("a yes signs in", code == 0 and f"Signed in as {email}" in said, said)
+    check("it's a device of its own", "wx (me)" in run("devices", "-p", "me")[1], run("devices", "-p", "me")[1])
+    code, said = run("login", "-p", "again", "--link", link, "--yes")
+    check("the link works once", code != 0 and "already used" in said and not os.path.exists(home + "/profiles/again"), said)
+
+    page = add_device(ann)
+    ticket = app_link(page)
+    check("the page's app button hasn't the page's own token in it", page.split("/")[-1] not in ticket and "server=" in ticket, ticket)
+    code, said = run("login", "-p", "app", "--link", ticket, "--yes")
+    check("the app's link works too, and --yes doesn't ask", code == 0 and f"Signed in as {email}" in said and "[y/N]" not in said, said)
+    code, said = run("login", "-p", "page", "--link", page, "--yes")
+    check("then the page's link is used up", code != 0 and "already used" in said, said)
+
+    _, bob = person("bob")
+    link = add_device(bob)
+    code, said = run("login", "-p", "me", "--link", link, "--yes")
+    check("never over another account's profile", code != 0 and "nothing changed" in said and email in said, said)
+    code, said = run("login", "-p", "bob", "--link", link, "--yes")
+    check("and that link still works on its own profile", code == 0, said)
+
+    code, said = run("login", "-p", "x", "--link", "https://ann@" + host + "/sign_in/" + "a" * 32, "--yes")
+    check("something that isn't a sign-in link is refused", code != 0 and "isn't a sign-in link" in said, said)
+    code, said = run("login", "-p", "x", "--link", link, "--server", server)
+    check("--link says the server itself", code != 0 and "leave out --server" in said, said)
+
+    log = os.path.expanduser(os.environ.get("WX_TEST_SERVER_HOME", "~/.wxnderlist/test-servers/" + re.sub(r"[^A-Za-z0-9]", "_", os.path.basename(repo)))) + "/server.log"
+    if len(sys.argv) == 1 and os.path.exists(log):
+        text = open(log, errors="replace").read()
+        secrets = [link.split("/")[-1], page.split("/")[-1], urllib.parse.parse_qs(urllib.parse.urlparse(ticket).query)["token"][0]]
+        check("no token is in the server's log", len(text) > 0 and not any(s in text for s in secrets))
+finally:
+    shutil.rmtree(home, ignore_errors=True)
+sys.exit(f"{len(failed)} failed" if failed else 0)

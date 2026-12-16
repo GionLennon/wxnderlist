@@ -1,0 +1,590 @@
+import AppKit
+import WxCore
+
+extension Notification.Name {
+    /// The store changed (local edit, live update, or walk). Views reload.
+    static let storeDidChange = Notification.Name("WxStoreDidChange")
+    /// A to-do was ticked or unticked before its write (AppModel.pendingCompletions).
+    static let pendingCompletionsDidChange = Notification.Name("WxPendingCompletionsDidChange")
+    /// The sidebar selection changed.
+    static let selectionDidChange = Notification.Name("WxSelectionDidChange")
+    /// The selected to-do(s) changed.
+    static let taskSelectionDidChange = Notification.Name("WxTaskSelectionDidChange")
+    static let syncStatusDidChange = Notification.Name("WxSyncStatusDidChange")
+}
+
+/// What the middle pane shows.
+nonisolated enum Selection: Equatable, Sendable {
+    case list(String)
+    case smart(Store.SmartList)
+    case search(String)
+    /// A shared folder you're invited to and haven't answered (its folder membership's id):
+    /// the window asks Accept or Decline, as for a list.
+    case folderInvitation(String)
+}
+
+/// The app's one model: the engine, the store, and what's selected. Edits go
+/// through `perform`, which runs them on the engine and asks for a sync soon.
+final class AppModel {
+    let account: Account
+    /// What the account's server says about signing in (nil until Settings ▸ Account asked).
+    var signInOptions: SignInOptions?
+    let store: Store
+    let engine: SyncEngine
+    let transport: SocketTransport
+    let coordinator: SyncCoordinator
+    private var observer: StoreObserver?
+    private var changePosted = false
+    /// The palette drawn with until the store changes (see `palette`).
+    let localThemes: LocalThemes
+    var paletteCache: Palette?
+    /// Agents' statuses said to VoiceOver, once per change on each to-do.
+    var agentAnnouncements = AgentAnnouncements()
+    var systemAppearanceObserver: NSKeyValueObservation?
+
+    private(set) var syncStatus: SyncCoordinator.Status = .syncing
+
+    /// The filter pill chosen above a mixed list (session state, reset when the list changes).
+    var itemFilter: ItemFilter = .all {
+        didSet { if itemFilter != oldValue { NotificationCenter.default.post(name: .storeDidChange, object: self) } }
+    }
+
+    /// Group by, picked per list and smart list (session state: the window keeps each view's
+    /// pick while the app runs, so going back to a list finds it grouped as you left it).
+    /// Keyed by `groupingKey`; nothing picked is the view's standard (Grouping.standard).
+    var groupings: [String: Grouping] = [:] {
+        didSet { if groupings != oldValue { NotificationCenter.default.post(name: .storeDidChange, object: self) } }
+    }
+
+    /// The view the pick belongs to: "list:<id>" or "smart:today"; nil where there's no pill (search).
+    var groupingKey: String? {
+        switch selection {
+        case .list(let id)?: "list:" + id
+        case .smart(let kind)?: "smart:" + kind.rawValue
+        default: nil
+        }
+    }
+
+    /// The smart list open, for Grouping's choices (nil in a list).
+    var groupingSmart: Store.SmartList? { if case .smart(let kind)? = selection { kind } else { nil } }
+
+    /// What the open view offers to group by (none in a search, or Completed).
+    var groupingChoices: [Grouping] { groupingKey == nil ? [] : Grouping.choices(smart: groupingSmart) }
+
+    /// What the open view is grouped by.
+    var grouping: Grouping {
+        guard let key = groupingKey else { return .ungrouped }
+        return Grouping.applied(groupings[key], smart: groupingSmart)
+    }
+
+    /// The Agents smart list's switcher: my agents' to-dos or everyone's (session state).
+    var agentsScope: AgentsList.Scope = .mine {
+        didSet { if agentsScope != oldValue { NotificationCenter.default.post(name: .storeDidChange, object: self) } }
+    }
+
+    /// Where you've been in this window (session state): back and forward.
+    struct Place: Equatable {
+        let selection: Selection
+        let taskIDs: [String]
+    }
+    private(set) var backStack: [Place] = []
+    private(set) var forwardStack: [Place] = []
+    private var navigating = false
+    var canGoBack: Bool { !backStack.isEmpty }
+    var canGoForward: Bool { !forwardStack.isEmpty }
+
+    /// Back: the place before this one (its list and selected item).
+    func goBack() { travel(back: true) }
+    func goForward() { travel(back: false) }
+
+    private func travel(back: Bool) {
+        // Places whose list is gone are skipped.
+        while let place = back ? backStack.popLast() : forwardStack.popLast() {
+            if case .list(let id) = place.selection, list(id) == nil { continue }
+            if let here = selection {
+                let current = Place(selection: here, taskIDs: selectedTaskIDs)
+                if back { forwardStack.append(current) } else { backStack.append(current) }
+            }
+            navigating = true
+            selection = place.selection
+            selectedTaskIDs = place.taskIDs.filter { task($0) != nil }
+            navigating = false
+            NotificationCenter.default.post(name: .selectionDidChange, object: self)
+            return
+        }
+    }
+
+    /// A new account, just signed up: the first selection is where its to-dos are (the Welcome
+    /// list; StartingPlace, as the web does), once its lists arrive. Session state: picking
+    /// anything yourself ends it, and so does the first place it settles on.
+    var startsNewAccount = false
+    /// The selection is being set by repairSelection (not by the person).
+    private var repairing = false
+
+    var selection: Selection? {
+        didSet {
+            guard selection != oldValue else { return }
+            if !repairing { startsNewAccount = false }
+            if !navigating, let old = oldValue {
+                backStack.append(Place(selection: old, taskIDs: selectedTaskIDs))
+                if backStack.count > 100 { backStack.removeFirst() }
+                forwardStack = []
+            }
+            if case .search = selection {} else { lastNonSearchSelection = selection }
+            // Reopen where you were next time.
+            switch selection {
+            case .list(let id)?:
+                UserDefaults.standard.set("list:" + id, forKey: "lastSelection")
+                CommandBarPanel.opened(list: id)
+            case .smart(let kind)?: UserDefaults.standard.set("smart:" + kind.rawValue, forKey: "lastSelection")
+            default: break
+            }
+            selectedTaskIDs = []
+            itemFilter = .all
+            tellPresence()
+            NotificationCenter.default.post(name: .selectionDidChange, object: self)
+        }
+    }
+    private(set) var lastNonSearchSelection: Selection?
+
+    var selectedTaskIDs: [String] = [] {
+        didSet {
+            guard selectedTaskIDs != oldValue else { return }
+            NotificationCenter.default.post(name: .taskSelectionDidChange, object: self)
+            tellPresence()
+        }
+    }
+
+    /// Presence (ephemeral): who else has the open list open, and which item.
+    var presence: ListPresence!
+    var present: [ListPresence.Person] = [] {
+        didSet { if present != oldValue { NotificationCenter.default.post(name: .storeDidChange, object: self) } }
+    }
+
+    /// Tells the list's other copies what this one has open.
+    func tellPresence() {
+        let listID: String? = { if case .list(let id) = selection { id } else { nil } }()
+        let taskID = selectedTaskIDs.count == 1 ? selectedTaskIDs[0] : nil
+        let presence = presence
+        Task { await presence?.open(listID: listID, taskID: taskID) }
+    }
+
+    init(account: Account) throws {
+        localThemes = LocalThemes(directory: Account.directory)
+        self.account = account
+        store = try Store(path: Account.storePath)
+        transport = SocketTransport(baseURL: URL(string: account.server)!, token: account.token, userID: account.userID)
+        engine = try SyncEngine(store: store, transport: transport, userID: account.userID)
+        coordinator = SyncCoordinator(engine: engine, transport: transport)
+        // A change the server refused is put back as the server has it: say why (a theme an older
+        // server doesn't know, say), instead of it just jumping back.
+        let engineForRefusals = engine, toastFor = WeakModel(self)
+        Task {
+            await engineForRefusals.setRefusalHandler { refusal in
+                DispatchQueue.main.async {
+                    guard let model = toastFor.model else { return }
+                    NotificationCenter.default.post(name: .showToast, object: model, userInfo: ["message": refusal.message])
+                }
+            }
+        }
+        #if DEBUG
+        // WX_SYNC_LOG=1 logs every push, reply and live update (for debugging sync).
+        if Checks.env["WX_SYNC_LOG"] != nil {
+            let engine = engine
+            Task { await engine.setLogger { NSLog("sync %@", $0) } }
+        }
+        #endif
+        observer = try store.observe { [weak self] in
+            DispatchQueue.main.async { self?.storeChanged() }
+        }
+        presence = ListPresence(transport: transport, me: account.userID) { [weak self] people in
+            DispatchQueue.main.async { self?.present = people }
+        }
+        watchIdle()
+        watchSystemAppearance()
+        startClock()
+    }
+
+    /// Presence: this Mac is idle when the app isn't in front or nobody has
+    /// touched the keyboard or mouse for five minutes (others see a yellow ring).
+    private var idleTimer: Timer?
+    func watchIdle() {
+        for name in [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.checkIdle() }
+            }
+        }
+        watchLockAndSleep()
+        idleTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.checkIdle() }
+        }
+        checkIdle()
+    }
+
+    func checkIdle() {
+        guard let presence else { return }
+        let untouched = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
+        let idle = !NSApp.isActive || untouched > 5 * 60
+        Task { await presence.setIdle(idle) }
+        // Whether this Mac is in use (docs/push.md).
+        let inUse = InUse.mac(appActive: NSApp.isActive, idleSeconds: untouched, screenLocked: screenLocked, asleep: asleep)
+        let transport = transport
+        Task { await transport.setInUse(inUse) }
+    }
+
+    /// The screen is locked, or the Mac (or its screens) asleep: away, for push.
+    private var screenLocked = false
+    private var asleep = false
+
+    func watchLockAndSleep() {
+        let distributed = DistributedNotificationCenter.default()
+        for (name, locked) in [("com.apple.screenIsLocked", true), ("com.apple.screenIsUnlocked", false)] {
+            distributed.addObserver(forName: .init(name), object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.screenLocked = locked
+                    self?.checkIdle()
+                }
+            }
+        }
+        let workspace = NSWorkspace.shared.notificationCenter
+        let sleeps: [(Notification.Name, Bool)] = [
+            (NSWorkspace.willSleepNotification, true), (NSWorkspace.didWakeNotification, false),
+            (NSWorkspace.screensDidSleepNotification, true), (NSWorkspace.screensDidWakeNotification, false),
+        ]
+        for (name, sleeping) in sleeps {
+            workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.asleep = sleeping
+                    self?.checkIdle()
+                }
+            }
+        }
+    }
+
+    /// Another window's model: the same account, store, engine and sync (and the
+    /// same presence), with its own selection, filter and completions in progress.
+    init(windowOf primary: AppModel) {
+        localThemes = primary.localThemes
+        account = primary.account
+        store = primary.store
+        transport = primary.transport
+        engine = primary.engine
+        coordinator = primary.coordinator
+        self.primary = primary
+        observer = try? store.observe { [weak self] in
+            DispatchQueue.main.async { self?.storeChanged() }
+        }
+        presence = primary.presence
+        present = primary.present
+        NotificationCenter.default.addObserver(forName: .storeDidChange, object: primary, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, let primary = self.primary else { return }
+                self.present = primary.present
+            }
+        }
+        // Only the first window's model hears the coordinator: a window's own follows it.
+        watchSystemAppearance()
+        syncStatus = primary.syncStatus
+        NotificationCenter.default.addObserver(forName: .syncStatusDidChange, object: primary, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, let primary = self.primary else { return }
+                self.syncStatus = primary.syncStatus
+                NotificationCenter.default.post(name: .syncStatusDidChange, object: self)
+            }
+        }
+        startClock()
+    }
+
+    /// For a window's own model: the first window's (nil for the first itself).
+    private(set) weak var primary: AppModel?
+
+    /// Time is state too: due labels ("Today"), smart lists (Today, Week) and
+    /// relative times ("5 minutes ago") depend on it. A new minute or a new
+    /// day is posted like any other change, and views redraw what differs.
+    private func startClock() {
+        let center = NotificationCenter.default
+        for name in [Notification.Name.NSCalendarDayChanged, .NSSystemClockDidChange, .NSSystemTimeZoneDidChange] {
+            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.storeChanged() }
+            }
+        }
+        let now = Date()
+        let nextMinute = (now.timeIntervalSinceReferenceDate / 60).rounded(.down) * 60 + 60
+        let timer = Timer(fire: Date(timeIntervalSinceReferenceDate: nextMinute + 0.5), interval: 60, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.storeChanged() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        clock = timer
+    }
+
+    private var clock: Timer?
+
+    func start() {
+        Task {
+            await coordinator.onStatus { [weak self] status in
+                DispatchQueue.main.async {
+                    self?.syncStatus = status
+                    if case .idle = status { self?.adoptTimeZone() }
+                    NotificationCenter.default.post(name: .syncStatusDidChange, object: self)
+                }
+            }
+            await coordinator.start()
+        }
+    }
+
+    /// After a finished sync (so a zone another device wrote is in the store):
+    /// the device's time zone becomes the synced `time_zone` setting when it
+    /// differs, so the server reckons "today" (MCP, repeats) where you are.
+    private func adoptTimeZone() {
+        let engine = engine, coordinator = coordinator
+        Task {
+            if (try? await engine.adoptTimeZone()) == true { await coordinator.nudge() }
+        }
+    }
+
+    func stop() async {
+        clock?.invalidate()
+        observer?.cancel()
+        // Sync belongs to the first window's model.
+        if primary == nil { await coordinator.stop() }
+    }
+
+    /// Coalesces bursts of commits (a walk writes many) into one reload per run loop turn.
+    func storeChanged() {
+        guard !changePosted else { return }
+        changePosted = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            changePosted = false
+            applyAppAppearance()
+            paletteCache = nil
+            repairSelection()
+            Latency.start("redraw")
+            NotificationCenter.default.post(name: .storeDidChange, object: self)
+            Latency.end("redraw")
+        }
+    }
+
+    /// The selection is UI state, but it must name something that exists: a
+    /// list that was deleted, left or taken away falls back to the Inbox, the
+    /// same as a fresh launch with that list remembered. No selection at all
+    /// (the window opened before the Inbox was in the store, as on a first
+    /// sync) becomes the Inbox as soon as it arrives.
+    func repairSelection() {
+        if startsNewAccount, let id = StartingPlace.forNewAccount(store: store) {
+            let lists = (try? store.lists()) ?? []
+            if selection != .list(id) {
+                repairing = true
+                selection = .list(id)
+                repairing = false
+            }
+            // Only the Inbox so far (the first sync is still coming): keep waiting for the rest.
+            let waiting = list(id)?.isInbox == true && !lists.contains { !$0.isInbox }
+            if !waiting { startsNewAccount = false }
+            return
+        }
+        let missing: Bool = switch selection {
+        case nil: true
+        case .list(let id)?: list(id) == nil
+        default: false
+        }
+        guard missing else { return }
+        let inbox = (try? store.lists())?.first(where: \.isInbox).map { Selection.list($0.id) }
+        if inbox != selection { selection = inbox }
+    }
+
+    /// Runs an edit on the engine, then nudges a sync. Errors are shown on the
+    /// main window. `then` runs afterwards on the main actor, worked or not.
+    func perform(_ edit: @escaping @Sendable (SyncEngine) async throws -> Void, then: (() -> Void)? = nil) {
+        let engine = engine, coordinator = coordinator
+        Task {
+            do {
+                try await edit(engine)
+                await coordinator.nudge()
+            } catch {
+                DiagnosticLog.shared.record("edit", error: error)
+                present(error)
+                // Nothing changed in the store, but a control may show what was
+                // clicked (a popup, a checkbox): redraw everything from state.
+                storeChanged()
+            }
+            then?()
+        }
+    }
+
+    private(set) var actionStarts = ActionMotion.Starts()
+
+    func feedback(_ actions: [ActionMotion.Action]) {
+        guard let first = actions.first else { return }
+        switch first {
+        case .check: NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
+        case .star: NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+        }
+        if !Motion.reduced { actionStarts.begin(actions) }
+    }
+
+    private(set) var singleStarID: String?
+    private var awaitingStarDraw: Date?
+
+    /// The haptic happens on click. Start the visual clock only when the store
+    /// supplies the starred value, once across the row and detail controls.
+    func starStart(_ id: String) -> Date? {
+        if singleStarID == id, let requested = awaitingStarDraw {
+            awaitingStarDraw = nil
+            // A later sync or navigation shouldn't replay a stale click.
+            if !Motion.reduced && Date().timeIntervalSince(requested) < 1 {
+                actionStarts.begin(.star(id))
+            }
+        }
+        return actionStarts.start(.star(id))
+    }
+
+    func changeStars(_ ids: [String], to value: Bool) {
+        let changed = value ? ids.filter { task($0)?.starred == false } : []
+        singleStarID = ids.count == 1 ? changed.first : nil
+        awaitingStarDraw = singleStarID != nil && !Motion.reduced ? Date() : nil
+        feedback(changed.map(ActionMotion.Action.star))
+        perform { engine in for id in ids { try await engine.updateTask(id) { $0.starred = value } } }
+    }
+
+    /// To-dos ticked and about to be written. With the stored to-dos, the only
+    /// input to how a row looks (`TaskRowState`); cells keep no state of their own.
+    var pendingCompletions = PendingCompletions() {
+        didSet { if pendingCompletions != oldValue { NotificationCenter.default.post(name: .pendingCompletionsDidChange, object: self) } }
+    }
+
+    /// Ticks these to-dos now and writes them after `pause`, unless a tick is
+    /// cancelled (or re-ticked) first. The row checkbox, ⌘D and the menu use this.
+    func beginCompleting(_ ids: [String], pause: TimeInterval) {
+        // Only to-dos complete (a selection may include pages, links and files).
+        let ids = ids.filter { task($0)?.kind ?? .todo == .todo }
+        guard !ids.isEmpty else { return }
+        feedback(ids.map(ActionMotion.Action.check))
+        var tokens: [String: Int] = [:]
+        for id in ids { tokens[id] = pendingCompletions.begin(id) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + pause) { [weak self] in
+            guard let self else { return }
+            let current = ids.filter { id in tokens[id].map { self.pendingCompletions.isCurrent(id, token: $0) } ?? false }
+            guard !current.isEmpty else { return }
+            perform({ engine in for id in current { try await engine.completeTask(id, true) } },
+                    then: { [weak self] in current.forEach { self?.pendingCompletions.end($0) } })
+        }
+    }
+
+    /// Reopens these to-dos now (and drops any tick not yet written).
+    func reopen(_ ids: [String]) {
+        ids.forEach { pendingCompletions.end($0) }
+        perform { engine in for id in ids { try await engine.completeTask(id, false) } }
+    }
+
+    /// A tap on one to-do's checkbox: tick, untick a tick not written yet, or reopen.
+    @discardableResult
+    func tapComplete(_ task: TaskRecord, pause: TimeInterval) -> CompletionTap {
+        let tap = CompletionTap(task: task, pending: pendingCompletions)
+        switch tap {
+        case .complete: beginCompleting([task.id], pause: pause)
+        case .cancel: pendingCompletions.end(task.id)
+        case .reopen: reopen([task.id])
+        case .notATodo: break
+        }
+        return tap
+    }
+
+    func present(_ error: Error) {
+        let alert = NSAlert()
+        alert.messageText = String(localized: "That didn't work")
+        alert.informativeText = describe(error)
+        if let window = NSApp.mainWindow { alert.beginSheetModal(for: window) } else { alert.runModal() }
+    }
+
+    /// WxCore's one rule for what people are told (the iPhone uses it too).
+    func describe(_ error: Error) -> String { UserFacingError.words(for: error) }
+
+    // MARK: Reads used by several views
+
+    var me: String { account.userID }
+
+    /// Tells VoiceOver when an agent's status on a to-do changes (rows call this as they're drawn).
+    func announceAgentStatus(task: String, face: AgentFace?) {
+        guard let words = agentAnnouncements.update(task: task, face: face) else { return }
+        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
+                             userInfo: [.announcement: words, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
+    }
+
+    func userName(_ id: String?) -> String {
+        guard let id else { return "" }
+        if id == me { return "Me" }
+        return ((try? store.fetch(UserRecord.self, id: id)) ?? nil)?.name ?? "Someone"
+    }
+
+    /// A member's name as drawn (MemberName): an agent's with whose it is after it; "Someone" when unknown.
+    func member(_ id: String) -> MemberName {
+        store.memberName(id) ?? MemberName(name: userName(id), isAgent: false, ownerName: nil)
+    }
+
+    func list(_ id: String) -> ListRecord? { (try? store.fetch(ListRecord.self, id: id)) ?? nil }
+
+    func task(_ id: String) -> TaskRecord? { (try? store.fetch(TaskRecord.self, id: id)) ?? nil }
+
+    var title: String {
+        switch selection {
+        case .list(let id): list(id).map { $0.isInbox ? "Inbox" : $0.title } ?? ""
+        case .smart(let kind): kind.title
+        case .search(let q): "Search: \(q)"
+        case .folderInvitation(let id):
+            ((try? store.myFolderMemberships()) ?? []).first { $0.id == id }
+                .flatMap { ((try? store.fetch(SharedFolderRecord.self, id: $0.sharedFolderID)) ?? nil)?.title } ?? String(localized: "A shared folder")
+        case nil: ""
+        }
+    }
+
+    /// The list a new to-do goes into: the selected list, or the Inbox from a smart list.
+    var listForNewTasks: String? {
+        if case .list(let id) = selection { return id }
+        return (try? store.lists())?.first(where: \.isInbox)?.id
+    }
+
+    /// The to-dos the middle pane shows, open and completed.
+    /// The selected list (every list holds pages, links and files beside to-dos).
+    var currentMixedList: ListRecord? {
+        if case .list(let id) = selection, let list = list(id) { list } else { nil }
+    }
+
+    func visibleTasks() -> (open: [TaskRecord], completed: [TaskRecord]) {
+        let all: [TaskRecord]
+        switch selection {
+        case .list(let id): all = (try? store.sortedTasks(inList: id)) ?? []
+        case .smart(.completed): return ([], (try? store.smartList(.completed)) ?? [])
+        case .smart(.agents): all = (try? store.agentsList(agentsScope)) ?? []
+        case .smart(let kind): all = (try? store.smartList(kind)) ?? []
+        // "#tag" finds to-dos tagged with it (in titles, pages or comments); other text searches everything.
+        case .search(let q) where q.hasPrefix("#") && !q.contains(" "): all = (try? store.tagged(q)) ?? []
+        case .search(let q): all = ((try? store.search(q)) ?? []).map(\.task)
+        case .folderInvitation, nil: all = []
+        }
+        // A list's filter pill (session state; All in smart lists).
+        let filter = currentMixedList == nil ? .all : ItemFilter.applied(itemFilter, for: all, store: store)
+        let filtered = filter == .all ? all : all.filter { filter.matches($0, store: store) }
+        return (filtered.filter { !$0.completed }, Store.newestCompletedFirst(filtered.filter(\.completed)))
+    }
+}
+
+/// The model, weakly, for a handler the engine calls from elsewhere.
+final class WeakModel: @unchecked Sendable {
+    weak var model: AppModel?
+    init(_ model: AppModel) { self.model = model }
+}
+
+extension MemberName {
+    /// The name in `color`, then (an agent's) whose it is in `ownerColor`, one space apart:
+    /// "Claude for Wx" Ann. `ownerFont` defaults to the regular weight of `font`'s size.
+    func attributed(font: NSFont, color: NSColor, ownerColor: NSColor, ownerFont: NSFont? = nil) -> NSAttributedString {
+        let text = NSMutableAttributedString(string: name, attributes: [.font: font, .foregroundColor: color])
+        if let owner {
+            text.append(NSAttributedString(string: " " + owner, attributes: [
+                .font: ownerFont ?? NSFontManager.shared.convert(font, toNotHaveTrait: .boldFontMask), .foregroundColor: ownerColor,
+            ]))
+        }
+        return text
+    }
+}

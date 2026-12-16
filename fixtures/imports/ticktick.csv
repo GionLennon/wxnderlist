@@ -1,0 +1,13 @@
+"Date: 2026-11-27+0000"
+"Version: 7.1"
+"Status: 
+0 Normal
+1 Completed
+2 Archived"
+"Folder Name","List Name","Title","Kind","Tags","Content","Is Check list","Start Date","Due Date","Reminder","Repeat","Priority","Status","Created Time","Completed Time","Order","Timezone","Is All Day","Is Floating","Column Name","Column Order","View Mode","taskId","parentId"
+"","Errands","Groceries","CHECKLIST","","Before the weekend
+▫Eggs
+▪Bread","Y","","2030-06-01T00:00:00+0000","","FREQ=WEEKLY;INTERVAL=2","5","0","2026-01-01T10:00:00+0000","","-100","Europe/Berlin","true","false","","","list","t1",""
+"","Errands","Return library books","TEXT","","","N","","","","","0","2","2026-01-02T10:00:00+0000","2026-01-03T10:00:00+0000","0","Europe/Berlin","true","false","","","list","t2",""
+"","Errands","Pick up dry cleaning","TEXT","","","N","","","","","0","0","2026-01-02T10:00:00+0000","","100","Europe/Berlin","true","false","","","list","t3",""
+"","Errands","Ticket 4417","TEXT","","","N","","","","","0","0","2026-01-02T10:00:00+0000","","0","Europe/Berlin","true","false","","","list","t4","t3"

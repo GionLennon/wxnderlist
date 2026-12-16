@@ -1,0 +1,24 @@
+{
+  "description": "A list titled with an emoji first shows that emoji as its icon in the sidebar, and the rest as its name (whitespace at its start dropped). Only an emoji drawn as a picture counts: one shown that way by default, or one made so by what follows it (U+FE0F, a keycap, a skin tone, a zero-width joiner). A title that's only an emoji stays as it is. WxCore ListTitle.split and Wx.ListTitle.split both pass these. `emoji` null: no emoji icon, and `name` is the title.",
+  "cases": [
+    {"title": "🏡 Home", "emoji": "🏡", "name": "Home"},
+    {"title": "🏡Home", "emoji": "🏡", "name": "Home"},
+    {"title": "🏡   Home ", "emoji": "🏡", "name": "Home "},
+    {"title": "🏡 🌱 Garden", "emoji": "🏡", "name": "🌱 Garden"},
+    {"title": "❤️ Loved", "emoji": "❤️", "name": "Loved"},
+    {"title": "1️⃣ First", "emoji": "1️⃣", "name": "First"},
+    {"title": "👍🏽 Good", "emoji": "👍🏽", "name": "Good"},
+    {"title": "👩‍💻 Work", "emoji": "👩‍💻", "name": "Work"},
+    {"title": "🏳️‍🌈 Pride", "emoji": "🏳️‍🌈", "name": "Pride"},
+    {"title": "🇩🇪 Berlin", "emoji": "🇩🇪", "name": "Berlin"},
+    {"title": "Groceries", "emoji": null, "name": "Groceries"},
+    {"title": "Groceries 🛒", "emoji": null, "name": "Groceries 🛒"},
+    {"title": "1 thing", "emoji": null, "name": "1 thing"},
+    {"title": "# notes", "emoji": null, "name": "# notes"},
+    {"title": "© stuff", "emoji": null, "name": "© stuff"},
+    {"title": "❤ Plain heart", "emoji": null, "name": "❤ Plain heart"},
+    {"title": "🏡", "emoji": null, "name": "🏡"},
+    {"title": "🏡  ", "emoji": null, "name": "🏡  "},
+    {"title": "", "emoji": null, "name": ""}
+  ]
+}

@@ -1,0 +1,176 @@
+#!/bin/bash
+# Sets up a Mac with Homebrew to develop Wxnderlist: the server, the CLI and
+# the Mac app (the iPhone app in the simulator works too).
+#
+#   bin/setup-mac               install what's missing, set up the database, build
+#   bin/setup-mac --check       only report what's missing; change nothing
+#
+# Safe to run again. Never prompts (fine for an agent to run). It doesn't install
+# Xcode or Homebrew; it tells you if they're missing. See docs/developing.md, "Getting started".
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+CHECK=0
+for arg in "$@"; do
+  case "$arg" in
+    --check) CHECK=1 ;;
+    -h|--help) sed -n 2,9p "$0"; exit 0 ;;
+    *) echo "unknown option: $arg" >&2; exit 2 ;;
+  esac
+done
+
+# The Apple team: yours, if Signing.local.xcconfig sets one ("Your own bundle IDs" in
+# docs/developing.md; a worktree links to its main checkout's). Signing.xcconfig sets none.
+bin/link-signing
+team_in() { [ -f "$1" ] && sed -nE 's#^[[:space:]]*DEVELOPMENT_TEAM[[:space:]]*=[[:space:]]*([A-Z0-9]+).*#\1#p' "$1" | tail -1; }
+TEAM=$(team_in Signing.local.xcconfig || true)
+missing=0
+step() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
+ok()   { printf '  ✓ %s\n' "$*"; }
+todo() { printf '  ✗ %s\n' "$*"; missing=1; }
+run()  { if [ "$CHECK" = 1 ]; then todo "would run: $*"; else printf '  $ %s\n' "$*"; "$@"; fi; }
+
+# ── Prerequisites you install yourself ──────────────────────────────────────
+step "macOS, Xcode and Homebrew"
+[ "$(uname)" = Darwin ] || { echo "This script is for macOS." >&2; exit 1; }
+if [ "$(uname -m)" = arm64 ]; then ok "Apple silicon"; else ok "Intel Mac (untested; should work)"; fi
+
+if ! xcrun --find xcodebuild >/dev/null 2>&1 || [ "$(xcode-select -p 2>/dev/null)" = /Library/Developer/CommandLineTools ]; then
+  echo "  ✗ Xcode isn't selected. Install Xcode 27 (App Store or developer.apple.com), open it once, then:" >&2
+  echo "      sudo xcode-select -s /Applications/Xcode.app" >&2
+  exit 1
+fi
+xcode_version=$(xcodebuild -version 2>/dev/null | awk 'NR==1{print $2}')
+ok "Xcode $xcode_version ($(xcode-select -p))"
+case "$xcode_version" in 27*|28*|29*) ;; *) echo "  ! The project targets Xcode 27; Xcode $xcode_version may not build it." ;; esac
+if ! xcodebuild -checkFirstLaunchStatus >/dev/null 2>&1; then
+  echo "  ✗ Xcode needs its first-launch setup (and license). Run: sudo xcodebuild -runFirstLaunch" >&2
+  if [ "$CHECK" = 1 ]; then missing=1; else exit 1; fi
+fi
+
+if ! command -v brew >/dev/null 2>&1; then
+  echo "  ✗ Homebrew isn't installed: https://brew.sh" >&2
+  exit 1
+fi
+ok "Homebrew $(brew --version | awk 'NR==1{print $2}')"
+
+# ── Homebrew packages ───────────────────────────────────────────────────────
+step "Tools from Homebrew"
+need_formula() {   # need_formula <formula> <command that proves it's there>
+  if command -v "$2" >/dev/null 2>&1; then ok "$1 ($2 found)"; else run brew install "$1"; fi
+}
+need_formula elixir mix          # brings Erlang/OTP
+need_formula node npm            # Automerge for the web app's notes
+need_formula xcodegen xcodegen   # generates the Xcode projects
+need_formula garage garage       # stores attached files (make server starts it: bin/storage)
+if command -v cargo >/dev/null 2>&1; then ok "Rust (cargo found)"; else run brew install rust; fi   # the server's Automerge NIF
+if command -v pg_isready >/dev/null 2>&1 && pg_isready -q 2>/dev/null; then
+  ok "Postgres (running)"
+else
+  pg=$(brew list --formula 2>/dev/null | grep -E '^postgresql(@[0-9]+)?$' | sort -V | tail -1 || true)
+  if [ -z "$pg" ]; then run brew install postgresql@17; pg=postgresql@17; fi
+  run brew services start "$pg"
+  if [ "$CHECK" = 0 ]; then
+    pgbin="$(brew --prefix "$pg")/bin"
+    for _ in $(seq 1 20); do "$pgbin/pg_isready" -q 2>/dev/null && break; sleep 1; done
+    "$pgbin/pg_isready" -q 2>/dev/null && ok "Postgres running" || { echo "  ✗ Postgres didn't start: brew services info $pg" >&2; exit 1; }
+    # Versioned formulas are keg-only (not on PATH). mix doesn't need psql; you might.
+    command -v psql >/dev/null 2>&1 || echo "  ! psql isn't on your PATH; add $pgbin to it"
+  fi
+fi
+# Room for everything at once: each server holds 10 connections and each `mix test`
+# 2 per scheduler (20 on a 10-core Mac); with a few of each (and the full run) the
+# default 100 ran out, and a `mix test` couldn't even create its database
+# ("too_many_connections"). Takes effect when Postgres restarts.
+if [ "$CHECK" = 0 ] && command -v psql >/dev/null 2>&1 && pg_isready -q 2>/dev/null; then
+  max=$(psql -d postgres -Atc "show max_connections" 2>/dev/null || echo 0)
+  pending=$(psql -d postgres -Atc "select setting from pg_file_settings where name = 'max_connections' and applied is false" 2>/dev/null | tail -1)
+  if [ "${max:-0}" -ge 400 ]; then
+    ok "Postgres allows $max connections"
+  elif [ "${pending:-0}" -ge 400 ] 2>/dev/null; then
+    echo "  ! Postgres allows $max connections; $pending once restarted: brew services restart \$(brew list --formula | grep -E '^postgresql' | tail -1)"
+  else
+    run psql -d postgres -qc "alter system set max_connections = 400"
+    echo "  ! restart Postgres for it to take effect: brew services restart \$(brew list --formula | grep -E '^postgresql' | tail -1)"
+  fi
+fi
+
+# ── The server ──────────────────────────────────────────────────────────────
+step "Server dependencies, database and assets"
+if [ "$CHECK" = 1 ]; then
+  if [ -d server/deps ]; then ok "Elixir deps fetched"; else todo "Elixir deps (mix deps.get)"; fi
+  if [ -d server/assets/node_modules ]; then ok "npm packages installed"; else todo "npm packages (npm install in server/assets)"; fi
+else
+  (cd server && mix local.hex --force --if-missing >/dev/null && mix local.rebar --force --if-missing >/dev/null)
+  run sh -c "cd server && mix deps.get"
+  run sh -c "cd server/assets && npm install --no-audit --no-fund"
+  # Creates wx_dev if it's missing and migrates. Connects as $USER with no
+  # password (Homebrew's Postgres default); set PGUSER/PGPASSWORD otherwise.
+  created=$(cd server && mix ecto.create 2>&1) || { echo "$created" >&2; exit 1; }
+  printf '  $ mix ecto.create\n%s\n' "$created" | sed 's/^/  /'
+  run sh -c "cd server && mix ecto.migrate --quiet"
+  # Sample data (Ann and Bob) only into a new database: the seeds aren't idempotent.
+  case "$created" in
+    *"already been created"*) ok "database wx_dev already existed (not reseeded)" ;;
+    *) run sh -c "cd server && mix run priv/repo/seeds.exs" ;;
+  esac
+  run sh -c "cd server && mix assets.setup"
+  # macOS kills the downloaded Tailwind binary (exit 137) until it has an ad-hoc signature.
+  for t in server/_build/tailwind-macos-*; do if [ -f "$t" ]; then codesign --force --sign - "$t" 2>/dev/null || true; fi; done
+  run sh -c "cd server && mix assets.build"
+  ok "server ready: make server"
+fi
+
+# ── Swift: WxCore and the wx CLI ────────────────────────────────────────────
+step "Swift packages and the wx CLI"
+if [ "$CHECK" = 1 ]; then
+  if [ -x core/.build/debug/wx ]; then ok "wx CLI built"; else todo "the wx CLI (bin/swift build)"; fi
+else
+  run bin/swift package resolve
+  mkdir -p .build/logs
+  run sh -c "bin/swift build > .build/logs/swift-build.log 2>&1 || { grep -E 'error:' .build/logs/swift-build.log | sort -u; exit 1; }"
+  ok "CLI at core/.build/debug/wx"
+fi
+
+# ── Signing for the Mac app ─────────────────────────────────────────────────
+step "Signing for the Mac app"
+# Is there an Apple Development certificate for the project's team in this keychain?
+has_team_cert() {
+  local pem="" line
+  [ -n "$TEAM" ] || return 1
+  while IFS= read -r line; do
+    pem+="$line"$'\n'
+    if [ "$line" = "-----END CERTIFICATE-----" ]; then
+      printf '%s' "$pem" | openssl x509 -noout -subject 2>/dev/null | grep -q "OU *= *$TEAM" && return 0
+      pem=""
+    fi
+  done < <(security find-certificate -a -c "Apple Development" -p 2>/dev/null)
+  return 1
+}
+if [ -z "$TEAM" ]; then
+  ok "no Apple team set (Signing.local.xcconfig): the Mac app is signed ad hoc, to run on this Mac"
+elif [ -f .wx-local.mk ]; then
+  ok "already chosen in .wx-local.mk ($(grep -E '^SIGN' .wx-local.mk || echo 'team signing'))"
+elif has_team_cert; then
+  ok "you have a certificate for team $TEAM: full signing (Sign in with Apple, widgets, share sheet)"
+elif [ "$CHECK" = 1 ]; then
+  todo "no certificate for team $TEAM: would write .wx-local.mk with SIGN=local (ad-hoc signing)"
+else
+  printf '%s\n' "# Written by bin/setup-mac: this Mac has no certificate for team $TEAM," \
+    "# so the Mac app is signed ad hoc: it runs here, without Sign in with Apple, widgets or the share sheet." \
+    "# Delete this file to sign with the team instead." "SIGN=local" > .wx-local.mk
+  ok "no certificate for team $TEAM here: the Mac app will be signed ad hoc (.wx-local.mk)"
+fi
+
+# ── Done ────────────────────────────────────────────────────────────────────
+step "Done"
+if [ "$CHECK" = 1 ]; then
+  if [ "$missing" = 0 ]; then echo "Everything's in place."; else echo "Run bin/setup-mac to fix the items marked ✗."; fi
+  exit "$missing"
+fi
+cat <<'EOF'
+Next, in two terminals:
+  make server      # http://localhost:4000
+  make mac-run     # the Mac app; sign in with any email and name (development sign-in)
+More: docs/developing.md ("Getting started").
+EOF

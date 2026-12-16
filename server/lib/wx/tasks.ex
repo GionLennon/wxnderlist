@@ -1,0 +1,270 @@
+defmodule Wx.Tasks do
+  @moduledoc """
+  Writes for to-dos. A move is an update that changes `list_id` (and usually
+  `position`); the to-do keeps its id.
+  """
+
+  import Ecto.Query
+  alias Wx.{FractionalIndex, Lists, Repo, Task, User}
+  alias Wx.Sync.{Params, Result, Tree}
+  alias Wx.Sync.Tree.Access
+
+  def create(%User{} = user, params) do
+    with {:ok, id} <- Params.id(params) do
+      Result.transact(fn ->
+        case Repo.get(Task, id) do
+          nil -> if Wx.DeletedAtSweeper.swept?(id), do: {:error, :not_found}, else: insert(user, id, params)
+          # A retry of your own create gets the row back, but only while you can still
+          # read it (not after you were removed from its list, or it moved away).
+          %Task{created_by_id: creator} = task when creator == user.id ->
+            if Wx.Sync.Reads.tasks_by_ids(user, [id]) == [], do: {:error, :not_found}, else: %Result{value: task, changes: [task]}
+          _ -> {:error, :id_taken}
+        end
+      end)
+    end
+  end
+
+  defp insert(user, id, params) do
+    list_id = Map.get(params, "list_id")
+
+    with true <- Wx.UUIDv7.valid?(list_id) || {:error, {:invalid, "list_id is required"}},
+         {:ok, list} <- Lists.locked_live_list(list_id),
+         access = Tree.lock_access([list]),
+         :ok <- authorize_in(access, user, list_id),
+         # How many it holds and where its last one is, in one query.
+         {live, last} = live_and_last(list_id),
+         :ok <- Wx.Limits.tasks_counted(live),
+         {:ok, position} <- position(params, last),
+         attrs = Map.put(params, "position", position),
+         {:ok, changeset} <- task_changeset(%Task{id: id, created_by_id: user.id, created_via: Wx.History.client_name()}, list, attrs, user, access, list_id),
+         {:ok, task} <- insert_row(changeset) do
+      users = Tree.bump_lists([list_id], access)
+      %Result{value: task, changes: [task], users: users}
+    end
+  end
+
+  def update(%User{} = user, id, params) do
+    with {:ok, base} <- Params.revision(params) do
+      Result.transact(fn ->
+        with {:ok, task} <- locked_live_task(id),
+             new_list_id = Map.get(params, "list_id", task.list_id),
+             true <- Wx.UUIDv7.valid?(new_list_id) || {:error, {:invalid, "list_id is not a UUID"}},
+             list_ids = Enum.uniq([task.list_id, new_list_id]),
+             moving? = new_list_id != task.list_id,
+             children = if(moving?, do: Wx.ListItems.lock_children(id), else: []),
+             # Everyone's reminders follow a new due date and are carried to a repeat's next to-do.
+             # (Completing a to-do that doesn't repeat needs none: nothing is carried.)
+             carries? = params["completed"] in [true, "true"] and not is_nil(Map.get(params, "recurrence_type", task.recurrence_type)),
+             reminders = if(Map.has_key?(params, "due_date") or carries?, do: Wx.Reminders.lock_for_task(id), else: []),
+             lists = Tree.lock_lists(list_ids),
+             :ok <- all_live(lists, list_ids),
+             access = Tree.lock_access(lists),
+             :ok <- authorize_in(access, user, task.list_id),
+             :ok <- authorize_in(access, user, new_list_id),
+             :ok <- Params.check_revision(task, base),
+             :ok <- if(moving?, do: Wx.Limits.task(new_list_id), else: :ok),
+             new_list = Enum.find(lists, &(&1.id == new_list_id)),
+             fields = Enum.map(Task.editable_fields(), &to_string/1),
+             {:ok, changeset} <- task_changeset(task, new_list, Map.take(params, fields), user, access, new_list_id),
+             # Nothing changed (a field saved as it was): no write, no bumps for every member.
+             :changed <- if(changeset.valid? and changeset.changes == %{}, do: {:unchanged, task}, else: :changed),
+             # The change and the to-do's revision in one UPDATE (the row is locked: one more is right).
+             {:ok, updated} <- update_row(Ecto.Changeset.change(changeset, revision: task.revision + 1)) do
+          Tree.record_written(Task, updated)
+          # A to-do's notes, comments and files move with it.
+          moved = Wx.ListItems.move_children(children, new_list_id)
+          # Relative reminders (anyone's) move with the due date: private rows, bumped for their owners only.
+          {followed, owners} =
+            if Ecto.Changeset.changed?(changeset, :due_date), do: Wx.Reminders.follow_due_date(reminders, updated.due_date), else: {[], []}
+
+          # Completing a repeating to-do creates the next one (once), with each member's reminder carried to it.
+          {next_rows, carried} =
+            if Ecto.Changeset.get_change(changeset, :completed) == true do
+              members = access |> Access.members_of(new_list_id) |> Enum.filter(&(&1.status == "accepted" and is_nil(&1.deleted_at))) |> Enum.map(& &1.user_id)
+              current = Enum.map(reminders, &Repo.get!(Wx.Reminder, &1.id))
+              Wx.Repeat.maybe_create_next(updated, user, current, members)
+            else
+              {[], []}
+            end
+
+          users = Tree.bump_lists(list_ids, access, %{rows: moved ++ followed, users: owners ++ Enum.map(carried, & &1.user_id)})
+          moved_rows = Enum.map(moved, fn {schema, child_id} -> Repo.get!(schema, child_id) end)
+          # Reminders that followed the due date or were carried to the next to-do: live to their
+          # owners only, so an app that applies this change without a walk has them.
+          mine = Enum.map(followed, fn {schema, rid} -> Repo.get!(schema, rid) end) ++ carried
+          %Result{value: updated, changes: [updated | moved_rows] ++ next_rows, users: users, private: mine}
+        else
+          {:unchanged, task} -> %Result{value: task, changes: [], users: []}
+          error -> error
+        end
+      end)
+    end
+  end
+
+  def delete(%User{} = user, id, params) do
+    with {:ok, base} <- Params.revision(params) do
+      Result.transact(fn ->
+        with {:ok, task} <- locked_live_task(id),
+             lists = Tree.lock_lists([task.list_id]),
+             :ok <- all_live(lists, [task.list_id]),
+             access = Tree.lock_access(lists),
+             :ok <- authorize_in(access, user, task.list_id),
+             :ok <- Params.check_revision(task, base) do
+          Repo.update_all(where(Task, id: ^id), set: [deleted_at: DateTime.utc_now()])
+          users = Tree.bump_lists([task.list_id], access, %{tasks: [id]})
+          task = Repo.get!(Task, id)
+          %Result{value: task, changes: [task], users: users}
+        end
+      end)
+    end
+  end
+
+  @doc "Undoes a delete: anyone who could delete the to-do can bring it back, with its notes, comments and files."
+  def restore(%User{} = user, id) do
+    Result.transact(fn ->
+      with true <- Wx.UUIDv7.valid?(id) || {:error, :not_found},
+           %Task{deleted_at: %DateTime{}} = task <- Tree.lock_task(id) || {:error, :not_found},
+           lists = Tree.lock_lists([task.list_id]),
+           :ok <- all_live(lists, [task.list_id]),
+           access = Tree.lock_access(lists),
+           :ok <- authorize_in(access, user, task.list_id),
+           # Back in the list, it counts: a full list takes no more (docs/limits.md).
+           :ok <- Wx.Limits.task(task.list_id) do
+        Repo.update_all(where(Task, id: ^id), set: [deleted_at: nil])
+        users = Tree.bump_lists([task.list_id], access, %{tasks: [id]})
+        task = Repo.get!(Task, id)
+        %Result{value: task, changes: [task], users: users}
+      else
+        %Task{deleted_at: nil} -> {:error, {:invalid, "the to-do isn't deleted"}}
+        error -> error
+      end
+    end)
+  end
+
+  defp task_changeset(task, _list, params, user, access, list_id) do
+    {:ok, task |> Task.changeset(params) |> derive(user, access |> Access.members_of(list_id) |> Enum.filter(&(&1.status == "accepted")))}
+  end
+
+  defp locked_live_task(id) do
+    if Wx.UUIDv7.valid?(id) do
+      case Tree.lock_task(id) do
+        %Task{deleted_at: nil} = task -> {:ok, task}
+        _ -> {:error, :not_found}
+      end
+    else
+      {:error, :not_found}
+    end
+  end
+
+  defp all_live(lists, ids) do
+    if length(lists) == length(ids) and Enum.all?(lists, &is_nil(&1.deleted_at)),
+      do: :ok,
+      else: {:error, :not_found}
+  end
+
+  defp authorize_in(access, user, list_id) do
+    Lists.authorize(Access.member(access, list_id, user.id), :write_tasks)
+  end
+
+  # Fields the server fills in: who completed it and when, who assigned it and when.
+  defp derive(changeset, user, list_memberships) do
+    now = DateTime.utc_now()
+
+    changeset
+    |> then(fn cs ->
+      case Ecto.Changeset.fetch_change(cs, :completed) do
+        {:ok, true} -> Ecto.Changeset.change(cs, completed_at: now, completed_by_id: user.id, completed_via: Wx.History.client_name(), agent_claimed: false)
+        {:ok, false} -> Ecto.Changeset.change(cs, completed_at: nil, completed_by_id: nil, completed_via: nil)
+        :error -> cs
+      end
+    end)
+    |> then(fn cs ->
+      assignee = Ecto.Changeset.get_field(cs, :assignee_id)
+      member? = is_nil(assignee) or Enum.any?(list_memberships, &(&1.user_id == assignee))
+
+      cond do
+        not member? and Ecto.Changeset.changed?(cs, :assignee_id) ->
+          Ecto.Changeset.add_error(cs, :assignee_id, "is not a member of the list")
+
+        # Moved to a list the assignee can't see: unassign.
+        not member? ->
+          Ecto.Changeset.change(cs, assignee_id: nil, assigned_by_id: nil, assigned_at: nil, assigned_via: nil, agent_claimed: false)
+
+        Ecto.Changeset.changed?(cs, :assignee_id) and is_nil(assignee) ->
+          Ecto.Changeset.change(cs, assigned_by_id: nil, assigned_at: nil, assigned_via: nil, agent_claimed: false)
+
+        Ecto.Changeset.changed?(cs, :assignee_id) ->
+          Ecto.Changeset.change(cs, assigned_by_id: user.id, assigned_at: now, assigned_via: Wx.History.client_name(), agent_claimed: false)
+
+        true ->
+          cs
+      end
+    end)
+  end
+
+  @doc """
+  A new to-do's position in a list as `user` adds it: nil (the end) when their new to-dos go
+  at the bottom, else first or after the starred ones the list begins with (Wx.StarPlacement).
+  """
+  def new_position(%User{} = user, list_id, starred) do
+    if Wx.Web.setting(user, "new_todo_position", "top") == "bottom" do
+      nil
+    else
+      live = where(Task, [t], t.list_id == ^list_id and is_nil(t.deleted_at))
+      first = live |> select([t], min(t.position)) |> Repo.one()
+
+      open =
+        live
+        |> where([t], not t.completed)
+        |> order_by([t], [fragment("? COLLATE \"C\"", t.position), t.id])
+        |> select([t], %{id: t.id, position: t.position, starred: t.starred})
+        |> Repo.all()
+
+      Wx.StarPlacement.new_at_top(starred == true, open, first)
+    end
+  end
+
+  @doc "A position right after the to-do `id` in its list (before whatever follows it, done or not)."
+  def position_after(list_id, id) do
+    previous = Repo.one!(from t in Task, where: t.id == ^id, select: t.position)
+
+    next =
+      Task
+      |> where([t], t.list_id == ^list_id and is_nil(t.deleted_at) and fragment("? COLLATE \"C\" > ? COLLATE \"C\"", t.position, ^previous))
+      |> select([t], fragment("min(? COLLATE \"C\")", t.position))
+      |> Repo.one()
+
+    FractionalIndex.key_between!(previous, next)
+  end
+
+  defp live_and_last(list_id) do
+    Task
+    |> where([t], t.list_id == ^list_id and is_nil(t.deleted_at))
+    |> select([t], {count(t.id), max(t.position)})
+    |> Repo.one()
+  end
+
+  defp position(params, last) do
+    case Map.get(params, "position") do
+      nil ->
+        FractionalIndex.key_between(last, nil)
+
+      key ->
+        {:ok, key}
+    end
+  end
+
+  defp insert_row(changeset) do
+    case Repo.insert(changeset) do
+      {:ok, row} -> {:ok, row}
+      {:error, cs} -> {:error, {:invalid, cs}}
+    end
+  end
+
+  defp update_row(changeset) do
+    case Repo.update(changeset) do
+      {:ok, row} -> {:ok, row}
+      {:error, cs} -> {:error, {:invalid, cs}}
+    end
+  end
+end

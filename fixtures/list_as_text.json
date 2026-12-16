@@ -1,0 +1,56 @@
+{
+  "description": "A list copied as plain text: the list's title, then one line per item in the list's order: ☐ or ☑, the title, \" (due YYYY-MM-DD)\" when it has a due date, \" ★\" when starred. Under each item, its subtasks (by position, then id), indented four spaces with its own ☐ or ☑. Completed items are left out unless include_completed. Lines are joined with \\n, no trailing newline. Each case gives the title, the items in order (checklists: arrays of {text, checked}; the clients give one, the item's subtasks) and the text. Swift (WxCore Store.listAsText) and Elixir (Wx.ListText) must give the same text.",
+  "cases": [
+    {
+      "name": "an empty list is just its title",
+      "title": "Groceries",
+      "include_completed": false,
+      "items": [],
+      "text": "Groceries"
+    },
+    {
+      "name": "open items, with due dates and stars",
+      "title": "Trip",
+      "include_completed": false,
+      "items": [
+        {"title": "Book flights", "completed": false, "due_date": "2026-12-20", "starred": true, "checklists": []},
+        {"title": "Pack", "completed": false, "due_date": null, "starred": false, "checklists": []},
+        {"title": "Renew passport", "completed": false, "due_date": "2026-12-10", "starred": false, "checklists": []}
+      ],
+      "text": "Trip\n☐ Book flights (due 2026-12-20) ★\n☐ Pack\n☐ Renew passport (due 2026-12-10)"
+    },
+    {
+      "name": "completed items are left out by default",
+      "title": "Trip",
+      "include_completed": false,
+      "items": [
+        {"title": "Pack", "completed": false, "due_date": null, "starred": false, "checklists": []},
+        {"title": "Book hotel", "completed": true, "due_date": null, "starred": true, "checklists": []}
+      ],
+      "text": "Trip\n☐ Pack"
+    },
+    {
+      "name": "completed items are ticked when included, in the list's order",
+      "title": "Trip",
+      "include_completed": true,
+      "items": [
+        {"title": "Book hotel", "completed": true, "due_date": "2026-12-01", "starred": false, "checklists": []},
+        {"title": "Pack", "completed": false, "due_date": null, "starred": false, "checklists": []}
+      ],
+      "text": "Trip\n☑ Book hotel (due 2026-12-01)\n☐ Pack"
+    },
+    {
+      "name": "each note's checklist goes under its item",
+      "title": "Weekend",
+      "include_completed": false,
+      "items": [
+        {"title": "Pack", "completed": false, "due_date": null, "starred": false, "checklists": [
+          [{"text": "socks", "checked": true}, {"text": "charger", "checked": false}],
+          [{"text": "book", "checked": false}]
+        ]},
+        {"title": "Water the plants", "completed": false, "due_date": null, "starred": false, "checklists": [[]]}
+      ],
+      "text": "Weekend\n☐ Pack\n    ☑ socks\n    ☐ charger\n    ☐ book\n☐ Water the plants"
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+// Signing and identifiers for the Mac and iPhone apps (both projects read this).
+//
+// Checked in, so these are placeholders: no Apple team, and bundle IDs nobody
+// owns. With them the Mac app is signed to run on this Mac only (`make mac`
+// does that when no team is set) and the iPhone app runs in the simulator.
+// To sign with your own Apple team and bundle IDs, don't edit this file: copy
+// Signing.local.xcconfig.example to Signing.local.xcconfig (gitignored) and
+// set the values there. A git worktree uses its main checkout's
+// (bin/link-signing). See "Your own bundle IDs" in docs/developing.md.
+
+// The Apple team that signs the apps: none here.
+DEVELOPMENT_TEAM =
+
+// The app's bundle ID. The extensions are $(WX_BUNDLE_ID).share and $(WX_BUNDLE_ID).widget.
+WX_BUNDLE_ID = com.example.wxnderlist
+
+// The app group the app, share extension and widget share (must start with "group.").
+WX_APP_GROUP = group.$(WX_BUNDLE_ID)
+
+// Per-machine overrides, if present.
+#include? "Signing.local.xcconfig"

@@ -1,0 +1,137 @@
+#!/bin/bash
+# The server the app checks run against: a free port picked at start, its own
+# database and its own checkout pinned to one commit. Each checkout (the main
+# one, every worktree) has a test server of its own, so runs never share a
+# port, a database or a server. Commit first, then check: a run tests exactly
+# one commit.
+#
+#   bin/test-server start [commit]   check the commit out (default: this checkout's HEAD), start the server
+#   bin/test-server stop
+#   bin/test-server status           running? on which commit?
+#   bin/test-server url              http://localhost:<its port>
+#   bin/test-server db               its database
+#   bin/test-server simulator        the checks' iPhone simulator ("Wx Test iPhone"), made the first time
+#   bin/test-server out              this checkout's folder for check output (<its home>/out)
+#
+# Lives in ~/.wxnderlist/test-servers/<this checkout's folder> (the checkout, a
+# log, a pid file, the port, and out/ for the checks' screenshots and logs). WX_TEST_SERVER_HOME, WX_TEST_SERVER_DB,
+# WX_TEST_SERVER_PORT and WX_SIMULATOR override where, which database, which
+# port and which simulator.
+set -euo pipefail
+
+REPO="$(cd "$(dirname "$0")/.." && pwd)"
+NAME="$(basename "$REPO" | tr -c 'a-zA-Z0-9\n' '_')"
+ROOT="${WX_TEST_SERVER_HOME:-$HOME/.wxnderlist/test-servers/$NAME}"
+CHECKOUT="$ROOT/checkout"
+DB="${WX_TEST_SERVER_DB:-wx_test_$NAME}"
+PIDFILE="$ROOT/server.pid"
+PORTFILE="$ROOT/port"
+LOG="$ROOT/server.log"
+
+SIMULATOR="${WX_SIMULATOR:-Wx Test iPhone}"
+OUT="$ROOT/out"
+
+running() { [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; }
+
+# The checks' simulator: one for every checkout ("Wx Test iPhone"), kept and kept booted,
+# so no run pays a new simulator's first boot (minutes of setup at full CPU). Other
+# projects' simulators are never used; runs take turns on it (bin/ios-check and
+# bin/ios-touch hold ~/.wxnderlist/simulator.lock while they run). Made the first time.
+simulator() {
+  local devices runtimes runtime
+  devices="$("$REPO/bin/simctl_limits.py" list devices available)"
+  if ! grep -qF "$SIMULATOR (" <<< "$devices"; then
+    # The newest iOS that runs an iPhone 18 Pro (some runtimes are for one device only).
+    runtimes="$("$REPO/bin/simctl_limits.py" list runtimes available --json)"
+    runtime="$(python3 -I -c '
+import json, sys
+phone = "com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro"
+ios = [r for r in json.load(sys.stdin)["runtimes"] if r.get("platform") == "iOS" and any(d["identifier"] == phone for d in r.get("supportedDeviceTypes", []))]
+print(max(ios, key=lambda r: [int(x) for x in r["version"].split(".")])["identifier"])' <<< "$runtimes")"
+    "$REPO/bin/simctl_limits.py" create "$SIMULATOR" com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro "$runtime" > /dev/null
+  fi
+  echo "$SIMULATOR"
+}
+port() { [ -f "$PORTFILE" ] && cat "$PORTFILE"; }
+url() { echo "http://localhost:$(port)"; }
+
+# A port nothing is listening on (the system hands out a free one).
+free_port() { python3 -I -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])'; }
+
+stop() {
+  if running; then
+    # The server runs in its own process group (POSIX setsid below): end all of it (mix, beam, watchers).
+    kill -- -"$(cat "$PIDFILE")" 2>/dev/null || kill "$(cat "$PIDFILE")" 2>/dev/null || true
+    for _ in $(seq 1 50); do running || break; sleep 0.1; done
+  fi
+  rm -f "$PIDFILE"
+}
+
+checkout() {
+  # The commit, as the repo this script is in names it (HEAD, a branch, origin/main, a SHA),
+  # fetched from that repo: unpushed commits work too.
+  local sha
+  sha="$(git -C "$REPO" rev-parse --verify "$1^{commit}")"
+  mkdir -p "$ROOT"
+  [ -d "$CHECKOUT/.git" ] || git init -q "$CHECKOUT"
+  git -C "$CHECKOUT" fetch -q "$REPO" "$sha"
+  git -C "$CHECKOUT" checkout -q --force --detach "$sha"
+  echo "$sha"
+}
+
+# Ours answers /_health with "OK <its commit>": a server that answers with another
+# commit is someone else's on that port.
+ours() { [ "$(curl -sf "$(url)/_health" 2>/dev/null)" = "OK ${1:0:7}" ]; }
+
+start() {
+  local sha
+  sha="$(checkout "${1:-HEAD}")"
+  stop
+  echo "${WX_TEST_SERVER_PORT:-$(free_port)}" > "$PORTFILE"
+  cd "$CHECKOUT/server"
+  # WX_GIT_SHA: /_health answers "OK <commit>", so start knows the server on its port is this one.
+  export MIX_ENV=dev PORT="$(port)" WX_DEV_DB="$DB" PUBLIC_URL="$(url)" WX_GIT_SHA="$sha"
+  mix deps.get > "$LOG" 2>&1
+  # The asset tools, downloaded once per checkout. macOS kills the downloaded Tailwind binary
+  # at launch (exit 137) until it has an ad-hoc signature, and the pages come up unstyled
+  # (bin/setup-mac does the same). Signing again is harmless; one that verifies is left alone.
+  mix assets.setup >> "$LOG" 2>&1
+  if [ "$(uname)" = Darwin ]; then
+    for tool in _build/tailwind-macos-* _build/esbuild-darwin-*; do
+      if [ -f "$tool" ] && ! codesign --verify "$tool" 2>/dev/null; then codesign --force --sign - "$tool" >> "$LOG" 2>&1 || true; fi
+    done
+  fi
+  mix ecto.create >> "$LOG" 2>&1 || true
+  mix ecto.migrate >> "$LOG" 2>&1
+  # Attached files need it (every server on this Mac shares one); the rest works without.
+  "$REPO/bin/storage" start || true
+  # Its own process group, so stop ends everything it started.
+  perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV' mix phx.server >> "$LOG" 2>&1 < /dev/null &
+  echo $! > "$PIDFILE"
+  for _ in $(seq 1 300); do
+    if ours "$sha"; then
+      echo "test server on $(url) at ${sha:0:7} (database $DB; log $LOG)"
+      return 0
+    fi
+    running || { echo "the test server stopped while starting; see $LOG" >&2; tail -20 "$LOG" >&2; exit 1; }
+    sleep 1
+  done
+  echo "the test server didn't answer on $(url) within 5 minutes; see $LOG" >&2
+  exit 1
+}
+
+case "${1:-}" in
+  start) start "${2:-}" ;;
+  stop) stop ;;
+  status)
+    if running && curl -sf "$(url)/_health" > /dev/null; then
+      echo "running on $(url) at $(git -C "$CHECKOUT" rev-parse --short HEAD)"
+    else
+      echo "not running"; exit 1
+    fi ;;
+  url) running || { echo "the test server isn't running (bin/test-server start)" >&2; exit 1; }; url ;;
+  db) echo "$DB" ;;
+  simulator) simulator ;;
+  out) mkdir -p "$OUT" && echo "$OUT" ;;
+  *) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+esac

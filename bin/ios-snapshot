@@ -1,0 +1,33 @@
+#!/bin/bash
+# Installs the simulator build, launches it with automation, waits, and saves
+# a screenshot. Works through `simctl` alone (no Xcode simulator support or UI
+# automation frameworks needed). Usage:
+#
+#   bin/ios-snapshot out.png [route] [actions] [wait-seconds]
+#
+# Env: SIM (simulator UDID; default: the first booted or "iPhone 18 Pro"),
+#      EMAIL (dev sign-in; default ann@example.com), FRESH=1 (reinstall clean).
+set -euo pipefail
+out=${1:?usage: bin/ios-snapshot out.png [route] [actions] [wait]}
+route=${2:-}
+actions=${3:-}
+wait=${4:-4}
+app=$(dirname "$0")/../ios/.build/Build/Products/Debug-iphonesimulator/Wxnderlist.app
+# The bundle ID from the built app (your own, if Signing.local.xcconfig sets one).
+bundle=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$app/Info.plist")
+quiet() { grep -v "Install Started\|Install Failed\|Authorization is required" || true; }
+
+sim=${SIM:-$(xcrun simctl list devices booted 2>/dev/null | grep -oE '[0-9A-F-]{36}' | head -1 || true)}
+if [ -z "$sim" ]; then
+  sim=$(xcrun simctl list devices available 2>/dev/null | grep "iPhone 18 Pro (" | grep -oE '[0-9A-F-]{36}' | head -1)
+  xcrun simctl boot "$sim" 2>&1 | quiet
+  xcrun simctl bootstatus "$sim" -b 2>&1 | quiet > /dev/null
+fi
+
+if [ "${FRESH:-0}" = 1 ]; then xcrun simctl uninstall "$sim" "$bundle" 2>&1 | quiet; fi
+xcrun simctl install "$sim" "$app" 2>&1 | quiet
+xcrun simctl terminate "$sim" "$bundle" > /dev/null 2>&1 || true
+SIMCTL_CHILD_WX_SIGN_IN_EMAIL=${EMAIL:-ann@example.com} SIMCTL_CHILD_WX_ROUTE="$route" SIMCTL_CHILD_WX_ACTIONS="$actions" \
+  xcrun simctl launch "$sim" "$bundle" 2>&1 | quiet > /dev/null
+sleep "$wait"
+xcrun simctl io "$sim" screenshot "$out" 2>&1 | quiet

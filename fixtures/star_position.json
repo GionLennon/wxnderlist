@@ -1,0 +1,398 @@
+{
+  "description": "Where a to-do goes when it's starred or unstarred. Only the list's open to-dos count (completed ones are shown apart). Starring puts it first. Unstarring one of the starred ones at the top of the list puts it right after them; unstarring one further down (not in that group) leaves it where it is. Each case gives the open to-dos in order (id and starred, before the change), the one that changes and its new starred value, and the order after. Swift (WxCore StarPlacement) and Elixir (Wx.StarPlacement) must pass the same cases.",
+  "cases": [
+    {
+      "name": "starring moves it to the top",
+      "tasks": [
+        [
+          "a",
+          false
+        ],
+        [
+          "b",
+          false
+        ],
+        [
+          "c",
+          false
+        ]
+      ],
+      "change": [
+        "c",
+        true
+      ],
+      "order": [
+        "c",
+        "a",
+        "b"
+      ]
+    },
+    {
+      "name": "starring goes above other starred ones",
+      "tasks": [
+        [
+          "a",
+          true
+        ],
+        [
+          "b",
+          false
+        ],
+        [
+          "c",
+          false
+        ]
+      ],
+      "change": [
+        "c",
+        true
+      ],
+      "order": [
+        "c",
+        "a",
+        "b"
+      ]
+    },
+    {
+      "name": "starring the first one keeps it first",
+      "tasks": [
+        [
+          "a",
+          false
+        ],
+        [
+          "b",
+          false
+        ]
+      ],
+      "change": [
+        "a",
+        true
+      ],
+      "order": [
+        "a",
+        "b"
+      ]
+    },
+    {
+      "name": "unstarring goes right after the starred ones at the top",
+      "tasks": [
+        [
+          "a",
+          true
+        ],
+        [
+          "b",
+          true
+        ],
+        [
+          "c",
+          true
+        ],
+        [
+          "d",
+          false
+        ]
+      ],
+      "change": [
+        "a",
+        false
+      ],
+      "order": [
+        "b",
+        "c",
+        "a",
+        "d"
+      ]
+    },
+    {
+      "name": "unstarring the last starred one at the top stays put",
+      "tasks": [
+        [
+          "a",
+          true
+        ],
+        [
+          "b",
+          true
+        ],
+        [
+          "c",
+          false
+        ]
+      ],
+      "change": [
+        "b",
+        false
+      ],
+      "order": [
+        "a",
+        "b",
+        "c"
+      ]
+    },
+    {
+      "name": "unstarring with no starred ones at the top stays put",
+      "tasks": [
+        [
+          "a",
+          false
+        ],
+        [
+          "b",
+          true
+        ],
+        [
+          "c",
+          false
+        ]
+      ],
+      "change": [
+        "b",
+        false
+      ],
+      "order": [
+        "a",
+        "b",
+        "c"
+      ]
+    },
+    {
+      "name": "unstarring the only starred one at the top stays put",
+      "tasks": [
+        [
+          "a",
+          true
+        ],
+        [
+          "b",
+          false
+        ]
+      ],
+      "change": [
+        "a",
+        false
+      ],
+      "order": [
+        "a",
+        "b"
+      ]
+    },
+    {
+      "name": "unstarring one further down (not in the starred group at the top) stays put",
+      "tasks": [
+        [
+          "a",
+          true
+        ],
+        [
+          "b",
+          false
+        ],
+        [
+          "c",
+          true
+        ]
+      ],
+      "change": [
+        "c",
+        false
+      ],
+      "order": [
+        "a",
+        "b",
+        "c"
+      ]
+    },
+    {
+      "name": "unstarring one in the starred group at the top goes after the rest of the group",
+      "tasks": [
+        [
+          "a",
+          true
+        ],
+        [
+          "b",
+          true
+        ],
+        [
+          "c",
+          true
+        ],
+        [
+          "d",
+          false
+        ],
+        [
+          "e",
+          true
+        ]
+      ],
+      "change": [
+        "a",
+        false
+      ],
+      "order": [
+        "b",
+        "c",
+        "a",
+        "d",
+        "e"
+      ]
+    }
+  ],
+  "new_at_top_description": "Where a new to-do goes when new ones go at the top: first, unless the list begins with starred to-dos and the new one isn't starred: then right after them. A starred new one goes first, as starring does. Each case gives the open to-dos in order (id and starred), whether the new one (\"new\") is starred, and the order after. Swift (StarPlacement.newAtTop) and Elixir (Wx.StarPlacement.new_at_top) must pass the same cases.",
+  "new_at_top": [
+    {
+      "name": "no starred ones: first",
+      "tasks": [
+        [
+          "a",
+          false
+        ],
+        [
+          "b",
+          false
+        ]
+      ],
+      "starred": false,
+      "order": [
+        "new",
+        "a",
+        "b"
+      ]
+    },
+    {
+      "name": "an empty list",
+      "tasks": [],
+      "starred": false,
+      "order": [
+        "new"
+      ]
+    },
+    {
+      "name": "after the starred ones the list begins with",
+      "tasks": [
+        [
+          "a",
+          true
+        ],
+        [
+          "b",
+          true
+        ],
+        [
+          "c",
+          false
+        ]
+      ],
+      "starred": false,
+      "order": [
+        "a",
+        "b",
+        "new",
+        "c"
+      ]
+    },
+    {
+      "name": "one starred one at the top",
+      "tasks": [
+        [
+          "a",
+          true
+        ],
+        [
+          "b",
+          false
+        ]
+      ],
+      "starred": false,
+      "order": [
+        "a",
+        "new",
+        "b"
+      ]
+    },
+    {
+      "name": "all starred: after them all",
+      "tasks": [
+        [
+          "a",
+          true
+        ],
+        [
+          "b",
+          true
+        ]
+      ],
+      "starred": false,
+      "order": [
+        "a",
+        "b",
+        "new"
+      ]
+    },
+    {
+      "name": "a starred one further down doesn't count",
+      "tasks": [
+        [
+          "a",
+          false
+        ],
+        [
+          "b",
+          true
+        ]
+      ],
+      "starred": false,
+      "order": [
+        "new",
+        "a",
+        "b"
+      ]
+    },
+    {
+      "name": "only the group at the top counts",
+      "tasks": [
+        [
+          "a",
+          true
+        ],
+        [
+          "b",
+          false
+        ],
+        [
+          "c",
+          true
+        ]
+      ],
+      "starred": false,
+      "order": [
+        "a",
+        "new",
+        "b",
+        "c"
+      ]
+    },
+    {
+      "name": "a starred new one goes first",
+      "tasks": [
+        [
+          "a",
+          true
+        ],
+        [
+          "b",
+          false
+        ]
+      ],
+      "starred": true,
+      "order": [
+        "new",
+        "a",
+        "b"
+      ]
+    }
+  ]
+}

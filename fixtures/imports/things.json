@@ -1,0 +1,12 @@
+[
+  {"type": "to-do", "attributes": {"title": "Renew passport", "when": "today", "tags": ["errand"], "notes": "Photos first"}},
+  {"type": "project", "attributes": {"title": "Kitchen", "items": [
+    {"type": "heading", "attributes": {"title": "Paint"}},
+    {"type": "to-do", "attributes": {"title": "Pick a colour", "deadline": "2030-03-01",
+      "checklist-items": [
+        {"type": "checklist-item", "attributes": {"title": "Sage", "completed": true}},
+        {"type": "checklist-item", "attributes": {"title": "Ochre"}}
+      ]}},
+    {"type": "to-do", "attributes": {"title": "Buy brushes", "completed": true}}
+  ]}}
+]

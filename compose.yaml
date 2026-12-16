@@ -1,0 +1,109 @@
+# Self-host Wxnderlist: the server, Postgres and Garage (S3-compatible storage).
+# bin/self-host setup writes .env and starts it (docs/self-hosting.md). By hand: copy
+# .env.example to .env, fill in what's required, then:
+#
+#   docker compose up -d --build --wait
+#
+# Clients (the apps, the web, MCP) reach the server at http://WX_HOST:4000 and
+# upload attachments straight to storage at http://WX_HOST:9000, so both ports
+# must be reachable at that name.
+# There are no default passwords: compose stops until .env has them.
+
+# The volumes keep this name, whatever the folder is called.
+name: wxnderlist
+
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: wx
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env (openssl rand -hex 24)}
+      POSTGRES_DB: wxnderlist
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      # Over TCP: while Postgres sets itself up the first time, it answers only on its socket.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U wx -d wxnderlist"]
+      interval: 5s
+      retries: 20
+
+  # Garage (garagehq.deuxfleurs.fr), one node. It makes its key and the bucket on first
+  # start from the variables below, and keeps them after (changing them in .env later
+  # doesn't change them). The server sets the bucket's CORS rules (STORAGE_CORS).
+  storage:
+    image: dxflrs/garage:v2.6.0@sha256:4b5a318fc9fe2fbec5d3af590eeafe05d83492e6411266fa0b9e215c20264013
+    restart: unless-stopped
+    command: ["/garage", "server", "--single-node", "--default-bucket"]
+    configs:
+      - source: garage
+        target: /etc/garage.toml
+    environment:
+      GARAGE_DEFAULT_BUCKET: wxnderlist
+      GARAGE_DEFAULT_ACCESS_KEY: ${STORAGE_ACCESS_KEY_ID:?set STORAGE_ACCESS_KEY_ID in .env (GK and openssl rand -hex 12)}
+      GARAGE_DEFAULT_SECRET_KEY: ${STORAGE_SECRET_ACCESS_KEY:?set STORAGE_SECRET_ACCESS_KEY in .env (openssl rand -hex 32)}
+      # Garage's own node-to-node secret (32 bytes of hex). Its port isn't published, and
+      # there's one node, so the storage secret serves.
+      GARAGE_RPC_SECRET: ${STORAGE_SECRET_ACCESS_KEY}
+    ports:
+      - "${WX_LISTEN:-0.0.0.0}:${WX_STORAGE_PORT:-9000}:3900"
+    volumes:
+      - storage:/var/lib/garage
+    healthcheck:
+      test: ["CMD", "/garage", "status"]
+      interval: 5s
+      retries: 20
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      storage:
+        condition: service_healthy
+    ports:
+      - "${WX_LISTEN:-0.0.0.0}:${WX_APP_PORT:-4000}:4000"
+    # Healthy once it answers (migrations run first): `docker compose up -d --wait` waits for it.
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:4000/_health"]
+      interval: 5s
+      start_period: 120s
+      retries: 20
+    # Anything else in .env reaches the server too: the optional settings in docs/self-hosting.md.
+    env_file: .env
+    environment:
+      # An admin adds people; nobody signs up (docs/self-hosting.md, People).
+      SELF_HOSTED: "on"
+      DATABASE_URL: ecto://wx:${POSTGRES_PASSWORD}@db/wxnderlist
+      SECRET_KEY_BASE: ${SECRET_KEY_BASE:?set SECRET_KEY_BASE in .env (openssl rand -base64 48)}
+      PHX_HOST: ${WX_HOST:?set WX_HOST in .env (the name clients use to reach this machine)}
+      PHX_SCHEME: ${WX_SCHEME:-http}
+      PHX_URL_PORT: ${WX_PORT:-4000}
+      # Sockets and browsers are let in from WX_HOST and WX_OTHER_HOSTS (comma-separated) only.
+      PHX_OTHER_HOSTS: ${WX_OTHER_HOSTS:-}
+      STORAGE_BUCKET: wxnderlist
+      # Where clients reach storage (signed upload and download URLs name it); the server
+      # itself reaches it on compose's network.
+      STORAGE_PUBLIC_URL: ${STORAGE_PUBLIC_URL:-http://${WX_HOST}:${WX_STORAGE_PORT:-9000}}
+      STORAGE_INTERNAL_URL: http://storage:3900
+      STORAGE_REGION: garage
+      STORAGE_CORS: "on"
+
+configs:
+  garage:
+    content: |
+      metadata_dir = "/var/lib/garage/meta"
+      data_dir = "/var/lib/garage/data"
+      db_engine = "sqlite"
+      replication_factor = 1
+      rpc_bind_addr = "[::]:3901"
+      rpc_public_addr = "127.0.0.1:3901"
+
+      [s3_api]
+      s3_region = "garage"
+      api_bind_addr = "[::]:3900"
+
+volumes:
+  db:
+  storage:

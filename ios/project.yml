@@ -1,0 +1,236 @@
+# The iPhone app's Xcode project is generated from this file: `make ios-project`.
+# Don't edit the .xcodeproj by hand; it isn't checked in.
+name: WxnderlistiOS
+options:
+  developmentLanguage: en
+  deploymentTarget:
+    iOS: "26.0"
+configFiles:
+  Debug: ../Signing.xcconfig
+  Release: ../Signing.xcconfig
+packages:
+  WxCore:
+    path: ../core
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    # Localization: strings go into Localizable.xcstrings.
+    SWIFT_EMIT_LOC_STRINGS: YES
+    LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+    DEVELOPMENT_LANGUAGE: en
+    SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+    SWIFT_APPROACHABLE_CONCURRENCY: YES
+    IPHONEOS_DEPLOYMENT_TARGET: "26.0"
+    # The app and its extensions must match. Each TestFlight upload needs a new build number.
+    MARKETING_VERSION: "0.1"
+    CURRENT_PROJECT_VERSION: "3"
+    # DEVELOPMENT_TEAM, WX_BUNDLE_ID and WX_APP_GROUP come from ../Signing.xcconfig.
+    CODE_SIGN_STYLE: Automatic
+targets:
+  Wxnderlist:
+    type: application
+    platform: iOS
+    sources:
+      - path: Wxnderlist
+      - path: ../apple/PrivacyInfo.xcprivacy
+        buildPhase: resources
+    dependencies:
+      - package: WxCore
+        product: WxCore
+      - target: WxnderlistShare
+      - target: WxnderlistWidget
+      - target: WxnderlistSafari
+    entitlements:
+      path: Wxnderlist/Wxnderlist.entitlements
+      properties:
+        com.apple.security.application-groups: ["$(WX_APP_GROUP)"]
+        com.apple.developer.applesignin: [Default]
+        # Push (docs/push.md): development here; Xcode's export makes it production for TestFlight and the App Store.
+        aps-environment: development
+    info:
+      path: Wxnderlist/Info.plist
+      properties:
+        CFBundleDisplayName: Wxnderlist
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        # Apple's encryption question: only encryption that's part of Apple's systems (CryptoKit), so nothing to file.
+        ITSAppUsesNonExemptEncryption: false
+        WXAppGroup: "$(WX_APP_GROUP)"
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        # An iPad app must turn every way (App Store uploads are refused otherwise).
+        "UISupportedInterfaceOrientations~ipad": [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        WXServerURL: "$(WX_SERVER_URL)"
+        # wx://task/<id> (Copy Link) and wxnderlist://task/<id> (the widget) open a to-do.
+        CFBundleURLTypes:
+          - CFBundleURLName: "$(WX_BUNDLE_ID)"
+            CFBundleURLSchemes: [wxnderlist, wx]
+        NSUserActivityTypes: [com.apple.corespotlightitem]
+        # Background refresh (BackgroundSync.swift): iOS wakes the app now and then to sync,
+        # so it's current when opened. The identifier is the bundle ID's, whatever it is.
+        UIBackgroundModes: [fetch]
+        BGTaskSchedulerPermittedIdentifiers: ["$(PRODUCT_BUNDLE_IDENTIFIER).refresh"]
+        # A page block being dragged on the page (PageView's BlockDrag): its own type, so text fields don't take it.
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: app.wxnderlist.page-block
+            UTTypeDescription: Wxnderlist page block
+            UTTypeConformsTo: [public.data]
+        # Asked the first time each is used (without them, using the camera or mic crashes the app).
+        NSCameraUsageDescription: "To take photos and scan documents to add to your lists."
+        NSMicrophoneUsageDescription: "To type to-dos by voice when you tap the mic."
+        NSSpeechRecognitionUsageDescription: "To turn what you say into text when you tap the mic. It's done on your iPhone."
+        NSAppTransportSecurity:
+          # Plain http to your own server (a Tailscale IP or name, a LAN address).
+          # Not NSAllowsLocalNetworking as well: with it, iOS ignores this key and
+          # allows only .local and unqualified names.
+          NSAllowsArbitraryLoads: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(WX_BUNDLE_ID)"
+        GENERATE_INFOPLIST_FILE: NO
+        TARGETED_DEVICE_FAMILY: "1,2"
+        # The icon: light, with dark and tinted appearances.
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+      configs:
+        # Development builds sign in to this Mac by default; override for Tailscale:
+        # make ios WX_SERVER_URL=http://your-mac.your-tailnet.ts.net:4000
+        # Release builds have no preset, so they start on the hosted server (ServerChoice).
+        Debug:
+          WX_SERVER_URL: "http://localhost:4000"
+        Release:
+          WX_SERVER_URL: ""
+    # bin/ios-touch runs the touch tests (needs make server).
+    scheme:
+      testTargets: [WxnderlistUITests]
+
+  # Real touches (XCUITest), for what launch-time automation can't show:
+  # taps while the keyboard is up, editing the list's name in place.
+  WxnderlistUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: WxnderlistUITests
+    dependencies:
+      - target: Wxnderlist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(WX_BUNDLE_ID).uitests"
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Wxnderlist
+        SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
+
+  # "Add to Wxnderlist" in the share sheet. It writes to the app group; the
+  # app picks things up (SharedInbox). Simulator builds sign ad hoc so the
+  # app group works; a device needs a team and a registered group.
+  # Safari's "Add to Wxnderlist" toolbar button (safari-extension/): the page,
+  # its selection and an optional snapshot, handed to the app like a share.
+  WxnderlistSafari:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: ../safari-extension/SafariWebExtensionHandler.swift
+      # Safari reads manifest.json at the top of the bundle's resources; the folders keep their shape.
+      - path: ../apple/PrivacyInfo.xcprivacy
+        buildPhase: resources
+      - path: ../safari-extension/Resources/manifest.json
+        buildPhase: resources
+      - path: ../safari-extension/Resources/background.js
+        buildPhase: resources
+      - path: ../safari-extension/Resources/_locales
+        type: folder
+        buildPhase: resources
+      - path: ../safari-extension/Resources/images
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - package: WxCore
+        product: WxCore
+    entitlements:
+      path: ../safari-extension/iOS.entitlements
+      properties:
+        com.apple.security.application-groups: ["$(WX_APP_GROUP)"]
+    info:
+      path: ../safari-extension/iOS-Info.plist
+      properties:
+        CFBundleDisplayName: Wxnderlist
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        WXAppGroup: "$(WX_APP_GROUP)"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.Safari.web-extension
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).SafariWebExtensionHandler
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(WX_BUNDLE_ID).safari"
+        GENERATE_INFOPLIST_FILE: NO
+
+  WxnderlistShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: ShareExtension
+      - path: ../apple/PrivacyInfo.xcprivacy
+        buildPhase: resources
+    dependencies:
+      - package: WxCore
+        product: WxCore
+    entitlements:
+      path: ShareExtension/ShareExtension.entitlements
+      properties:
+        com.apple.security.application-groups: ["$(WX_APP_GROUP)"]
+    info:
+      path: ShareExtension/Info.plist
+      properties:
+        CFBundleDisplayName: Wxnderlist
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        WXAppGroup: "$(WX_APP_GROUP)"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
+          NSExtensionAttributes:
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsText: true
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+              NSExtensionActivationSupportsWebPageWithMaxCount: 1
+            # Safari runs this in the page first: its title, description, image, site and selection.
+            NSExtensionJavaScriptPreprocessingFile: Preprocess
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(WX_BUNDLE_ID).share"
+        GENERATE_INFOPLIST_FILE: NO
+        TARGETED_DEVICE_FAMILY: "1,2"
+
+  # The Today widget: reads the snapshot the app writes to the app group.
+  WxnderlistWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Widget
+      - path: ../apple/PrivacyInfo.xcprivacy
+        buildPhase: resources
+    dependencies:
+      - package: WxCore
+        product: WxCore
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+    entitlements:
+      path: Widget/Widget.entitlements
+      properties:
+        com.apple.security.application-groups: ["$(WX_APP_GROUP)"]
+    info:
+      path: Widget/Info.plist
+      properties:
+        CFBundleDisplayName: Wxnderlist
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        WXAppGroup: "$(WX_APP_GROUP)"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(WX_BUNDLE_ID).widget"
+        GENERATE_INFOPLIST_FILE: NO
+        TARGETED_DEVICE_FAMILY: "1,2"

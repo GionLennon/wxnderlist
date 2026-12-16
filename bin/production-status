@@ -1,0 +1,63 @@
+#!/bin/bash
+# How each production machine is doing (GET /_status, Wx.Status): memory, run queue, scheduler,
+# sockets, the database pool's queue and query times over the last minute, recent errors.
+#
+#   bin/production-status -a APP            one look
+#   bin/production-status -a APP --watch    every 5 seconds (one line per machine), until stopped
+#   bin/production-status -a APP --json     the whole answer
+#   bin/production-status -a APP --setup    make the token: kept in ~/.wx/status-token-<app> (only
+#                                           you can read it) and staged as the app's STATUS_TOKEN
+#                                           secret (the next deploy uses it); nothing prints it
+#
+# APP is the Fly app (or set WX_APP); there's no default. WX_URL if it isn't https://<app>.fly.dev.
+set -euo pipefail
+app=${WX_APP:-}
+if [ "${1:-}" = "-a" ]; then app=${2:-}; shift; [ $# -gt 0 ] && shift; fi
+[ -n "$app" ] || { echo "usage: bin/production-status -a APP [--watch|--json|--setup] (or WX_APP=APP)" >&2; exit 2; }
+[[ $app =~ ^[a-z0-9-]+$ ]] || { echo "not a Fly app name: $app" >&2; exit 2; }
+url=${WX_URL:-https://$app.fly.dev}
+token_file="$HOME/.wx/status-token-$app"
+
+if [ "${1:-}" = "--setup" ]; then
+  mkdir -p "$HOME/.wx"
+  if [ ! -s "$token_file" ]; then
+    (umask 077 && openssl rand -hex 32 > "$token_file")
+  fi
+  # On stdin, not as an argument: other accounts on this Mac can read arguments (ps).
+  printf 'STATUS_TOKEN=%s\n' "$(cat "$token_file")" | fly secrets import --stage -a "$app" > /dev/null
+  echo "STATUS_TOKEN staged for $app (kept in $token_file); deploy to use it."
+  exit 0
+fi
+
+[ -s "$token_file" ] || { echo "no token yet: bin/production-status -a $app --setup, then deploy"; exit 1; }
+
+fetch() {
+  curl -fsS --max-time 10 -H @- "$url/_status" <<< "Authorization: Bearer $(cat "$token_file")"
+}
+
+summary=$(cat <<'PY'
+import json, sys
+# A write's transaction: its whole time and the time between its queries (holding a connection).
+def writes(w):
+    if not w: return ""
+    return (f"writes {w['count_1m']}/min: p95 {w['total_ms']['p95']}ms, between queries p95 {w['between_ms']['p95']}ms, "
+            f"{w['queries']['p50']:.0f} queries")
+for m in json.load(sys.stdin)["machines"]:
+    if "unreachable" in m:
+        print(m["node"], "unreachable:", m["unreachable"]); continue
+    db, name = m["db"], str(m["node"]).split("@")[-1][-12:]
+    print(f"{name:>12}  up {m['uptime_s'] // 60}m  mem {m['memory_mb']}MB  procs {m['processes']}  runq {m['run_queue']}  "
+          f"sched {m['scheduler_pct']}%  sockets {m['sockets']}  db {db['queries_1m']} q/min, pool {db['pool_size']}, "
+          f"wait p95 {db['queue_ms']['p95']}ms max {db['queue_ms']['max']}ms, run p95 {db['query_ms']['p95']}ms, "
+          f"idle in transaction {db.get('idle_in_transaction')}  " + writes(m.get("writes")) + f"  errors(5m) {m['errors_5m']}")
+    if "--brief" not in sys.argv:
+        for e in m["errors"]:
+            print(f"    {e['count']}x {e['message']}  [{e.get('where') or ''}] {' '.join(e['frames'][:3])}  last {e['last_at']}")
+PY
+)
+
+case "${1:-}" in
+  --json) fetch ;;
+  --watch) while true; do echo "$(date +%H:%M:%S) $(fetch | python3 -c "$summary" --brief | tr '\n' ' ')"; sleep 5; done ;;
+  *) fetch | python3 -c "$summary" ;;
+esac

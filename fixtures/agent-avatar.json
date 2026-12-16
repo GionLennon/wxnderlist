@@ -1,0 +1,603 @@
+{
+  "_comment": "Agent avatars: a rounded hexagon in the agent's colour with two eyes, in the 20\u00d720 avatar slot. Colours are keys, shaded per theme (light or dark). An agent with no key falls back to order[fnv1a(id) % 6]. Eye geometry: each eye is a capsule (a rounded rect: centre cx,cy; half extents halfWidth,halfHeight; corner radius) on a 20-unit grid, y down. Phases: where in its loop each avatar's eyes are (0..1), fnv1a(agent + \" \" + task, or the agent alone) % 1000000 / 1000000, so avatars side by side move out of step. WxCore AgentAvatar, Wx.AgentColors and assets/js/agent_avatar.js all pass these cases.",
+  "hexagon": "M18.66 13q0 2-1.73 3l-5.2 3q-1.73 1-3.46 0l-5.2-3q-1.73-1-1.73-3l0-6q0-2 1.73-3l5.2-3q1.73-1 3.46 0l5.2 3q1.73 1 1.73 3z",
+  "order": [
+    "violet",
+    "amber",
+    "teal",
+    "coral",
+    "blue",
+    "pink"
+  ],
+  "light": {
+    "violet": "#8968DF",
+    "amber": "#CC841D",
+    "teal": "#28998A",
+    "coral": "#DB5D48",
+    "blue": "#4989D5",
+    "pink": "#CF5999",
+    "eyes": "#FFFFFF"
+  },
+  "dark": {
+    "violet": "#A792F2",
+    "amber": "#E3A54A",
+    "teal": "#52C2B1",
+    "coral": "#F08672",
+    "blue": "#7FB0EE",
+    "pink": "#EB8CC0",
+    "eyes": "#1D2320"
+  },
+  "fallback": [
+    {
+      "id": "0193b2c4-1a2b-7c3d-8e4f-000000000001",
+      "color": "violet"
+    },
+    {
+      "id": "0193b2c4-1a2b-7c3d-8e4f-000000000002",
+      "color": "pink"
+    },
+    {
+      "id": "0193b2c4-1a2b-7c3d-8e4f-0000000000ab",
+      "color": "violet"
+    },
+    {
+      "id": "019400aa-0000-7000-8000-123456789abc",
+      "color": "coral"
+    },
+    {
+      "id": "agent",
+      "color": "teal"
+    },
+    {
+      "id": "x",
+      "color": "pink"
+    }
+  ],
+  "next": [
+    {
+      "used": [],
+      "color": "violet"
+    },
+    {
+      "used": [
+        "violet"
+      ],
+      "color": "amber"
+    },
+    {
+      "used": [
+        "amber",
+        "violet"
+      ],
+      "color": "teal"
+    },
+    {
+      "used": [
+        "violet",
+        "teal"
+      ],
+      "color": "amber"
+    },
+    {
+      "used": [
+        "violet",
+        "amber",
+        "teal",
+        "coral",
+        "blue",
+        "pink"
+      ],
+      "color": "violet"
+    },
+    {
+      "used": [
+        "violet",
+        "amber",
+        "teal",
+        "coral",
+        "blue",
+        "pink",
+        "violet",
+        "amber"
+      ],
+      "color": "teal"
+    },
+    {
+      "used": [
+        "pink",
+        "pink"
+      ],
+      "color": "violet"
+    }
+  ],
+  "labels": [
+    {
+      "agent": "Claude",
+      "owner": "Juno Yates",
+      "status": "working",
+      "label": "Juno's Claude, working"
+    },
+    {
+      "agent": "Claude",
+      "owner": "Juno Yates",
+      "status": "queued",
+      "label": "Waiting for Juno's Claude"
+    },
+    {
+      "agent": "Claude",
+      "owner": "Juno",
+      "status": null,
+      "label": "Juno's Claude"
+    },
+    {
+      "agent": "Claude",
+      "owner": null,
+      "status": "working",
+      "label": "Claude, working"
+    },
+    {
+      "agent": "Juno's Claude",
+      "owner": "Juno Yates",
+      "status": null,
+      "label": "Juno's Claude"
+    },
+    {
+      "agent": "Claude",
+      "owner": "James",
+      "status": "queued",
+      "label": "Waiting for James's Claude"
+    }
+  ],
+  "still": {
+    "queued": [
+      {
+        "cx": 7.35,
+        "cy": 9.55,
+        "halfWidth": 0.95,
+        "halfHeight": 1.9,
+        "radius": 0.95
+      },
+      {
+        "cx": 12.65,
+        "cy": 9.55,
+        "halfWidth": 0.95,
+        "halfHeight": 1.9,
+        "radius": 0.95
+      }
+    ],
+    "working": [
+      {
+        "cx": 7.35,
+        "cy": 10,
+        "halfWidth": 1.3,
+        "halfHeight": 1.3,
+        "radius": 1.3
+      },
+      {
+        "cx": 12.65,
+        "cy": 10,
+        "halfWidth": 1.3,
+        "halfHeight": 1.3,
+        "radius": 1.3
+      }
+    ]
+  },
+  "loops": {
+    "queued": 4.6,
+    "working": 1.38
+  },
+  "phases": [
+    {
+      "agent": "0193b2c4-1a2b-7c3d-8e4f-000000000001",
+      "task": "0193b2c4-1a2b-7c3d-8e4f-0000000000a1",
+      "phase": 0.444604
+    },
+    {
+      "agent": "0193b2c4-1a2b-7c3d-8e4f-000000000001",
+      "task": "0193b2c4-1a2b-7c3d-8e4f-0000000000a2",
+      "phase": 0.329237
+    },
+    {
+      "agent": "0193b2c4-1a2b-7c3d-8e4f-000000000002",
+      "task": "0193b2c4-1a2b-7c3d-8e4f-0000000000a1",
+      "phase": 0.091495
+    },
+    {
+      "agent": "0193b2c4-1a2b-7c3d-8e4f-000000000001",
+      "task": null,
+      "phase": 0.19999
+    },
+    {
+      "agent": "0193b2c4-1a2b-7c3d-8e4f-000000000002",
+      "task": null,
+      "phase": 0.571779
+    },
+    {
+      "agent": "agent",
+      "task": "to-do é",
+      "phase": 0.149301
+    }
+  ],
+  "samples": [
+    {
+      "status": "queued",
+      "t": 0,
+      "eyes": [
+        {
+          "cx": 9.0677,
+          "cy": 8.9596,
+          "halfWidth": 0.98,
+          "halfHeight": 1.8367,
+          "radius": 0.98
+        },
+        {
+          "cx": 14.3677,
+          "cy": 8.5192,
+          "halfWidth": 0.98,
+          "halfHeight": 2.2419,
+          "radius": 0.98
+        }
+      ]
+    },
+    {
+      "status": "queued",
+      "t": 0.5,
+      "eyes": [
+        {
+          "cx": 9.2952,
+          "cy": 9.492,
+          "halfWidth": 0.98,
+          "halfHeight": 1.7495,
+          "radius": 0.98
+        },
+        {
+          "cx": 14.5952,
+          "cy": 8.9932,
+          "halfWidth": 0.98,
+          "halfHeight": 2.2083,
+          "radius": 0.98
+        }
+      ]
+    },
+    {
+      "status": "queued",
+      "t": 1.0,
+      "eyes": [
+        {
+          "cx": 9.1004,
+          "cy": 10.7721,
+          "halfWidth": 0.98,
+          "halfHeight": 1.6158,
+          "radius": 0.98
+        },
+        {
+          "cx": 14.4004,
+          "cy": 10.3233,
+          "halfWidth": 0.98,
+          "halfHeight": 2.0287,
+          "radius": 0.98
+        }
+      ]
+    },
+    {
+      "status": "queued",
+      "t": 1.43,
+      "eyes": [
+        {
+          "cx": 8.375,
+          "cy": 10.9994,
+          "halfWidth": 0.98,
+          "halfHeight": 1.6629,
+          "radius": 0.98
+        },
+        {
+          "cx": 13.675,
+          "cy": 10.7366,
+          "halfWidth": 0.98,
+          "halfHeight": 1.9047,
+          "radius": 0.98
+        }
+      ]
+    },
+    {
+      "status": "queued",
+      "t": 1.5,
+      "eyes": [
+        {
+          "cx": 8.1675,
+          "cy": 10.903,
+          "halfWidth": 1.1727,
+          "halfHeight": 0.6628,
+          "radius": 0.6038
+        },
+        {
+          "cx": 13.4675,
+          "cy": 10.6933,
+          "halfWidth": 1.1727,
+          "halfHeight": 0.6787,
+          "radius": 0.6038
+        }
+      ]
+    },
+    {
+      "status": "queued",
+      "t": 1.515,
+      "eyes": [
+        {
+          "cx": 8.1198,
+          "cy": 10.8777,
+          "halfWidth": 1.19,
+          "halfHeight": 0.57,
+          "radius": 0.57
+        },
+        {
+          "cx": 13.4198,
+          "cy": 10.6803,
+          "halfWidth": 1.19,
+          "halfHeight": 0.57,
+          "radius": 0.57
+        }
+      ]
+    },
+    {
+      "status": "queued",
+      "t": 1.6,
+      "eyes": [
+        {
+          "cx": 7.8295,
+          "cy": 10.7059,
+          "halfWidth": 1.0381,
+          "halfHeight": 1.4267,
+          "radius": 0.8666
+        },
+        {
+          "cx": 13.1295,
+          "cy": 10.583,
+          "halfWidth": 1.0381,
+          "halfHeight": 1.5085,
+          "radius": 0.8666
+        }
+      ]
+    },
+    {
+      "status": "queued",
+      "t": 2.0,
+      "eyes": [
+        {
+          "cx": 6.3363,
+          "cy": 9.5193,
+          "halfWidth": 0.98,
+          "halfHeight": 2.0497,
+          "radius": 0.98
+        },
+        {
+          "cx": 11.6363,
+          "cy": 9.7793,
+          "halfWidth": 0.98,
+          "halfHeight": 1.8105,
+          "radius": 0.98
+        }
+      ]
+    },
+    {
+      "status": "queued",
+      "t": 3.0,
+      "eyes": [
+        {
+          "cx": 5.4456,
+          "cy": 9.0798,
+          "halfWidth": 0.98,
+          "halfHeight": 2.1937,
+          "radius": 0.98
+        },
+        {
+          "cx": 10.7456,
+          "cy": 9.5681,
+          "halfWidth": 0.98,
+          "halfHeight": 1.7445,
+          "radius": 0.98
+        }
+      ]
+    },
+    {
+      "status": "queued",
+      "t": 3.98,
+      "eyes": [
+        {
+          "cx": 7.168,
+          "cy": 9.7589,
+          "halfWidth": 0.98,
+          "halfHeight": 1.9356,
+          "radius": 0.98
+        },
+        {
+          "cx": 12.468,
+          "cy": 9.8056,
+          "halfWidth": 0.98,
+          "halfHeight": 1.8927,
+          "radius": 0.98
+        }
+      ]
+    },
+    {
+      "status": "queued",
+      "t": 4.6,
+      "eyes": [
+        {
+          "cx": 9.0677,
+          "cy": 8.9596,
+          "halfWidth": 0.98,
+          "halfHeight": 1.8367,
+          "radius": 0.98
+        },
+        {
+          "cx": 14.3677,
+          "cy": 8.5192,
+          "halfWidth": 0.98,
+          "halfHeight": 2.2419,
+          "radius": 0.98
+        }
+      ]
+    },
+    {
+      "status": "queued",
+      "t": 9.2,
+      "eyes": [
+        {
+          "cx": 9.0677,
+          "cy": 8.9596,
+          "halfWidth": 0.98,
+          "halfHeight": 1.8367,
+          "radius": 0.98
+        },
+        {
+          "cx": 14.3677,
+          "cy": 8.5192,
+          "halfWidth": 0.98,
+          "halfHeight": 2.2419,
+          "radius": 0.98
+        }
+      ]
+    },
+    {
+      "status": "working",
+      "t": 0,
+      "eyes": [
+        {
+          "cx": 10.7738,
+          "cy": 6.796,
+          "halfWidth": 1.3,
+          "halfHeight": 1.3,
+          "radius": 1.3
+        },
+        {
+          "cx": 9.2262,
+          "cy": 13.204,
+          "halfWidth": 1.3,
+          "halfHeight": 1.3,
+          "radius": 1.3
+        }
+      ]
+    },
+    {
+      "status": "working",
+      "t": 0.2,
+      "eyes": [
+        {
+          "cx": 12.4913,
+          "cy": 8.8582,
+          "halfWidth": 1.3,
+          "halfHeight": 1.3,
+          "radius": 1.3
+        },
+        {
+          "cx": 7.5087,
+          "cy": 11.1418,
+          "halfWidth": 1.3,
+          "halfHeight": 1.3,
+          "radius": 1.3
+        }
+      ]
+    },
+    {
+      "status": "working",
+      "t": 0.4,
+      "eyes": [
+        {
+          "cx": 12.65,
+          "cy": 10.0,
+          "halfWidth": 1.3,
+          "halfHeight": 1.3,
+          "radius": 1.3
+        },
+        {
+          "cx": 7.35,
+          "cy": 10.0,
+          "halfWidth": 1.3,
+          "halfHeight": 1.3,
+          "radius": 1.3
+        }
+      ]
+    },
+    {
+      "status": "working",
+      "t": 0.6,
+      "eyes": [
+        {
+          "cx": 12.65,
+          "cy": 10.0,
+          "halfWidth": 1.3,
+          "halfHeight": 1.3,
+          "radius": 1.3
+        },
+        {
+          "cx": 7.35,
+          "cy": 10.0,
+          "halfWidth": 1.3,
+          "halfHeight": 1.3,
+          "radius": 1.3
+        }
+      ]
+    },
+    {
+      "status": "working",
+      "t": 0.89,
+      "eyes": [
+        {
+          "cx": 7.35,
+          "cy": 10.0,
+          "halfWidth": 1.3,
+          "halfHeight": 1.3,
+          "radius": 1.3
+        },
+        {
+          "cx": 12.65,
+          "cy": 10.0,
+          "halfWidth": 1.3,
+          "halfHeight": 1.3,
+          "radius": 1.3
+        }
+      ]
+    },
+    {
+      "status": "working",
+      "t": 1.0,
+      "eyes": [
+        {
+          "cx": 7.3752,
+          "cy": 9.5393,
+          "halfWidth": 1.3,
+          "halfHeight": 1.3,
+          "radius": 1.3
+        },
+        {
+          "cx": 12.6248,
+          "cy": 10.4607,
+          "halfWidth": 1.3,
+          "halfHeight": 1.3,
+          "radius": 1.3
+        }
+      ]
+    },
+    {
+      "status": "working",
+      "t": 1.38,
+      "eyes": [
+        {
+          "cx": 10.7738,
+          "cy": 6.796,
+          "halfWidth": 1.3,
+          "halfHeight": 1.3,
+          "radius": 1.3
+        },
+        {
+          "cx": 9.2262,
+          "cy": 13.204,
+          "halfWidth": 1.3,
+          "halfHeight": 1.3,
+          "radius": 1.3
+        }
+      ]
+    }
+  ]
+}

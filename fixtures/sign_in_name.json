@@ -1,0 +1,33 @@
+{
+  "_doc": "The name step's prefill for a new account (WxCore's SignInName.guess, core/Tests/WxCoreTests/SignInNameTests.swift; the server's Wx.SignInName.guess, server/test/wx/sign_in_name_test.exs). 'input' is an email address or a name the server already keeps; 'expect' is a plausible name, or null for nothing (the field starts empty with a placeholder). Only letters, in one to three words split at '.', '_' or spaces (a hyphen stays inside a word); digits, plus tags, very short or vowel-less words, role and device words, and Apple's private relay addresses give nothing. The same rule names the account until its person gives a name; with nothing, the server keeps the address's part before the @.",
+  "cases": [
+    { "input": "ann@x", "expect": "Ann" },
+    { "input": "ann@example.com", "expect": "Ann" },
+    { "input": "ann.smith@example.com", "expect": "Ann Smith" },
+    { "input": "mary_jane@example.com", "expect": "Mary Jane" },
+    { "input": "anne-marie@example.com", "expect": "Anne-Marie" },
+    { "input": "ann.b.smith@example.com", "expect": "Ann B Smith" },
+    { "input": "josé@example.com", "expect": "José" },
+    { "input": "McKenna@example.com", "expect": "McKenna" },
+    { "input": "Ann Smith", "expect": "Ann Smith" },
+    { "input": "Ann", "expect": "Ann" },
+    { "input": "ann.iphone.1797185586@example.com", "expect": null },
+    { "input": "Ann.iphone.1797185586", "expect": null },
+    { "input": "Ann.web.1797184991", "expect": null },
+    { "input": "j.smith84@example.com", "expect": null },
+    { "input": "ann2@example.com", "expect": null },
+    { "input": "1797185586@example.com", "expect": null },
+    { "input": "ann+wx@example.com", "expect": null },
+    { "input": "ann.iphone@example.com", "expect": null },
+    { "input": "info@example.com", "expect": null },
+    { "input": "noreply@example.com", "expect": null },
+    { "input": "hello@example.com", "expect": null },
+    { "input": "a@example.com", "expect": null },
+    { "input": "xkcdq@example.com", "expect": null },
+    { "input": "ann..smith@example.com", "expect": null },
+    { "input": "ann.lee.may.fox@example.com", "expect": null },
+    { "input": "qwerty@privaterelay.appleid.com", "expect": null },
+    { "input": "", "expect": null },
+    { "input": "   ", "expect": null }
+  ]
+}

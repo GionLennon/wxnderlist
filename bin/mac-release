@@ -1,0 +1,244 @@
+#!/usr/bin/env python3
+"""Makes a Mac release of Wxnderlist (docs/mac-updates.md).
+
+Ours: releases Wxnderlist's own builds; read it for how, change the names for
+yours (the names are at the top of the code, below this text).
+
+  bin/mac-release
+
+That's all a release needs. It:
+  1. builds the app with the next build number (the time, like 202612041530),
+  2. signs it with your Developer ID certificate (Xcode makes the profiles),
+  3. notarizes it with Apple and staples the ticket, so any Mac opens it,
+  4. signs the update with the update key and writes appcast.xml.
+It prints where the zip is.
+
+  bin/mac-release --publish
+
+does the same, then ships it: the zip, then the feed, to
+https://downloads.wxlist.app/mac/ (the wx-downloads R2 bucket). Every installed
+app finds it within a day; the download page's link (mac/Wxnderlist.zip) is the
+new one within 5 minutes. Uploading uses /usr/local/libexec/r2-upload
+(bin/release-helpers/r2-upload), run as the "release" user, which holds the R2
+keys (only that user can read them).
+
+Everything has a default; override any of it:
+  --version 1.0          (default: MARKETING_VERSION in mac/project.yml)
+  --build 202612041530   (default: now, UTC)
+  --feed URL             (default: https://downloads.wxlist.app/mac/appcast.xml)
+  --key-file PATH        (default: ~/.wx-mac-update-key)
+  --out DIR              (default: mac/.release/VERSION-BUILD)
+
+Notarizing uses /usr/local/libexec/apple-notarize, run as the "release" user,
+which holds the App Store Connect key (only that user can read it). Without that helper, give --notary-profile NAME (made with
+xcrun notarytool store-credentials NAME), or --no-notarize.
+
+--ad-hoc skips Developer ID signing and notarizing: a build only this Mac will
+open. bin/update-check uses it (with --bundle-id) to test updates quickly.
+
+The update key: 32 random bytes, base64. Anyone with it can ship an update to
+everyone, so it never goes in the repository. Make one with
+  bin/mac-release --new-key ~/.wx-mac-update-key
+and keep a copy somewhere safe: lose it and installed apps can't be updated.
+"""
+import argparse, base64, datetime, os, plistlib, re, shutil, subprocess, sys, tempfile
+from email.utils import formatdate
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+MAC = os.path.join(ROOT, "mac")
+# Ours: change these for your own releases.
+DOWNLOADS = "https://downloads.wxlist.app/mac"     # where the zip and the feed are served (the wx-downloads R2 bucket)
+RELEASE_USER = "release"                          # the account that holds the release keys
+HELPER = "/usr/local/libexec/apple-notarize"      # notarizes, run as RELEASE_USER
+UPLOADER = "/usr/local/libexec/r2-upload"         # uploads, run as RELEASE_USER (bin/release-helpers/r2-upload)
+DROP = "/Users/Shared/apple-release"              # where we hand files to RELEASE_USER
+# Xcode's export copies files with rsync; Homebrew's rsync breaks it ("Copy failed"). Use the system's tools first.
+SYSTEM_PATH = "/usr/bin:/bin:/usr/sbin:/sbin:" + os.environ.get("PATH", "")
+
+def step(text): print(f"• {text}", flush=True)
+
+def run(*cmd, **kw):
+    r = subprocess.run(cmd, capture_output=True, text=True, **kw)
+    if r.returncode: sys.exit(f"{' '.join(cmd[:3])}… failed:\n{(r.stdout + r.stderr)[-3000:]}")
+    return r.stdout
+
+def xcodebuild(log, *args):
+    """Runs xcodebuild with its output in a log file, never on screen."""
+    with open(log, "a") as f:
+        # Xcode lists its Archives folder after an archive, and that folder may be on an external drive this
+        # process can't open (a removable-volume permission waiting on a locked screen hangs it for hours):
+        # point it at our own folder instead.
+        local = os.path.join(MAC, ".build-release", "Archives")
+        os.makedirs(local, exist_ok=True)
+        r = subprocess.run(["xcodebuild", *args, f"-IDECustomDistributionArchivesLocation={local}"], cwd=MAC, stdout=f, stderr=f,
+                           env={**os.environ, "PATH": SYSTEM_PATH})
+    if r.returncode: sys.exit(f"xcodebuild {args[0]} failed. The log: {log}")
+
+def public_key(path):
+    code = ('import CryptoKit; import Foundation; let s = try! String(contentsOfFile: CommandLine.arguments[1], encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines); '
+            'print(try! Curve25519.Signing.PrivateKey(rawRepresentation: Data(base64Encoded: s)!).publicKey.rawRepresentation.base64EncodedString())')
+    with tempfile.TemporaryDirectory() as folder:  # private to this user (0700), in $TMPDIR
+        script = os.path.join(folder, "public-key.swift")
+        with open(script, "w") as f: f.write(code.replace("; ", "\n"))
+        return run("xcrun", "swift", script, path).strip()
+
+def signing_setting(name):
+    """A setting from Signing.local.xcconfig if it sets it, else Signing.xcconfig."""
+    for file in ("Signing.local.xcconfig", "Signing.xcconfig"):
+        path = os.path.join(ROOT, file)
+        if os.path.exists(path):
+            m = re.search(rf"^[ \t]*{name}[ \t]*=[ \t]*(\S+)", open(path).read(), re.M)
+            if m: return m.group(1)
+
+def project_version():
+    m = re.search(r'MARKETING_VERSION:\s*"?([^"\s]+)', open(os.path.join(MAC, "project.yml")).read())
+    return m.group(1) if m else "0.1"
+
+def has_developer_id(team):
+    found = run("security", "find-identity", "-v", "-p", "codesigning")
+    return any("Developer ID Application:" in line and f"({team})" in line for line in found.splitlines())
+
+def helper_works(helper=HELPER):
+    return os.path.exists(helper) and helper in subprocess.run(["sudo", "-n", "-l"], capture_output=True, text=True).stdout
+
+def upload(path, log):
+    """Uploads a file from the drop folder with the R2 helper (as the release user). Returns what it printed."""
+    r = subprocess.run(["sudo", "-n", "-u", RELEASE_USER, UPLOADER, path], capture_output=True, text=True)
+    with open(log, "a") as f: f.write(r.stdout + r.stderr)
+    if r.returncode: sys.exit(f"Uploading {os.path.basename(path)} failed:\n{r.stderr.strip()}")
+    return r.stdout.strip()
+
+def main():
+    subprocess.run([os.path.join(ROOT, "bin/link-signing")])
+    a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    a.add_argument("--new-key"); a.add_argument("--version"); a.add_argument("--build"); a.add_argument("--feed")
+    a.add_argument("--key-file"); a.add_argument("--out"); a.add_argument("--notary-profile")
+    a.add_argument("--no-notarize", action="store_true"); a.add_argument("--ad-hoc", action="store_true")
+    a.add_argument("--publish", action="store_true", help=f"upload the zip, then the feed, to {DOWNLOADS}")
+    a.add_argument("--bundle-id", help="for tests")
+    a = a.parse_args()
+    if a.new_key:
+        path = os.path.expanduser(a.new_key)
+        if os.path.exists(path): sys.exit("That file exists. Not replacing a key.")
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        os.write(fd, base64.b64encode(os.urandom(32))); os.close(fd)
+        return print(f"Made {path}. Keep a copy somewhere safe: without it, installed apps can't be updated.")
+
+    version = a.version or project_version()
+    number = a.build or datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d%H%M")
+    feed = a.feed or f"{DOWNLOADS}/appcast.xml"
+    key_file = os.path.expanduser(a.key_file or "~/.wx-mac-update-key")
+    out = os.path.abspath(a.out or os.path.join(MAC, ".release", f"{version}-{number}"))
+    if not os.path.exists(key_file):
+        sys.exit(f"No update key at {key_file}. Make one: bin/mac-release --new-key {key_file}")
+    team = signing_setting("DEVELOPMENT_TEAM")
+    bundle = a.bundle_id or signing_setting("WX_BUNDLE_ID") or ""
+    # Signed by a real team as real bundle IDs: never Signing.xcconfig's placeholders (no team,
+    # com.example.…) or the example file's, so nobody signs or publishes one by accident.
+    if not a.ad_hoc and (team in (None, "", "ABCDE12345") or bundle.startswith(("com.example.", "com.yourname."))):
+        sys.exit(f"No Apple team and bundle ID of your own (team {team!r}, bundle ID {bundle!r}): set them in "
+                 "Signing.local.xcconfig (docs/developing.md, \"Your own bundle IDs\") first, or use --ad-hoc.")
+    if not a.ad_hoc and not has_developer_id(team):
+        sys.exit(f"No \"Developer ID Application: … ({team})\" certificate in the keychain. Add one in Xcode › Settings › Accounts, or use --ad-hoc.")
+    notarize = not a.ad_hoc and not a.no_notarize
+    if notarize and not a.notary_profile and not helper_works():
+        sys.exit(f"Can't notarize: {HELPER} isn't set up for you. Give --notary-profile NAME, or --no-notarize.")
+    if a.publish:
+        if not notarize: sys.exit("--publish ships to everyone, so it needs a notarized build (no --ad-hoc or --no-notarize).")
+        if a.feed or a.key_file: sys.exit("--publish uses the feed and update key built into every app: leave out --feed and --key-file.")
+        if not helper_works(UPLOADER): sys.exit(f"Can't publish: {UPLOADER} isn't set up for you (docs/mac-updates.md, \"Publishing\").")
+
+    build = os.path.join(MAC, ".build-release")
+    log = os.path.join(build, f"mac-release-{number}.log")
+    os.makedirs(build, exist_ok=True)
+    print(f"Wxnderlist {version} ({number}) → {out}\n  (build log: {log})", flush=True)
+    settings = [f"MARKETING_VERSION={version}", f"CURRENT_PROJECT_VERSION={number}", f"WX_UPDATE_FEED={feed}", f"WX_UPDATE_KEY={public_key(key_file)}"]
+    if a.bundle_id: settings.append(f"WX_BUNDLE_ID={a.bundle_id}")
+    run("xcodegen", "generate", cwd=MAC)
+    built = os.path.join(build, "export", "Wxnderlist.app")
+    shutil.rmtree(os.path.join(build, "export"), ignore_errors=True)
+
+    if a.ad_hoc:
+        step("Building (signed for this Mac only)")
+        xcodebuild(log, "build", "-project", "Wxnderlist.xcodeproj", "-scheme", "Wxnderlist", "-configuration", "Release", "-derivedDataPath", build, *settings,
+                   "CODE_SIGN_STYLE=Manual", "CODE_SIGN_IDENTITY=-", "DEVELOPMENT_TEAM=", "CODE_SIGN_ENTITLEMENTS=", "PROVISIONING_PROFILE_SPECIFIER=", "ENABLE_HARDENED_RUNTIME=NO")
+        run("ditto", os.path.join(build, "Build/Products/Release/Wxnderlist.app"), built)
+    else:
+        # Archive, then export for Developer ID: Xcode re-signs the app and its extensions and makes
+        # the Developer ID profiles that Sign in with Apple and the app group need.
+        archive = os.path.join(build, "Wxnderlist.xcarchive")
+        shutil.rmtree(archive, ignore_errors=True)
+        step("Building and archiving")
+        xcodebuild(log, "archive", "-project", "Wxnderlist.xcodeproj", "-scheme", "Wxnderlist", "-configuration", "Release", "-derivedDataPath", build,
+                   "-archivePath", archive, "-allowProvisioningUpdates", f"DEVELOPMENT_TEAM={team}", *settings,
+                   # Apple allows Sign in with Apple only in apps from the App Store, so the download goes without it.
+                   "WX_APP_ENTITLEMENTS=Wxnderlist/Wxnderlist-DeveloperID.entitlements")
+        options = os.path.join(build, "ExportOptions.plist")
+        with open(options, "wb") as f:
+            plistlib.dump({"method": "developer-id", "signingStyle": "automatic", "teamID": team, "destination": "export"}, f)
+        step("Signing with Developer ID")
+        xcodebuild(log, "-exportArchive", "-archivePath", archive, "-exportPath", os.path.join(build, "export"), "-exportOptionsPlist", options, "-allowProvisioningUpdates")
+
+    os.makedirs(out, exist_ok=True)
+    app = os.path.join(out, "Wxnderlist.app")
+    shutil.rmtree(app, ignore_errors=True)
+    run("ditto", built, app)
+    # Crash reports from this build can only be read with its symbols, and the next release replaces the archive.
+    if not a.ad_hoc:
+        run("ditto", os.path.join(archive, "dSYMs"), os.path.join(out, "dSYMs"))
+    # The build is in the name: a published zip never changes (it's cached for a year).
+    name = f"Wxnderlist-{version}-{number}.zip"
+    zipped = os.path.join(out, name)
+    def zip_app():
+        if os.path.exists(zipped): os.remove(zipped)
+        run("ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", app, zipped)
+    zip_app()
+
+    if notarize:
+        step("Notarizing with Apple (a few minutes)")
+        if a.notary_profile:
+            run("xcrun", "notarytool", "submit", zipped, "--keychain-profile", a.notary_profile, "--wait")
+        else:
+            dropped = os.path.join(DROP, name)
+            shutil.copyfile(zipped, dropped)
+            os.chmod(dropped, 0o644)
+            r = subprocess.run(["sudo", "-n", "-u", RELEASE_USER, HELPER, dropped], capture_output=True, text=True)
+            with open(log, "a") as f: f.write(r.stdout + r.stderr)
+            # The helper can fail after Apple has answered (a timeout while it
+            # asks again for the log): what counts is Apple's "status".
+            accepted = '"status": "Accepted"' in r.stdout + r.stderr
+            if r.returncode and not accepted: sys.exit(f"Apple didn't accept it. What Apple said is at the end of {log}")
+        run("xcrun", "stapler", "staple", app)
+        zip_app()
+        step("Checking that a Mac will open it")
+        check = subprocess.run(["spctl", "--assess", "--type", "execute", "-vv", app], capture_output=True, text=True)
+        if "Notarized Developer ID" not in check.stderr: sys.exit(f"Gatekeeper doesn't accept it:\n{check.stderr}")
+
+    step("Signing the update")
+    signature = run(os.path.join(build, "SourcePackages/artifacts/sparkle/Sparkle/bin/sign_update"), "--ed-key-file", key_file, "-p", zipped).strip()
+    base = feed.rsplit("/", 1)[0]
+    with open(os.path.join(out, "appcast.xml"), "w") as f:
+        f.write(f"""<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel><title>Wxnderlist</title><item>
+<title>{version}</title><pubDate>{formatdate()}</pubDate>
+<sparkle:version>{number}</sparkle:version><sparkle:shortVersionString>{version}</sparkle:shortVersionString>
+<sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+<enclosure url="{base}/{name}" length="{os.path.getsize(zipped)}" type="application/octet-stream" sparkle:edSignature="{signature}"/>
+</item></channel></rss>
+""")
+    print(f"{zipped}\n{os.path.join(out, 'appcast.xml')}")
+
+    if a.publish:
+        # The zip first, then the feed that names it, so the feed never points at a missing zip.
+        step("Uploading the zip")
+        dropped = os.path.join(DROP, name)
+        shutil.copyfile(zipped, dropped)
+        os.chmod(dropped, 0o644)
+        print(upload(dropped, log))
+        step("Uploading the feed")
+        feed_file = os.path.join(DROP, f"appcast-{number}.xml")
+        shutil.copyfile(os.path.join(out, "appcast.xml"), feed_file)
+        os.chmod(feed_file, 0o644)
+        print(upload(feed_file, log))
+        print(f"Published {version} ({number}). Apps find it within a day; Check for Updates… finds it once the feed's cache (5 minutes) has passed.")
+
+main()

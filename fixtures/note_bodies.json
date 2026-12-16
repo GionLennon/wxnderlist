@@ -1,0 +1,20 @@
+{
+  "description": "Note bodies (Automerge documents, base64) made by each implementation. Every implementation must load all of them, read the text, edit it, and merge copies. text is what each one holds.",
+  "bodies": [
+    {
+      "made_by": "swift (WxCore NoteDocument, automerge-swift)",
+      "body": "hW9Kg23lJvgAvgEBEOWrwY/OOLu8Cuzbu2/Sk58BzsAuGmMYMSyPCCoAETA1rhQ63E4XvtTvt+OD22+ys5IGAQIDAhMCIwJAAlYCDAEEAgQRBBMHFQghAiMCNAJCBFYEVyyAAQJ/AH8Bfy1/AH8AfwcAASwAAAEsAQACKwAAAX4AAioBfwR0ZXh0ACwtAC0BASx/BCwBfwAsFkZyb20gU3dpZnQKLSBbIF0gc3dpZnQgaXRlbQotIFt4XSBzd2lmdCBkb25lLQAA",
+      "text": "From Swift\n- [ ] swift item\n- [x] swift done"
+    },
+    {
+      "made_by": "javascript (web notes.js, @automerge/automerge)",
+      "body": "hW9Kg5Ij4a4AyAEBEJF2hLotVscQhRmQs1xHtiABNHFyu2MTuc4rd+pPoHvvuwm6pUpGz5ujLMYSkvvj1sUHAQIDAhMDIwdAA0MCVgIMAQQCBBEEEwcVCCECIwI0AkIEVgRXK4ABAgIAAgF+ASt+nuSi2AYAfgABfwACBwABKwAAASsBAAIqAAABfgACKQF/BHRleHQAKywALAEBK38EKwF/ACsWRnJvbSBKYXZhU2NyaXB0Ci0gWyBdIGpzIGl0ZW0KLSBbeF0ganMgZG9uZSwAAQ==",
+      "text": "From JavaScript\n- [ ] js item\n- [x] js done"
+    },
+    {
+      "made_by": "elixir (Wx.Automerge, automerge crate via Rustler)",
+      "body": "hW9Kg2PkvjIAwQEBEG9ciuAWnW0ixlQ8A5n4qk4B/WN0qstRzxwRcPJuPTeLD4Thzm/KmNqueJYa7FgklqAGAQIDAhMCIwJAAlYCDAEEAgQRBBMHFQghAiMCNAJCBFYEVy+AAQJ/AH8BfzB/AH8AfwcAAS8AAAEvAQACLgAAAX4AAi0BfwR0ZXh0AC8wADABAS9/BC8BfwAvFkZyb20gRWxpeGlyCi0gWyBdIGVsaXhpciBpdGVtCi0gW3hdIGVsaXhpciBkb25lMAAA",
+      "text": "From Elixir\n- [ ] elixir item\n- [x] elixir done"
+    }
+  ]
+}

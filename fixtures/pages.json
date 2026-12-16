@@ -1,0 +1,5299 @@
+{
+  "description": "A to-do's page (docs/architecture.md, ### page): an Automerge document whose root key `blocks` is a list of blocks. A block is a map: `id` (a string the client makes, UUIDv7) and `kind`. A `text` block has `text` (an Automerge text object; may hold several lines), an optional `style` (heading, subheading, bullet, number, quote; absent is a paragraph; for bullet, number and quote each line is an item) and optional inline marks (Automerge marks named bold, italic, code; given here as `marks`: [{name, start, end}] in characters, sorted by start then name, only when there are some). A `divider` block has nothing else. A subtask, file or link block has `ref` (the row's id; read lowercase). A `note` block (with `ref`, from pages written while notes were rows) still reads and edits, but draws nothing. A document without `blocks` is an empty page. Every client and the server pass these cases.",
+  "children": {
+    "subtasks": [
+      {
+        "id": "s1",
+        "title": "Book flights",
+        "completed": false,
+        "position": "a1"
+      },
+      {
+        "id": "s3",
+        "title": "Taxi",
+        "completed": false,
+        "position": "a0"
+      },
+      {
+        "id": "s2",
+        "title": "Pack",
+        "completed": true,
+        "position": "a0"
+      }
+    ],
+    "files": [
+      {
+        "id": "f2",
+        "name": "map.pdf"
+      },
+      {
+        "id": "f1",
+        "name": "tickets.pdf"
+      }
+    ],
+    "links": [
+      {
+        "id": "l1",
+        "url": "https://example.com/hotel",
+        "title": "Hotel"
+      }
+    ],
+    "notes": [
+      {
+        "id": "n1",
+        "plain_text": "Gate 12\nSeat 4A"
+      }
+    ]
+  },
+  "draws_description": "What a page draws, in order. Every text block draws, blank ones too: a blank line someone typed between two blocks stays where they typed it. A subtask, file or link block draws if its row is there (by `ref`, lowercase, of that kind) and no earlier block drew that row. Then every child no block drew, in its usual order (subtasks by position then id, then files and links by id), with placed false. Last, `end` when the document's last block isn't a text block (or there are no blocks), or a child nothing places was drawn after it: the place to write after everything. `plain_text` is the placed things drawn, in order, joined by newlines: a text block's text (blank ones left out), \"[ ] title\" or \"[x] title\" for a subtask, a file's name, a link's URL. A text block's draw item carries its `style` and `marks` when it has them. A divider always draws, as {kind: divider, block}, and counts as a block that isn't text for the end rule. In plain_text a heading is \"# text\", a subheading \"## text\", each line of a bullet block \"- line\", of a number block \"1. line\", \"2. line\"…, of a quote block \"> line\"; a divider is \"---\"; marks are left out. Notes are gone: a note block draws nothing, and note rows (`children.notes`, kept here to show it) never draw, placed or not.",
+  "draws": [
+    {
+      "name": "no page: every child in its usual order, then the end to write in",
+      "blocks": [],
+      "draw": [
+        {
+          "kind": "subtask",
+          "id": "s2",
+          "placed": false
+        },
+        {
+          "kind": "subtask",
+          "id": "s3",
+          "placed": false
+        },
+        {
+          "kind": "subtask",
+          "id": "s1",
+          "placed": false
+        },
+        {
+          "kind": "file",
+          "id": "f1",
+          "placed": false
+        },
+        {
+          "kind": "file",
+          "id": "f2",
+          "placed": false
+        },
+        {
+          "kind": "link",
+          "id": "l1",
+          "placed": false
+        },
+        {
+          "kind": "end"
+        }
+      ],
+      "plain_text": ""
+    },
+    {
+      "name": "only writing, then the children nothing places: the end follows them, so there's a place to write below",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Hello\nworld"
+        }
+      ],
+      "draw": [
+        {
+          "kind": "text",
+          "block": "b1",
+          "text": "Hello\nworld"
+        },
+        {
+          "kind": "subtask",
+          "id": "s2",
+          "placed": false
+        },
+        {
+          "kind": "subtask",
+          "id": "s3",
+          "placed": false
+        },
+        {
+          "kind": "subtask",
+          "id": "s1",
+          "placed": false
+        },
+        {
+          "kind": "file",
+          "id": "f1",
+          "placed": false
+        },
+        {
+          "kind": "file",
+          "id": "f2",
+          "placed": false
+        },
+        {
+          "kind": "link",
+          "id": "l1",
+          "placed": false
+        },
+        {
+          "kind": "end"
+        }
+      ],
+      "plain_text": "Hello\nworld"
+    },
+    {
+      "name": "blocks in place, then the children nothing places",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Intro"
+        },
+        {
+          "id": "b2",
+          "kind": "subtask",
+          "ref": "s1"
+        },
+        {
+          "id": "b3",
+          "kind": "text",
+          "text": "Middle"
+        },
+        {
+          "id": "b4",
+          "kind": "file",
+          "ref": "f2"
+        },
+        {
+          "id": "b5",
+          "kind": "text",
+          "text": ""
+        }
+      ],
+      "draw": [
+        {
+          "kind": "text",
+          "block": "b1",
+          "text": "Intro"
+        },
+        {
+          "kind": "subtask",
+          "id": "s1",
+          "block": "b2",
+          "placed": true
+        },
+        {
+          "kind": "text",
+          "block": "b3",
+          "text": "Middle"
+        },
+        {
+          "kind": "file",
+          "id": "f2",
+          "block": "b4",
+          "placed": true
+        },
+        {
+          "kind": "text",
+          "block": "b5",
+          "text": ""
+        },
+        {
+          "kind": "subtask",
+          "id": "s2",
+          "placed": false
+        },
+        {
+          "kind": "subtask",
+          "id": "s3",
+          "placed": false
+        },
+        {
+          "kind": "file",
+          "id": "f1",
+          "placed": false
+        },
+        {
+          "kind": "link",
+          "id": "l1",
+          "placed": false
+        },
+        {
+          "kind": "end"
+        }
+      ],
+      "plain_text": "Intro\n[ ] Book flights\nMiddle\nmap.pdf"
+    },
+    {
+      "name": "a blank text block between blocks draws (a blank line typed there stays)",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "subtask",
+          "ref": "s2"
+        },
+        {
+          "id": "b2",
+          "kind": "text",
+          "text": "  \n"
+        },
+        {
+          "id": "b3",
+          "kind": "link",
+          "ref": "l1"
+        },
+        {
+          "id": "b4",
+          "kind": "text",
+          "text": ""
+        }
+      ],
+      "draw": [
+        {
+          "kind": "subtask",
+          "id": "s2",
+          "block": "b1",
+          "placed": true
+        },
+        {
+          "kind": "text",
+          "block": "b2",
+          "text": "  \n"
+        },
+        {
+          "kind": "link",
+          "id": "l1",
+          "block": "b3",
+          "placed": true
+        },
+        {
+          "kind": "text",
+          "block": "b4",
+          "text": ""
+        },
+        {
+          "kind": "subtask",
+          "id": "s3",
+          "placed": false
+        },
+        {
+          "kind": "subtask",
+          "id": "s1",
+          "placed": false
+        },
+        {
+          "kind": "file",
+          "id": "f1",
+          "placed": false
+        },
+        {
+          "kind": "file",
+          "id": "f2",
+          "placed": false
+        },
+        {
+          "kind": "end"
+        }
+      ],
+      "plain_text": "[x] Pack\nhttps://example.com/hotel"
+    },
+    {
+      "name": "a note block draws nothing (notes are gone); a block last: the end follows everything",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Notes"
+        },
+        {
+          "id": "b2",
+          "kind": "note",
+          "ref": "n1"
+        },
+        {
+          "id": "b3",
+          "kind": "file",
+          "ref": "f1"
+        }
+      ],
+      "draw": [
+        {
+          "kind": "text",
+          "block": "b1",
+          "text": "Notes"
+        },
+        {
+          "kind": "file",
+          "id": "f1",
+          "block": "b3",
+          "placed": true
+        },
+        {
+          "kind": "subtask",
+          "id": "s2",
+          "placed": false
+        },
+        {
+          "kind": "subtask",
+          "id": "s3",
+          "placed": false
+        },
+        {
+          "kind": "subtask",
+          "id": "s1",
+          "placed": false
+        },
+        {
+          "kind": "file",
+          "id": "f2",
+          "placed": false
+        },
+        {
+          "kind": "link",
+          "id": "l1",
+          "placed": false
+        },
+        {
+          "kind": "end"
+        }
+      ],
+      "plain_text": "Notes\ntickets.pdf"
+    },
+    {
+      "name": "a block whose row is gone draws nothing; a second block for the same row draws nothing",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "subtask",
+          "ref": "gone"
+        },
+        {
+          "id": "b2",
+          "kind": "subtask",
+          "ref": "s3"
+        },
+        {
+          "id": "b3",
+          "kind": "subtask",
+          "ref": "s3"
+        },
+        {
+          "id": "b4",
+          "kind": "file",
+          "ref": "s1"
+        },
+        {
+          "id": "b5",
+          "kind": "text",
+          "text": "End"
+        }
+      ],
+      "draw": [
+        {
+          "kind": "subtask",
+          "id": "s3",
+          "block": "b2",
+          "placed": true
+        },
+        {
+          "kind": "text",
+          "block": "b5",
+          "text": "End"
+        },
+        {
+          "kind": "subtask",
+          "id": "s2",
+          "placed": false
+        },
+        {
+          "kind": "subtask",
+          "id": "s1",
+          "placed": false
+        },
+        {
+          "kind": "file",
+          "id": "f1",
+          "placed": false
+        },
+        {
+          "kind": "file",
+          "id": "f2",
+          "placed": false
+        },
+        {
+          "kind": "link",
+          "id": "l1",
+          "placed": false
+        },
+        {
+          "kind": "end"
+        }
+      ],
+      "plain_text": "[ ] Taxi\nEnd"
+    },
+    {
+      "name": "ids are read lowercase",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "link",
+          "ref": "L1"
+        },
+        {
+          "id": "b2",
+          "kind": "text",
+          "text": ""
+        }
+      ],
+      "draw": [
+        {
+          "kind": "link",
+          "id": "l1",
+          "block": "b1",
+          "placed": true
+        },
+        {
+          "kind": "text",
+          "block": "b2",
+          "text": ""
+        },
+        {
+          "kind": "subtask",
+          "id": "s2",
+          "placed": false
+        },
+        {
+          "kind": "subtask",
+          "id": "s3",
+          "placed": false
+        },
+        {
+          "kind": "subtask",
+          "id": "s1",
+          "placed": false
+        },
+        {
+          "kind": "file",
+          "id": "f1",
+          "placed": false
+        },
+        {
+          "kind": "file",
+          "id": "f2",
+          "placed": false
+        },
+        {
+          "kind": "end"
+        }
+      ],
+      "plain_text": "https://example.com/hotel"
+    },
+    {
+      "name": "two text blocks side by side (concurrent edits can make them) each draw",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "One"
+        },
+        {
+          "id": "b2",
+          "kind": "text",
+          "text": "Two"
+        }
+      ],
+      "draw": [
+        {
+          "kind": "text",
+          "block": "b1",
+          "text": "One"
+        },
+        {
+          "kind": "text",
+          "block": "b2",
+          "text": "Two"
+        },
+        {
+          "kind": "subtask",
+          "id": "s2",
+          "placed": false
+        },
+        {
+          "kind": "subtask",
+          "id": "s3",
+          "placed": false
+        },
+        {
+          "kind": "subtask",
+          "id": "s1",
+          "placed": false
+        },
+        {
+          "kind": "file",
+          "id": "f1",
+          "placed": false
+        },
+        {
+          "kind": "file",
+          "id": "f2",
+          "placed": false
+        },
+        {
+          "kind": "link",
+          "id": "l1",
+          "placed": false
+        },
+        {
+          "kind": "end"
+        }
+      ],
+      "plain_text": "One\nTwo"
+    },
+    {
+      "name": "styles, marks and a divider",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Tiles",
+          "style": "heading"
+        },
+        {
+          "id": "b2",
+          "kind": "text",
+          "text": "Matte if the price is close",
+          "marks": [
+            {
+              "name": "bold",
+              "start": 0,
+              "end": 5
+            }
+          ]
+        },
+        {
+          "id": "b3",
+          "kind": "text",
+          "text": "Research\nSamples",
+          "style": "bullet"
+        },
+        {
+          "id": "b4",
+          "kind": "text",
+          "text": "Measure\nOrder",
+          "style": "number"
+        },
+        {
+          "id": "b5",
+          "kind": "divider"
+        },
+        {
+          "id": "b6",
+          "kind": "text",
+          "text": "Anna said so",
+          "style": "quote"
+        },
+        {
+          "id": "b7",
+          "kind": "text",
+          "text": "Small print",
+          "style": "subheading"
+        }
+      ],
+      "draw": [
+        {
+          "kind": "text",
+          "block": "b1",
+          "text": "Tiles",
+          "style": "heading"
+        },
+        {
+          "kind": "text",
+          "block": "b2",
+          "text": "Matte if the price is close",
+          "marks": [
+            {
+              "name": "bold",
+              "start": 0,
+              "end": 5
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "block": "b3",
+          "text": "Research\nSamples",
+          "style": "bullet"
+        },
+        {
+          "kind": "text",
+          "block": "b4",
+          "text": "Measure\nOrder",
+          "style": "number"
+        },
+        {
+          "kind": "divider",
+          "block": "b5"
+        },
+        {
+          "kind": "text",
+          "block": "b6",
+          "text": "Anna said so",
+          "style": "quote"
+        },
+        {
+          "kind": "text",
+          "block": "b7",
+          "text": "Small print",
+          "style": "subheading"
+        },
+        {
+          "kind": "subtask",
+          "id": "s2",
+          "placed": false
+        },
+        {
+          "kind": "subtask",
+          "id": "s3",
+          "placed": false
+        },
+        {
+          "kind": "subtask",
+          "id": "s1",
+          "placed": false
+        },
+        {
+          "kind": "file",
+          "id": "f1",
+          "placed": false
+        },
+        {
+          "kind": "file",
+          "id": "f2",
+          "placed": false
+        },
+        {
+          "kind": "link",
+          "id": "l1",
+          "placed": false
+        },
+        {
+          "kind": "end"
+        }
+      ],
+      "plain_text": "# Tiles\nMatte if the price is close\n- Research\n- Samples\n1. Measure\n2. Order\n---\n> Anna said so\n## Small print"
+    },
+    {
+      "name": "a divider last: the end follows it",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Above"
+        },
+        {
+          "id": "b2",
+          "kind": "divider"
+        }
+      ],
+      "draw": [
+        {
+          "kind": "text",
+          "block": "b1",
+          "text": "Above"
+        },
+        {
+          "kind": "divider",
+          "block": "b2"
+        },
+        {
+          "kind": "subtask",
+          "id": "s2",
+          "placed": false
+        },
+        {
+          "kind": "subtask",
+          "id": "s3",
+          "placed": false
+        },
+        {
+          "kind": "subtask",
+          "id": "s1",
+          "placed": false
+        },
+        {
+          "kind": "file",
+          "id": "f1",
+          "placed": false
+        },
+        {
+          "kind": "file",
+          "id": "f2",
+          "placed": false
+        },
+        {
+          "kind": "link",
+          "id": "l1",
+          "placed": false
+        },
+        {
+          "kind": "end"
+        }
+      ],
+      "plain_text": "Above\n---"
+    },
+    {
+      "name": "ending with writing, every child placed: no end",
+      "children": {
+        "subtasks": [],
+        "files": [],
+        "links": []
+      },
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Hello"
+        }
+      ],
+      "draw": [
+        {
+          "kind": "text",
+          "block": "b1",
+          "text": "Hello"
+        }
+      ],
+      "plain_text": "Hello"
+    }
+  ],
+  "edits_description": "Edits, applied in order; `result` is the blocks after. set_text: the block's text (as the smallest Automerge text edits). insert: a block after `after` (null: at the start; a block that isn't there: at the end). append: blocks at the end. split: the block's text becomes `before`, then `insert` goes after it, then a new text block `after_id` holding `after`. remove: the block goes; then the run of text blocks side by side where it was (if more than one) joins into the first of them: the texts that aren't empty, with newlines between, and the first one's style; the others go. move: the block goes after `after` (null: the start). set_ref: the block points at another row. An op naming a block that isn't there does nothing (insert after one that isn't there appends). set_style: the text block's style (null: a paragraph; a block that isn't text: nothing). mark: marks characters start..<end of a text block's text with `name` (on true) or clears it (on false); marks don't grow when someone types at their end. A remove that joins two text blocks keeps the first one's style. An inserted divider is {id, kind: divider}.",
+  "edits": [
+    {
+      "name": "set a text block's text",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Hello"
+        }
+      ],
+      "ops": [
+        {
+          "op": "set_text",
+          "block": "b1",
+          "text": "Hello there"
+        }
+      ],
+      "result": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Hello there"
+        }
+      ]
+    },
+    {
+      "name": "insert at the start, and after a block",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "A"
+        }
+      ],
+      "ops": [
+        {
+          "op": "insert",
+          "after": null,
+          "block": {
+            "id": "b0",
+            "kind": "subtask",
+            "ref": "s1"
+          }
+        },
+        {
+          "op": "insert",
+          "after": "b1",
+          "block": {
+            "id": "b2",
+            "kind": "file",
+            "ref": "f1"
+          }
+        }
+      ],
+      "result": [
+        {
+          "id": "b0",
+          "kind": "subtask",
+          "ref": "s1"
+        },
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "A"
+        },
+        {
+          "id": "b2",
+          "kind": "file",
+          "ref": "f1"
+        }
+      ]
+    },
+    {
+      "name": "append to the end (writing at the end places what was drawn above it first)",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "note",
+          "ref": "n1"
+        }
+      ],
+      "ops": [
+        {
+          "op": "append",
+          "blocks": [
+            {
+              "id": "b2",
+              "kind": "subtask",
+              "ref": "s2"
+            },
+            {
+              "id": "b3",
+              "kind": "text",
+              "text": "New words"
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "id": "b1",
+          "kind": "note",
+          "ref": "n1"
+        },
+        {
+          "id": "b2",
+          "kind": "subtask",
+          "ref": "s2"
+        },
+        {
+          "id": "b3",
+          "kind": "text",
+          "text": "New words"
+        }
+      ]
+    },
+    {
+      "name": "split: \"[ ] Taxi\" and Return in the middle of a text block",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Before\n[ ] Taxi\nAfter"
+        }
+      ],
+      "ops": [
+        {
+          "op": "split",
+          "block": "b1",
+          "before": "Before",
+          "insert": {
+            "id": "b2",
+            "kind": "subtask",
+            "ref": "s3"
+          },
+          "after": "After",
+          "after_id": "b3"
+        }
+      ],
+      "result": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Before"
+        },
+        {
+          "id": "b2",
+          "kind": "subtask",
+          "ref": "s3"
+        },
+        {
+          "id": "b3",
+          "kind": "text",
+          "text": "After"
+        }
+      ]
+    },
+    {
+      "name": "split at the end still leaves a text block after, to write in",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "[ ] Taxi"
+        }
+      ],
+      "ops": [
+        {
+          "op": "split",
+          "block": "b1",
+          "before": "",
+          "insert": {
+            "id": "b2",
+            "kind": "subtask",
+            "ref": "s3"
+          },
+          "after": "",
+          "after_id": "b3"
+        }
+      ],
+      "result": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": ""
+        },
+        {
+          "id": "b2",
+          "kind": "subtask",
+          "ref": "s3"
+        },
+        {
+          "id": "b3",
+          "kind": "text",
+          "text": ""
+        }
+      ]
+    },
+    {
+      "name": "remove a block between two text blocks: they join with a newline",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Top"
+        },
+        {
+          "id": "b2",
+          "kind": "link",
+          "ref": "l1"
+        },
+        {
+          "id": "b3",
+          "kind": "text",
+          "text": "Bottom"
+        }
+      ],
+      "ops": [
+        {
+          "op": "remove",
+          "block": "b2"
+        }
+      ],
+      "result": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Top\nBottom"
+        }
+      ]
+    },
+    {
+      "name": "remove a block next to an empty text block: no blank line",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Top"
+        },
+        {
+          "id": "b2",
+          "kind": "link",
+          "ref": "l1"
+        },
+        {
+          "id": "b3",
+          "kind": "text",
+          "text": ""
+        }
+      ],
+      "ops": [
+        {
+          "op": "remove",
+          "block": "b2"
+        }
+      ],
+      "result": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Top"
+        }
+      ]
+    },
+    {
+      "name": "remove a block after an empty text block: the next one's text stays, in the first",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": ""
+        },
+        {
+          "id": "b2",
+          "kind": "link",
+          "ref": "l1"
+        },
+        {
+          "id": "b3",
+          "kind": "text",
+          "text": "Bottom"
+        }
+      ],
+      "ops": [
+        {
+          "op": "remove",
+          "block": "b2"
+        }
+      ],
+      "result": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Bottom"
+        }
+      ]
+    },
+    {
+      "name": "remove a block with no text after it",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Top"
+        },
+        {
+          "id": "b2",
+          "kind": "file",
+          "ref": "f1"
+        },
+        {
+          "id": "b3",
+          "kind": "file",
+          "ref": "f2"
+        }
+      ],
+      "ops": [
+        {
+          "op": "remove",
+          "block": "b2"
+        }
+      ],
+      "result": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Top"
+        },
+        {
+          "id": "b3",
+          "kind": "file",
+          "ref": "f2"
+        }
+      ]
+    },
+    {
+      "name": "remove a text block",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Top"
+        },
+        {
+          "id": "b2",
+          "kind": "file",
+          "ref": "f1"
+        },
+        {
+          "id": "b3",
+          "kind": "text",
+          "text": "Gone"
+        }
+      ],
+      "ops": [
+        {
+          "op": "remove",
+          "block": "b3"
+        }
+      ],
+      "result": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Top"
+        },
+        {
+          "id": "b2",
+          "kind": "file",
+          "ref": "f1"
+        }
+      ]
+    },
+    {
+      "name": "move a block to after another, and to the start",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "A"
+        },
+        {
+          "id": "b2",
+          "kind": "subtask",
+          "ref": "s1"
+        },
+        {
+          "id": "b3",
+          "kind": "subtask",
+          "ref": "s2"
+        },
+        {
+          "id": "b4",
+          "kind": "text",
+          "text": "B"
+        }
+      ],
+      "ops": [
+        {
+          "op": "move",
+          "block": "b2",
+          "after": "b3"
+        },
+        {
+          "op": "move",
+          "block": "b4",
+          "after": null
+        }
+      ],
+      "result": [
+        {
+          "id": "b4",
+          "kind": "text",
+          "text": "B"
+        },
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "A"
+        },
+        {
+          "id": "b3",
+          "kind": "subtask",
+          "ref": "s2"
+        },
+        {
+          "id": "b2",
+          "kind": "subtask",
+          "ref": "s1"
+        }
+      ]
+    },
+    {
+      "name": "point a block at another row (copying a list gives the copies new ids)",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "subtask",
+          "ref": "s1"
+        }
+      ],
+      "ops": [
+        {
+          "op": "set_ref",
+          "block": "b1",
+          "ref": "s9"
+        }
+      ],
+      "result": [
+        {
+          "id": "b1",
+          "kind": "subtask",
+          "ref": "s9"
+        }
+      ]
+    },
+    {
+      "name": "an op on a block that isn't there does nothing",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "A"
+        }
+      ],
+      "ops": [
+        {
+          "op": "set_text",
+          "block": "nope",
+          "text": "x"
+        },
+        {
+          "op": "remove",
+          "block": "nope"
+        },
+        {
+          "op": "move",
+          "block": "nope",
+          "after": null
+        },
+        {
+          "op": "insert",
+          "after": "nope",
+          "block": {
+            "id": "b2",
+            "kind": "file",
+            "ref": "f1"
+          }
+        }
+      ],
+      "result": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "A"
+        },
+        {
+          "id": "b2",
+          "kind": "file",
+          "ref": "f1"
+        }
+      ]
+    },
+    {
+      "name": "set a style, and back to a paragraph",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Tiles"
+        },
+        {
+          "id": "b2",
+          "kind": "text",
+          "text": "One\nTwo"
+        }
+      ],
+      "ops": [
+        {
+          "op": "set_style",
+          "block": "b1",
+          "style": "heading"
+        },
+        {
+          "op": "set_style",
+          "block": "b2",
+          "style": "bullet"
+        },
+        {
+          "op": "set_style",
+          "block": "b2",
+          "style": null
+        }
+      ],
+      "result": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Tiles",
+          "style": "heading"
+        },
+        {
+          "id": "b2",
+          "kind": "text",
+          "text": "One\nTwo"
+        }
+      ]
+    },
+    {
+      "name": "mark and unmark",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Confirm by Friday"
+        }
+      ],
+      "ops": [
+        {
+          "op": "mark",
+          "block": "b1",
+          "name": "bold",
+          "start": 0,
+          "end": 7,
+          "on": true
+        },
+        {
+          "op": "mark",
+          "block": "b1",
+          "name": "italic",
+          "start": 11,
+          "end": 17,
+          "on": true
+        },
+        {
+          "op": "mark",
+          "block": "b1",
+          "name": "italic",
+          "start": 11,
+          "end": 17,
+          "on": false
+        }
+      ],
+      "result": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Confirm by Friday",
+          "marks": [
+            {
+              "name": "bold",
+              "start": 0,
+              "end": 7
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "underline (the format bar), beside bold, sorted by start then name",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Grout by Friday, not Monday"
+        }
+      ],
+      "ops": [
+        {
+          "op": "mark",
+          "block": "b1",
+          "name": "underline",
+          "start": 0,
+          "end": 15,
+          "on": true
+        },
+        {
+          "op": "mark",
+          "block": "b1",
+          "name": "bold",
+          "start": 0,
+          "end": 5,
+          "on": true
+        },
+        {
+          "op": "mark",
+          "block": "b1",
+          "name": "underline",
+          "start": 9,
+          "end": 15,
+          "on": false
+        }
+      ],
+      "result": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Grout by Friday, not Monday",
+          "marks": [
+            {
+              "name": "bold",
+              "start": 0,
+              "end": 5
+            },
+            {
+              "name": "underline",
+              "start": 0,
+              "end": 9
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "insert a divider; removing it joins the text, keeping the first block's style",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Plan",
+          "style": "heading"
+        },
+        {
+          "id": "b3",
+          "kind": "text",
+          "text": "Body"
+        }
+      ],
+      "ops": [
+        {
+          "op": "insert",
+          "after": "b1",
+          "block": {
+            "id": "b2",
+            "kind": "divider"
+          }
+        }
+      ],
+      "result": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Plan",
+          "style": "heading"
+        },
+        {
+          "id": "b2",
+          "kind": "divider"
+        },
+        {
+          "id": "b3",
+          "kind": "text",
+          "text": "Body"
+        }
+      ]
+    },
+    {
+      "name": "remove a divider between styled text",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "One",
+          "style": "bullet"
+        },
+        {
+          "id": "b2",
+          "kind": "divider"
+        },
+        {
+          "id": "b3",
+          "kind": "text",
+          "text": "Two"
+        }
+      ],
+      "ops": [
+        {
+          "op": "remove",
+          "block": "b2"
+        }
+      ],
+      "result": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "One\nTwo",
+          "style": "bullet"
+        }
+      ]
+    },
+    {
+      "name": "a subtask back to writing (Backspace at the start of its title): a text block in its place, then the subtask goes",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Before"
+        },
+        {
+          "id": "b2",
+          "kind": "subtask",
+          "ref": "s3"
+        },
+        {
+          "id": "b3",
+          "kind": "text",
+          "text": "After"
+        }
+      ],
+      "ops": [
+        {
+          "op": "insert",
+          "after": "b2",
+          "block": {
+            "id": "b4",
+            "kind": "text",
+            "text": "Taxi"
+          }
+        },
+        {
+          "op": "remove",
+          "block": "b2"
+        }
+      ],
+      "result": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Before\nTaxi\nAfter"
+        }
+      ]
+    },
+    {
+      "name": "insert or append a block whose id is already there: nothing changes (an op applied twice adds nothing)",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Hello"
+        },
+        {
+          "id": "d1",
+          "kind": "divider"
+        }
+      ],
+      "ops": [
+        {
+          "op": "insert",
+          "after": "b1",
+          "block": {
+            "id": "d1",
+            "kind": "divider"
+          }
+        },
+        {
+          "op": "append",
+          "blocks": [
+            {
+              "id": "b1",
+              "kind": "text",
+              "text": "Again"
+            },
+            {
+              "id": "b2",
+              "kind": "text",
+              "text": "New"
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Hello"
+        },
+        {
+          "id": "d1",
+          "kind": "divider"
+        },
+        {
+          "id": "b2",
+          "kind": "text",
+          "text": "New"
+        }
+      ]
+    },
+    {
+      "name": "typing where a mark starts or ends doesn't grow it",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "ab",
+          "marks": [
+            {
+              "name": "bold",
+              "start": 0,
+              "end": 2
+            }
+          ]
+        }
+      ],
+      "ops": [
+        {
+          "op": "set_text",
+          "block": "b1",
+          "text": "xab"
+        },
+        {
+          "op": "set_text",
+          "block": "b1",
+          "text": "xaby"
+        }
+      ],
+      "result": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "xaby",
+          "marks": [
+            {
+              "name": "bold",
+              "start": 1,
+              "end": 3
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "replaces_description": "Find and replace (`wx page replace`, the replace_in_page tool): `old` must be in the page's writing exactly once. The writing is the text blocks' text in order, a newline between blocks (subtasks, files and links don't count); matches are counted in characters and may overlap. Once, inside one block (it may span lines): `ops` (a set_text on that block, then for each mark that covered all of `old`, the same mark on all of `new` when it isn't empty), and `result`, the blocks after them. Otherwise nothing is written: `error` is not_found (count 0), several (count, more than 1), spans_blocks (the one match runs from one block into another; removing text blocks would join their neighbours) or empty (`old` is empty).",
+  "replaces": [
+    {
+      "name": "once in a paragraph: a set_text on that block, the other blocks as they were",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Pack socks and a hat"
+        },
+        {
+          "id": "c1",
+          "kind": "subtask",
+          "ref": "s1"
+        },
+        {
+          "id": "b2",
+          "kind": "text",
+          "text": "Book the hotel"
+        }
+      ],
+      "old": "socks",
+      "new": "warm socks",
+      "ops": [
+        {
+          "op": "set_text",
+          "block": "b1",
+          "text": "Pack warm socks and a hat"
+        }
+      ],
+      "result": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Pack warm socks and a hat"
+        },
+        {
+          "id": "c1",
+          "kind": "subtask",
+          "ref": "s1"
+        },
+        {
+          "id": "b2",
+          "kind": "text",
+          "text": "Book the hotel"
+        }
+      ]
+    },
+    {
+      "name": "in a heading: the style stays",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Trip to Rome",
+          "style": "heading"
+        },
+        {
+          "id": "b2",
+          "kind": "text",
+          "text": "Rome in May"
+        }
+      ],
+      "old": "Trip to Rome",
+      "new": "Trip to Paris",
+      "ops": [
+        {
+          "op": "set_text",
+          "block": "b1",
+          "text": "Trip to Paris"
+        }
+      ],
+      "result": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Trip to Paris",
+          "style": "heading"
+        },
+        {
+          "id": "b2",
+          "kind": "text",
+          "text": "Rome in May"
+        }
+      ]
+    },
+    {
+      "name": "over several lines of one block",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Line one\nLine two\nLine three",
+          "style": "bullet"
+        }
+      ],
+      "old": "one\nLine two",
+      "new": "1\nLine 2",
+      "ops": [
+        {
+          "op": "set_text",
+          "block": "b1",
+          "text": "Line 1\nLine 2\nLine three"
+        }
+      ],
+      "result": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Line 1\nLine 2\nLine three",
+          "style": "bullet"
+        }
+      ]
+    },
+    {
+      "name": "a marked word: the mark covers the new word, and a mark after it moves with its text",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Bring the red bag",
+          "marks": [
+            {
+              "name": "bold",
+              "start": 10,
+              "end": 13
+            },
+            {
+              "name": "italic",
+              "start": 14,
+              "end": 17
+            }
+          ]
+        }
+      ],
+      "old": "red",
+      "new": "blue",
+      "ops": [
+        {
+          "op": "set_text",
+          "block": "b1",
+          "text": "Bring the blue bag"
+        },
+        {
+          "op": "mark",
+          "block": "b1",
+          "name": "bold",
+          "start": 10,
+          "end": 14,
+          "on": true
+        }
+      ],
+      "result": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Bring the blue bag",
+          "marks": [
+            {
+              "name": "bold",
+              "start": 10,
+              "end": 14
+            },
+            {
+              "name": "italic",
+              "start": 15,
+              "end": 18
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inside a longer mark: the mark still covers all of it",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Bring the red bag",
+          "marks": [
+            {
+              "name": "bold",
+              "start": 6,
+              "end": 17
+            }
+          ]
+        }
+      ],
+      "old": "red",
+      "new": "blue",
+      "ops": [
+        {
+          "op": "set_text",
+          "block": "b1",
+          "text": "Bring the blue bag"
+        },
+        {
+          "op": "mark",
+          "block": "b1",
+          "name": "bold",
+          "start": 10,
+          "end": 14,
+          "on": true
+        }
+      ],
+      "result": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Bring the blue bag",
+          "marks": [
+            {
+              "name": "bold",
+              "start": 6,
+              "end": 18
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "an empty replacement deletes the words (and a mark only on them)",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Pack socks and a hat",
+          "marks": [
+            {
+              "name": "italic",
+              "start": 10,
+              "end": 20
+            }
+          ]
+        },
+        {
+          "id": "c1",
+          "kind": "subtask",
+          "ref": "s1"
+        }
+      ],
+      "old": " and a hat",
+      "new": "",
+      "ops": [
+        {
+          "op": "set_text",
+          "block": "b1",
+          "text": "Pack socks"
+        }
+      ],
+      "result": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Pack socks"
+        },
+        {
+          "id": "c1",
+          "kind": "subtask",
+          "ref": "s1"
+        }
+      ]
+    },
+    {
+      "name": "deleting all of a block's words leaves the block, empty",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Draft"
+        },
+        {
+          "id": "c1",
+          "kind": "subtask",
+          "ref": "s1"
+        }
+      ],
+      "old": "Draft",
+      "new": "",
+      "ops": [
+        {
+          "op": "set_text",
+          "block": "b1",
+          "text": ""
+        }
+      ],
+      "result": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": ""
+        },
+        {
+          "id": "c1",
+          "kind": "subtask",
+          "ref": "s1"
+        }
+      ]
+    },
+    {
+      "name": "not on the page: nothing to write",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Pack socks and a hat"
+        }
+      ],
+      "old": "gloves",
+      "new": "mittens",
+      "error": "not_found",
+      "count": 0
+    },
+    {
+      "name": "no page (no blocks): not found",
+      "blocks": [],
+      "old": "anything",
+      "new": "else",
+      "error": "not_found",
+      "count": 0
+    },
+    {
+      "name": "only words count, not what a subtask or link draws",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Pack"
+        },
+        {
+          "id": "c1",
+          "kind": "subtask",
+          "ref": "s1"
+        }
+      ],
+      "old": "Book flights",
+      "new": "Book trains",
+      "error": "not_found",
+      "count": 0
+    },
+    {
+      "name": "several times, in two blocks: refused, with the count",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "a cat and a cat"
+        },
+        {
+          "id": "c1",
+          "kind": "subtask",
+          "ref": "s1"
+        },
+        {
+          "id": "b2",
+          "kind": "text",
+          "text": "the cat"
+        }
+      ],
+      "old": "cat",
+      "new": "dog",
+      "error": "several",
+      "count": 3
+    },
+    {
+      "name": "matches that overlap count",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "aaa"
+        }
+      ],
+      "old": "aa",
+      "new": "b",
+      "error": "several",
+      "count": 2
+    },
+    {
+      "name": "from one block into the next: refused",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Trip",
+          "style": "heading"
+        },
+        {
+          "id": "b2",
+          "kind": "text",
+          "text": "Pack socks"
+        }
+      ],
+      "old": "Trip\nPack",
+      "new": "Trip\nBring",
+      "error": "spans_blocks",
+      "count": 1
+    },
+    {
+      "name": "across a subtask between two blocks of writing: refused",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Hello"
+        },
+        {
+          "id": "c1",
+          "kind": "subtask",
+          "ref": "s1"
+        },
+        {
+          "id": "b2",
+          "kind": "text",
+          "text": "World"
+        }
+      ],
+      "old": "Hello\nWorld",
+      "new": "Hi",
+      "error": "spans_blocks",
+      "count": 1
+    },
+    {
+      "name": "nothing to look for",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Pack"
+        }
+      ],
+      "old": "",
+      "new": "x",
+      "error": "empty",
+      "count": 0
+    }
+  ],
+  "merges_description": "Two copies of one page edited at once, then merged both ways: `a` ops on one copy, `b` ops on the other. Both copies then draw `result` (or, where Automerge picks which of two writes wins, one of `one_of`, the same on both). `then` ops, if any, are applied to the merged page after. A block is never copied: a move only sets its position, so a block two people move at once is in one place, and words typed into a moved block stay. A remove beats words typed into the removed block.",
+  "merges": [
+    {
+      "name": "both move the same block: it's in one place, once",
+      "blocks": [
+        {
+          "id": "c1",
+          "kind": "subtask",
+          "ref": "s1"
+        },
+        {
+          "id": "c2",
+          "kind": "subtask",
+          "ref": "s2"
+        },
+        {
+          "id": "c3",
+          "kind": "subtask",
+          "ref": "s3"
+        }
+      ],
+      "a": [
+        {
+          "op": "move",
+          "block": "c1",
+          "after": "c3"
+        }
+      ],
+      "b": [
+        {
+          "op": "move",
+          "block": "c1",
+          "after": "c2"
+        }
+      ],
+      "one_of": [
+        [
+          {
+            "id": "c2",
+            "kind": "subtask",
+            "ref": "s2"
+          },
+          {
+            "id": "c3",
+            "kind": "subtask",
+            "ref": "s3"
+          },
+          {
+            "id": "c1",
+            "kind": "subtask",
+            "ref": "s1"
+          }
+        ],
+        [
+          {
+            "id": "c2",
+            "kind": "subtask",
+            "ref": "s2"
+          },
+          {
+            "id": "c1",
+            "kind": "subtask",
+            "ref": "s1"
+          },
+          {
+            "id": "c3",
+            "kind": "subtask",
+            "ref": "s3"
+          }
+        ]
+      ]
+    },
+    {
+      "name": "one moves a block while the other types in it: the words stay, in the moved block",
+      "blocks": [
+        {
+          "id": "t1",
+          "kind": "text",
+          "text": "Plan"
+        },
+        {
+          "id": "c1",
+          "kind": "subtask",
+          "ref": "s1"
+        },
+        {
+          "id": "t2",
+          "kind": "text",
+          "text": "End"
+        }
+      ],
+      "a": [
+        {
+          "op": "move",
+          "block": "t2",
+          "after": null
+        }
+      ],
+      "b": [
+        {
+          "op": "set_text",
+          "block": "t2",
+          "text": "End of the trip"
+        }
+      ],
+      "result": [
+        {
+          "id": "t2",
+          "kind": "text",
+          "text": "End of the trip"
+        },
+        {
+          "id": "t1",
+          "kind": "text",
+          "text": "Plan"
+        },
+        {
+          "id": "c1",
+          "kind": "subtask",
+          "ref": "s1"
+        }
+      ]
+    },
+    {
+      "name": "one removes a block while the other types in it: it's gone",
+      "blocks": [
+        {
+          "id": "d1",
+          "kind": "divider"
+        },
+        {
+          "id": "t1",
+          "kind": "text",
+          "text": "Note"
+        },
+        {
+          "id": "c1",
+          "kind": "subtask",
+          "ref": "s1"
+        }
+      ],
+      "a": [
+        {
+          "op": "remove",
+          "block": "t1"
+        }
+      ],
+      "b": [
+        {
+          "op": "set_text",
+          "block": "t1",
+          "text": "Note more"
+        }
+      ],
+      "result": [
+        {
+          "id": "d1",
+          "kind": "divider"
+        },
+        {
+          "id": "c1",
+          "kind": "subtask",
+          "ref": "s1"
+        }
+      ]
+    },
+    {
+      "name": "both move different blocks: both moves stay",
+      "blocks": [
+        {
+          "id": "c1",
+          "kind": "subtask",
+          "ref": "s1"
+        },
+        {
+          "id": "c2",
+          "kind": "subtask",
+          "ref": "s2"
+        },
+        {
+          "id": "c3",
+          "kind": "subtask",
+          "ref": "s3"
+        },
+        {
+          "id": "c4",
+          "kind": "subtask",
+          "ref": "s4"
+        }
+      ],
+      "a": [
+        {
+          "op": "move",
+          "block": "c1",
+          "after": "c4"
+        }
+      ],
+      "b": [
+        {
+          "op": "move",
+          "block": "c3",
+          "after": null
+        }
+      ],
+      "result": [
+        {
+          "id": "c3",
+          "kind": "subtask",
+          "ref": "s3"
+        },
+        {
+          "id": "c2",
+          "kind": "subtask",
+          "ref": "s2"
+        },
+        {
+          "id": "c4",
+          "kind": "subtask",
+          "ref": "s4"
+        },
+        {
+          "id": "c1",
+          "kind": "subtask",
+          "ref": "s1"
+        }
+      ]
+    },
+    {
+      "name": "both insert after one block: both stay, by id; a block put between them later goes between",
+      "blocks": [
+        {
+          "id": "t1",
+          "kind": "text",
+          "text": "Top"
+        },
+        {
+          "id": "c1",
+          "kind": "subtask",
+          "ref": "s1"
+        }
+      ],
+      "a": [
+        {
+          "op": "insert",
+          "after": "t1",
+          "block": {
+            "id": "x2",
+            "kind": "divider"
+          }
+        }
+      ],
+      "b": [
+        {
+          "op": "insert",
+          "after": "t1",
+          "block": {
+            "id": "x1",
+            "kind": "divider"
+          }
+        }
+      ],
+      "then": [
+        {
+          "op": "insert",
+          "after": "x1",
+          "block": {
+            "id": "n1",
+            "kind": "divider"
+          }
+        }
+      ],
+      "result": [
+        {
+          "id": "t1",
+          "kind": "text",
+          "text": "Top"
+        },
+        {
+          "id": "x1",
+          "kind": "divider"
+        },
+        {
+          "id": "n1",
+          "kind": "divider"
+        },
+        {
+          "id": "x2",
+          "kind": "divider"
+        },
+        {
+          "id": "c1",
+          "kind": "subtask",
+          "ref": "s1"
+        }
+      ]
+    },
+    {
+      "name": "both type in one block: both words stay",
+      "blocks": [
+        {
+          "id": "t1",
+          "kind": "text",
+          "text": "Pack"
+        }
+      ],
+      "a": [
+        {
+          "op": "set_text",
+          "block": "t1",
+          "text": "Pack bags"
+        }
+      ],
+      "b": [
+        {
+          "op": "set_text",
+          "block": "t1",
+          "text": "Do: Pack"
+        }
+      ],
+      "result": [
+        {
+          "id": "t1",
+          "kind": "text",
+          "text": "Do: Pack bags"
+        }
+      ]
+    }
+  ],
+  "legacy": {
+    "description": "A page saved before `block_map`: a root `blocks` list holding t1 \"Hello\", t2 \"There\", a second t1 \"Copy\" (a move there copied it) and a subtask. It reads as `blocks` (the first t1 only); after `ops`, it reads as `result`, now a block map.",
+    "body_base64": "hW9Kg7JbaJIA6wIBEJ+3hb5bcNN9103BaAN8CqIBIjlT78ntwmR/uwDj9nAvki84cb2xEWgadXGfCFMOXfgGAQIDAhMCIwJAAlYCDAEEAhIREhMeFUchAiMVNAlCElYYVyuAAQJ/AH8Bfx9/AH8AfwcAAR4AAAEEAQMCBQUDCwUOAxQEFwMcAAIDAAAEBAAABAQAAAQDAAADAAF+AAICCQADfmwGAwEAA353DwMBAAN+bhgCAQADfwZibG9ja3MABH0CaWQEa2luZAR0ZXh0AAV9AmlkBGtpbmQEdGV4dAAFfQJpZARraW5kBHRleHQABH0CaWQEa2luZANyZWYfAAIBAgl+CGcHAX8CBwF/AgYBfwICAQEEAwUDBQMEA38CBAACAX8EBwF/BAcBfwQHAQUAfSZGAAUWfSZGAAUWfSZGAAQWfSZ2JnQxdGV4dEhlbGxvdDJ0ZXh0VGhlcmV0MXRleHRDb3B5YzFzdWJ0YXNrczEfAAA=",
+    "blocks": [
+      {
+        "id": "t1",
+        "kind": "text",
+        "text": "Hello"
+      },
+      {
+        "id": "t2",
+        "kind": "text",
+        "text": "There"
+      },
+      {
+        "id": "c1",
+        "kind": "subtask",
+        "ref": "s1"
+      }
+    ],
+    "ops": [
+      {
+        "op": "move",
+        "block": "c1",
+        "after": null
+      }
+    ],
+    "result": [
+      {
+        "id": "c1",
+        "kind": "subtask",
+        "ref": "s1"
+      },
+      {
+        "id": "t1",
+        "kind": "text",
+        "text": "Hello"
+      },
+      {
+        "id": "t2",
+        "kind": "text",
+        "text": "There"
+      }
+    ]
+  },
+  "writes_description": "Writing at the end of a page (`wx page write`, the write_page tool, add_item's text): Markdown, the way typing it would turn out. `written`: what the text becomes, line by line (CRLF or CR line ends are newlines): a \"[ ] title\" line (also \"[x] \", \"[] \", \"- [ ] \", \"* [ ] \", \"+ [ ] \") a subtask (no title: a blank line); \"---\", \"***\" or \"___\" (or longer) a divider; an address alone on its line a link (as typed: \"example.org\" is https://, an email address mailto:; \"<https://…>\" too); \"# \" a heading, \"## \" a subheading, \"### \" to \"###### \" a subheading too (pages have two levels), one line each; lines starting \"- \", \"* \" or \"+ \", \"1. \" or \"1) \" (any number) or \"> \" a bullet, number or quote list, side by side ones of the same kind one block (a blank line ends it); an indented \"- \", \"* \", \"+ \" or numbered item joins the list above, whatever its kind (pages don't nest), or starts one; other lines writing, side by side ones one block without blank lines at its edges. Spaces and tabs at the end of a line go (Markdown's two-space line break). In headings, list items and writing, inline Markdown becomes marks (`marks`, left out when none; characters counted in Unicode scalars, each line's moved by the lines before it and their newlines) with its markers taken out: **bold** or __bold__ bold, *italic* or _italic_ italic, ***both*** both, `code` code (nothing inside it is read; a run of n backticks closes with a run of n). A * or _ run opens when left-flanking and closes when right-flanking (CommonMark: next/previous character not a space, and if it's punctuation (Unicode P or S), the other side is a space, punctuation or the line's edge); _ also needs not to be inside a word (snake_case stays); a closer matches the nearest open run of the same character and length (1 to 3; longer runs stay), and runs opened after it stay as written. \\*, \\_ and \\` are the character itself. [text](url) has no mark (pages have none for links): it's \"text (url)\", or just the url when they're the same; <https://…> inside a line is the address. A web address (http:// or https://, at the start, after a space, \"(\", * or _) stays as written up to the next space (without * or _ at its end). A subtask's title has its inline Markdown's markers taken out the same way (titles have no marks). Lines from a ``` line to the next stay writing as they are, nothing read. `result`: the blocks after writing on `blocks`: the first writing goes into the last block when that's writing of the same kind (a paragraph after a paragraph, the same list; never a heading), after a newline, its marks put on after the text with mark ops (moved by the text before them and the newline; the block's own marks stay), and a blank last block takes any (with its style and marks); the rest are new blocks at the end. A page that doesn't end with writing gets `unplaced` (the rows no block places) placed first. New ids are w1, w2…: for each new block in order, its row's id, then its own. `rows`: the subtasks and links to make, with those ids.",
+  "writes": [
+    {
+      "name": "plain writing on an empty page is one block",
+      "blocks": [],
+      "text": "Bring:\nthe charger",
+      "written": [
+        {
+          "kind": "text",
+          "text": "Bring:\nthe charger",
+          "style": null
+        }
+      ],
+      "result": [
+        {
+          "id": "w1",
+          "kind": "text",
+          "text": "Bring:\nthe charger"
+        }
+      ],
+      "rows": []
+    },
+    {
+      "name": "subtasks, a heading and a list, in their places",
+      "blocks": [],
+      "text": "Plan\n\n## Steps\n[ ] Book flights\n[x] Pack\n- passport\n- charger\n\nThen lunch",
+      "written": [
+        {
+          "kind": "text",
+          "text": "Plan",
+          "style": null
+        },
+        {
+          "kind": "text",
+          "text": "Steps",
+          "style": "subheading"
+        },
+        {
+          "kind": "subtask",
+          "title": "Book flights",
+          "completed": false
+        },
+        {
+          "kind": "subtask",
+          "title": "Pack",
+          "completed": true
+        },
+        {
+          "kind": "text",
+          "text": "passport\ncharger",
+          "style": "bullet"
+        },
+        {
+          "kind": "text",
+          "text": "Then lunch",
+          "style": null
+        }
+      ],
+      "result": [
+        {
+          "id": "w1",
+          "kind": "text",
+          "text": "Plan"
+        },
+        {
+          "id": "w2",
+          "kind": "text",
+          "text": "Steps",
+          "style": "subheading"
+        },
+        {
+          "id": "w4",
+          "kind": "subtask",
+          "ref": "w3"
+        },
+        {
+          "id": "w6",
+          "kind": "subtask",
+          "ref": "w5"
+        },
+        {
+          "id": "w7",
+          "kind": "text",
+          "text": "passport\ncharger",
+          "style": "bullet"
+        },
+        {
+          "id": "w8",
+          "kind": "text",
+          "text": "Then lunch"
+        }
+      ],
+      "rows": [
+        {
+          "kind": "subtask",
+          "id": "w3",
+          "title": "Book flights",
+          "completed": false
+        },
+        {
+          "kind": "subtask",
+          "id": "w5",
+          "title": "Pack",
+          "completed": true
+        }
+      ]
+    },
+    {
+      "name": "numbered and quoted lines, a divider, and addresses on their own lines",
+      "blocks": [],
+      "text": "1. one\n2. two\n---\nhttps://example.com/a\nexample.org\nme@example.com\n> said\n> twice\nsee https://example.com/b",
+      "written": [
+        {
+          "kind": "text",
+          "text": "one\ntwo",
+          "style": "number"
+        },
+        {
+          "kind": "divider"
+        },
+        {
+          "kind": "link",
+          "url": "https://example.com/a"
+        },
+        {
+          "kind": "link",
+          "url": "https://example.org"
+        },
+        {
+          "kind": "link",
+          "url": "mailto:me@example.com"
+        },
+        {
+          "kind": "text",
+          "text": "said\ntwice",
+          "style": "quote"
+        },
+        {
+          "kind": "text",
+          "text": "see https://example.com/b",
+          "style": null
+        }
+      ],
+      "result": [
+        {
+          "id": "w1",
+          "kind": "text",
+          "text": "one\ntwo",
+          "style": "number"
+        },
+        {
+          "id": "w2",
+          "kind": "divider"
+        },
+        {
+          "id": "w4",
+          "kind": "link",
+          "ref": "w3"
+        },
+        {
+          "id": "w6",
+          "kind": "link",
+          "ref": "w5"
+        },
+        {
+          "id": "w8",
+          "kind": "link",
+          "ref": "w7"
+        },
+        {
+          "id": "w9",
+          "kind": "text",
+          "text": "said\ntwice",
+          "style": "quote"
+        },
+        {
+          "id": "w10",
+          "kind": "text",
+          "text": "see https://example.com/b"
+        }
+      ],
+      "rows": [
+        {
+          "kind": "link",
+          "id": "w3",
+          "url": "https://example.com/a"
+        },
+        {
+          "kind": "link",
+          "id": "w5",
+          "url": "https://example.org"
+        },
+        {
+          "kind": "link",
+          "id": "w7",
+          "url": "mailto:me@example.com"
+        }
+      ]
+    },
+    {
+      "name": "inside ``` fences, lines stay as written",
+      "blocks": [],
+      "text": "```\n# not a heading\n[ ] not a subtask\n```\n# A heading",
+      "written": [
+        {
+          "kind": "text",
+          "text": "```\n# not a heading\n[ ] not a subtask\n```",
+          "style": null
+        },
+        {
+          "kind": "text",
+          "text": "A heading",
+          "style": "heading"
+        }
+      ],
+      "result": [
+        {
+          "id": "w1",
+          "kind": "text",
+          "text": "```\n# not a heading\n[ ] not a subtask\n```"
+        },
+        {
+          "id": "w2",
+          "kind": "text",
+          "text": "A heading",
+          "style": "heading"
+        }
+      ],
+      "rows": []
+    },
+    {
+      "name": "- [ ] and [] make subtasks too; [ ] with no title is a blank line",
+      "blocks": [],
+      "text": "- [ ] a\n[] b\n[ ] \nend",
+      "written": [
+        {
+          "kind": "subtask",
+          "title": "a",
+          "completed": false
+        },
+        {
+          "kind": "subtask",
+          "title": "b",
+          "completed": false
+        },
+        {
+          "kind": "text",
+          "text": "end",
+          "style": null
+        }
+      ],
+      "result": [
+        {
+          "id": "w2",
+          "kind": "subtask",
+          "ref": "w1"
+        },
+        {
+          "id": "w4",
+          "kind": "subtask",
+          "ref": "w3"
+        },
+        {
+          "id": "w5",
+          "kind": "text",
+          "text": "end"
+        }
+      ],
+      "rows": [
+        {
+          "kind": "subtask",
+          "id": "w1",
+          "title": "a",
+          "completed": false
+        },
+        {
+          "kind": "subtask",
+          "id": "w3",
+          "title": "b",
+          "completed": false
+        }
+      ]
+    },
+    {
+      "name": "writing first goes into a page's last paragraph, after a newline",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Plan"
+        }
+      ],
+      "text": "Pack light\n[ ] Taxi",
+      "written": [
+        {
+          "kind": "text",
+          "text": "Pack light",
+          "style": null
+        },
+        {
+          "kind": "subtask",
+          "title": "Taxi",
+          "completed": false
+        }
+      ],
+      "result": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Plan\nPack light"
+        },
+        {
+          "id": "w2",
+          "kind": "subtask",
+          "ref": "w1"
+        }
+      ],
+      "rows": [
+        {
+          "kind": "subtask",
+          "id": "w1",
+          "title": "Taxi",
+          "completed": false
+        }
+      ]
+    },
+    {
+      "name": "after a heading, writing is a new paragraph",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Plan",
+          "style": "heading"
+        }
+      ],
+      "text": "Light bags",
+      "written": [
+        {
+          "kind": "text",
+          "text": "Light bags",
+          "style": null
+        }
+      ],
+      "result": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Plan",
+          "style": "heading"
+        },
+        {
+          "id": "w1",
+          "kind": "text",
+          "text": "Light bags"
+        }
+      ],
+      "rows": []
+    },
+    {
+      "name": "a list goes on in the list the page ends with",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "a",
+          "style": "bullet"
+        }
+      ],
+      "text": "- b\n* c\nDone",
+      "written": [
+        {
+          "kind": "text",
+          "text": "b\nc",
+          "style": "bullet"
+        },
+        {
+          "kind": "text",
+          "text": "Done",
+          "style": null
+        }
+      ],
+      "result": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "a\nb\nc",
+          "style": "bullet"
+        },
+        {
+          "id": "w1",
+          "kind": "text",
+          "text": "Done"
+        }
+      ],
+      "rows": []
+    },
+    {
+      "name": "a blank last block takes the first writing, and its style",
+      "blocks": [
+        {
+          "id": "b0",
+          "kind": "subtask",
+          "ref": "s1"
+        },
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": ""
+        }
+      ],
+      "text": "# Title\nmore",
+      "written": [
+        {
+          "kind": "text",
+          "text": "Title",
+          "style": "heading"
+        },
+        {
+          "kind": "text",
+          "text": "more",
+          "style": null
+        }
+      ],
+      "result": [
+        {
+          "id": "b0",
+          "kind": "subtask",
+          "ref": "s1"
+        },
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Title",
+          "style": "heading"
+        },
+        {
+          "id": "w1",
+          "kind": "text",
+          "text": "more"
+        }
+      ],
+      "rows": []
+    },
+    {
+      "name": "a page that ends with a subtask gets what no block places placed first",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Plan"
+        },
+        {
+          "id": "b2",
+          "kind": "subtask",
+          "ref": "s1"
+        }
+      ],
+      "unplaced": [
+        {
+          "kind": "subtask",
+          "id": "s3"
+        }
+      ],
+      "text": "Then lunch\n[ ] Hotel",
+      "written": [
+        {
+          "kind": "text",
+          "text": "Then lunch",
+          "style": null
+        },
+        {
+          "kind": "subtask",
+          "title": "Hotel",
+          "completed": false
+        }
+      ],
+      "result": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Plan"
+        },
+        {
+          "id": "b2",
+          "kind": "subtask",
+          "ref": "s1"
+        },
+        {
+          "id": "w1",
+          "kind": "subtask",
+          "ref": "s3"
+        },
+        {
+          "id": "w2",
+          "kind": "text",
+          "text": "Then lunch"
+        },
+        {
+          "id": "w4",
+          "kind": "subtask",
+          "ref": "w3"
+        }
+      ],
+      "rows": [
+        {
+          "kind": "subtask",
+          "id": "w3",
+          "title": "Hotel",
+          "completed": false
+        }
+      ]
+    },
+    {
+      "name": "blank writing writes nothing",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Plan"
+        }
+      ],
+      "text": "\n  \n",
+      "written": [],
+      "result": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Plan"
+        }
+      ],
+      "rows": []
+    },
+    {
+      "name": "bold, italic and code in writing become marks, the markers taken out",
+      "blocks": [],
+      "text": "Pack **light**, take *one* bag and `wx page write` it\nReally __do__ _it_",
+      "written": [
+        {
+          "kind": "text",
+          "text": "Pack light, take one bag and wx page write it\nReally do it",
+          "style": null,
+          "marks": [
+            {
+              "name": "bold",
+              "start": 5,
+              "end": 10
+            },
+            {
+              "name": "italic",
+              "start": 17,
+              "end": 20
+            },
+            {
+              "name": "code",
+              "start": 29,
+              "end": 42
+            },
+            {
+              "name": "bold",
+              "start": 53,
+              "end": 55
+            },
+            {
+              "name": "italic",
+              "start": 56,
+              "end": 58
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "id": "w1",
+          "kind": "text",
+          "text": "Pack light, take one bag and wx page write it\nReally do it",
+          "marks": [
+            {
+              "name": "bold",
+              "start": 5,
+              "end": 10
+            },
+            {
+              "name": "italic",
+              "start": 17,
+              "end": 20
+            },
+            {
+              "name": "code",
+              "start": 29,
+              "end": 42
+            },
+            {
+              "name": "bold",
+              "start": 53,
+              "end": 55
+            },
+            {
+              "name": "italic",
+              "start": 56,
+              "end": 58
+            }
+          ]
+        }
+      ],
+      "rows": []
+    },
+    {
+      "name": "what isn't emphasis stays as written: snake_case, 2 * 3, a lone *, nothing inside code, and \\* is a *",
+      "blocks": [],
+      "text": "snake_case_words and 2 * 3 = 6\na lone * here, a*b\n`**not bold**` and \\*literal\\*",
+      "written": [
+        {
+          "kind": "text",
+          "text": "snake_case_words and 2 * 3 = 6\na lone * here, a*b\n**not bold** and *literal*",
+          "style": null,
+          "marks": [
+            {
+              "name": "code",
+              "start": 50,
+              "end": 62
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "id": "w1",
+          "kind": "text",
+          "text": "snake_case_words and 2 * 3 = 6\na lone * here, a*b\n**not bold** and *literal*",
+          "marks": [
+            {
+              "name": "code",
+              "start": 50,
+              "end": 62
+            }
+          ]
+        }
+      ],
+      "rows": []
+    },
+    {
+      "name": "bold and italic at once, italic inside bold, and links: [text](url) is text (url), <url> the url",
+      "blocks": [],
+      "text": "***Both*** and **bold with *italic* inside**\nSee [the docs](https://example.com/docs) or <https://example.com/x> or [https://example.com](https://example.com)",
+      "written": [
+        {
+          "kind": "text",
+          "text": "Both and bold with italic inside\nSee the docs (https://example.com/docs) or https://example.com/x or https://example.com",
+          "style": null,
+          "marks": [
+            {
+              "name": "bold",
+              "start": 0,
+              "end": 4
+            },
+            {
+              "name": "italic",
+              "start": 0,
+              "end": 4
+            },
+            {
+              "name": "bold",
+              "start": 9,
+              "end": 32
+            },
+            {
+              "name": "italic",
+              "start": 19,
+              "end": 25
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "id": "w1",
+          "kind": "text",
+          "text": "Both and bold with italic inside\nSee the docs (https://example.com/docs) or https://example.com/x or https://example.com",
+          "marks": [
+            {
+              "name": "bold",
+              "start": 0,
+              "end": 4
+            },
+            {
+              "name": "italic",
+              "start": 0,
+              "end": 4
+            },
+            {
+              "name": "bold",
+              "start": 9,
+              "end": 32
+            },
+            {
+              "name": "italic",
+              "start": 19,
+              "end": 25
+            }
+          ]
+        }
+      ],
+      "rows": []
+    },
+    {
+      "name": "marks count Unicode scalars (as all marks do); a web address stays as it is, _ and all; an unclosed ** stays; a \"* \" item can be italic",
+      "blocks": [],
+      "text": "👍🏽 **ok** see https://example.com/_a_ and _x_\n**not closed\n* *item* one",
+      "written": [
+        {
+          "kind": "text",
+          "text": "👍🏽 ok see https://example.com/_a_ and x\n**not closed",
+          "style": null,
+          "marks": [
+            {
+              "name": "bold",
+              "start": 3,
+              "end": 5
+            },
+            {
+              "name": "italic",
+              "start": 38,
+              "end": 39
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "item one",
+          "style": "bullet",
+          "marks": [
+            {
+              "name": "italic",
+              "start": 0,
+              "end": 4
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "id": "w1",
+          "kind": "text",
+          "text": "👍🏽 ok see https://example.com/_a_ and x\n**not closed",
+          "marks": [
+            {
+              "name": "bold",
+              "start": 3,
+              "end": 5
+            },
+            {
+              "name": "italic",
+              "start": 38,
+              "end": 39
+            }
+          ]
+        },
+        {
+          "id": "w2",
+          "kind": "text",
+          "text": "item one",
+          "style": "bullet",
+          "marks": [
+            {
+              "name": "italic",
+              "start": 0,
+              "end": 4
+            }
+          ]
+        }
+      ],
+      "rows": []
+    },
+    {
+      "name": "deeper headings are subheadings; + bullets, 2) numbers, * [ ] and + [ ] subtasks (a title's Markdown markers taken out: titles have no marks); an indented item joins the list above",
+      "blocks": [],
+      "text": "### Details\n#### More\n+ one\n+ two\n  - under two\n2) first\n3) second\n* [ ] Call **Sam** about `wx`\n* [x] Done\n+ [ ] Also",
+      "written": [
+        {
+          "kind": "text",
+          "text": "Details",
+          "style": "subheading"
+        },
+        {
+          "kind": "text",
+          "text": "More",
+          "style": "subheading"
+        },
+        {
+          "kind": "text",
+          "text": "one\ntwo\nunder two",
+          "style": "bullet"
+        },
+        {
+          "kind": "text",
+          "text": "first\nsecond",
+          "style": "number"
+        },
+        {
+          "kind": "subtask",
+          "title": "Call Sam about wx",
+          "completed": false
+        },
+        {
+          "kind": "subtask",
+          "title": "Done",
+          "completed": true
+        },
+        {
+          "kind": "subtask",
+          "title": "Also",
+          "completed": false
+        }
+      ],
+      "result": [
+        {
+          "id": "w1",
+          "kind": "text",
+          "text": "Details",
+          "style": "subheading"
+        },
+        {
+          "id": "w2",
+          "kind": "text",
+          "text": "More",
+          "style": "subheading"
+        },
+        {
+          "id": "w3",
+          "kind": "text",
+          "text": "one\ntwo\nunder two",
+          "style": "bullet"
+        },
+        {
+          "id": "w4",
+          "kind": "text",
+          "text": "first\nsecond",
+          "style": "number"
+        },
+        {
+          "id": "w6",
+          "kind": "subtask",
+          "ref": "w5"
+        },
+        {
+          "id": "w8",
+          "kind": "subtask",
+          "ref": "w7"
+        },
+        {
+          "id": "w10",
+          "kind": "subtask",
+          "ref": "w9"
+        }
+      ],
+      "rows": [
+        {
+          "kind": "subtask",
+          "id": "w5",
+          "title": "Call Sam about wx",
+          "completed": false
+        },
+        {
+          "kind": "subtask",
+          "id": "w7",
+          "title": "Done",
+          "completed": true
+        },
+        {
+          "kind": "subtask",
+          "id": "w9",
+          "title": "Also",
+          "completed": false
+        }
+      ]
+    },
+    {
+      "name": "CRLF lines; trailing spaces (Markdown's line break) go; ***, ___ and ---- are dividers; <url> alone is a link",
+      "blocks": [],
+      "text": "Line one  \r\nLine two\r\n***\r\n___\r\n----\r\n- item  \r\n<https://example.com/a>",
+      "written": [
+        {
+          "kind": "text",
+          "text": "Line one\nLine two",
+          "style": null
+        },
+        {
+          "kind": "divider"
+        },
+        {
+          "kind": "divider"
+        },
+        {
+          "kind": "divider"
+        },
+        {
+          "kind": "text",
+          "text": "item",
+          "style": "bullet"
+        },
+        {
+          "kind": "link",
+          "url": "https://example.com/a"
+        }
+      ],
+      "result": [
+        {
+          "id": "w1",
+          "kind": "text",
+          "text": "Line one\nLine two"
+        },
+        {
+          "id": "w2",
+          "kind": "divider"
+        },
+        {
+          "id": "w3",
+          "kind": "divider"
+        },
+        {
+          "id": "w4",
+          "kind": "divider"
+        },
+        {
+          "id": "w5",
+          "kind": "text",
+          "text": "item",
+          "style": "bullet"
+        },
+        {
+          "id": "w7",
+          "kind": "link",
+          "ref": "w6"
+        }
+      ],
+      "rows": [
+        {
+          "kind": "link",
+          "id": "w6",
+          "url": "https://example.com/a"
+        }
+      ]
+    },
+    {
+      "name": "writing with marks into the page's last paragraph: its marks move after what's there, and the block's own marks stay",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Plan ahead",
+          "marks": [
+            {
+              "name": "bold",
+              "start": 5,
+              "end": 10
+            }
+          ]
+        }
+      ],
+      "text": "Pack *light*\n- **passport**",
+      "written": [
+        {
+          "kind": "text",
+          "text": "Pack light",
+          "style": null,
+          "marks": [
+            {
+              "name": "italic",
+              "start": 5,
+              "end": 10
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "passport",
+          "style": "bullet",
+          "marks": [
+            {
+              "name": "bold",
+              "start": 0,
+              "end": 8
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Plan ahead\nPack light",
+          "marks": [
+            {
+              "name": "bold",
+              "start": 5,
+              "end": 10
+            },
+            {
+              "name": "italic",
+              "start": 16,
+              "end": 21
+            }
+          ]
+        },
+        {
+          "id": "w1",
+          "kind": "text",
+          "text": "passport",
+          "style": "bullet",
+          "marks": [
+            {
+              "name": "bold",
+              "start": 0,
+              "end": 8
+            }
+          ]
+        }
+      ],
+      "rows": []
+    },
+    {
+      "name": "a blank last block takes writing with marks, and its style",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": ""
+        }
+      ],
+      "text": "## The **plan**",
+      "written": [
+        {
+          "kind": "text",
+          "text": "The plan",
+          "style": "subheading",
+          "marks": [
+            {
+              "name": "bold",
+              "start": 4,
+              "end": 8
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "The plan",
+          "style": "subheading",
+          "marks": [
+            {
+              "name": "bold",
+              "start": 4,
+              "end": 8
+            }
+          ]
+        }
+      ],
+      "rows": []
+    },
+    {
+      "name": "a plan in Markdown, as an agent writes it, becomes a page: headings, writing with marks, lists, subtasks, a quote, a link, code as written, a divider",
+      "blocks": [],
+      "text": "# Kitchen repaint plan\n\nWe'll paint the **kitchen** this weekend. Use `eggshell` finish, not *gloss*.\n\n## Shopping\n- 2 cans of paint\n- Painter's tape (**blue**)\n- Drop cloths\n\n### Steps\n1. Move the table out\n2. Tape the edges\n3. Paint two coats\n\n- [ ] Buy paint\n- [x] Pick the colour\n\n> Measure twice, paint once.\n\nhttps://example.com/colours\n\n```sh\nwx page write $TASK --text \"$(cat notes.md)\"\n```\n\n---\n\nQuestions for [Sam](https://example.com/sam)? Ask by **Friday**.\n",
+      "written": [
+        {
+          "kind": "text",
+          "text": "Kitchen repaint plan",
+          "style": "heading"
+        },
+        {
+          "kind": "text",
+          "text": "We'll paint the kitchen this weekend. Use eggshell finish, not gloss.",
+          "style": null,
+          "marks": [
+            {
+              "name": "bold",
+              "start": 16,
+              "end": 23
+            },
+            {
+              "name": "code",
+              "start": 42,
+              "end": 50
+            },
+            {
+              "name": "italic",
+              "start": 63,
+              "end": 68
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "Shopping",
+          "style": "subheading"
+        },
+        {
+          "kind": "text",
+          "text": "2 cans of paint\nPainter's tape (blue)\nDrop cloths",
+          "style": "bullet",
+          "marks": [
+            {
+              "name": "bold",
+              "start": 32,
+              "end": 36
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "Steps",
+          "style": "subheading"
+        },
+        {
+          "kind": "text",
+          "text": "Move the table out\nTape the edges\nPaint two coats",
+          "style": "number"
+        },
+        {
+          "kind": "subtask",
+          "title": "Buy paint",
+          "completed": false
+        },
+        {
+          "kind": "subtask",
+          "title": "Pick the colour",
+          "completed": true
+        },
+        {
+          "kind": "text",
+          "text": "Measure twice, paint once.",
+          "style": "quote"
+        },
+        {
+          "kind": "link",
+          "url": "https://example.com/colours"
+        },
+        {
+          "kind": "text",
+          "text": "```sh\nwx page write $TASK --text \"$(cat notes.md)\"\n```",
+          "style": null
+        },
+        {
+          "kind": "divider"
+        },
+        {
+          "kind": "text",
+          "text": "Questions for Sam (https://example.com/sam)? Ask by Friday.",
+          "style": null,
+          "marks": [
+            {
+              "name": "bold",
+              "start": 52,
+              "end": 58
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "id": "w1",
+          "kind": "text",
+          "text": "Kitchen repaint plan",
+          "style": "heading"
+        },
+        {
+          "id": "w2",
+          "kind": "text",
+          "text": "We'll paint the kitchen this weekend. Use eggshell finish, not gloss.",
+          "marks": [
+            {
+              "name": "bold",
+              "start": 16,
+              "end": 23
+            },
+            {
+              "name": "code",
+              "start": 42,
+              "end": 50
+            },
+            {
+              "name": "italic",
+              "start": 63,
+              "end": 68
+            }
+          ]
+        },
+        {
+          "id": "w3",
+          "kind": "text",
+          "text": "Shopping",
+          "style": "subheading"
+        },
+        {
+          "id": "w4",
+          "kind": "text",
+          "text": "2 cans of paint\nPainter's tape (blue)\nDrop cloths",
+          "style": "bullet",
+          "marks": [
+            {
+              "name": "bold",
+              "start": 32,
+              "end": 36
+            }
+          ]
+        },
+        {
+          "id": "w5",
+          "kind": "text",
+          "text": "Steps",
+          "style": "subheading"
+        },
+        {
+          "id": "w6",
+          "kind": "text",
+          "text": "Move the table out\nTape the edges\nPaint two coats",
+          "style": "number"
+        },
+        {
+          "id": "w8",
+          "kind": "subtask",
+          "ref": "w7"
+        },
+        {
+          "id": "w10",
+          "kind": "subtask",
+          "ref": "w9"
+        },
+        {
+          "id": "w11",
+          "kind": "text",
+          "text": "Measure twice, paint once.",
+          "style": "quote"
+        },
+        {
+          "id": "w13",
+          "kind": "link",
+          "ref": "w12"
+        },
+        {
+          "id": "w14",
+          "kind": "text",
+          "text": "```sh\nwx page write $TASK --text \"$(cat notes.md)\"\n```"
+        },
+        {
+          "id": "w15",
+          "kind": "divider"
+        },
+        {
+          "id": "w16",
+          "kind": "text",
+          "text": "Questions for Sam (https://example.com/sam)? Ask by Friday.",
+          "marks": [
+            {
+              "name": "bold",
+              "start": 52,
+              "end": 58
+            }
+          ]
+        }
+      ],
+      "rows": [
+        {
+          "kind": "subtask",
+          "id": "w7",
+          "title": "Buy paint",
+          "completed": false
+        },
+        {
+          "kind": "subtask",
+          "id": "w9",
+          "title": "Pick the colour",
+          "completed": true
+        },
+        {
+          "kind": "link",
+          "id": "w12",
+          "url": "https://example.com/colours"
+        }
+      ]
+    }
+  ],
+  "keys_description": "What the keys do on a page, the same on the Mac and the iPhone (WxCore's PageKeys; docs/architecture.md, \"Writing on the page\"). `page`: the page as lines, one per thing drawn, `<block> <mark> <text>`: the block (lines of one text block share it; a subtask's, link's or file's row is the block's, `row-<block>`), then ¶ (a paragraph), #, ##, -, 1., > (heading, subheading, bullet, number, quote), [ ] or [x] (a subtask: its title), --- (a divider), link or file. `|` is the caret; `{bold 4-6}` at the end a mark (Unicode scalars). `selected`: the block with a ring. `keys`: typed in order: a character, \"return\", \"backspace\", \"delete\" (forward) or \"paste:<text>\"; a key the page leaves to the text view types as anywhere. `after`: the lines then (blocks and rows compare by where they first appear, so new ones can have any name), `after_selected`, `links`: link rows made (block → address), `deleted`: rows taken off the page (by block). `plain`: the last key is the text view's own. `‖`: the end of a selection from `|` (before or after a divider's, link's or file's name: before or after it); Backspace or Delete on a selection with a block in it deletes it all at once, the rows of the blocks in it too.",
+  "keys": [
+    {
+      "name": "# makes a heading",
+      "page": [
+        "A ¶ |"
+      ],
+      "keys": [
+        "#",
+        " "
+      ],
+      "after": [
+        "A # |"
+      ]
+    },
+    {
+      "name": "## makes a subheading, the words after the caret stay",
+      "page": [
+        "A ¶ |Plans"
+      ],
+      "keys": [
+        "#",
+        "#",
+        " "
+      ],
+      "after": [
+        "A ## |Plans"
+      ]
+    },
+    {
+      "name": "- makes a bullet, its own block",
+      "page": [
+        "A ¶ Intro",
+        "A ¶ |"
+      ],
+      "keys": [
+        "-",
+        " "
+      ],
+      "after": [
+        "A ¶ Intro",
+        "B - |"
+      ]
+    },
+    {
+      "name": "* makes a bullet",
+      "page": [
+        "A ¶ |"
+      ],
+      "keys": [
+        "*",
+        " "
+      ],
+      "after": [
+        "A - |"
+      ]
+    },
+    {
+      "name": "1. makes a numbered item",
+      "page": [
+        "A ¶ |"
+      ],
+      "keys": [
+        "1",
+        ".",
+        " "
+      ],
+      "after": [
+        "A 1. |"
+      ]
+    },
+    {
+      "name": "> makes a quote",
+      "page": [
+        "A ¶ |"
+      ],
+      "keys": [
+        ">",
+        " "
+      ],
+      "after": [
+        "A > |"
+      ]
+    },
+    {
+      "name": "a style is the line's: the lines below stay their own block",
+      "page": [
+        "A ¶ |One",
+        "A ¶ Two"
+      ],
+      "keys": [
+        "#",
+        " "
+      ],
+      "after": [
+        "A # |One",
+        "B ¶ Two"
+      ]
+    },
+    {
+      "name": "a style in a list line changes it",
+      "page": [
+        "A - |"
+      ],
+      "keys": [
+        "1",
+        ".",
+        " "
+      ],
+      "after": [
+        "A 1. |"
+      ]
+    },
+    {
+      "name": "not in the middle of a line",
+      "page": [
+        "A ¶ Say |"
+      ],
+      "keys": [
+        "#",
+        " "
+      ],
+      "after": [
+        "A ¶ Say # |"
+      ],
+      "plain": true
+    },
+    {
+      "name": "not in a heading",
+      "page": [
+        "A # |"
+      ],
+      "keys": [
+        "-",
+        " "
+      ],
+      "after": [
+        "A # - |"
+      ],
+      "plain": true
+    },
+    {
+      "name": "[] makes a subtask at once",
+      "page": [
+        "A ¶ Intro",
+        "A ¶ |"
+      ],
+      "keys": [
+        "[",
+        "]",
+        " "
+      ],
+      "after": [
+        "A ¶ Intro",
+        "S [ ] |"
+      ]
+    },
+    {
+      "name": "[ ] makes a subtask of the words after it",
+      "page": [
+        "A ¶ |Buy milk"
+      ],
+      "keys": [
+        "[",
+        " ",
+        "]",
+        " "
+      ],
+      "after": [
+        "S [ ] |Buy milk"
+      ]
+    },
+    {
+      "name": "- [ ] makes a subtask (the bullet first)",
+      "page": [
+        "A ¶ |"
+      ],
+      "keys": [
+        "-",
+        " ",
+        "[",
+        " ",
+        "]",
+        " "
+      ],
+      "after": [
+        "S [ ] |"
+      ]
+    },
+    {
+      "name": "-[] makes a subtask",
+      "page": [
+        "A ¶ |"
+      ],
+      "keys": [
+        "-",
+        "[",
+        "]",
+        " "
+      ],
+      "after": [
+        "S [ ] |"
+      ]
+    },
+    {
+      "name": "[x] makes a completed subtask",
+      "page": [
+        "A ¶ |"
+      ],
+      "keys": [
+        "[",
+        "x",
+        "]",
+        " "
+      ],
+      "after": [
+        "S [x] |"
+      ]
+    },
+    {
+      "name": "[x] at the start of a subtask's title ticks it",
+      "page": [
+        "S [ ] |"
+      ],
+      "keys": [
+        "[",
+        "x",
+        "]",
+        " "
+      ],
+      "after": [
+        "S [x] |"
+      ]
+    },
+    {
+      "name": "a subtask between lines of writing splits the block",
+      "page": [
+        "A ¶ One",
+        "A ¶ |Two",
+        "A ¶ Three"
+      ],
+      "keys": [
+        "[",
+        "]",
+        " "
+      ],
+      "after": [
+        "A ¶ One",
+        "S [ ] |Two",
+        "B ¶ Three"
+      ]
+    },
+    {
+      "name": "--- is a divider as the third - is typed",
+      "page": [
+        "A ¶ Intro",
+        "A ¶ |"
+      ],
+      "keys": [
+        "-",
+        "-",
+        "-"
+      ],
+      "after": [
+        "A ¶ Intro",
+        "D ---",
+        "B ¶ |"
+      ]
+    },
+    {
+      "name": "--- in a list line is a divider",
+      "page": [
+        "A - One",
+        "A - |"
+      ],
+      "keys": [
+        "-",
+        "-",
+        "-"
+      ],
+      "after": [
+        "A - One",
+        "D ---",
+        "B ¶ |"
+      ]
+    },
+    {
+      "name": "--- before writing on the line isn't",
+      "page": [
+        "A ¶ |x"
+      ],
+      "keys": [
+        "-",
+        "-",
+        "-"
+      ],
+      "after": [
+        "A ¶ ---|x"
+      ],
+      "plain": true
+    },
+    {
+      "name": "--- with writing below in its block: the caret goes there",
+      "page": [
+        "A ¶ |",
+        "A ¶ After"
+      ],
+      "keys": [
+        "-",
+        "-",
+        "-"
+      ],
+      "after": [
+        "D ---",
+        "A ¶ |After"
+      ]
+    },
+    {
+      "name": "an address alone is a link on Return",
+      "page": [
+        "A ¶ example.com|"
+      ],
+      "keys": [
+        "return"
+      ],
+      "after": [
+        "L link",
+        "B ¶ |"
+      ],
+      "links": {
+        "L": "https://example.com"
+      }
+    },
+    {
+      "name": "an email address is a link on Return",
+      "page": [
+        "A ¶ Intro",
+        "A ¶ sam@example.com|"
+      ],
+      "keys": [
+        "return"
+      ],
+      "after": [
+        "A ¶ Intro",
+        "L link",
+        "B ¶ |"
+      ],
+      "links": {
+        "L": "mailto:sam@example.com"
+      }
+    },
+    {
+      "name": "an address pasted on an empty line is a link",
+      "page": [
+        "A ¶ Intro",
+        "A ¶ |"
+      ],
+      "keys": [
+        "paste:https://example.com/a"
+      ],
+      "after": [
+        "A ¶ Intro",
+        "L link",
+        "B ¶ |"
+      ],
+      "links": {
+        "L": "https://example.com/a"
+      }
+    },
+    {
+      "name": "an address pasted among words is writing",
+      "page": [
+        "A ¶ See |"
+      ],
+      "keys": [
+        "paste:https://example.com/a"
+      ],
+      "after": [
+        "A ¶ See https://example.com/a|"
+      ],
+      "plain": true
+    },
+    {
+      "name": "Backspace after - gives the text back",
+      "page": [
+        "A ¶ |"
+      ],
+      "keys": [
+        "-",
+        " ",
+        "backspace"
+      ],
+      "after": [
+        "A ¶ - |"
+      ]
+    },
+    {
+      "name": "Backspace after # gives the text back",
+      "page": [
+        "A ¶ Intro",
+        "A ¶ |"
+      ],
+      "keys": [
+        "#",
+        " ",
+        "backspace"
+      ],
+      "after": [
+        "A ¶ Intro",
+        "A ¶ # |"
+      ]
+    },
+    {
+      "name": "Backspace after [] gives the text back",
+      "page": [
+        "A ¶ Intro",
+        "A ¶ |"
+      ],
+      "keys": [
+        "[",
+        "]",
+        " ",
+        "backspace"
+      ],
+      "after": [
+        "A ¶ Intro",
+        "A ¶ [] |"
+      ]
+    },
+    {
+      "name": "Backspace after --- gives the text back",
+      "page": [
+        "A ¶ |"
+      ],
+      "keys": [
+        "-",
+        "-",
+        "-",
+        "backspace"
+      ],
+      "after": [
+        "A ¶ ---|"
+      ]
+    },
+    {
+      "name": "Backspace after **bold** gives the text back",
+      "page": [
+        "A ¶ Say |"
+      ],
+      "keys": [
+        "*",
+        "*",
+        "s",
+        "o",
+        "*",
+        "*",
+        "backspace"
+      ],
+      "after": [
+        "A ¶ Say **so**|"
+      ]
+    },
+    {
+      "name": "Backspace after an address's Return gives the address back",
+      "page": [
+        "A ¶ example.com|"
+      ],
+      "keys": [
+        "return",
+        "backspace"
+      ],
+      "after": [
+        "A ¶ example.com|"
+      ]
+    },
+    {
+      "name": "Backspace after [ ] title's Return gives the line back",
+      "page": [
+        "A ¶ [ ] Pack|"
+      ],
+      "keys": [
+        "return",
+        "backspace"
+      ],
+      "after": [
+        "A ¶ [ ] Pack|"
+      ]
+    },
+    {
+      "name": "Backspace after a pasted address gives the address back",
+      "page": [
+        "A ¶ |"
+      ],
+      "keys": [
+        "paste:https://example.com/a",
+        "backspace"
+      ],
+      "after": [
+        "A ¶ https://example.com/a|"
+      ]
+    },
+    {
+      "name": "another key first keeps the shortcut",
+      "page": [
+        "A ¶ |"
+      ],
+      "keys": [
+        "-",
+        " ",
+        "x",
+        "backspace"
+      ],
+      "after": [
+        "A - |"
+      ],
+      "plain": true
+    },
+    {
+      "name": "Return in a paragraph splits it, one block",
+      "page": [
+        "A ¶ One|Two"
+      ],
+      "keys": [
+        "return"
+      ],
+      "after": [
+        "A ¶ One",
+        "A ¶ |Two"
+      ],
+      "plain": true
+    },
+    {
+      "name": "Return in a heading: the words after it are a paragraph",
+      "page": [
+        "A # Big |plans"
+      ],
+      "keys": [
+        "return"
+      ],
+      "after": [
+        "A # Big ",
+        "B ¶ |plans"
+      ]
+    },
+    {
+      "name": "Return at the end of a heading: a paragraph",
+      "page": [
+        "A # Plans|"
+      ],
+      "keys": [
+        "return"
+      ],
+      "after": [
+        "A # Plans",
+        "B ¶ |"
+      ]
+    },
+    {
+      "name": "Return at the start of a heading: a paragraph before it",
+      "page": [
+        "A # |Plans"
+      ],
+      "keys": [
+        "return"
+      ],
+      "after": [
+        "B ¶ ",
+        "A # |Plans"
+      ]
+    },
+    {
+      "name": "Return in a list item with words: the next item",
+      "page": [
+        "A - One|"
+      ],
+      "keys": [
+        "return"
+      ],
+      "after": [
+        "A - One",
+        "A - |"
+      ],
+      "plain": true
+    },
+    {
+      "name": "Return on an empty item in the middle: it leaves the list",
+      "page": [
+        "A - One",
+        "A - |",
+        "A - Three"
+      ],
+      "keys": [
+        "return"
+      ],
+      "after": [
+        "A - One",
+        "B ¶ |",
+        "C - Three"
+      ]
+    },
+    {
+      "name": "Return on an empty last item ends the list",
+      "page": [
+        "A - One",
+        "A - |"
+      ],
+      "keys": [
+        "return"
+      ],
+      "after": [
+        "A - One",
+        "B ¶ |"
+      ]
+    },
+    {
+      "name": "Return on an empty numbered item in the middle",
+      "page": [
+        "A 1. One",
+        "A 1. |",
+        "A 1. Three"
+      ],
+      "keys": [
+        "return"
+      ],
+      "after": [
+        "A 1. One",
+        "B ¶ |",
+        "C 1. Three"
+      ]
+    },
+    {
+      "name": "Return on an empty quote line",
+      "page": [
+        "A > One",
+        "A > |",
+        "A > Three"
+      ],
+      "keys": [
+        "return"
+      ],
+      "after": [
+        "A > One",
+        "B ¶ |",
+        "C > Three"
+      ]
+    },
+    {
+      "name": "Return on an empty only item: a paragraph",
+      "page": [
+        "A - |"
+      ],
+      "keys": [
+        "return"
+      ],
+      "after": [
+        "A ¶ |"
+      ]
+    },
+    {
+      "name": "Return at the end of a subtask: an empty one below",
+      "page": [
+        "S [ ] Pack|"
+      ],
+      "keys": [
+        "return"
+      ],
+      "after": [
+        "S [ ] Pack",
+        "T [ ] |"
+      ]
+    },
+    {
+      "name": "Return in a subtask's title: the rest is the next subtask",
+      "page": [
+        "S [ ] Book |hotel"
+      ],
+      "keys": [
+        "return"
+      ],
+      "after": [
+        "S [ ] Book ",
+        "T [ ] |hotel"
+      ]
+    },
+    {
+      "name": "Return at the start of a subtask's title: an empty one before it",
+      "page": [
+        "S [ ] |Pack"
+      ],
+      "keys": [
+        "return"
+      ],
+      "after": [
+        "T [ ] ",
+        "S [ ] |Pack"
+      ]
+    },
+    {
+      "name": "Return on an empty subtask: a line of writing",
+      "page": [
+        "S [ ] Pack",
+        "T [ ] |"
+      ],
+      "keys": [
+        "return"
+      ],
+      "after": [
+        "S [ ] Pack",
+        "B ¶ |"
+      ],
+      "deleted": [
+        "T"
+      ]
+    },
+    {
+      "name": "Return at the end of [ ] title: a subtask, and the next",
+      "page": [
+        "A ¶ Intro",
+        "A ¶ [ ] Pack|"
+      ],
+      "keys": [
+        "return"
+      ],
+      "after": [
+        "A ¶ Intro",
+        "S [ ] Pack",
+        "T [ ] |"
+      ]
+    },
+    {
+      "name": "Return at the end of [x] title: a done subtask",
+      "page": [
+        "A ¶ [x] Pack|"
+      ],
+      "keys": [
+        "return"
+      ],
+      "after": [
+        "S [x] Pack",
+        "T [ ] |"
+      ]
+    },
+    {
+      "name": "Return at the end of [ ] alone: the line is left empty",
+      "page": [
+        "A ¶ [ ] |"
+      ],
+      "keys": [
+        "return"
+      ],
+      "after": [
+        "A ¶ |"
+      ]
+    },
+    {
+      "name": "Backspace with a block selected deletes it, the writing joins",
+      "page": [
+        "A ¶ Intro",
+        "L link",
+        "B ¶ |After"
+      ],
+      "keys": [
+        "backspace"
+      ],
+      "after": [
+        "A ¶ Intro",
+        "A ¶ |After"
+      ],
+      "selected": "L",
+      "deleted": [
+        "L"
+      ]
+    },
+    {
+      "name": "Backspace at the start of a bullet: a paragraph in place",
+      "page": [
+        "A - One",
+        "A - |Two",
+        "A - Three"
+      ],
+      "keys": [
+        "backspace"
+      ],
+      "after": [
+        "A - One",
+        "B ¶ |Two",
+        "C - Three"
+      ]
+    },
+    {
+      "name": "then Backspace again joins it to the item above",
+      "page": [
+        "A - One",
+        "A - |Two",
+        "A - Three"
+      ],
+      "keys": [
+        "backspace",
+        "backspace"
+      ],
+      "after": [
+        "A - One|Two",
+        "C - Three"
+      ]
+    },
+    {
+      "name": "Backspace at the start of a numbered item",
+      "page": [
+        "A 1. |One"
+      ],
+      "keys": [
+        "backspace"
+      ],
+      "after": [
+        "A ¶ |One"
+      ]
+    },
+    {
+      "name": "Backspace at the start of a heading: a paragraph",
+      "page": [
+        "A ¶ Intro",
+        "B # |Plans"
+      ],
+      "keys": [
+        "backspace"
+      ],
+      "after": [
+        "A ¶ Intro",
+        "B ¶ |Plans"
+      ]
+    },
+    {
+      "name": "Backspace at the start of a quote line: a paragraph",
+      "page": [
+        "A > One",
+        "A > |Two"
+      ],
+      "keys": [
+        "backspace"
+      ],
+      "after": [
+        "A > One",
+        "B ¶ |Two"
+      ]
+    },
+    {
+      "name": "Backspace at the start of a subtask: a line of writing, its row goes",
+      "page": [
+        "A ¶ Intro",
+        "S [ ] |Pack",
+        "B ¶ After"
+      ],
+      "keys": [
+        "backspace"
+      ],
+      "after": [
+        "A ¶ Intro",
+        "A ¶ |Pack",
+        "A ¶ After"
+      ],
+      "deleted": [
+        "S"
+      ]
+    },
+    {
+      "name": "Backspace after a link selects it",
+      "page": [
+        "A ¶ Intro",
+        "L link",
+        "B ¶ |After"
+      ],
+      "keys": [
+        "backspace"
+      ],
+      "after": [
+        "A ¶ Intro",
+        "L link",
+        "B ¶ |After"
+      ],
+      "after_selected": "L"
+    },
+    {
+      "name": "Backspace after a divider selects it",
+      "page": [
+        "D ---",
+        "B ¶ |"
+      ],
+      "keys": [
+        "backspace"
+      ],
+      "after": [
+        "D ---",
+        "B ¶ |"
+      ],
+      "after_selected": "D"
+    },
+    {
+      "name": "then Backspace deletes it",
+      "page": [
+        "A ¶ Intro",
+        "D ---",
+        "B ¶ |After"
+      ],
+      "keys": [
+        "backspace",
+        "backspace"
+      ],
+      "after": [
+        "A ¶ Intro",
+        "A ¶ |After"
+      ]
+    },
+    {
+      "name": "after a selection, another key types",
+      "page": [
+        "A ¶ Intro",
+        "L link",
+        "B ¶ |After"
+      ],
+      "keys": [
+        "backspace",
+        "x"
+      ],
+      "after": [
+        "A ¶ Intro",
+        "L link",
+        "B ¶ x|After"
+      ],
+      "plain": true
+    },
+    {
+      "name": "Backspace on an empty line after a subtask: the caret to its title's end",
+      "page": [
+        "S [ ] Pack",
+        "A ¶ |"
+      ],
+      "keys": [
+        "backspace"
+      ],
+      "after": [
+        "S [ ] Pack|"
+      ]
+    },
+    {
+      "name": "Backspace on a line with words after a subtask: they join its title",
+      "page": [
+        "S [ ] Pack",
+        "A ¶ |the bags",
+        "A ¶ Then go"
+      ],
+      "keys": [
+        "backspace"
+      ],
+      "after": [
+        "S [ ] Pack|the bags",
+        "A ¶ Then go"
+      ]
+    },
+    {
+      "name": "Backspace after writing joins the line to it (its block and style)",
+      "page": [
+        "A # Title",
+        "B ¶ |Body"
+      ],
+      "keys": [
+        "backspace"
+      ],
+      "after": [
+        "A # Title|Body"
+      ]
+    },
+    {
+      "name": "Backspace on an empty line after writing removes it",
+      "page": [
+        "A ¶ One",
+        "B ¶ |"
+      ],
+      "keys": [
+        "backspace"
+      ],
+      "after": [
+        "A ¶ One|"
+      ]
+    },
+    {
+      "name": "the joined words keep their marks",
+      "page": [
+        "A ¶ Say",
+        "B ¶ |so {bold 0-2}"
+      ],
+      "keys": [
+        "backspace"
+      ],
+      "after": [
+        "A ¶ Say|so {bold 3-5}"
+      ]
+    },
+    {
+      "name": "Backspace at the very start of the page: nothing",
+      "page": [
+        "A ¶ |Hi"
+      ],
+      "keys": [
+        "backspace"
+      ],
+      "after": [
+        "A ¶ |Hi"
+      ]
+    },
+    {
+      "name": "Backspace inside a line deletes a character",
+      "page": [
+        "A - On|e"
+      ],
+      "keys": [
+        "backspace"
+      ],
+      "after": [
+        "A - O|e"
+      ],
+      "plain": true
+    },
+    {
+      "name": "Delete before a link selects it",
+      "page": [
+        "A ¶ Intro|",
+        "L link"
+      ],
+      "keys": [
+        "delete"
+      ],
+      "after": [
+        "A ¶ Intro|",
+        "L link"
+      ],
+      "after_selected": "L"
+    },
+    {
+      "name": "Delete before writing joins it",
+      "page": [
+        "A ¶ One|",
+        "B # Two"
+      ],
+      "keys": [
+        "delete"
+      ],
+      "after": [
+        "A ¶ One|Two"
+      ]
+    },
+    {
+      "name": "Delete before a subtask joins its title, its row goes",
+      "page": [
+        "A ¶ Buy |",
+        "S [ ] milk",
+        "B ¶ Later"
+      ],
+      "keys": [
+        "delete"
+      ],
+      "after": [
+        "A ¶ Buy |milk",
+        "A ¶ Later"
+      ],
+      "deleted": [
+        "S"
+      ]
+    },
+    {
+      "name": "Delete with a block selected deletes it",
+      "page": [
+        "A ¶ Intro|",
+        "L link",
+        "B ¶ After"
+      ],
+      "keys": [
+        "delete"
+      ],
+      "after": [
+        "A ¶ Intro|",
+        "A ¶ After"
+      ],
+      "selected": "L",
+      "deleted": [
+        "L"
+      ]
+    },
+    {
+      "name": "Delete inside a line deletes a character",
+      "page": [
+        "A ¶ O|ne"
+      ],
+      "keys": [
+        "delete"
+      ],
+      "after": [
+        "A ¶ O|e"
+      ],
+      "plain": true
+    },
+    {
+      "name": "**bold** makes a mark when closed",
+      "page": [
+        "A ¶ Say **so*|"
+      ],
+      "keys": [
+        "*"
+      ],
+      "after": [
+        "A ¶ Say so| {bold 4-6}"
+      ]
+    },
+    {
+      "name": "*italic* makes a mark when closed",
+      "page": [
+        "A ¶ *hi|"
+      ],
+      "keys": [
+        "*"
+      ],
+      "after": [
+        "A ¶ hi| {italic 0-2}"
+      ]
+    },
+    {
+      "name": "* after a letter doesn't open italic",
+      "page": [
+        "A ¶ a*b|"
+      ],
+      "keys": [
+        "*"
+      ],
+      "after": [
+        "A ¶ a*b*|"
+      ],
+      "plain": true
+    },
+    {
+      "name": "`code` makes a mark when closed",
+      "page": [
+        "A ¶ run `ls|"
+      ],
+      "keys": [
+        "`"
+      ],
+      "after": [
+        "A ¶ run ls| {code 4-6}"
+      ]
+    },
+    {
+      "name": "marks aren't made in a subtask's title",
+      "page": [
+        "S [ ] *hi|"
+      ],
+      "keys": [
+        "*"
+      ],
+      "after": [
+        "S [ ] *hi*|"
+      ],
+      "plain": true
+    },
+    {
+      "name": "Backspace on a selection across a subtask deletes it all, the writing joins",
+      "page": [
+        "A ¶ Buy |eggs",
+        "S [ ] milk",
+        "B ¶ Oat‖s later"
+      ],
+      "keys": [
+        "backspace"
+      ],
+      "after": [
+        "A ¶ Buy |s later"
+      ],
+      "deleted": [
+        "S"
+      ]
+    },
+    {
+      "name": "Delete on a selection across a link deletes it all",
+      "page": [
+        "A ¶ See |here",
+        "L link",
+        "B ¶ and‖ more"
+      ],
+      "keys": [
+        "delete"
+      ],
+      "after": [
+        "A ¶ See | more"
+      ],
+      "deleted": [
+        "L"
+      ]
+    },
+    {
+      "name": "Backspace on a selection of just a divider deletes it",
+      "page": [
+        "A ¶ Intro",
+        "D |---‖",
+        "B ¶ After"
+      ],
+      "keys": [
+        "backspace"
+      ],
+      "after": [
+        "A ¶ Intro",
+        "A ¶ |After"
+      ]
+    },
+    {
+      "name": "a selection from a line's start takes in the subtask it starts on",
+      "page": [
+        "A ¶ Intro",
+        "S [ ] |milk",
+        "B ¶ Oat‖s"
+      ],
+      "keys": [
+        "backspace"
+      ],
+      "after": [
+        "A ¶ Intro",
+        "B ¶ |s"
+      ],
+      "deleted": [
+        "S"
+      ]
+    },
+    {
+      "name": "a selection ending in a subtask's title keeps the rest of it",
+      "page": [
+        "A ¶ Intro|",
+        "L link",
+        "S [ ] Buy ‖milk"
+      ],
+      "keys": [
+        "backspace"
+      ],
+      "after": [
+        "A ¶ Intro|",
+        "S [ ] milk"
+      ],
+      "deleted": [
+        "L"
+      ]
+    },
+    {
+      "name": "a selection of only writing is the text view's",
+      "page": [
+        "A ¶ O|ne",
+        "A ¶ Tw‖o"
+      ],
+      "keys": [
+        "backspace"
+      ],
+      "after": [
+        "A ¶ O|ne",
+        "A ¶ Two"
+      ],
+      "plain": true
+    },
+    {
+      "name": "everything selected leaves an empty page",
+      "page": [
+        "S [ ] |milk",
+        "L link‖"
+      ],
+      "keys": [
+        "backspace"
+      ],
+      "after": [
+        "A ¶ |"
+      ],
+      "deleted": [
+        "S",
+        "L"
+      ]
+    },
+    {
+      "name": "Return with a file selected: an empty line above it, the caret there",
+      "page": [
+        "F file",
+        "B ¶ |"
+      ],
+      "keys": [
+        "backspace",
+        "return"
+      ],
+      "after": [
+        "N ¶ |",
+        "F file",
+        "B ¶ "
+      ]
+    },
+    {
+      "name": "Return with a file selected, then words: they're above it",
+      "page": [
+        "F file",
+        "B ¶ |"
+      ],
+      "keys": [
+        "backspace",
+        "return",
+        "H",
+        "i"
+      ],
+      "after": [
+        "N ¶ Hi|",
+        "F file",
+        "B ¶ "
+      ],
+      "plain": true
+    },
+    {
+      "name": "Return with a divider selected under writing: another line of that writing",
+      "page": [
+        "A ¶ Intro",
+        "D ---",
+        "B ¶ |After"
+      ],
+      "keys": [
+        "backspace",
+        "return"
+      ],
+      "after": [
+        "A ¶ Intro",
+        "A ¶ |",
+        "D ---",
+        "B ¶ After"
+      ]
+    },
+    {
+      "name": "Return with a link selected under a heading: a paragraph between them",
+      "page": [
+        "A # Title",
+        "L link",
+        "B ¶ |"
+      ],
+      "keys": [
+        "backspace",
+        "return"
+      ],
+      "after": [
+        "A # Title",
+        "N ¶ |",
+        "L link",
+        "B ¶ "
+      ]
+    },
+    {
+      "name": "Return with a link selected under a file: a line between them",
+      "page": [
+        "F file",
+        "L link",
+        "B ¶ |"
+      ],
+      "keys": [
+        "backspace",
+        "return"
+      ],
+      "after": [
+        "F file",
+        "N ¶ |",
+        "L link",
+        "B ¶ "
+      ]
+    }
+  ],
+  "hints_description": "Whether the page's last writing place says \"Write something here\" while it's empty: when nothing is written yet, so a page with only files and links says it below them. Blank lines (a paragraph of whitespace) aren't writing; a subtask, a divider or a line made something (a heading, a bullet) is.",
+  "hints": [
+    {
+      "name": "an empty page",
+      "blocks": [],
+      "children": {
+        "subtasks": [],
+        "files": [],
+        "links": []
+      },
+      "hint": true
+    },
+    {
+      "name": "a page emptied again",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": ""
+        }
+      ],
+      "children": {
+        "subtasks": [],
+        "files": [],
+        "links": []
+      },
+      "hint": true
+    },
+    {
+      "name": "a file added to an empty page: below it",
+      "blocks": [],
+      "children": {
+        "subtasks": [],
+        "files": [
+          {
+            "id": "f1",
+            "name": "map.pdf"
+          }
+        ],
+        "links": []
+      },
+      "hint": true
+    },
+    {
+      "name": "a file and a link placed",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "file",
+          "ref": "f1"
+        },
+        {
+          "id": "b2",
+          "kind": "link",
+          "ref": "l1"
+        }
+      ],
+      "children": {
+        "subtasks": [],
+        "files": [
+          {
+            "id": "f1",
+            "name": "map.pdf"
+          }
+        ],
+        "links": [
+          {
+            "id": "l1",
+            "url": "https://example.com",
+            "title": null
+          }
+        ]
+      },
+      "hint": true
+    },
+    {
+      "name": "a blank line above a file",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": ""
+        },
+        {
+          "id": "b2",
+          "kind": "file",
+          "ref": "f1"
+        }
+      ],
+      "children": {
+        "subtasks": [],
+        "files": [
+          {
+            "id": "f1",
+            "name": "map.pdf"
+          }
+        ],
+        "links": []
+      },
+      "hint": true
+    },
+    {
+      "name": "words above a file",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Tickets"
+        },
+        {
+          "id": "b2",
+          "kind": "file",
+          "ref": "f1"
+        }
+      ],
+      "children": {
+        "subtasks": [],
+        "files": [
+          {
+            "id": "f1",
+            "name": "map.pdf"
+          }
+        ],
+        "links": []
+      },
+      "hint": false
+    },
+    {
+      "name": "words, then a file nothing places",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "Tickets"
+        }
+      ],
+      "children": {
+        "subtasks": [],
+        "files": [
+          {
+            "id": "f1",
+            "name": "map.pdf"
+          }
+        ],
+        "links": []
+      },
+      "hint": false
+    },
+    {
+      "name": "a subtask",
+      "blocks": [],
+      "children": {
+        "subtasks": [
+          {
+            "id": "s1",
+            "title": "Pack",
+            "completed": false,
+            "position": "a0"
+          }
+        ],
+        "files": [],
+        "links": []
+      },
+      "hint": false
+    },
+    {
+      "name": "a divider",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "divider"
+        }
+      ],
+      "children": {
+        "subtasks": [],
+        "files": [],
+        "links": []
+      },
+      "hint": false
+    },
+    {
+      "name": "a bullet with nothing after it yet",
+      "blocks": [
+        {
+          "id": "b1",
+          "kind": "text",
+          "text": "",
+          "style": "bullet"
+        }
+      ],
+      "children": {
+        "subtasks": [],
+        "files": [],
+        "links": []
+      },
+      "hint": false
+    }
+  ]
+}

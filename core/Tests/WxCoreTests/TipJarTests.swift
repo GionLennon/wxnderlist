@@ -1,0 +1,20 @@
+import Foundation
+import Testing
+@testable import WxCore
+
+/// The tip jar's tiers match the shared fixture (fixtures/tip_jar.json).
+struct TipJarTests {
+    @Test func tiersMatchTheFixture() throws {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("fixtures/tip_jar.json")
+        let fixture = try JSONDecoder().decode(JSONValue.self, from: Data(contentsOf: url))
+        let tiers = fixture["tiers"]?.arrayValue ?? []
+        #expect(tiers.map { $0["id"]?.stringValue } == TipJar.tiers.map(\.id))
+        #expect(tiers.map { $0["label"]?.stringValue } == TipJar.tiers.map(\.label))
+        #expect(tiers.map { $0["symbol"]?.stringValue } == TipJar.tiers.map(\.symbol))
+        #expect(tiers.map { $0["usd"]?.stringValue } == TipJar.tiers.map(\.usd))
+        let suffix = try #require(fixture["product_suffix"]?.stringValue)
+        #expect(TipJar.productID(bundleID: "app.example", tier: "coffee") == "app.example\(suffix)coffee")
+    }
+}

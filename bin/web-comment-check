@@ -1,0 +1,82 @@
+#!/usr/bin/python3 -I
+"""The web's comment box, in headless Chrome against a real server: sending clears the box at once,
+and once the comment is drawn the whole of it shows (a short one, then one taller than the room).
+
+  make build-core && bin/test-server start && bin/web-comment-check [server]
+"""
+import http.cookiejar, json, os, re, subprocess, sys, tempfile, urllib.parse, urllib.request, uuid
+
+repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+server = sys.argv[1] if len(sys.argv) > 1 else subprocess.check_output([repo + "/bin/test-server", "url"], text=True).strip()
+wx = repo + "/core/.build/debug/wx"
+home = tempfile.mkdtemp(prefix="wx-web-comment-")
+env = {**os.environ, "WX_HOME": home}
+for key in ("WX_PROFILE", "WX_SERVER_URL"): env.pop(key, None)
+out = os.environ.get("WX_CHECK_OUT", tempfile.mkdtemp(prefix="wx-web-comment-out-"))
+failed = []
+
+def check(what, ok, detail=""):
+    print(("ok    " if ok else "FAIL  ") + what + ("" if ok else f"\n      {detail}"), flush=True)
+    if not ok: failed.append(what)
+
+def run(*args):
+    done = subprocess.run([wx, *args], env=env, capture_output=True, text=True, timeout=60)
+    if done.returncode: sys.exit(f"wx {' '.join(args)}: {done.stdout}{done.stderr}")
+    return done.stdout.strip()
+
+jar = http.cookiejar.CookieJar()
+opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+def get(path):
+    with opener.open(server + path, timeout=20) as r: return r.read().decode()
+def post(path, page, **fields):
+    fields["_csrf_token"] = re.search(r'name="_csrf_token"[^>]*value="([^"]+)"', page)[1]
+    with opener.open(server + path, urllib.parse.urlencode(fields).encode(), timeout=20) as r: return r.read().decode()
+
+email = f"web-comment-{uuid.uuid4().hex[:8]}@example.com"
+run("login", "--dev", "--server", server, "--email", email, "--name", "Ann")
+task = run("add", "Inbox", "Milk", "--print-id")
+run("comment", "add", "Milk", "First")
+page = post("/sign_in", get("/sign_in"), email=email)
+code = re.search(r"\b(\d{6})\b", re.sub(r"<[^>]+>", " ", page.split("<main")[1]))[1]
+post("/sign_in/verify", page, email=email, code=code)
+cookie = next(f"{c.name}={c.value}" for c in jar if c.name == "_wx_key")
+
+# In the page: send, read the box at once (after LiveView has read the form), then wait for the
+# comment to be drawn and measure it in the card's scroller.
+SEND = """(async () => {
+  const sleep = ms => new Promise(r => setTimeout(r, ms))
+  const f = document.querySelector("#comment-text"), s = document.querySelector("#detail-scroll")
+  const before = document.querySelectorAll("#detail-comments .wx-comment").length
+  f.focus(); f.value = TEXT; f.dispatchEvent(new Event("input", {bubbles: true}))
+  f.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true}))
+  await sleep(0)
+  const boxAtOnce = f.value
+  for (let i = 0; i < 100 && document.querySelectorAll("#detail-comments .wx-comment").length === before; i++) await sleep(50)
+  await sleep(400)
+  const all = document.querySelectorAll("#detail-comments .wx-comment"), c = all[all.length - 1]
+  const sr = s.getBoundingClientRect(), cr = c.getBoundingClientRect()
+  const sticky = s.querySelector(".wx-detail-sticky").getBoundingClientRect().bottom - sr.top
+  return {boxAtOnce, box: f.value, count: all.length, text: c.querySelector(".wx-comment-text").innerText,
+          top: cr.top - sr.top, bottom: cr.bottom - sr.top, room: sr.height, sticky,
+          bubble: document.querySelector("#detail-card").dataset.comments, scrolls: getComputedStyle(s).overflowY}
+})()"""
+
+long = " ".join(["Grout by Friday, the warm grey one from the second shop, not the first."] * 6)
+for name, text in [("short", "Oat please"), ("long", long)]:
+    shot = os.path.join(out, f"web-comment-{name}.png")
+    done = subprocess.run(["node", repo + "/server/assets/scripts/shot.mjs", f"{server}/app/tasks/{task}", shot, "3000",
+                           SEND.replace("TEXT", json.dumps(text))], env={**os.environ, "WX_SHOT_COOKIE": cookie},
+                          capture_output=True, text=True, timeout=90)
+    try: r = json.loads(done.stdout.strip().splitlines()[-1])
+    except Exception: sys.exit(f"no result from the page: {done.stdout}{done.stderr}")
+    if "boxAtOnce" not in r: sys.exit(f"the page failed: {r}")
+    # Without its stylesheet (a server whose Tailwind can't run) nothing scrolls and nothing is measured.
+    if r["scrolls"] not in ("auto", "scroll"): sys.exit(f"the detail doesn't scroll (no stylesheet?): {r['scrolls']}")
+    check(f"{name}: sending clears the box at once", r["boxAtOnce"] == "" and r["box"] == "", r)
+    check(f"{name}: the comment is drawn", r["text"].strip() == text, r)
+    check(f"{name}: all of it shows, below the title and above the box",
+          r["top"] >= r["sticky"] - 1 and r["bottom"] <= r["room"] + 1, r)
+    check(f"{name}: the newest comment's bubble is gone", r["bubble"] == "seen", r)
+
+print(f"screenshots in {out}")
+sys.exit(1 if failed else 0)

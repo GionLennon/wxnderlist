@@ -1,0 +1,28 @@
+# Only what the Dockerfile copies goes into the build context (fly deploy sends
+# the context to a remote builder): the server, the shared fixtures and the
+# container scripts. Everything else is left out, keys and env files included.
+*
+!server
+!fixtures
+!bin
+bin/*
+!bin/container-entrypoint
+!bin/container-sign-in-link
+!bin/container-people
+
+# Built or fetched again in the build.
+**/_build
+**/deps
+**/node_modules
+**/.build
+**/.elixir_ls
+
+# Secrets that may sit in a working copy: env files, keys, certificates
+# (except the database's public certificate authority, which the server needs).
+**/.env
+**/.env.*
+**/*.p8
+**/*.key
+**/*.pem
+!server/priv/certs/*.pem
+**/.wx*

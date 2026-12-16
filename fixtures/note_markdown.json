@@ -1,0 +1,89 @@
+{
+  "about": "How a note's Markdown is drawn when you're not editing it. Each line is its own block (a note is typed line by line, so line breaks stay). Blocks: heading (# to ###, more #s count as 3), check (\"- [ ] item\", the same lines as the checklist count), bullet (- * +), number (\"1. \" or \"1) \"), quote (\"> \"), code (between ``` lines; an unclosed fence runs to the end), paragraph, and blank (a run of empty lines, none at the start or end). indent is leading spaces / 2 (a tab is 2 spaces). line is the 0-based line the block starts on, so a tap on a box can check that line. Inline: **bold**, *italic* or _italic_ (an underscore inside a word stays an underscore), `code`, [label](url) and bare http(s) addresses; only http, https and mailto links. Spans list only the styles that are on. Swift (NoteMarkdown.blocks) and Elixir (Wx.NoteMarkdown.blocks) both check these.",
+  "cases": [
+    {"name": "plain lines stay separate", "text": "milk\neggs", "blocks": [
+      {"kind": "paragraph", "line": 0, "indent": 0, "spans": [{"text": "milk"}]},
+      {"kind": "paragraph", "line": 1, "indent": 0, "spans": [{"text": "eggs"}]}
+    ]},
+    {"name": "empty note", "text": "", "blocks": []},
+    {"name": "blank lines collapse, none at the ends", "text": "\n\na\n\n\nb\n\n", "blocks": [
+      {"kind": "paragraph", "line": 2, "indent": 0, "spans": [{"text": "a"}]},
+      {"kind": "blank", "line": 3, "indent": 0, "spans": []},
+      {"kind": "paragraph", "line": 5, "indent": 0, "spans": [{"text": "b"}]}
+    ]},
+    {"name": "headings", "text": "# Trip\n## Packing\n#### Small", "blocks": [
+      {"kind": "heading", "level": 1, "line": 0, "indent": 0, "spans": [{"text": "Trip"}]},
+      {"kind": "heading", "level": 2, "line": 1, "indent": 0, "spans": [{"text": "Packing"}]},
+      {"kind": "heading", "level": 3, "line": 2, "indent": 0, "spans": [{"text": "Small"}]}
+    ]},
+    {"name": "a hash with no space is text", "text": "#tag here", "blocks": [
+      {"kind": "paragraph", "line": 0, "indent": 0, "spans": [{"text": "#tag here"}]}
+    ]},
+    {"name": "checklist", "text": "- [ ] socks\n- [x] passport\n  * [X] nested", "blocks": [
+      {"kind": "check", "checked": false, "line": 0, "indent": 0, "spans": [{"text": "socks"}]},
+      {"kind": "check", "checked": true, "line": 1, "indent": 0, "spans": [{"text": "passport"}]},
+      {"kind": "check", "checked": true, "line": 2, "indent": 1, "spans": [{"text": "nested"}]}
+    ]},
+    {"name": "an empty box with no text is a bullet", "text": "- [ ]", "blocks": [
+      {"kind": "bullet", "line": 0, "indent": 0, "spans": [{"text": "[ ]"}]}
+    ]},
+    {"name": "bullets and numbers", "text": "- one\n+ two\n\t* three\n1. first\n12) twelfth", "blocks": [
+      {"kind": "bullet", "line": 0, "indent": 0, "spans": [{"text": "one"}]},
+      {"kind": "bullet", "line": 1, "indent": 0, "spans": [{"text": "two"}]},
+      {"kind": "bullet", "line": 2, "indent": 1, "spans": [{"text": "three"}]},
+      {"kind": "number", "number": "1", "line": 3, "indent": 0, "spans": [{"text": "first"}]},
+      {"kind": "number", "number": "12", "line": 4, "indent": 0, "spans": [{"text": "twelfth"}]}
+    ]},
+    {"name": "quote", "text": "> be kind\n>no space", "blocks": [
+      {"kind": "quote", "line": 0, "indent": 0, "spans": [{"text": "be kind"}]},
+      {"kind": "quote", "line": 1, "indent": 0, "spans": [{"text": "no space"}]}
+    ]},
+    {"name": "code block keeps its text as is", "text": "before\n```\nlet **x** = 1\n  y\n```\nafter", "blocks": [
+      {"kind": "paragraph", "line": 0, "indent": 0, "spans": [{"text": "before"}]},
+      {"kind": "code", "line": 1, "indent": 0, "spans": [{"text": "let **x** = 1\n  y", "code": true}]},
+      {"kind": "paragraph", "line": 5, "indent": 0, "spans": [{"text": "after"}]}
+    ]},
+    {"name": "an unclosed fence runs to the end", "text": "```swift\na\n\nb", "blocks": [
+      {"kind": "code", "line": 0, "indent": 0, "spans": [{"text": "a\n\nb", "code": true}]}
+    ]},
+    {"name": "bold, italic, code", "text": "a **big** and *small* and _also_ and `x*y`", "blocks": [
+      {"kind": "paragraph", "line": 0, "indent": 0, "spans": [
+        {"text": "a "}, {"text": "big", "bold": true}, {"text": " and "}, {"text": "small", "italic": true},
+        {"text": " and "}, {"text": "also", "italic": true}, {"text": " and "}, {"text": "x*y", "code": true}
+      ]}
+    ]},
+    {"name": "italic inside bold", "text": "**very *much* so**", "blocks": [
+      {"kind": "paragraph", "line": 0, "indent": 0, "spans": [
+        {"text": "very ", "bold": true}, {"text": "much", "bold": true, "italic": true}, {"text": " so", "bold": true}
+      ]}
+    ]},
+    {"name": "unmatched marks stay as typed", "text": "2 * 3 = 6 and **open and `tick", "blocks": [
+      {"kind": "paragraph", "line": 0, "indent": 0, "spans": [{"text": "2 * 3 = 6 and **open and `tick"}]}
+    ]},
+    {"name": "underscores inside words stay", "text": "snake_case_name and _yes_", "blocks": [
+      {"kind": "paragraph", "line": 0, "indent": 0, "spans": [{"text": "snake_case_name and "}, {"text": "yes", "italic": true}]}
+    ]},
+    {"name": "links", "text": "see [the map](https://example.com/map) or https://example.com/a, ok", "blocks": [
+      {"kind": "paragraph", "line": 0, "indent": 0, "spans": [
+        {"text": "see "}, {"text": "the map", "link": "https://example.com/map"}, {"text": " or "},
+        {"text": "https://example.com/a", "link": "https://example.com/a"}, {"text": ", ok"}
+      ]}
+    ]},
+    {"name": "a bare address in parentheses", "text": "(https://example.com)", "blocks": [
+      {"kind": "paragraph", "line": 0, "indent": 0, "spans": [
+        {"text": "("}, {"text": "https://example.com", "link": "https://example.com"}, {"text": ")"}
+      ]}
+    ]},
+    {"name": "only safe links", "text": "[x](javascript:alert(1)) [mail](mailto:a@b.c)", "blocks": [
+      {"kind": "paragraph", "line": 0, "indent": 0, "spans": [
+        {"text": "[x](javascript:alert(1)) "}, {"text": "mail", "link": "mailto:a@b.c"}
+      ]}
+    ]},
+    {"name": "inline styles in a checklist item", "text": "- [ ] buy **milk**", "blocks": [
+      {"kind": "check", "checked": false, "line": 0, "indent": 0, "spans": [{"text": "buy "}, {"text": "milk", "bold": true}]}
+    ]},
+    {"name": "html is just text", "text": "<b>hi</b> & bye", "blocks": [
+      {"kind": "paragraph", "line": 0, "indent": 0, "spans": [{"text": "<b>hi</b> & bye"}]}
+    ]}
+  ]
+}

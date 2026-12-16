@@ -1,0 +1,38 @@
+#!/bin/bash
+# Where a Fly app's CPU goes (ours: wx-production): OTP's tprof (call_time) across every process for SECONDS (default 5),
+# then the busiest functions and modules, by time spent in each one itself.
+# Tracing every call slows the server while it runs: a few seconds at most.
+#   bin/production-profile -a APP [SECONDS]     (or WX_APP=APP; there's no default app)
+set -euo pipefail
+app=${WX_APP:-}
+if [ "${1:-}" = "-a" ]; then app=${2:-}; shift; [ $# -gt 0 ] && shift; fi
+seconds=${1:-5}
+[ -n "$app" ] || { echo "usage: bin/production-profile -a APP [SECONDS]" >&2; exit 2; }
+[[ $app =~ ^[a-z0-9-]+$ ]] || { echo "not a Fly app name: $app" >&2; exit 2; }
+# It goes into code run on the server: a whole number of seconds only.
+[[ $seconds =~ ^[0-9]{1,3}$ ]] && [ "$seconds" -ge 1 ] || { echo "SECONDS: a whole number, 1 to 999" >&2; exit 2; }
+machine=$(fly machine list -a "$app" --json | python3 -c 'import json, sys; print([m["id"] for m in json.load(sys.stdin) if m.get("state") == "started"][0])')
+code=$(cat <<ELIXIR
+ms = $seconds * 1000
+:tprof.start(%{type: :call_time})
+:tprof.set_pattern(:_, :_, :_)
+:tprof.enable_trace(:all)
+Process.sleep(ms)
+:tprof.disable_trace(:all)
+profile = :tprof.collect()
+:tprof.stop()
+{_type, total, rows} = :tprof.inspect(profile, :total, :measurement) |> Map.values() |> hd()
+IO.puts("traced #{Float.round(total / 1_000_000, 2)} s of CPU in #{ms} ms (#{System.schedulers_online()} schedulers)")
+IO.puts("\nfunctions (own time):")
+rows |> Enum.reverse() |> Enum.take(35) |> Enum.each(fn {m, {f, a}, calls, us, _per, pct} ->
+  IO.puts("  #{:io_lib.format("~5.1f", [pct * 1.0])}%  #{String.pad_leading(Integer.to_string(calls), 9)} calls  #{inspect(m)}.#{f}/#{a}")
+end)
+IO.puts("\nmodules:")
+rows |> Enum.group_by(&elem(&1, 0), &elem(&1, 3)) |> Enum.map(fn {m, us} -> {m, Enum.sum(us)} end)
+|> Enum.sort_by(&(-elem(&1, 1))) |> Enum.take(25) |> Enum.each(fn {m, us} ->
+  IO.puts("  #{:io_lib.format("~5.1f", [us * 100 / total])}%  #{inspect(m)}")
+end)
+ELIXIR
+)
+encoded=$(printf '%s' "$code" | base64 | tr -d '\n')
+fly machine exec "$machine" -a "$app" "/app/bin/wxnderlist rpc 'Code.eval_string(Base.decode64!(\"$encoded\"))'"
