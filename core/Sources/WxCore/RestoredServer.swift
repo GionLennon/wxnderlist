@@ -18,7 +18,7 @@ public enum RestoredServer {
     public static let signOutButton = "Sign Out"
     public static let keepGoingButton = "Keep Going"
     /// The exported file's name.
-    public static let fileName = "Wxnderlist on this device.md"
+    public static let fileName = "Wxnderlist on this device.sqlite"
 
     /// Nothing syncs until the person has chosen.
     struct Waiting: LocalizedError {
@@ -57,25 +57,10 @@ extension SyncCoordinator {
 }
 
 extension Store {
-    /// Everything on this device as text people can read (Markdown): each list with its to-dos,
-    /// their dates, subtasks, writing, links, files' names and comments.
-    public func everythingAsText() throws -> String {
-        let names = Dictionary(try fetchAll(UserRecord.self).map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
-        var lines: [String] = []
-        for list in try lists() {
-            lines += ["# \(list.title)", ""]
-            for task in try sortedTasks(inList: list.id) {
-                let more = [task.starred ? "starred" : nil, task.dueDate.map { "due \($0)" }, task.assigneeID.flatMap { names[$0] }.map { "for \($0)" }].compactMap { $0 }
-                lines.append((task.kind == .todo ? "- [\(task.completed ? "x" : " ")] " : "- ") + task.title + (more.isEmpty ? "" : " (\(more.joined(separator: ", ")))"))
-                for subtask in try subtasks(forTask: task.id) { lines.append("  - [\(subtask.completed ? "x" : " ")] \(subtask.title)") }
-                func add(_ text: String) { lines += text.split(separator: "\n", omittingEmptySubsequences: true).map { "  \($0)" } }
-                if let page = try page(forTask: task.id) { add(page.plainText) }
-                for link in try links(forTask: task.id) { add([link.title, link.url].compactMap { $0 }.joined(separator: ": ")) }
-                for file in try files(forTask: task.id) { add("File: \(file.name)") }
-                for comment in try comments(forTask: task.id) { add("\(names[comment.authorID] ?? "Someone"): \(comment.text)") }
-            }
-            lines.append("")
-        }
-        return lines.joined(separator: "\n")
+    /// Writes everything on this device to `url` as one SQLite file (replacing what's there).
+    /// The sign-in isn't in it: that's kept beside the store (Account).
+    public func export(to url: URL) throws {
+        try? FileManager.default.removeItem(at: url)
+        try db.vacuum(into: url.path)
     }
 }

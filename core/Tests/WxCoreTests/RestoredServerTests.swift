@@ -87,32 +87,14 @@ struct RestoredServerTests {
         #expect(asked.all.isEmpty)
     }
 
-    @Test func everythingOnThisDeviceAsText() throws {
+    @Test func everythingOnThisDeviceIsInTheExport() throws {
         let store = try Store()
         try store.setMeta("user_id", "ann")
-        try store.write { db in
-            try UserRecord(id: "ann", revision: 1, rootID: nil, name: "Ann Avery", email: "ann@example.com", avatarKey: nil, kind: "person", ownerID: nil).insert(db)
-            try ListRecord(id: "trip", revision: 1, title: "Trip", position: "a0").insert(db)
-            try MembershipRecord(id: "m", revision: 1, userID: "ann", listID: "trip", role: "owner", canInvite: true, status: "accepted",
-                                 invitedByID: nil, sidebarPosition: "a0", privateFolderID: nil).insert(db)
-            var task = TaskRecord(id: "t", revision: 1, listID: "trip", title: "Book the train", position: "a0")
-            task.dueDate = "2026-12-20"
-            task.starred = true
-            try task.insert(db)
-            try SubtaskRecord(id: "s", revision: 1, taskID: "t", listID: "trip", title: "Seats", completed: true, position: "a0", createdByID: "ann").insert(db)
-            try PageRecord(id: "p", revision: 1, taskID: "t", listID: "trip", body: Data(), plainText: "Window seats\n\nNot too early", createdByID: "ann").insert(db)
-            try CommentRecord(id: "c", revision: 1, taskID: "t", listID: "trip", authorID: "ann", text: "Got two").insert(db)
-        }
-        let text = try store.everythingAsText()
-        #expect(text == """
-            # Trip
-
-            - [ ] Book the train (starred, due 2026-12-20)
-              - [x] Seats
-              Window seats
-              Not too early
-              Ann Avery: Got two
-
-            """)
+        try store.write { db in try ListRecord(id: "trip", revision: 1, title: "Trip", position: "a0").insert(db) }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).sqlite")
+        defer { try? FileManager.default.removeItem(at: url) }
+        // Twice: the save panel may have picked a file that's there.
+        for _ in 0..<2 { try store.export(to: url) }
+        #expect(try Store(path: url.path).snapshot() == store.snapshot())
     }
 }

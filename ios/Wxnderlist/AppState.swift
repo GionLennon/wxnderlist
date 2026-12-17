@@ -244,7 +244,7 @@ final class Session {
     /// The server was put back from a backup (WxCore's RestoredServer), and the question about it is
     /// showing (RestoredServerPrompt), or its export is being saved.
     var restoredServer: String?
-    var restoredExport: TextFile?
+    var restoredExport: DatabaseFile?
     /// A guest's "Sign out and lose everything?" is showing.
     var askToLeave = false
     /// Deleting the account: the "Delete your account?" question is showing.

@@ -1479,7 +1479,7 @@ enum RestoredServerQuestion {
         panel.nameFieldStringValue = RestoredServer.fileName
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
-            try Data(model.store.everythingAsText().utf8).write(to: url)
+            try model.store.export(to: url)
         } catch {
             NSAlert(error: error).runModal()
         }

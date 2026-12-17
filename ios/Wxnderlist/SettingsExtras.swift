@@ -129,7 +129,9 @@ struct RestoredServerPrompt: ViewModifier {
                    presenting: session.restoredServer) { restored in
                 Button(RestoredServer.exportButton) {
                     do {
-                        session.restoredExport = TextFile(text: try session.store.everythingAsText())
+                        let url = FileManager.default.temporaryDirectory.appendingPathComponent(RestoredServer.fileName)
+                        try session.store.export(to: url)
+                        session.restoredExport = DatabaseFile(url: url)
                         exporting = restored
                     } catch { session.showToast("Couldn't export: \(Session.describe(error))") }
                 }
@@ -143,7 +145,7 @@ struct RestoredServerPrompt: ViewModifier {
                 Text(RestoredServer.message)
             }
             .fileExporter(isPresented: Binding(get: { session.restoredExport != nil }, set: { if !$0 { session.restoredExport = nil } }),
-                          item: session.restoredExport, contentTypes: [TextFile.contentType], defaultFilename: RestoredServer.fileName) { result in
+                          item: session.restoredExport, contentTypes: [DatabaseFile.contentType], defaultFilename: RestoredServer.fileName) { result in
                 if case .failure(let error) = result { session.showToast("Couldn't save the export: \(Session.describe(error))") }
                 askAgain()
             } onCancellation: {
@@ -152,20 +154,21 @@ struct RestoredServerPrompt: ViewModifier {
     }
 
     func askAgain() {
+        if let url = session.restoredExport?.url { try? FileManager.default.removeItem(at: url) }
         session.restoredExport = nil
         session.restoredServer = exporting
         exporting = nil
     }
 }
 
-/// Writing people can read, as a Markdown file.
-nonisolated struct TextFile: Transferable, Sendable {
-    let text: String
+/// A copy of this device's store, on disk.
+nonisolated struct DatabaseFile: Transferable, Sendable {
+    let url: URL
 
-    static let contentType = UTType(filenameExtension: "md", conformingTo: .text) ?? .plainText
+    static let contentType = UTType(filenameExtension: "sqlite", conformingTo: .database) ?? .database
 
     static var transferRepresentation: some TransferRepresentation {
-        DataRepresentation(exportedContentType: contentType) { (file: TextFile) in Data(file.text.utf8) }
+        FileRepresentation(exportedContentType: contentType) { (file: DatabaseFile) in SentTransferredFile(file.url) }
     }
 }
 

@@ -270,7 +270,7 @@ Restore the newest backup from the other machine on a new one, the same way. The
 
 What changed after that backup is gone from the server, but people's devices may still have it. After a restore, the Mac and iPhone apps say so when they connect, and sync nothing until the person chooses:
 
-- **Export First…** saves everything on that device as a text file: lists, to-dos, subtasks, pages, links and comments, and the names of files. Then it asks again. The file is for reading and copying from. The apps can't import it.
+- **Export First…** saves a copy of everything on that device as a SQLite file. Then it asks again. The apps can't import it, but any SQLite app can open it, to look up what was lost. Attached files aren't in it, only their names.
 - **Sign Out** forgets what's on that device. After signing in again, it matches the server. This is what we recommend, on every device.
 - **Keep Going** syncs without signing out. To-dos the server doesn't have go away on that device too. A to-do that was changed after the backup can look different from one device to the next, and a reminder can come twice.
 
