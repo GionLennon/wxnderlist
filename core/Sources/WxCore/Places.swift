@@ -9,6 +9,23 @@ public enum PlaceTrigger: String, Sendable, CaseIterable {
     public var label: String { self == .arrive ? "When I arrive" : "When I leave" }
 }
 
+/// A place picked for a to-do that isn't added yet (the add field's Place chip).
+public struct PlaceChoice: Equatable, Sendable {
+    public var latitude: Double
+    public var longitude: Double
+    public var name: String?
+    public var radius = PlaceLimits.defaultRadius
+    public var trigger = PlaceTrigger.arrive
+
+    public init(latitude: Double, longitude: Double, name: String?, radius: Int = PlaceLimits.defaultRadius, trigger: PlaceTrigger = .arrive) {
+        self.latitude = latitude
+        self.longitude = longitude
+        self.name = name
+        self.radius = radius
+        self.trigger = trigger
+    }
+}
+
 public enum PlaceLimits {
     /// The server's range for the circle, in metres.
     public static let radius = 50...5000

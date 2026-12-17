@@ -746,20 +746,23 @@ final class Session {
     func isShopping(_ listID: String?) -> Bool { listID.flatMap { list($0)?.shopping } ?? false }
 
     func addTask(_ text: String, to listID: String?, smart: Store.SmartList? = nil, dates: QuickAdd.Dates,
-                 starred: Bool = false, assigneeID: String? = nil) {
+                 starred: Bool = false, assigneeID: String? = nil, place: PlaceChoice? = nil) {
         guard let listID = listID ?? inbox?.id else { return }
         perform { [self] engine in
             // A shopping list keeps what was ticked: its name typed again brings it back (an open one is only
             // pointed at), instead of a second one.
             let parsed = MixedAdd.parse(text, dates: dates)
             if parsed.kind == .todo, await isShopping(listID), let found = try await engine.reuseInShopping(listID: listID, title: parsed.title) {
+                let task: TaskRecord
                 switch found {
-                case .reopened(let task): await showToast("“\(task.title)” is back on the list")
-                case .alreadyOpen(let task): await showToast("“\(task.title)” is already on the list")
+                case .reopened(let t): task = t; await showToast("“\(t.title)” is back on the list")
+                case .alreadyOpen(let t): task = t; await showToast("“\(t.title)” is already on the list")
                 }
+                if let place { try await engine.setPlaceReminder(task: task.id, latitude: place.latitude, longitude: place.longitude, radius: place.radius, name: place.name, trigger: place.trigger) }
                 return
             }
             let item = try await engine.addItem(text, toList: listID, dates: dates, starred: starred, assigneeID: assigneeID, smart: smart)
+            if let place { try await engine.setPlaceReminder(task: item.id, latitude: place.latitude, longitude: place.longitude, radius: place.radius, name: place.name, trigger: place.trigger) }
             // A bare address takes its page's title once it's read.
             Task { await engine.titleLinkItemFromPage(item.id) }
         }

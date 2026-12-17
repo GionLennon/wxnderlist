@@ -7,11 +7,14 @@ public struct AddChoices: Equatable, Sendable {
     public var date: QuickAdd.Suggestion?
     public var starred = false
     public var assigneeID: String?
+    /// Where it reminds me (the iPhone's Place chip; its own chip, not one of `Chip`).
+    public var place: PlaceChoice?
 
-    public init(date: QuickAdd.Suggestion? = nil, starred: Bool = false, assigneeID: String? = nil) {
+    public init(date: QuickAdd.Suggestion? = nil, starred: Bool = false, assigneeID: String? = nil, place: PlaceChoice? = nil) {
         self.date = date
         self.starred = starred
         self.assigneeID = assigneeID
+        self.place = place
     }
 
     /// One chip of the add field's bar.

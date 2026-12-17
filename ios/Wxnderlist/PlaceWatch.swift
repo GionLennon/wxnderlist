@@ -96,6 +96,10 @@ final class WhereAmI: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published var found: CLLocationCoordinate2D?
     @Published var failed = false
     private let manager = CLLocationManager()
+    /// "Use my location" was tapped: look once permission is there (the first callback comes with no tap).
+    private var wantsLocation = false
+    /// A place is being picked and "While using" isn't asked yet: "Always" follows it.
+    private var wantsAlways = false
 
     override init() {
         status = manager.authorizationStatus
@@ -109,22 +113,27 @@ final class WhereAmI: NSObject, ObservableObject, CLLocationManagerDelegate {
     /// Asks for permission the first time, then looks once.
     func look() {
         failed = false
+        wantsLocation = true
         if status == .notDetermined { manager.requestWhenInUseAuthorization() } else if !denied { manager.requestLocation() }
     }
 
-    /// Asked when a place is saved, so a reminder at one can fire.
-    func ask() { if status == .notDetermined { manager.requestWhenInUseAuthorization() } }
+    /// Asked when a place is picked, so a reminder at one can fire: "While using", then "Always" (once).
+    func ask() {
+        if status == .notDetermined { wantsAlways = true; manager.requestWhenInUseAuthorization() } else { askAlways() }
+    }
+
+    private func askAlways() {
+        guard status == .authorizedWhenInUse, !UserDefaults.standard.bool(forKey: "wx.askedAlwaysForPlaces") else { return }
+        UserDefaults.standard.set(true, forKey: "wx.askedAlwaysForPlaces")
+        manager.requestAlwaysAuthorization()
+    }
 
     nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         let s = manager.authorizationStatus
         Task { @MainActor in
             self.status = s
-            if self.found == nil, s == .authorizedWhenInUse || s == .authorizedAlways { self.manager.requestLocation() }
-            // "While using" first, then "Always" (once): far-away places are picked again as I move, app closed.
-            if s == .authorizedWhenInUse, !UserDefaults.standard.bool(forKey: "wx.askedAlwaysForPlaces") {
-                UserDefaults.standard.set(true, forKey: "wx.askedAlwaysForPlaces")
-                self.manager.requestAlwaysAuthorization()
-            }
+            if self.wantsLocation, self.found == nil, s == .authorizedWhenInUse || s == .authorizedAlways { self.manager.requestLocation() }
+            if self.wantsAlways, s == .authorizedWhenInUse { self.wantsAlways = false; self.askAlways() }
         }
     }
 

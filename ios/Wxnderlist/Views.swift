@@ -1132,13 +1132,13 @@ struct TasksView: View {
     @State private var showCompleted = false
     /// Where the rows end, measured from the top of the list (for the ruled lines).
     /// The big title has scrolled away (the bar shows the name then; never both at once).
-    // The add field's + menu (and "/" as the first thing typed): what it opened.
+    // The add field's + menu: what it opened.
     @State private var importingFiles = false
     @State private var pickingPhoto = false
     @State private var photoItem: PhotosPickerItem?
     @State private var takingPhoto = false
     @State private var scanning = false
-    @State private var slashMenu = false
+    @State private var pickingPlace = false
     /// What's been tapped in the add field's chips (typing "tomorrow" alone sets nothing).
     @State private var addChoices = AddChoices()
     @State private var dictation = Dictation()
@@ -1391,10 +1391,11 @@ struct TasksView: View {
                     .padding(.leading, pushed && !writing ? D.navControl + D.navGap : 0)
                     .transition(.opacity)
             }
-            if !chips.isEmpty || !more.isEmpty {
+            if !chips.isEmpty || !more.isEmpty || addChoices.place != nil {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(chips, id: \.id) { chip in chipView(chip) }
+                        if let place = addChoices.place { placeChip(place) }
                         if !more.isEmpty { moreMenu(more) }
                     }
                     .padding(.vertical, 2)
@@ -1436,12 +1437,6 @@ struct TasksView: View {
                         Drafts.save(draftKey, text)
                         // Emptied: a tapped date goes with it.
                         if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { addChoices = AddChoices() }
-                        // "/" as the first thing typed opens the + menu.
-                        if old.isEmpty, text == "/", mixedList != nil {
-                            newTask = ""
-                            slashMenu = true
-                            return
-                        }
                         guard text.hasSuffix("\n") else { return }
                         newTask = String(text.dropLast())
                         add()
@@ -1535,8 +1530,7 @@ struct TasksView: View {
             }
             .ignoresSafeArea()
         }
-        // "/" typed first: the same choices as the + menu.
-        .confirmationDialog("Add", isPresented: $slashMenu, titleVisibility: .hidden) { addMenuItems }
+        .sheet(isPresented: $pickingPlace) { PlacePicker { addChoices.place = $0 } }
         .alert("Type by voice", isPresented: Binding(get: { dictation.problem != nil }, set: { if !$0 { dictation.problem = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(dictation.problem ?? "") }
@@ -1812,7 +1806,7 @@ struct TasksView: View {
         session.perform { _ = try await $0.addFileItem(toList: listID, path: path, contentType: type) }
     }
 
-    /// The + menu's choices (also shown when "/" is typed first). Page starts
+    /// The + menu's choices. Page starts
     /// the field with "/page ": what's added then is a page item (MixedAdd; a ";"
     /// splits its title from its page's text).
     @ViewBuilder var addMenuItems: some View {
@@ -1820,6 +1814,7 @@ struct TasksView: View {
             newTask = "/page " + newTask.replacingOccurrences(of: #"^/page\s*"#, with: "", options: [.regularExpression, .caseInsensitive])
             adding = true
         } label: { Label("Page", systemImage: "doc.text") }
+        Button { pickingPlace = true } label: { Label("Place…", systemImage: "mappin.and.ellipse") }
         Button { pickingPhoto = true } label: { Label("Photo Library", systemImage: "photo.on.rectangle") }
         if UIImagePickerController.isSourceTypeAvailable(.camera) {
             Button { takingPhoto = true } label: { Label("Take Photo", systemImage: "camera") }
@@ -1855,7 +1850,7 @@ struct TasksView: View {
         addChoices = AddChoices()
         newTask = ""
         switch selection {
-        case .list(let id): session.addTask(addText, to: id, dates: dates, starred: choices.starred, assigneeID: choices.assigneeID)
+        case .list(let id): session.addTask(addText, to: id, dates: dates, starred: choices.starred, assigneeID: choices.assigneeID, place: choices.place)
         case .smart(let kind): session.addTask(addText, to: nil, smart: kind, dates: dates, starred: choices.starred)
         }
         adding = keepTyping
@@ -1911,6 +1906,30 @@ struct TasksView: View {
         }
         .accessibilityLabel("More choices")
         .accessibilityIdentifier("chip:more")
+    }
+
+    /// The place picked with + ▸ Place…: a chosen (filled) chip; tapped, its menu changes arriving or leaving
+    /// and the circle, or takes it off.
+    @ViewBuilder func placeChip(_ place: PlaceChoice) -> some View {
+        let swatch = session.swatch
+        Menu {
+            Picker("Remind me", selection: Binding(get: { place.trigger }, set: { addChoices.place?.trigger = $0 })) {
+                ForEach(PlaceTrigger.allCases, id: \.self) { Text($0.label).tag($0) }
+            }
+            Picker("Circle", selection: Binding(get: { place.radius }, set: { addChoices.place?.radius = $0 })) {
+                ForEach(PlaceFormat.radii + (PlaceFormat.radii.contains(place.radius) ? [] : [place.radius]), id: \.self) { Text(PlaceFormat.length($0)).tag($0) }
+            }
+            Button("Remove Place", role: .destructive) { addChoices.place = nil }
+        } label: {
+            Label { Text(place.name ?? String(localized: "Place")).lineLimit(1) } icon: { Image(systemName: "mappin.circle.fill") }
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(swatch.onButtons)
+                .padding(.horizontal, 16)
+                .frame(height: 32)
+                .background(swatch.buttons, in: Capsule())
+        }
+        .accessibilityLabel("Reminder at \(place.name ?? "a place")")
+        .accessibilityIdentifier("chip:place")
     }
 
     /// The people a new to-do can be for (No One once someone's chosen).
