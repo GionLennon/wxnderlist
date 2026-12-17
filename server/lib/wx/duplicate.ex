@@ -17,7 +17,7 @@ defmodule Wx.Duplicate do
     with true <- Wx.Sync.Reads.readable_list?(user, list_id) || {:error, 404, %{error: "not_found"}},
          %Wx.List{} = source <- Repo.get(Wx.List, list_id),
          title = blank(params["title"]) || "#{if source.is_inbox, do: "Inbox", else: source.title} (copy)",
-         {:ok, %{object: list} = reply} <- Router.call("POST", "lists", %{"id" => params["id"], "title" => title}, user) do
+         {:ok, %{object: list} = reply} <- Router.call("POST", "lists", %{"id" => params["id"], "title" => title, "shopping" => source.shopping}, user) do
       copy(user, list_id, list, reply)
     else
       nil -> {:error, 404, %{error: "not_found"}}
@@ -41,6 +41,7 @@ defmodule Wx.Duplicate do
           "list_id" => list.id,
           "title" => Wx.Task.fit_title(t.title),
           "starred" => t.starred,
+          "aisle" => t.aisle,
           "due_date" => t.due_date && Date.to_iso8601(t.due_date),
           "recurrence_type" => t.recurrence_type,
           "recurrence_interval" => t.recurrence_interval

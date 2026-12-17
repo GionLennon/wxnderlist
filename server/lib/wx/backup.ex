@@ -376,7 +376,7 @@ defmodule Wx.Backup do
 
           params =
             %{"id" => id.(l["id"]), "membership_id" => Wx.UUIDv7.generate(), "title" => l["title"],
-              "sidebar_position" => m["sidebar_position"] || l["position"] || "a0"}
+              "sidebar_position" => m["sidebar_position"] || l["position"] || "a0", "shopping" => l["shopping"] == true}
             |> put_present("private_folder_id", if(known?.(folder), do: id.(folder)))
 
           count.(acc, :lists, l["id"], post.("lists", params))
@@ -393,7 +393,7 @@ defmodule Wx.Backup do
 
           params =
             %{"id" => id.(t["id"]), "list_id" => id.(t["list_id"]), "title" => t["title"], "position" => t["position"],
-              "starred" => t["starred"] == true, "kind" => t["kind"] || "todo", "url" => t["url"], "due_date" => t["due_date"]}
+              "starred" => t["starred"] == true, "kind" => t["kind"] || "todo", "url" => t["url"], "due_date" => t["due_date"], "aisle" => t["aisle"]}
             |> Map.merge(if completed, do: %{}, else: %{"recurrence_type" => t["recurrence_type"], "recurrence_interval" => t["recurrence_interval"]})
             |> put_present("assignee_id", if(t["assignee_id"] == me, do: user.id))
 

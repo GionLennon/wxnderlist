@@ -134,6 +134,7 @@ defmodule Wx.Repeat do
         list_id: task.list_id,
         title: task.title,
         position: task.position,
+        aisle: task.aisle,
         starred: task.starred,
         due_date: next_date(from, type, task.recurrence_interval || 1),
         recurrence_type: type,
