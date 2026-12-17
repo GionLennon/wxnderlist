@@ -1149,6 +1149,14 @@ struct TasksView: View {
         return (all.filter { !$0.completed }, Store.newestCompletedFirst(all.filter(\.completed)))
     }
 
+    /// Where this list's draft is kept (Drafts).
+    var draftKey: String {
+        switch selection {
+        case .list(let id): "add:list:" + id
+        case .smart(let kind): "add:smart:" + String(describing: kind)
+        }
+    }
+
     func takeFocusAdd() {
         guard session.focusAdd else { return }
         session.focusAdd = false
@@ -1353,6 +1361,7 @@ struct TasksView: View {
                              } },
                              onReturn: { add() })
                     .onChange(of: newTask) { old, text in
+                        Drafts.save(draftKey, text)
                         // Emptied: a tapped date goes with it.
                         if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { addChoices = AddChoices() }
                         // "/" as the first thing typed opens the + menu.
@@ -1365,6 +1374,19 @@ struct TasksView: View {
                         newTask = String(text.dropLast())
                         add()
                     }
+                // Written: a × at the text's end clears it all (the keyboard stays), as a search field's.
+                if !newTask.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Button {
+                        if dictation.listening { dictation.cancel() }
+                        newTask = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill").font(.system(size: 18)).foregroundStyle(swatch.fgSecondary)
+                            .frame(width: 30, height: 30)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Clear")
+                    .accessibilityIdentifier("add-clear")
+                }
                 if Dictation.available {
                     Button { toggleDictation() } label: {
                         // Listening: a filled mic in the accent colour, pulsing; tap it to stop.
@@ -1451,6 +1473,8 @@ struct TasksView: View {
         } message: { Text(dictation.problem ?? "") }
         .onDisappear { dictation.stop() }
         .onAppear(perform: takeFocusAdd)
+        // What was written here and not added comes back (leaving the list, or the app, keeps it).
+        .onAppear { if newTask.isEmpty { newTask = Drafts.text(draftKey) } }
         // Link items still titled by their address's host take their pages' titles.
         .task(id: mixedList?.id) {
             guard let id = mixedList?.id else { return }

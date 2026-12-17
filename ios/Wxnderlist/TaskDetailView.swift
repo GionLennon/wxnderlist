@@ -125,8 +125,11 @@ struct TaskDetailView: View {
                         sendComment(task.id, proxy: proxy)
                     }
                     .onChange(of: writingComment) { _, now in if now { writingPage = false } }
+                    // A comment not yet sent is kept per to-do: leaving the screen or the app doesn't lose it.
+                    .onChange(of: comment) { _, text in Drafts.save("comment:" + taskID, text) }
                     .task { if let agents = try? await session.engine.agents(), agents != session.ownAgents { session.ownAgents = agents } }
                     .onAppear {
+                        if comment.isEmpty { comment = Drafts.text("comment:" + taskID) }
                         title = task.title
                         titleBase = task.title
                         session.perform { try await $0.markRead(task: task.id) }
@@ -488,6 +491,17 @@ struct TaskDetailView: View {
                     // The capsule's padding is the field too (not the + beside it).
                     .onTapGesture { writingComment = true }
                     .measured("comment-text", global: true)
+                // Written: a × at the text's end clears it all (the keyboard stays).
+                if !empty {
+                    Button { comment = "" } label: {
+                        Image(systemName: "xmark.circle.fill").font(.system(size: 18)).foregroundStyle(swatch.fgSecondary)
+                            .frame(width: 30, height: 30)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.bottom, (D.navControl - 30) / 2)
+                    .accessibilityLabel("Clear")
+                    .accessibilityIdentifier("comment-clear")
+                }
                 if writingComment || !empty {
                     Button { sendComment(task.id, proxy: proxy) } label: {
                         Image(systemName: "arrow.up").font(.system(size: 17, weight: .bold))
