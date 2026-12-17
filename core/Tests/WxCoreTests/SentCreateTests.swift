@@ -41,7 +41,12 @@ private actor SmallServer: ApiTransport {
     private func answer(_ method: String, _ path: String, _ params: JSONValue) throws -> JSONValue {
         let parts = path.split(separator: "/").map(String.init)
         let type = parts[0] == "files" ? "file" : parts[0] == "lists" ? "list" : "task"
-        func reply(_ id: String) -> JSONValue { ["object": .object(rows[id]!), "changes": [.object(rows[id]!)]] }
+        func reply(_ id: String) -> JSONValue {
+            var body: [String: JSONValue] = ["object": .object(rows[id]!), "changes": [.object(rows[id]!)]]
+            // A file not ready yet: where to send its bytes.
+            if type == "file", rows[id]!["state"] != "ready" { body["upload_url"] = .string("http://storage.invalid/\(id)") }
+            return .object(body)
+        }
         if method == "POST", parts.count == 1 {
             let id = params["id"]!.stringValue!
             if let row = rows[id] {
@@ -66,6 +71,15 @@ private actor SmallServer: ApiTransport {
     }
 }
 
+/// Holds an upload until it's opened.
+private actor Gate {
+    var waiting: CheckedContinuation<Void, Never>?
+    var isOpen = false
+    func wait() async { if !isOpen { await withCheckedContinuation { waiting = $0 } } }
+    func waitUntilWaiting() async { while waiting == nil { await _Concurrency.Task.yield() } }
+    func open() { isOpen = true; waiting?.resume(); waiting = nil }
+}
+
 @Suite struct SentCreateTests {
     /// An engine with a list the server has.
     private func start() async throws -> (SyncEngine, SmallServer, ListRecord) {
@@ -84,6 +98,51 @@ private actor SmallServer: ApiTransport {
         for _ in 0..<3 { try await e.pushPending() }
         #expect(try e.store.hasPending() == false)
         #expect(try e.store.read { db in try Int.fetchOne(db, sql: "SELECT (SELECT COUNT(*) FROM sent_creates) + (SELECT COUNT(*) FROM bases)") } == 0)
+    }
+
+    @Test("A file's bytes on their way hold up nothing else: a to-do made meanwhile reaches the server first")
+    func aBigUploadHoldsNothingUp() async throws {
+        let (e, server, list) = try await start()
+        let t = try await e.createTask(listID: list.id, title: "Receipts")
+        try await e.pushPending()
+        let path = FileManager.default.temporaryDirectory.appendingPathComponent("big-\(UUIDv7.generate()).bin")
+        try Data("pretend this is large".utf8).write(to: path)
+        defer { try? FileManager.default.removeItem(at: path) }
+        let file = try await e.attachFile(to: t.id, path: path.path, contentType: "application/octet-stream")
+
+        let gate = Gate()
+        await e.setUploader { _, _, _ in await gate.wait() }
+        let first = _Concurrency.Task { try await e.pushPending() }
+        await gate.waitUntilWaiting()
+        // The bytes are on their way: another change goes out now, not after them.
+        let meanwhile = try await e.createTask(listID: list.id, title: "Meanwhile")
+        try await e.pushPending()
+        #expect(await server.live(meanwhile.id)?["title"] == "Meanwhile")
+        #expect(await server.live(file.id)?["state"] != "ready")
+        #expect(try e.store.fetch(FileRecord.self, id: file.id)?.state == "pending")
+
+        await gate.open()
+        try await first.value
+        #expect(await server.live(file.id)?["state"] == "ready")
+        try await settled(e)
+    }
+
+    @Test("A file whose bytes couldn't be sent stays to be tried again; the rest goes on")
+    func aFailedUploadIsTriedAgain() async throws {
+        let (e, server, list) = try await start()
+        let t = try await e.createTask(listID: list.id, title: "Receipts")
+        let path = FileManager.default.temporaryDirectory.appendingPathComponent("r-\(UUIDv7.generate()).txt")
+        try Data("milk".utf8).write(to: path)
+        defer { try? FileManager.default.removeItem(at: path) }
+        let file = try await e.attachFile(to: t.id, path: path.path, contentType: "text/plain")
+        let after = try await e.createTask(listID: list.id, title: "After the file")
+        await e.setUploader { _, _, _ in throw URLError(.timedOut) }
+        try await e.pushPending()
+        #expect(await server.live(after.id) != nil)
+        #expect(try e.store.fetch(FileRecord.self, id: file.id)?.state == "pending")
+        await e.setUploader { _, _, _ in }
+        try await settled(e)
+        #expect(await server.live(file.id)?["state"] == "ready")
     }
 
     @Test("An edit made after a create whose answer was lost reaches the server")

@@ -61,6 +61,13 @@ public actor SyncEngine {
     // Local SQLite edits never take this lock.
 
     var networkBusy = false
+    /// Files created on the server whose bytes go next, outside the lock (sendUploads).
+    var uploads: [String: Upload] = [:]
+    /// Files whose bytes are on their way: the push leaves them alone meanwhile.
+    var uploading: Set<String> = []
+    /// Sends a file's bytes (tests put in their own); nil: to the storage address, over HTTP.
+    var uploader: (@Sendable (_ file: URL, _ to: URL, _ contentType: String) async throws -> Void)?
+    public func setUploader(_ uploader: (@Sendable (URL, URL, String) async throws -> Void)?) { self.uploader = uploader }
     /// Deletes being sent now (`undoDelete` waits for their answer).
     var deleting: Set<String> = []
     var networkWaiters: [CheckedContinuation<Void, Never>] = []
@@ -127,6 +134,7 @@ public actor SyncEngine {
             if let limited { throw limited }
             if try store.hasPending() { try await pushPendingUnlocked() }
         }
+        try await sendUploads()
     }
 
     // MARK: - Local edits
@@ -559,12 +567,15 @@ public actor SyncEngine {
     public func pushPending() async throws {
         guard !isOffline else { return }
         try await withNetworkLock { try await pushPendingUnlocked() }
+        try await sendUploads()
     }
 
     func pushPendingUnlocked() async throws {
         guard !isOffline else { return }
         for item in try store.allPending() {
             guard !isOffline else { return }
+            // Its bytes are on their way (sendUploads): it's marked ready once they're there.
+            if item.type == .file, uploading.contains(item.id) { continue }
             try await send(item)
         }
     }

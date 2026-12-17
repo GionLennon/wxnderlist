@@ -414,6 +414,7 @@ extension SyncEngine {
 
     /// Uploads a file on disk to a signed URL (streamed, never read whole).
     func upload(file: URL, to url: URL, contentType: String) async throws {
+        if let uploader { return try await uploader(file, url, contentType) }
         var request = URLRequest(url: url)
         request.httpMethod = "PUT"
         request.setValue(contentType, forHTTPHeaderField: "Content-Type")
@@ -474,10 +475,46 @@ extension SyncEngine {
             let revision = created["object"]?["revision"]
         else { return }
 
-        try await upload(file: URL(fileURLWithPath: path), to: uploadURL, contentType: file.contentType)
+        // The bytes go after the push, outside the network lock: a big file mustn't hold up
+        // every other change (sendUploads). It stays pending until it's marked ready.
+        uploads[item.id] = Upload(item: item, sent: sent, path: path, url: uploadURL, revision: revision)
+    }
 
+    /// A file created on the server, waiting for its bytes.
+    struct Upload {
+        let item: Store.Pending
+        let sent: Store.Sent
+        let path: String
+        let url: URL
+        let revision: JSONValue
+    }
+
+    /// Sends the bytes of the files the push created, each outside the network lock, then
+    /// marks each ready under it. One that fails stays pending: the next push asks the server
+    /// for a new address and it's tried again; the rest go on.
+    func sendUploads() async throws {
+        let waiting = uploads
+        uploads = [:]
+        for (id, up) in waiting.sorted(by: { $0.key < $1.key }) where !uploading.contains(id) {
+            guard let file = try store.fetch(FileRecord.self, id: id) else { continue }
+            uploading.insert(id)
+            defer { uploading.remove(id) }
+            do {
+                try await upload(file: URL(fileURLWithPath: up.path), to: up.url, contentType: file.contentType)
+            } catch {
+                log("file \(id): its bytes weren't sent (\(error)); tried again next sync")
+                continue
+            }
+            try await withNetworkLock { try await markReady(up) }
+        }
+    }
+
+    private func markReady(_ up: Upload) async throws {
+        // Deleted while its bytes went: the delete is sent as any other.
+        guard let file = try store.fetch(FileRecord.self, id: up.item.id) else { return }
+        let item = up.item
         var ready = try file.json()
-        ready["revision"] = revision
+        ready["revision"] = up.revision
         ready["state"] = "ready"
         let reply: JSONValue
         do {
@@ -494,7 +531,7 @@ extension SyncEngine {
             store.forgetUpload(item.id)
             return
         }
-        try finishFile(reply, for: item, sent: sent)
+        try finishFile(reply, for: item, sent: up.sent)
     }
 
     private func finishFile(_ reply: JSONValue, for item: Store.Pending, sent: Store.Sent) throws {
