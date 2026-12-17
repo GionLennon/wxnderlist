@@ -69,6 +69,7 @@
     {"input": "Kuchen 28 Tage nach dem 21. Juli", "title": "Kuchen", "due_date": "2027-08-18"},
     {"input": "Geschenk 10 Tage vor Silvester", "title": "Geschenk", "due_date": "2026-12-21"},
     {"input": "Geschenk 50 Tage vor Silvester", "title": "Geschenk", "due_date": "2027-11-11"},
-    {"input": "Party Silvester", "title": "Party", "due_date": "2026-12-31"}
+    {"input": "Party Silvester", "title": "Party", "due_date": "2026-12-31"},
+    {"input": "Bericht jeden letzten Werktag um 15 Uhr", "title": "Bericht jeden letzten Werktag um 15 Uhr"}
   ]
 }

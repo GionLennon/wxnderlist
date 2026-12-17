@@ -56,7 +56,7 @@ defmodule Wx.QuickAdd do
   # completion"): read nothing from the whole text, so the words stay as typed and no half of
   # the repeat is set. Day, week, month and year with an interval are all that's stored.
   @unsupported [
-    "\\bjede[nrsm]?\\s+(?:werktag|stunde|minute)",
+    "\\bjede[nrsm]?\\s+(?:\\S+\\s+)?(?:werktag|stunde|minute)",
     "\\balle\\s+\\d+\\s+(?:werktage|stunden|minuten)",
     "\\bjede[nr]\\s+(?:" <> @de_weekday_full <> "|" <> @de_weekday_short <> ")\\.?\\s*(?:,|und)\\s*(?:" <> @de_weekday_full <> "|" <> @de_weekday_short <> ")\\b",
     "\\bjede[nr]\\s+\\d{1,2}\\.\\s*(?:,|und)",
