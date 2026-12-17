@@ -91,6 +91,8 @@ defmodule Wx.List do
     field :position, :string
     field :is_inbox, :boolean, default: false
     field :mixed, :boolean, default: true
+    # A shopping list: ticked items are kept as the list's catalogue and come back when typed again.
+    field :shopping, :boolean, default: false
     field :shared_folder_id, :binary_id
     field :created_by_id, :binary_id
     synced_fields()
@@ -100,7 +102,7 @@ defmodule Wx.List do
     list
     # Every list is mixed (notes, links and files beside to-dos). The column stays,
     # always true, for older apps that still read it; what they send for it is ignored.
-    |> cast(attrs, [:title, :position])
+    |> cast(Map.reject(attrs, fn {k, v} -> k in [:shopping, "shopping"] and not is_boolean(v) end), [:title, :position, :shopping])
     |> validate_required([:title, :position])
     |> Wx.Limits.validate_text(:title, :title_length)
     |> Wx.Schema.Validations.validate_position(:position)

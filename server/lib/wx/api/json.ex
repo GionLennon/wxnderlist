@@ -19,6 +19,7 @@ defmodule Wx.Api.Json do
       position: l.position,
       is_inbox: l.is_inbox,
       mixed: l.mixed,
+      shopping: l.shopping,
       shared_folder_id: l.shared_folder_id,
       created_by_id: l.created_by_id
     })

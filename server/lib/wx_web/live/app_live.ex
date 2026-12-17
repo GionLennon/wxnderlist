@@ -781,6 +781,18 @@ defmodule WxWeb.AppLive do
     write(socket, Web.delete(socket.assigns.current_user, schema, path, id))
   end
 
+  # A shopping list keeps what was ticked as its catalogue (adding the name again brings it back).
+  def handle_event("toggle_shopping", _, socket) do
+    case socket.assigns.view do
+      {:list, id} ->
+        list = socket.assigns.lists[id]
+        write(socket, Web.update(socket.assigns.current_user, Wx.List, "lists", id, %{"shopping" => !(list && list.shopping)}))
+
+      _ ->
+        {:noreply, socket}
+    end
+  end
+
   def handle_event("place_list", %{"folder" => folder}, socket) do
     user = socket.assigns.current_user
     list_id = current_list_id(socket)
@@ -2873,6 +2885,9 @@ defmodule WxWeb.AppLive do
                 <option :for={{id, label, inside} <- private_folder_choices(@sidebar)} value={id} selected={Enum.any?(inside, fn {l, _} -> {:list, l.id} == @view end)}>{label}</option>
               </select>
             </form>
+            <button :if={@open_list && not @open_list.is_inbox} phx-click="toggle_shopping" id="toggle-shopping" class="wx-quiet" aria-pressed={to_string(@open_list.shopping)}>
+              {if @open_list.shopping, do: "Shopping list ✓", else: "Shopping list"}
+            </button>
             <%!-- How I see this list (the apps' Sort): the Inbox isn't shared, so it has no "my own order". --%>
             <form :if={@mixed} phx-change="set_sort" class="wx-inline" id={"list-sort-#{@epoch}"}>
               <label for="list-sort" class="wx-quiet">Sort</label>

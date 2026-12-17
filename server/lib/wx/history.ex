@@ -36,7 +36,7 @@ defmodule Wx.History do
 
   @fields %{
     "task" => ~w(title kind url starred due_date recurrence_type recurrence_interval completed assignee_id list_id deleted_at),
-    "list" => ~w(title mixed deleted_at),
+    "list" => ~w(title mixed shopping deleted_at),
     "note" => ~w(plain_text deleted_at),
     "comment" => ~w(text author_id deleted_at),
     "file" => ~w(name deleted_at),
@@ -293,6 +293,8 @@ defmodule Wx.History do
       %{field: "url"} -> "changed the link"
       %{field: "mixed", to: true} -> "made it a mixed list"
       %{field: "mixed", to: false} -> "made it a to-do list"
+      %{field: "shopping", to: true} -> "made it a shopping list"
+      %{field: "shopping", to: false} -> "made it an ordinary list"
       %{field: "plain_text"} -> if(entity == "page", do: "edited the page", else: "edited a note")
       %{field: "text"} -> "edited a comment"
       %{field: f} -> "changed #{f}"
