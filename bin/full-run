@@ -9,6 +9,9 @@ suites stay fast.
                                   origin/main before each run
     bin/full-run uninstall
 
+WX_FULL_RUN_SIMULATORS=2 (when running or installing): the iPhone checks and the touch
+tests at once, each on a simulator of its own, instead of one after the other on one.
+
 Each run has its own server (bin/test-server on a free port, database wx_full_run),
 so it doesn't touch `make server` or the everyday test server. Results go to
 ~/.wxnderlist/full-runs/<time>-<sha>/ (summary.json, a log per step, the Mac
@@ -26,6 +29,7 @@ PLIST = os.path.expanduser(f"~/Library/LaunchAgents/{LABEL}.plist")
 CHECKOUT = os.path.join(HOME, "full-run", "checkout")
 DB = "wx_full_run"
 KEEP = 30
+SIMULATORS = int(os.environ.get("WX_FULL_RUN_SIMULATORS", "1"))
 # What each may take, in seconds: the server's tests, the Swift tests (WxCore's own run), a Mac
 # check on average, and the whole run. Over it, the run says so.
 BUDGET = {"server": 60, "core": 15, "mac-check": 8, "run": 45 * 60}
@@ -87,7 +91,7 @@ def install():
     plist = plistlib.dumps({
         "Label": LABEL,
         "ProgramArguments": ["/bin/bash", "-lc", command],
-        "EnvironmentVariables": {"PATH": PATH},
+        "EnvironmentVariables": {"PATH": PATH, "WX_FULL_RUN_SIMULATORS": str(SIMULATORS)},
         "StartCalendarInterval": [{"Hour": h, "Minute": 0} for h in (5, 17)],
         "StandardOutPath": f"{HOME}/full-run/launchd.log",
         "StandardErrorPath": f"{HOME}/full-run/launchd.log",
@@ -123,13 +127,13 @@ class Run:
                     # Its own test database, so a `mix test` elsewhere doesn't collide.
                     "MIX_TEST_PARTITION": "_full_run"}
 
-    def step(self, name, cmd, cwd=ROOT, failed_lines=None):
+    def step(self, name, cmd, cwd=ROOT, failed_lines=None, env=None):
         """Runs one step, its output to <name>.log; failed_lines picks each failure's name from the log."""
         log = os.path.join(self.dir, f"{name}.log")
         start = time.time()
         with open(log, "w") as f:
             try:
-                ok = subprocess.run(cmd, cwd=cwd, env=self.env, stdout=f, stderr=subprocess.STDOUT).returncode == 0
+                ok = subprocess.run(cmd, cwd=cwd, env={**self.env, **(env or {})}, stdout=f, stderr=subprocess.STDOUT).returncode == 0
             except OSError as error:
                 # It couldn't even start: a failure like any other, not a run that stops here.
                 print(f"couldn't run {cmd[0]}: {error}", file=f)
@@ -210,14 +214,26 @@ def run():
         mac_checks = threading.Thread(target=guarded) if mac_built else None
         if mac_checks:
             mac_checks.start()
-        if ios_built:
+        def ios_check():
             if not r.step("ios-check", ["bin/ios-check"], failed_lines=lines_starting("✗")):
                 # What the phone showed (the oracles' BMP copies left out: 12 MB each).
                 shutil.copytree(os.path.join(out, "ios-check"), os.path.join(r.dir, "ios-check-screens"), ignore=shutil.ignore_patterns("*.bmp", "cli"))
-            r.step("ios-touch", ["bin/ios-touch"], failed_lines=lambda t: [l.strip() for l in t.splitlines() if "failed" in l and "Test Case" in l])
+
+        def ios_touch(env=None):
+            r.step("ios-touch", ["bin/ios-touch"], failed_lines=lambda t: [l.strip() for l in t.splitlines() if "failed" in l and "Test Case" in l], env=env)
             # The whole xcodebuild log (each failure's debugDescription of the app), before another run writes over it.
             if os.path.exists(os.path.join(out, "ios-touch.log")):
                 shutil.copy(os.path.join(out, "ios-touch.log"), os.path.join(r.dir, "ios-touch-full.log"))
+
+        if ios_built and SIMULATORS >= 2:
+            # The touch tests on a second simulator (its own lock), beside the checks on the first.
+            touch = threading.Thread(target=ios_touch, kwargs={"env": {"WX_SIMULATOR": "Wx Test iPhone 2"}})
+            touch.start()
+            ios_check()
+            touch.join()
+        elif ios_built:
+            ios_check()
+            ios_touch()
         if mac_checks:
             mac_checks.join()
         subprocess.run(["bin/test-server", "stop"], cwd=ROOT, env=r.env, capture_output=True)
