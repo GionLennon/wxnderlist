@@ -100,6 +100,9 @@ struct LookPickerSheet: View {
         _results = State(initialValue: ListIcons.search(target.query))
     }
 
+    /// A folder's chevron points down while it is open and right while it is closed, as in the sidebar.
+    private var folderOpen: Bool { session.openFolders.contains((target.kind == "shared" ? "shared:" : "folder:") + target.id) }
+
     /// Saves what is chosen now.
     private func commit() { save(icon, color) }
     private let columns = [GridItem(.adaptive(minimum: 52, maximum: 64), spacing: 6)]
@@ -183,7 +186,7 @@ struct LookPickerSheet: View {
             ZStack {
                 RoundedRectangle(cornerRadius: 12, style: .continuous).fill(tint.opacity(0.15))
                 if let icon { ListIconView(name: icon, color: tint, size: 28) }
-                else { Image(systemName: target.kind == "list" ? "list.bullet" : "chevron.down").font(target.kind == "list" ? .title3 : .title3.weight(.semibold)).foregroundStyle(tint) }
+                else { Image(systemName: target.kind == "list" ? "list.bullet" : (folderOpen ? "chevron.down" : "chevron.right")).font(target.kind == "list" ? .title3 : .title3.weight(.semibold)).foregroundStyle(tint) }
             }
             .frame(width: 52, height: 52)
             VStack(alignment: .leading, spacing: 2) {
