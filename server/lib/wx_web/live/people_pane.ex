@@ -177,7 +177,7 @@ defmodule WxWeb.PeoplePane do
             <form phx-change="search" phx-submit="search" phx-target="#settings-pane" id="people-search" role="search">
               <input type="search" name="q" value={@q} placeholder="Name or email" aria-label="Search people" autocomplete="off" phx-debounce="200" />
             </form>
-            <h3 id="people-total">{if @q == "", do: counted(@total), else: "#{@total} found"}</h3>
+            <SettingsPage.heading id="people-total" title={if @q == "", do: counted(@total), else: "#{@total} found"} />
             <.link :for={p <- @people} patch={to(p.id, @q, @page)} id={"person-" <> p.id} class="wx-agents-item">
               <WxWeb.AppLive.avatar user={p} size={28} />
               <span><bdi>{p.name}</bdi><small>{under_name(p, @current_user)}</small></span>
@@ -236,7 +236,7 @@ defmodule WxWeb.PeoplePane do
     </dl>
 
     <div :if={@person.email} class="wx-people-part">
-      <h3>Sign-in link</h3>
+      <SettingsPage.heading title="Sign-in link" hint={if !@link, do: "#{if @mine, do: "Signs you in on another device.", else: "Signs them in on a new device, or gets them back in."} You send it yourself."} />
       <div :if={@link} class="wx-created-url" id="person-link">
         <div class="wx-row">
           <input readonly value={@link} id="person-link-value" class="wx-grow" aria-label="Sign-in link" onclick="this.select()" />
@@ -244,13 +244,11 @@ defmodule WxWeb.PeoplePane do
         </div>
         <p class="wx-hint">Shown only now. It can be used once and expires after two days. Whoever opens it is signed in as {@person.name}, so send it only to them.</p>
       </div>
-      <p :if={!@link} class="wx-quiet">{if @mine, do: "Signs you in on another device.", else: "Signs them in on a new device, or gets them back in."} You send it yourself.</p>
       <div><button type="button" phx-click="link" phx-target="#settings-pane" id="make-link">{if @link, do: "Make Another Link", else: "Make a Sign-In Link"}</button></div>
     </div>
 
     <div :if={@person.email} class="wx-people-part">
-      <h3>Role</h3>
-      <p class="wx-quiet">{if @person.admin, do: "An admin adds and removes people, and makes sign-in links.", else: "A member uses the server. Only admins see this page."}</p>
+      <SettingsPage.heading title="Role" hint={if @person.admin, do: "An admin adds and removes people, and makes sign-in links.", else: "A member uses the server. Only admins see this page."} />
       <div :if={@confirm not in ~w(admin member)}>
         <button :if={!@person.admin} type="button" phx-click="ask" phx-target="#settings-pane" phx-value-what="admin" id="make-admin">Make Admin…</button>
         <button :if={@person.admin} type="button" phx-click="ask" phx-target="#settings-pane" phx-value-what="member" id="make-member">Make Member…</button>
@@ -266,8 +264,7 @@ defmodule WxWeb.PeoplePane do
     <p :if={@mine} class="wx-quiet" id="person-mine">Your own devices and account are in <.link navigate={SettingsPage.path(:account)} class="wx-link">Account</.link>.</p>
 
     <div :if={!@mine} class="wx-people-part">
-      <h3>Devices</h3>
-      <p class="wx-quiet">Signs out their devices, the assistants connected to their account, and their agents.</p>
+      <SettingsPage.heading title="Devices" hint="Signs out their devices, the assistants connected to their account, and their agents." />
       <div :if={@confirm != "sign_out"}><button type="button" phx-click="ask" phx-target="#settings-pane" phx-value-what="sign_out" id="sign-out">Sign Out Everywhere…</button></div>
       <.question :if={@confirm == "sign_out"} id="confirm-sign-out" yes="Sign Out" class="wx-danger">
         Sign {@person.name} out everywhere? Links and codes they haven't used stop working too, and so do their calendar and mail-in links. They need a new one to sign in again.

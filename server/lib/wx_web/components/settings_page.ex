@@ -169,6 +169,20 @@ defmodule WxWeb.SettingsPage do
   defp slug({kind, id}), do: "#{kind}-#{id}"
   defp slug(page), do: page
 
+  attr :title, :string, default: nil
+  attr :hint, :string, default: nil
+  attr :rest, :global, doc: "For the title."
+
+  @doc "What starts a group of settings: its title, what it's for in a line, and a line under both."
+  def heading(assigns) do
+    ~H"""
+    <div class="wx-heading">
+      <h3 :if={@title} {@rest}>{@title}</h3>
+      <p :if={@hint} class="wx-quiet">{@hint}</p>
+    </div>
+    """
+  end
+
   attr :label, :string, required: true
   attr :icon, :string, default: nil
   attr :for, :string, default: nil, doc: "The id of the control it names."

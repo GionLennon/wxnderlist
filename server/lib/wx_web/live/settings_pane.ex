@@ -325,7 +325,7 @@ defmodule WxWeb.SettingsPane do
     </div>
 
     <section :if={@emails != []} id="emails">
-      <h3>Emails</h3>
+      <SettingsPage.heading title="Emails" hint="Each one signs you in. Emails from Wxnderlist go to the primary one." />
       <div :for={e <- @emails} class="wx-setting">
         <span class="wx-setting-words"><bdi>{e.email}</bdi></span>
         <span :if={e.main} class="wx-quiet">Primary</span>
@@ -341,10 +341,9 @@ defmodule WxWeb.SettingsPane do
       <%!-- Linked in the apps (Settings ▸ Account): the web only says so. --%>
       <SettingsPage.setting :if={@user.apple_sub} label="Apple ID" id="apple-id"><span class="wx-quiet">Linked</span></SettingsPage.setting>
     </section>
-    <p :if={@emails != []} class="wx-quiet wx-section-note">Each one signs you in. Emails from Wxnderlist go to the primary one.</p>
 
     <section id="devices">
-      <h3>Signed in on</h3>
+      <SettingsPage.heading title="Signed in on" />
       <SettingsPage.setting :for={d <- Enum.sort_by(@devices, &(&1.id != @device_id))} label={if d.id == @device_id, do: "This browser", else: d.name} icon={device_icon(d)} id={"device-" <> d.id}>
         <span class="wx-quiet">{if d.id == @device_id, do: "This device", else: used(d)}</span>
         <button :if={d.id != @device_id} type="button" phx-click="revoke_device" phx-target="#settings-pane" phx-value-id={d.id} aria-label={"Sign out #{d.name}"}
@@ -377,7 +376,7 @@ defmodule WxWeb.SettingsPane do
     </section>
 
     <section id="your-data">
-      <h3>Your data</h3>
+      <SettingsPage.heading title="Your data" />
       <SettingsPage.setting label="Backup" hint="Everything, files included. Import it on any Wxnderlist server." id="backup">
         <a href="/export.wxbackup" class="wx-button">Download</a>
       </SettingsPage.setting>
@@ -413,7 +412,7 @@ defmodule WxWeb.SettingsPane do
     </div>
 
     <section :if={@confirm_delete} id="delete">
-      <h3>Delete account</h3>
+      <SettingsPage.heading title="Delete account" />
       <p>Your lists, to-dos and files are deleted. A list you share goes to whoever has been on it longest. This can't be undone.</p>
       <p class="wx-quiet">To keep a copy, download a backup first. We email you a code, so nobody else can do this.</p>
       <div :if={@confirm_delete == :asked}><button type="button" phx-click="send_delete_code" phx-target="#settings-pane" class="wx-danger" id="send-delete-code">Email Me a Code</button></div>
@@ -431,31 +430,30 @@ defmodule WxWeb.SettingsPane do
   defp section(:lists, assigns) do
     ~H"""
     <section id="smart-lists">
+      <SettingsPage.heading hint="Automatic shows a list only when it has to-dos." />
       <.choice :for={kind <- smart()} key={"smart_list.#{kind}"} label={Web.smart_title(kind)} icon={WxWeb.AppLive.smart_icon(kind)} options={Wx.Setting.options("smart_list.#{kind}")} settings={@settings} />
     </section>
-    <p class="wx-quiet wx-section-note">Automatic shows a list only when it has to-dos.</p>
     """
   end
 
   defp section(:notifications, assigns) do
     ~H"""
     <section id="email-me">
+      <SettingsPage.heading title="Email" />
       <.switch key="email_notifications" label="Email me when I’m away" hint="Only when Wxnderlist is closed on all devices." settings={@settings} />
     </section>
     <section id="notify-me">
-      <h3>Notify me about</h3>
+      <SettingsPage.heading title="Notify me about" hint="These choices apply to both push and email." />
       <.switch key="notify_reminders" label="Reminders" settings={@settings} />
       <.switch key="notify_comments" label="Comments and mentions" settings={@settings} />
       <.switch key="notify_activity" label="Shared list activity" settings={@settings} />
     </section>
-    <p class="wx-quiet wx-section-note">These choices apply to both push and email.</p>
     <section id="badge">
-      <h3>Badge</h3>
+      <SettingsPage.heading title="Badge" />
       <.choice key="badge" label="App badge" hint="On your iPhone, iPad and Mac." options={Wx.Setting.options("badge")} settings={@settings} />
     </section>
     <section id="calendar">
-      <h3>Calendar</h3>
-      <p class="wx-quiet">To-dos with due dates appear as all-day events.</p>
+      <SettingsPage.heading title="Calendar" hint="To-dos with due dates appear as all-day events." />
       <div :if={@calendar_url} class="wx-created-url">
         <label for="calendar-url">Your calendar link</label>
         <div class="wx-row">
@@ -465,7 +463,9 @@ defmodule WxWeb.SettingsPane do
         </div>
         <p>Shown only now. Anyone with the link can see those to-dos.</p>
       </div>
-      <div :if={!@has_calendar}><button type="button" phx-click="calendar_url" phx-target="#settings-pane" class="wx-primary" id="calendar-make">Make a Calendar Link</button></div>
+      <SettingsPage.setting :if={!@has_calendar} label="Calendar link">
+        <button type="button" phx-click="calendar_url" phx-target="#settings-pane" id="calendar-make">Make a Link</button>
+      </SettingsPage.setting>
       <SettingsPage.setting :if={@has_calendar} label="Your calendar link is on" hint="A new link replaces the previous one." id="calendar-on">
         <button type="button" phx-click="calendar_url" phx-target="#settings-pane" id="calendar-make">Make a New Link</button>
         <button type="button" phx-click="calendar_off" phx-target="#settings-pane" class="wx-link-danger" id="calendar-off">Turn Off</button>

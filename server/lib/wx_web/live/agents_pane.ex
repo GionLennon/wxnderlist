@@ -226,23 +226,21 @@ defmodule WxWeb.AgentsPane do
       <%= case @selected do %>
         <% :index -> %>
           <section id="agents-list">
-            <h3>Connected apps</h3>
+            <SettingsPage.heading title="Connected apps" hint="Connected apps act on your behalf." />
             <.link :for={c <- @apps} patch={"/app/settings/agents/apps/#{c.id}"} id={"nav-app-" <> c.id} class="wx-agents-item">
               <.app_icon name={c.name} />
               <span><bdi>{c.name}</bdi><small>{access(c)}</small></span>
             </.link>
             <.link patch="/app/settings/agents/connect" id="nav-connect" class="wx-agents-item wx-agents-add"><.icon name="hero-plus" class="wx-nav-icon" /> Connect App</.link>
           </section>
-          <p class="wx-quiet wx-section-note">Connected apps act on your behalf.</p>
           <section>
-            <h3>Agents</h3>
+            <SettingsPage.heading title="Agents" hint="Agents work on to-dos you assign to them." />
             <.link :for={a <- @agents} patch={"/app/settings/agents/#{a.id}"} id={"nav-agent-" <> a.id} class="wx-agents-item">
               <WxWeb.AppLive.avatar user={a} size={28} />
               <span><bdi>{a.name}</bdi><small>{agent_used(a, @agent_connections[a.id] || [])}</small></span>
             </.link>
             <.link patch="/app/settings/agents/new" id="nav-add" class="wx-agents-item wx-agents-add"><.icon name="hero-plus" class="wx-nav-icon" /> Add Agent</.link>
           </section>
-          <p class="wx-quiet wx-section-note">Agents work on to-dos you assign to them.</p>
         <% :connect -> %>
           <section class="wx-agents-detail" id="agents-detail"><.connect app={ConnectApp.app(@connecting)} /></section>
         <% :new -> %>
@@ -299,7 +297,7 @@ defmodule WxWeb.AgentsPane do
       <h2 class="wx-agents-title">Add an agent</h2>
       <form phx-submit="make_agent" phx-target="#settings-pane" id="add-agent-form">
         <input name="name" maxlength="96" required autofocus placeholder="Name (like Claude)" aria-label="Name" class="wx-agent-new-name" />
-        <h3 :if={@folders != []}>Folder access</h3>
+        <SettingsPage.heading :if={@folders != []} title="Folder access" />
         <label :for={f <- @folders} class="wx-setting">
           <.icon name="hero-folder" class="wx-nav-icon" /><span class="wx-setting-words"><bdi>{f.title}</bdi></span><input type="checkbox" class="wx-switch" name="folders[]" value={f.id} />
         </label>
@@ -317,7 +315,9 @@ defmodule WxWeb.AgentsPane do
         <.app_icon name={@app.name} big />
         <span class="wx-grow"><strong class="wx-agents-title"><bdi>{@app.name}</bdi></strong><br /><span class="wx-quiet">Connected app · Added {day(@app.created_at)}</span></span>
       </div>
-      <h3>Account access</h3>
+      <SettingsPage.heading title="Account access" hint={if writes?(@app),
+        do: "#{@app.name} can view and change to-dos on your behalf. Choose Read only to prevent changes.",
+        else: "#{@app.name} can view to-dos on your behalf. To let it change them, connect it again from the app."} />
       <form phx-change="app_write" phx-target="#settings-pane" id={"app-write-" <> @app.id}>
         <input type="hidden" name="app" value={@app.id} />
         <label class="wx-setting">
@@ -329,8 +329,6 @@ defmodule WxWeb.AgentsPane do
           </select>
         </label>
       </form>
-      <p :if={writes?(@app)} class="wx-quiet">{@app.name} can view and change to-dos on your behalf. Choose Read only to prevent changes.</p>
-      <p :if={!writes?(@app)} class="wx-quiet">{@app.name} can view to-dos on your behalf. To let it change them, connect it again from the app.</p>
       <button :if={@confirm != {:disconnect, @app.id}} phx-click="disconnect" phx-target="#settings-pane" phx-value-id={@app.id} class="wx-link-danger" id={"disconnect-" <> @app.id}>Disconnect App…</button>
       <div :if={@confirm == {:disconnect, @app.id}} class="wx-row wx-confirm" id={"confirm-disconnect-" <> @app.id}>
         <span class="wx-grow">Disconnect {@app.name}? It stops working until you connect it again.</span>
@@ -357,7 +355,7 @@ defmodule WxWeb.AgentsPane do
       </div>
       <p :if={@errors[{@agent.id, :name}]} class="wx-error">{@errors[{@agent.id, :name}]}</p>
 
-      <h3>Assignments</h3>
+      <SettingsPage.heading title="Assignments" />
       <form phx-change="agent_pickup" phx-target="#settings-pane">
         <input type="hidden" name="agent" value={@agent.id} />
         <label class="wx-setting">
@@ -381,7 +379,7 @@ defmodule WxWeb.AgentsPane do
       </form>
       <p :if={@errors[{@agent.id, :color}]} class="wx-error">{@errors[{@agent.id, :color}]}</p>
 
-      <h3>Folder access</h3>
+      <SettingsPage.heading title="Folder access" />
       <% lists = lists_only(@agent, @places) %>
       <p :if={@folders == [] and lists == []} class="wx-quiet" id={"agent-nowhere-" <> @agent.id}>No lists yet. Share a list with it, or add it to a shared folder.</p>
       <label :for={f <- @folders} class="wx-setting" id={"agent-folder-#{@agent.id}-#{f.id}"}>
@@ -392,7 +390,7 @@ defmodule WxWeb.AgentsPane do
       <p :if={lists != []} class="wx-quiet" id={"agent-lists-" <> @agent.id}>Also shared directly: {and_list(Enum.map(lists, & &1.title))}.</p>
       <p :if={@errors[{@agent.id, :folder}]} class="wx-error">{@errors[{@agent.id, :folder}]}</p>
 
-      <h3>Sign-in methods</h3>
+      <SettingsPage.heading title="Sign-in methods" />
       <p :if={@agent.sign_ins == [] and @connections == []} class="wx-quiet" id={"agent-no-sign-ins-" <> @agent.id}>Nothing yet.</p>
       <.method :for={d <- @agent.sign_ins} id={"agent-sign-in-" <> d.id} icon="hero-key" method={d} title="Revoke" confirm={@confirm}
         ask={"Revoke “#{d.name}”? It's signed out right away."} event="agent_sign_out" phx-value-id={@agent.id} phx-value-sign-in={d.id} />
