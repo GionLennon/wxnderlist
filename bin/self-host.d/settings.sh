@@ -92,7 +92,7 @@ ask_settings() {
   files_url=""
   now=$(setting WX_HOST "$1")
   case $way in
-    tailscale | funnel) open_tailscale ;;
+    tailscale | funnel) open_tailscale "$was" "$1" ;;
     cloudflare) open_cloudflare "$was" "$1" ;;
     off)
       [ "$was" = off ] || now=$(setting WX_HOST_BEFORE_HTTPS "$1")

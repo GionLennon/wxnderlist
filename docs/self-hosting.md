@@ -108,26 +108,26 @@ Nothing is open to the internet. Install [Tailscale](https://tailscale.com/downl
 bin/self-host https tailscale
 ```
 
-Or do it yourself, then [change `.env`](#if-you-did-it-yourself):
+It shows two commands to run, like these (on Linux, with `sudo`), and waits until you have:
 
 ```bash
-sudo tailscale serve --bg --https=443 localhost:4000     # the server
-sudo tailscale serve --bg --https=8443 localhost:9000    # files
+tailscale serve --bg --https=443 localhost:4000     # the server
+tailscale serve --bg --https=8443 localhost:9000    # files
 ```
 
 ### From anywhere, with Tailscale Funnel
 
-Only the server needs Tailscale. If Tailscale shows a link, open it to allow Funnel.
+Only the server needs Tailscale.
 
 ```bash
 bin/self-host https funnel
 ```
 
-Or do it yourself, then [change `.env`](#if-you-did-it-yourself):
+It shows two commands to run, like these (on Linux, with `sudo`). If Tailscale shows a link, open it to allow Funnel.
 
 ```bash
-sudo tailscale funnel --bg --https=443 localhost:4000
-sudo tailscale funnel --bg --https=8443 localhost:9000
+tailscale funnel --bg --https=443 localhost:4000
+tailscale funnel --bg --https=8443 localhost:9000
 ```
 
 ### From anywhere, with a Cloudflare Tunnel

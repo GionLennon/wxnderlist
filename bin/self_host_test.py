@@ -323,6 +323,7 @@ class SelfHost(unittest.TestCase):
     # --- https
 
     def test_funnel_on_and_off(self):
+        # As for Cloudflare: it says the two Tailscale commands and the person runs them; it runs none.
         self.set_up()
         self.up("https://box.tail1234.ts.net", "", ":8443")
         self.fails("https", "funnel")
@@ -332,47 +333,29 @@ class SelfHost(unittest.TestCase):
         self.assertEqual({k: env.get(k) for k in ("WX_HOST", "WX_SCHEME", "WX_PORT", "STORAGE_PUBLIC_URL", "WX_LISTEN", "CLIENT_IP_HEADER", "WX_APP_PORT")},
                          {"WX_HOST": "box.tail1234.ts.net", "WX_SCHEME": "https", "WX_PORT": "443", "STORAGE_PUBLIC_URL": "https://box.tail1234.ts.net:8443",
                           "WX_LISTEN": "127.0.0.1", "CLIENT_IP_HEADER": "x-forwarded-for", "WX_APP_PORT": self.port})
-        self.assertEqual(self.get("ports"), f"443 localhost:{self.port} yes\n8443 localhost:{self.files} yes\n")
-        self.assertIn(f"$ sudo tailscale funnel --bg --https=443 localhost:{self.port}", self.out)
+        self.assertIn(f"  tailscale funnel --bg --https=443 localhost:{self.port}\n  tailscale funnel --bg --https=8443 localhost:{self.files}\n", self.out)
+        self.assertNotIn("--bg", self.get("calls"))
         self.assertIn("HTTPS     Tailscale Funnel", self.out)
         self.assertIn("Address: https://box.tail1234.ts.net\n", self.out)
-        # Again: it's open already, so nothing is opened or asked.
-        self.put("calls")
+        # Again, nothing changed: nothing to run.
         self.ok("setup")
-        self.assertNotIn("--bg", self.get("calls"))
+        self.assertNotIn("tailscale funnel --bg", self.out)
 
         self.up("http://192.0.2.20")
         self.ok("https", "off", "--yes")
-        self.assertEqual(self.get("ports"), "")
+        self.assertIn("  tailscale funnel --https=443 off\n  tailscale funnel --https=8443 off\n", self.out)
         env = self.env_file()
         self.assertEqual((env["WX_HOST"], env["WX_PORT"]), ("192.0.2.20", self.port))
         for gone in ("WX_SCHEME", "STORAGE_PUBLIC_URL", "WX_LISTEN", "CLIENT_IP_HEADER", "WX_HTTPS", "WX_HOST_BEFORE_HTTPS"):
             self.assertNotIn(gone, env)
 
-    def test_tailscale_ports_in_use_and_other_troubles(self):
+    def test_tailscale_not_ready(self):
         self.set_up()
         before = self.env_file()
         self.put("tailscale", "NeedsLogin")
         self.fails("https", "funnel", "--yes")
         self.assertIn("sudo tailscale up", self.out)
-        self.put("tailscale", "Running")
-        self.put("no-funnel")
-        self.fails("https", "funnel", "--yes")
-        os.remove(f"{self.state}/no-funnel")
-        self.put("ports", "443 localhost:3000 yes\n")
-        self.fails("https", "funnel", "--yes")
-        self.assertIn("port 443 already leads to http://localhost:3000", self.out)
-        self.assertEqual(self.get("ports"), "443 localhost:3000 yes\n")
         self.assertEqual(self.env_file(), before)
-        # Files take 10000 when something else has 8443, and that something stays when it's turned off.
-        self.put("ports", "8443 localhost:3000 no\n")
-        self.up("https://box.tail1234.ts.net", "", ":10000")
-        self.ok("https", "tailscale", "--yes")
-        self.assertEqual(self.env_file()["STORAGE_PUBLIC_URL"], "https://box.tail1234.ts.net:10000")
-        self.assertIn(f"443 localhost:{self.port} no\n", self.get("ports"))
-        self.up("http://192.0.2.20")
-        self.ok("https", "off", "--yes")
-        self.assertEqual(self.get("ports"), "8443 localhost:3000 no\n")
 
     def test_only_on_the_tailscale_network(self):
         self.up("https://box.tail1234.ts.net", "", ":8443")
@@ -380,16 +363,17 @@ class SelfHost(unittest.TestCase):
         self.fails("setup", *self.ports, answers=["1", ""])
         self.assertIn("Turn on HTTPS Certificates", self.out)
         self.put("certificates", '["box.tail1234.ts.net"]')
-        self.ok("setup", *self.ports, answers=["1", ""])
-        self.assertEqual(self.get("ports"), f"443 localhost:{self.port} no\n8443 localhost:{self.files} no\n")
+        # Tailscale, then Return once its two commands are run.
+        self.ok("setup", *self.ports, answers=["1", "", ""])
+        self.assertIn(f"  tailscale serve --bg --https=443 localhost:{self.port}\n", self.out)
         self.assertIn("HTTPS     Only on your Tailscale network", self.out)
         self.assertIn("Turn it on on your phone too.", self.out)
-        # To Funnel and then Cloudflare: what was open before is replaced, then closed.
+        # To Funnel, then Cloudflare: the new commands, then how to close the old ones.
         self.ok("https", "funnel", "--yes")
-        self.assertEqual(self.get("ports"), f"443 localhost:{self.port} yes\n8443 localhost:{self.files} yes\n")
+        self.assertIn(f"  tailscale funnel --bg --https=443 localhost:{self.port}\n", self.out)
         self.put("up-at", "server https://wx.example.com\nstorage https://wx-files.example.com\n")
         self.ok("https", "cloudflare", "--address", "wx.example.com", "--storage-address", "wx-files.example.com", "--yes")
-        self.assertEqual(self.get("ports"), "")
+        self.assertIn("  tailscale funnel --https=443 off\n", self.out)
 
     def test_cloudflare(self):
         self.set_up()

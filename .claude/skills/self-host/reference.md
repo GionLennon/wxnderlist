@@ -65,10 +65,10 @@ Changing the address means everyone signs in again on every device. Changes a de
 
 1. Tailscale must be installed (https://tailscale.com/download) and signed in. `sudo tailscale up` prints a link, and the person opens it and signs in.
 2. For `tailscale`, the person turns on HTTPS Certificates at https://login.tailscale.com/admin/dns. Every phone and computer that uses the server needs Tailscale installed, signed in and on.
-3. After the person says yes, run `bin/self-host https tailscale --yes` (or `funnel`). Read its output while it runs. The first time, Tailscale can print a link where the person allows it, and the command waits until they have.
-4. The script turns on Tailscale's port 443 for the server and 8443 for files, changes `.env`, restarts the server and prints the status.
+3. After the person says yes, run `bin/self-host https tailscale --yes` (or `funnel`). It prints two `tailscale serve` (or `tailscale funnel`) commands: one for port 443 to the server, one for 8443 to the files. It runs neither. Run them, or have the person run them (on Linux with `sudo`). The first time, Tailscale can print a link where the person allows it.
+4. The script changes `.env`, restarts the server, waits for the https address to answer and prints the status.
 
-It doesn't take over port 443 from something else with `--yes`. `tailscale serve status` shows what's there. Ask the person what to do with it.
+If port 443 already leads somewhere else (`tailscale serve status` shows it), the first command replaces it. Ask the person first. Moving away from Tailscale prints the two commands that close it.
 
 ### Cloudflare
 

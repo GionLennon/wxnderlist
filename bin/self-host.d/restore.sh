@@ -90,7 +90,6 @@ undo_restore() {
       exit 1
     fi
   fi
-  [ -z "$opened" ] || close_tailscale "$opened" "$files_url"
   rm -f .env .env.new
   rmdir .restoring
   say "What it had made here is removed. The backup is untouched. When the problem is fixed, run it again." >&2
