@@ -83,6 +83,13 @@ extension Store {
         try read { db in try Self.page(db, forTask: taskID) }
     }
 
+    /// The to-do's page text (`plain_text`) alone, without its document: what a row draws from.
+    public func pageText(forTask taskID: String) throws -> String? {
+        try read { db in
+            try String.fetchOne(db, sql: "SELECT plain_text FROM pages WHERE task_id = ? ORDER BY id LIMIT 1", arguments: [taskID])
+        }
+    }
+
     static func page(_ db: Database, forTask taskID: String) throws -> PageRecord? {
         try PageRecord.filter(Column("task_id") == taskID).order(Column("id")).fetchOne(db)
     }

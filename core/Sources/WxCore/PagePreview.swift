@@ -38,7 +38,7 @@ public enum PagePreview {
 
     /// The bars for a page item, from its page as stored.
     public static func lines(_ task: TaskRecord, store: Store) -> [Bar?] {
-        lines((try? store.page(forTask: task.id))??.plainText, title: task.title)
+        lines((try? store.pageText(forTask: task.id)) ?? nil, title: task.title)
     }
 
     /// The page's length: the characters of its lines, trimmed, without a first line that's the title.

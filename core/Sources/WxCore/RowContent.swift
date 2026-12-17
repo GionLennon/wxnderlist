@@ -228,7 +228,7 @@ public struct TaskRowContent: Equatable, Sendable {
             let ext = (file.name as NSString).pathExtension.uppercased()
             return "\(ext.isEmpty ? "FILE" : ext) · \(ByteCountFormatter.string(fromByteCount: Int64(file.byteSize), countStyle: .file))"
         case .page:
-            guard let text = (try? store.page(forTask: task.id))??.plainText else { return nil }
+            guard let text = (try? store.pageText(forTask: task.id)) ?? nil else { return nil }
             var lines = text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
             if lines.first == task.title.trimmingCharacters(in: .whitespaces) { lines.removeFirst() }
             return lines.isEmpty ? nil : lines.joined(separator: " · ")
