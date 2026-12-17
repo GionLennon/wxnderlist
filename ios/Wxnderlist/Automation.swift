@@ -225,7 +225,7 @@ enum Automation {
                 }
             case "make-link":
                 // The share sheet's Make Invite Link (viewer, as it makes it): its address goes in the report.
-                if let l = list(named: arg, session), let made = try? await engine.makeInviteLink(.list(l.id), role: "viewer"), let link = made { Self.madeLink = link.url }
+                if let l = list(named: arg, session), let link = try? await engine.makeInviteLink(.list(l.id), role: "viewer") { Self.madeLink = link.url }
             case "report-invitation":
                 // Report or Block… on the invitation to this list or folder (by title), as its button does.
                 let lists = (try? session.store.myMemberships()) ?? []
