@@ -26,9 +26,6 @@ defmodule Wx.Notes do
   @doc "Replaces a note's text (as fine-grained edits)."
   def set_text(user, note_id, text), do: edit(user, note_id, fn _old -> text end)
 
-  @doc "Checks or unchecks the nth checklist item (1-based)."
-  def set_checked(user, note_id, n, checked), do: edit(user, note_id, &Automerge.set_checked(&1, n, checked))
-
   @doc "Applies `fun` (old text -> new text) to the note the user can see."
   def edit(user, note_id, fun) do
     case Wx.ListItems.by_ids(user, :note, [note_id]) do

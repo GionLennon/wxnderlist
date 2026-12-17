@@ -47,19 +47,6 @@ public final class NoteDocument: @unchecked Sendable {
 
     public func save() -> Data { doc.save() }
 
-    // MARK: Live editing
-
-    public var heads: Set<ChangeHash> { doc.heads() }
-
-    /// Changes made since `heads`, to send to other open copies.
-    public func changes(since heads: Set<ChangeHash>) throws -> Data {
-        try doc.encodeChangesSince(heads: heads)
-    }
-
-    public func apply(changes: Data) throws {
-        try doc.applyEncodedChanges(encoded: changes)
-    }
-
     // MARK: Checklists
 
     static var checklistLine: Regex<(Substring, Substring, Substring)> { /^\s*[-*] \[( |x|X)\] (.*)$/ }
@@ -72,21 +59,6 @@ public final class NoteDocument: @unchecked Sendable {
     }
 
     public var checklist: [ChecklistItem] { Self.checklist(in: text) }
-
-    /// Checks or unchecks the nth checklist item (0-based).
-    public func setChecked(_ index: Int, _ checked: Bool) throws {
-        var seen = 0
-        var lines = text.components(separatedBy: "\n")
-        for (i, line) in lines.enumerated() where line.wholeMatch(of: Self.checklistLine) != nil {
-            if seen == index {
-                lines[i] = line.replacingOccurrences(of: checked ? "[ ]" : "[x]", with: checked ? "[x]" : "[ ]", options: [], range: line.range(of: checked ? "[ ]" : "[x]", options: .caseInsensitive))
-                try setText(lines.joined(separator: "\n"))
-                return
-            }
-            seen += 1
-        }
-        throw SyncEngine.EngineError.notFound("checklist item \(index + 1)")
-    }
 
     /// Fills a note record's body and projections from this document.
     public func apply(to note: inout NoteRecord) {

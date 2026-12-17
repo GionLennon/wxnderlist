@@ -153,9 +153,8 @@ defmodule Wx.AgentWorkTest do
     bob = user!("bob")
     assert {:ok, %{agent: claude, mcp_url: "http" <> _, token: _}} = Router.call("POST", "agents", %{"assistant" => "claude"}, ann)
     assert claude.name == "Claude" and claude.assistant == "claude" and claude.pickup_from == "owner"
-    assert claude.prompts.watch =~ "You are Claude" and hd(claude.walkthrough) =~ "claude.ai/plugins"
-    assert {:ok, %{agent: %{name: "ChatGPT", walkthrough: [first | _]}}} = Router.call("POST", "agents", %{"assistant" => "chatgpt"}, ann)
-    assert first =~ "chatgpt.com/plugins"
+    assert claude.prompts.watch =~ "You are Claude" and hd(claude.walkthrough) =~ "OAuth"
+    assert {:ok, %{agent: %{name: "ChatGPT"}}} = Router.call("POST", "agents", %{"assistant" => "chatgpt"}, ann)
     assert {:ok, %{agent: %{name: "Helper", assistant: nil}}} = Router.call("POST", "agents", %{"name" => "Helper"}, ann)
     assert {:error, 422, _} = Router.call("POST", "agents", %{"assistant" => "gemini"}, ann)
 

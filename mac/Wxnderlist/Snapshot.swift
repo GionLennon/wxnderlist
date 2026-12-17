@@ -219,9 +219,6 @@ enum Snapshot {
                     model.addTask(arg, dates: .tapped(nil))
                     // With a server, sending it is what the step waits for. Offline, the to-do itself.
                     if Settle.noServer { _ = await settle.until { model.visibleTasks().0.contains { $0.title == arg } ? true : nil } }
-                case "dropFile":
-                    // A file dropped on the list (a path): a to-do with it attached, or a file item in a mixed list.
-                    controller.tasks.addFiles([URL(fileURLWithPath: arg)])
                 case "acceptInvites":
                     // What clicking Accept on each invitation does (without the alert).
                     for m in (try? model.store.myMemberships()) ?? [] where !m.isAccepted {
@@ -250,11 +247,6 @@ enum Snapshot {
                     // Once it's on screen (as a click on a pane would be).
                     await settle.step()
                     if let n = Int(arg) { (SettingsWindowController.shared?.window?.contentViewController as? NSTabViewController)?.selectedTabViewItemIndex = n }
-                case "remindersSample":
-                    // Import from Reminders without the permission prompt: in-memory
-                    // reminders through the same conversion and server import.
-                    let lists = Importer.sampleRemindersPayload(listTitle: arg.isEmpty ? "From Reminders" : arg)
-                    if let result = try? await model.engine.importFrom("generic", lists: lists) { Importer.done(model, .imported(lists: result.lists, tasks: result.tasks)) }
                 case "intent":
                     _ = try? await AddToDoIntent(text: arg).perform()
                 case "dropOn":
@@ -333,31 +325,6 @@ enum Snapshot {
                 case "whenRepeat":
                     // Picks in Repeat to-do's menu in the open When popover ("week:2", "" for Never).
                     (DueDatePopover.shown?.contentViewController as? DueDatePopover)?.pickRepeat(value: arg)
-                case "whenRemindDay":
-                    // Picks in Remind me's day menu in the open When popover (days from the due date, or "custom").
-                    if let when = DueDatePopover.shown?.contentViewController as? DueDatePopover {
-                        let tag = arg == "custom" ? Int.max : (Int(arg) ?? 0)
-                        if let i = when.dayMenu.menu?.items.firstIndex(where: { $0.tag == tag && !$0.title.isEmpty }) {
-                            when.dayMenu.selectItem(at: i)
-                            when.pickDay(fromMenu: when.dayMenu)
-                        }
-                    }
-                case "whenRemindTime":
-                    // Types a time ("07:30") into Remind me's time field in the open When popover.
-                    (DueDatePopover.shown?.contentViewController as? DueDatePopover)?.setTime(arg)
-                case "whenReminderCalendar":
-                    // Opens Custom's calendar from the reminder's date button in the open When popover;
-                    // with a day ("2026-12-19"), clicks it there too.
-                    if let when = DueDatePopover.shown?.contentViewController as? DueDatePopover {
-                        when.dayButton.performClick(nil)
-                        if !arg.isEmpty, let picker = when.dayPopover?.contentViewController as? ReminderDayPicker,
-                           let cell = picker.grid.days.first(where: { $0.day == arg }) {
-                            cell.performClick(nil)
-                        }
-                    }
-                case "whenClearAll":
-                    // Clicks Clear all in the open When popover.
-                    (DueDatePopover.shown?.contentViewController as? DueDatePopover)?.clearEverything()
                 case "openCommand":
                     // ⌘K and type, without running anything.
                     CommandBarPanel.toggle(controller)
@@ -532,11 +499,6 @@ enum Snapshot {
                     if let editor = controller.window?.firstResponder as? NSTextView {
                         _ = controller.detail.control(controller.detail.commentField, textView: editor, doCommandBy: #selector(NSResponder.insertTab(_:)))
                     }
-                case "escComment":
-                    // Esc in the comment box (it leaves the box; what's typed stays).
-                    if let editor = controller.window?.firstResponder as? NSTextView {
-                        _ = controller.detail.control(controller.detail.commentField, textView: editor, doCommandBy: #selector(NSResponder.cancelOperation(_:)))
-                    }
                 case "activityInWindow":
                     // The activity list torn off into a window of its own: the window the popover detaches to
                     // (detachableWindow(for:); AppKit's drag follows the real pointer, which a check can't move).
@@ -604,18 +566,6 @@ enum Snapshot {
                             window.sendEvent(down)
                         }
                     }
-                case "clickInDetail":
-                    // A click on the detail's empty space, above its bottom bar.
-                    let detail = controller.detail
-                    let spot = detail.commentRow.convert(NSPoint(x: detail.commentRow.bounds.midX, y: detail.commentRow.bounds.maxY + 60), to: nil)
-                    if let click = NSEvent.mouseEvent(with: .leftMouseDown, location: spot, modifierFlags: [], timestamp: 0,
-                                                      windowNumber: controller.window?.windowNumber ?? 0, context: nil,
-                                                      eventNumber: 0, clickCount: 1, pressure: 1) {
-                        detail.leaveCommentBox(for: click)
-                    }
-                case "focusComment":
-                    // Click into the comment box (+ and ⋯ step aside while writing).
-                    controller.window?.makeFirstResponder(controller.detail.commentField)
                 case "focusListTitle":
                     // Click the list's name (it edits in place); nameInPlace then types and presses Return.
                     controller.window?.makeFirstResponder(controller.tasks.titleLabel)
@@ -838,23 +788,6 @@ enum Snapshot {
                     if let task = model.visibleTasks().open.first(where: { $0.title == arg }) {
                         (NSApp.delegate as? AppDelegate)?.openDetailWindow(taskID: task.id)
                     }
-                case "shareShow":
-                    // The open sharing sheet shows Invite People ("invite", or "invite:<name or address>|…" with those in To:)
-                    // or a confirmation ("stop", "leave", "reset", "remove:<name>").
-                    if let state = SharingWindowController.open.first?.state {
-                        let (what, rest) = arg.firstIndex(of: ":").map { (String(arg[..<$0]), String(arg[arg.index(after: $0)...])) } ?? (arg, "")
-                        switch what {
-                        case "invite":
-                            let suggestions = state.suggestions
-                            state.invitePrefill = rest.split(separator: "|").compactMap { InviteTokens.token(for: String($0), suggestions: suggestions) }
-                            state.inviting = true
-                        case "stop": state.confirming = .stopSharing
-                        case "reset": state.confirming = .resetLink
-                        case "leave": if case .leave(let id)? = state.sheet.ending { state.confirming = .leave(id) }
-                        case "remove": if let row = state.sheet.rows.first(where: { $0.name == rest }) { state.confirming = .remove(row) }
-                        default: Snapshot.unhandled.append(step)
-                        }
-                    }
                 case "invitePerson":
                     // Picks someone from the open sharing sheet's suggestions (by address) and invites them, as Invite People does.
                     if let sheet = SharingWindowController.open.first,
@@ -881,9 +814,6 @@ enum Snapshot {
                     // The add field's … menu, choosing by what it says ("Today", "Star", "Remove Date (Today)").
                     let tasks = controller.tasks
                     if let chip = tasks.addMenu.first(where: { tasks.menuTitle($0) == arg }) { tasks.click(chip) }
-                case "clickChip":
-                    // An add field chip by what it says ("Tomorrow", "Star", "Starred", "Assign").
-                    if let chip = controller.tasks.drawnChips.first(where: { controller.tasks.chipLabel($0).title == arg }) { controller.tasks.click(chip) }
                 case "assignNew":
                     // The Assign chip's menu, choosing this person by name.
                     if let listID = controller.tasks.assignListID,
@@ -910,9 +840,6 @@ enum Snapshot {
                 case "agentAddKind":
                     // Add Agent, then one of its two cards: actsAsYou or agent.
                     if let kind = AddAgentKind(rawValue: arg) { SettingsWindowController.shared?.agentsPane.pick(kind) }
-                case "agentDisclose":
-                    // The chosen agent's Setup prompt (setup) or It can't sign in? (cantSignIn), opened or closed.
-                    if let which = AgentsPaneSession.Disclosure(rawValue: arg) { SettingsWindowController.shared?.agentsPane.toggle(which) }
                 case "agentConfirm":
                     // The buttons in place: delete (Delete), disconnect, or cancel.
                     let pane = SettingsWindowController.shared?.agentsPane
@@ -926,8 +853,6 @@ enum Snapshot {
                 case "agentDelete":
                     // Delete Agent (it asks in place; agentConfirm:delete answers).
                     SettingsWindowController.shared?.agentsPane.deletePressed()
-                case "agentDisconnect":
-                    SettingsWindowController.shared?.agentsPane.disconnectPressed()
                 case "agentChoose":
                     // Clicks a row in the sidebar by name (the nth with that name: Claude#2), app or agent.
                     if let pane = SettingsWindowController.shared?.agentsPane {
@@ -1082,8 +1007,6 @@ enum Snapshot {
                     if parts.count == 2 { controller.detail.pageEditor?.moveBlock(titled: parts[0], before: parts[1]) }
                 case "pageUndo":
                     controller.detail.pageEditor?.textView.undoManager?.undo()
-                case "pageRedo":
-                    controller.detail.pageEditor?.textView.undoManager?.redo()
                 case "pageTap":
                     // Clicks a subtask's box on the page (or after it), by its title.
                     if let page = controller.detail.pageEditor, let key = page.childKey(titled: arg) {
@@ -1109,12 +1032,11 @@ enum Snapshot {
                 case "pageFocusEnd":
                     // A click on the card beside the writing (TaskDetailViewController.mouseDown): writing starts at the end.
                     controller.detail.pageEditor?.focusEnd()
-                case "pageClick", "pageClickPicture":
-                    // Clicks a block's title on the page once (pageClickPicture: its tile's picture, which
-                    // plays a video), through the window, as the mouse does (the window picks the first
-                    // responder, then the page handles the click).
+                case "pageClick":
+                    // Clicks a block's title on the page once, through the window, as the mouse does
+                    // (the window picks the first responder, then the page handles the click).
                     if let page = controller.detail.pageEditor, let window = controller.window,
-                       let point = verb == "pageClick" ? page.titlePoint(of: arg) : page.picturePoint(of: arg) {
+                       let point = page.titlePoint(of: arg) {
                         let at = page.textView.convert(point, to: nil)
                         func mouse(_ type: NSEvent.EventType) -> NSEvent? {
                             NSEvent.mouseEvent(with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
@@ -1247,32 +1169,6 @@ enum Snapshot {
                 case "titleShot":
                     // The detail's header at 2× into a PNG (pictures for a pull request): titleShot:<path>.
                     Self.shot(controller.detail.header, to: arg)
-                case "hoverComment":
-                    // The pointer comes over the first comment (as AppKit tells a view it entered).
-                    let comments = controller.detail.commentsStack.arrangedSubviews.compactMap { $0 as? CommentView }
-                    if let first = comments.first, let window = controller.window,
-                       let enter = NSEvent.enterExitEvent(with: .mouseEntered, location: first.convert(NSPoint(x: first.bounds.midX, y: first.bounds.midY), to: nil),
-                                                          modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
-                                                          eventNumber: 0, trackingNumber: 0, userData: nil) {
-                        first.mouseEntered(with: enter)
-                    }
-                case "windowShot":
-                    // Another window's content at 2× into a PNG (History, a torn-off Activity…): windowShot:<title start>|<path>.
-                    let parts = arg.split(separator: "|", maxSplits: 1).map(String.init)
-                    if parts.count == 2, let window = NSApp.windows.first(where: { $0.isVisible && $0.title.hasPrefix(parts[0]) }),
-                       let content = window.contentView {
-                        Self.shot(content, to: parts[1])
-                    }
-                case "assignShot":
-                    // The open to-do's Who popover at 2× into a PNG (pictures for a pull request), then closed: assignShot:<path>.
-                    if let task = controller.detail.task {
-                        AssignPopover.show(relativeTo: controller.detail.whoChip, model: model, taskID: task.id)
-                        if let view = AssignPopover.shown?.contentViewController?.view { Self.shot(view, to: arg) }
-                        AssignPopover.shown?.close()
-                    }
-                case "detailShot":
-                    // The whole detail pane at 2× into a PNG: detailShot:<path>.
-                    Self.shot(controller.detail.view, to: arg)
                 case "rowsNow":
                     // The list's rows as the table has them now (reported in order as "rows_seen").
                     let tasks = controller.tasks
@@ -1298,9 +1194,6 @@ enum Snapshot {
                         while let r = responder, !(r.responds(to: accepts) && r.acceptsPreviewPanelControl(panel)) { responder = r.nextResponder }
                         responder?.beginPreviewPanelControl(panel)
                     }
-                case "pageSubtask":
-                    // + ▸ Subtask on the page.
-                    controller.detail.startSubtask()
                 case "unplacedSubtask":
                     // A subtask of the selected to-do that no block on its page places, as an older
                     // client or an import makes (wx subtask add places its subtasks on the page now).
@@ -1323,7 +1216,6 @@ enum Snapshot {
                 case "sleep":
                     try? await Task.sleep(for: .milliseconds(Int(arg) ?? 300))
                 case "acceptInvitation": controller.tasks.acceptInvitation()
-                case "declineInvitation": controller.tasks.declineInvitation()
                 case "show":
                     // As soon as it's here: a list another device just made may come in after the step before settled.
                     if let selection = await settle.until(atMost: 3, { () -> Selection? in

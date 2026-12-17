@@ -669,10 +669,10 @@ defmodule WxWeb.MCPOAuthTest do
        c do
     previous = Application.fetch_env!(:wxnderlist, :mcp_legacy)
     on_exit(fn -> Application.put_env(:wxnderlist, :mcp_legacy, previous) end)
-    {:ok, %{mcp_url: url}} = Wx.Agents.create(c.user, "Old")
+    {:ok, %{agent: old}} = Wx.Agents.create(c.user, "Old")
+    {:ok, %{url: url}} = Wx.McpUrls.create(old, "connector")
     {:ok, _} = Wx.McpUrls.rotate_calendar(c.user)
     path = URI.parse(url).path
-    Application.put_env(:wxnderlist, :mcp_legacy, :read)
     {:ok, %{agent: agent, mcp_url: address}} = Wx.Agents.create(c.user, "New")
     assert address == OAuth.resource()
     assert Wx.McpUrls.list(agent) == []

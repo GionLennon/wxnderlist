@@ -551,64 +551,6 @@ struct IntegrationTests {
         #expect(try laptop.store.badgeCount() == 1)
     }
 
-    /// Notes are gone from every screen, but their rows still sync (older apps
-    /// make them), so concurrent edits must still merge.
-    @Test func concurrentNoteEditsMergeAndLiveEditsArrive() async throws {
-        let phone = try await Device.signIn("ann")
-        let list = try await phone.engine.createList(title: "Trip")
-        let task = try await phone.engine.createTask(listID: list.id, title: "Pack")
-        let note = try await phone.engine.addNote(to: task.id, text: "- [ ] passport\n- [ ] charger")
-        try await phone.engine.sync()
-        let laptop = try await phone.anotherDevice(email: try phone.email())
-        try await laptop.engine.sync()
-
-        // Both edit offline, at different places in the text.
-        await phone.engine.setOffline(true)
-        try await phone.engine.setNoteText(note.id, "- [ ] passport\n- [ ] charger\n- [ ] sunscreen")
-        try await laptop.engine.setNoteText(note.id, "Bring:\n- [ ] passport\n- [ ] charger")
-        try await laptop.engine.sync()
-        await phone.engine.setOffline(false)
-        try await phone.engine.sync()
-        try await laptop.engine.sync()
-
-        let expected = "Bring:\n- [ ] passport\n- [ ] charger\n- [ ] sunscreen"
-        #expect(try phone.store.fetch(NoteRecord.self, id: note.id)?.plainText == expected)
-        #expect(try laptop.store.fetch(NoteRecord.self, id: note.id)?.plainText == expected)
-
-        // A ticked checklist line syncs (old notes keep syncing for older apps).
-        try await laptop.engine.setChecklistItem(note.id, index: 0, checked: true)
-        try await laptop.engine.sync()
-        try await phone.engine.sync()
-        let ticked = try #require(try phone.store.fetch(NoteRecord.self, id: note.id))
-        #expect(ticked.checklistDone == 1 && ticked.checklistTotal == 3)
-
-        // Live: the phone types with the note open; the laptop sees it before anyone saves.
-        let laptopSession = NoteSession(engine: laptop.engine, transport: laptop.transport, noteID: note.id)
-        let seen = Box<String>()
-        try await laptopSession.open { text in seen.set(text) }
-        let phoneSession = NoteSession(engine: phone.engine, transport: phone.transport, noteID: note.id)
-        try await phoneSession.open()
-        let current = try phone.store.fetch(NoteRecord.self, id: note.id)!.plainText
-        try await phoneSession.setText(current + "\n(in the drawer)")
-        for _ in 0..<50 where seen.get() == nil { try await Task.sleep(for: .milliseconds(20)) }
-        #expect(seen.get()?.contains("(in the drawer)") == true)
-
-        // Both save what they have, with an edit each: nothing is lost, and what
-        // was typed live is there once (not once from the live copy, once from the save).
-        let live = try laptop.store.fetch(NoteRecord.self, id: note.id)!.plainText
-        try await laptop.engine.setNoteText(note.id, live + "\n(and a spare)")
-        try await phone.engine.sync()
-        try await laptop.engine.sync()
-        try await phone.engine.sync()
-        for device in [phone, laptop] {
-            let text = try device.store.fetch(NoteRecord.self, id: note.id)!.plainText
-            #expect(text.components(separatedBy: "(in the drawer)").count == 2, "\(text)")
-            #expect(text.components(separatedBy: "(and a spare)").count == 2, "\(text)")
-        }
-        await laptopSession.close()
-        await phoneSession.close()
-    }
-
     @Test func commentsUnreadCountsAndFiles() async throws {
         let ann = try await Device.signIn("ann")
         let bob = try await Device.signIn("bob")

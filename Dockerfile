@@ -42,7 +42,7 @@ RUN mix compile && mix tailwind.install --if-missing && mix assets.deploy && mix
 
 # The runtime is the same base (Erlang and system libraries match the build).
 FROM elixir:1.19
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates postgresql-client \
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
     && rm -rf /var/lib/apt/lists/* && useradd --create-home --uid 1000 wx
 WORKDIR /app
 COPY --from=build --chown=wx /src/server/_build/prod/rel/wxnderlist ./

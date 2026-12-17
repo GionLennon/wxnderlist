@@ -49,7 +49,8 @@ defmodule WxWeb.CalendarTest do
     assert response(get(build_conn(), "/calendar/#{secret(second)}"), 200)
 
     # An MCP secret isn't a calendar secret, and vice versa.
-    {:ok, %{agent: agent, mcp_url: mcp}} = Wx.Agents.create(ann, nil, "claude")
+    {:ok, %{agent: agent}} = Wx.Agents.create(ann, nil, "claude")
+    {:ok, %{url: mcp}} = Wx.McpUrls.create(agent, "connector")
     mcp_secret = mcp |> URI.parse() |> Map.get(:path) |> String.replace_prefix("/mcp/", "")
     assert response(get(build_conn(), "/calendar/#{mcp_secret}.ics"), 404)
     assert is_nil(Wx.McpUrls.user_for_secret(String.replace_suffix(secret(second), ".ics", ""), "mcp"))

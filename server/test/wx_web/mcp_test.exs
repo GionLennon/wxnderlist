@@ -252,10 +252,11 @@ defmodule WxWeb.MCPTest do
     {true, _} = tool(conn, token, "update_subtask", %{subtask: Wx.UUIDv7.generate(), completed: true})
   end
 
-  test "an agent's connector URL: made with the agent, used without a header, replaced by a new one", %{conn: conn, ann: ann} do
+  test "an agent's old connector URL works without a header; asking for one gives the public URL", %{conn: conn, ann: ann} do
     {:ok, %{agent: agent, mcp_url: url}} = Wx.Api.Router.call("POST", "agents", %{"assistant" => "claude"}, ann)
-    assert agent.name == "Claude" and agent.assistant == "claude" and agent.connector.last_used_at == nil
-    "http://localhost:4002/mcp/" <> secret = url
+    assert url == Wx.MCP.OAuth.resource()
+    # A link made before OAuth (servers no longer make them).
+    {:ok, %{url: "http://localhost:4002/mcp/" <> secret}} = Wx.McpUrls.create(Wx.Repo.get!(Wx.User, agent.id), "connector")
     assert String.length(secret) >= 40
 
     call = fn secret, method, params ->
@@ -269,12 +270,11 @@ defmodule WxWeb.MCPTest do
     assert listed.connector.last_used_at
     refute Map.has_key?(listed, :mcp_url)
 
-    # Someone else can't make it a new URL; the owner can, and the old one stops working.
+    # Only the owner asks for its URL: the public one.
     bob = user!("bob")
     assert {:error, 404, _} = Wx.Api.Router.call("POST", "agents/#{agent.id}/mcp_url", %{}, bob)
-    {:ok, %{mcp_url: %{url: "http://localhost:4002/mcp/" <> newer}}} = Wx.Api.Router.call("POST", "agents/#{agent.id}/mcp_url", %{}, ann)
-    assert call.(secret, "ping", %{}) |> json_response(404)
-    assert %{"result" => %{}} = call.(newer, "ping", %{}) |> json_response(200)
+    assert {:ok, %{mcp_url: %{url: public}}} = Wx.Api.Router.call("POST", "agents/#{agent.id}/mcp_url", %{}, ann)
+    assert public == Wx.MCP.OAuth.resource()
     assert build_conn() |> post("/mcp/not-a-real-secret", %{jsonrpc: "2.0", id: 1, method: "ping"}) |> json_response(404)
     _ = conn
   end

@@ -9,10 +9,6 @@ extension UserRecord {
         return first.isEmpty ? "an agent" : "\(first)'s agent"
     }
 
-    /// On one line (a menu): "Claude (Ann's agent)", or just the name for a person.
-    public func nameWithOwner(ownerName: String?) -> String {
-        agentOf(ownerName: ownerName).map { "\(name) (\($0))" } ?? name
-    }
 }
 
 extension Store {

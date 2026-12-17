@@ -198,7 +198,7 @@ public actor SocketTransport: ApiTransport {
     var subscribers: [String: [UUID: AsyncStream<PhoenixClient.Message>.Continuation]] = [:]
     var pumpTask: _Concurrency.Task<Void, Never>?
 
-    /// Server pushes on one topic (live updates on `user:<id>`, edits on `note:<id>`).
+    /// Server pushes on one topic (live updates on `user:<id>`, edits on `page:<id>`).
     /// Several subscribers can listen at once.
     public func subscribe(_ topic: String) -> AsyncStream<PhoenixClient.Message> {
         if pumpTask == nil {

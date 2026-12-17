@@ -63,7 +63,6 @@ Servers once issued long secret URLs (`/mcp/<secret>`), each acting as one agent
 | Value | What it does |
 |---|---|
 | `read` (the default) | Existing links work, with their original permissions. New ones aren't made. |
-| `issue` | New ones can be made, for older clients. |
 | `off` | Every link answers HTTP 401 with the public URL. |
 
 They show in Settings ▸ Agents as **Legacy link**, with when each was last used. To replace one, connect the assistant again with the public URL. With `off`, `Wx.McpUrls.purge_retired_links()` in the release console deletes their hashes for good. Calendar and mail links are separate.

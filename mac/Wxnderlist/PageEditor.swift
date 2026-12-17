@@ -1154,36 +1154,16 @@ final class PageEditor: NSView, NSTextViewDelegate, NSTextStorageDelegate {
         return s
     }
 
-    // MARK: - Typing that makes blocks
+    // MARK: - Lines that become blocks
 
-    /// "[] " (and "[ ] ", "- [ ] ", "-[] ", "[x] ") at a line's start makes it
-    /// a subtask; "# ", "## ", "- ", "* ", "1. ", "> " set the line's style.
-    func typedSpace(at caret: Int) {
+    /// The writing line at `caret`, just started with "[ ] " (+ ▸ Subtask, "/" ▸ Subtask), becomes a
+    /// subtask titled by the rest of the line. Typing goes through PageKeys, not here.
+    func subtaskFromPrefix(at caret: Int) {
         let all = paragraphs()
-        guard let (i, p) = paragraph(at: caret, in: all), let info = p.info else { return }
+        guard let (i, p) = paragraph(at: caret, in: all), p.info?.kind == .text else { return }
         let line = (storage.string as NSString).substring(with: p.range)
-        let typed = (line as NSString).substring(to: caret - p.range.location)
-        if info.kind == .subtask {
-            // "[] " at the start of a subtask's title: it's one already (the next line after Return is).
-            // The prefix goes; "[x] " ticks it.
-            if let (done, _) = PageText.subtaskPrefix(typed), PageText.subtaskPrefix(typed + "x")?.title == "x", let ref = info.ref {
-                if done, case .subtask(let title, _)? = drafts["subtask:\(ref.lowercased())"] { drafts["subtask:\(ref.lowercased())"] = .subtask(title: title, completed: true) }
-                else if done { drafts["subtask:\(ref.lowercased())"] = .subtask(title: "", completed: true) }
-                replace(NSRange(location: p.range.location, length: (typed as NSString).length), with: NSAttributedString(), caret: p.range.location,
-                        trailing: p.enclosing.length == (typed as NSString).length ? .some(info) : nil)
-            }
-            return
-        }
-        guard info.kind == .text else { return }
-        // "[] " makes the subtask at once (like "# " a heading); its row is made when it has a title.
-        if let (done, _) = PageText.subtaskPrefix(typed), PageText.subtaskPrefix(typed + "x")?.title == "x" {
-            let title = String(line.dropFirst(typed.count))
-            makeSubtaskParagraph(i, all, title: title, completed: done, caretInTitle: 0)
-            return
-        }
-        if info.style == nil || info.style?.isList == true, let (style, length) = PageText.stylePrefix(typed), length == typed.count, info.style != style {
-            styleLine(i, all, style, dropping: length)
-        }
+        let prefix = caret - p.range.location
+        makeSubtaskParagraph(i, all, title: (line as NSString).substring(from: prefix), completed: false, caretInTitle: 0)
     }
 
     /// The line i becomes a subtask with `title` (made when the page is
@@ -1540,7 +1520,7 @@ final class PageEditor: NSView, NSTextViewDelegate, NSTextStorageDelegate {
         if let last, last.info?.kind == .text, last.info?.style == nil, last.range.length == 0, let info = last.info {
             // The empty last line takes it.
             replace(NSRange(location: storage.length, length: 0), with: NSAttributedString(string: "[ ] ", attributes: attributes(info)), caret: storage.length + 4)
-            typedSpace(at: storage.length)
+            subtaskFromPrefix(at: storage.length)
             return
         }
         let info = ParagraphInfo.text()
@@ -1552,7 +1532,7 @@ final class PageEditor: NSView, NSTextViewDelegate, NSTextStorageDelegate {
         out.append(NSAttributedString(string: "[ ] ", attributes: attributes(info)))
         textView.isHidden = false
         replace(NSRange(location: storage.length, length: 0), with: out, caret: storage.length + out.length)
-        typedSpace(at: storage.length)
+        subtaskFromPrefix(at: storage.length)
         drawLeftovers()
         fit()
     }
@@ -2012,7 +1992,7 @@ final class PageEditor: NSView, NSTextViewDelegate, NSTextStorageDelegate {
         // A subtask line to type the title in (its row is made when it has one).
         guard let (_, all) = currentLine(), let (_, p) = paragraph(at: textView.selectedRange().location, in: all), p.info?.kind == .text else { return startSubtask() }
         replace(NSRange(location: p.range.location, length: 0), with: NSAttributedString(string: "[ ] ", attributes: attributes(p.info!)), caret: p.range.location + 4)
-        typedSpace(at: p.range.location + 4)
+        subtaskFromPrefix(at: p.range.location + 4)
     }
 
     func slashLink() {
@@ -2522,13 +2502,6 @@ final class PageEditor: NSView, NSTextViewDelegate, NSTextStorageDelegate {
         let r = layout.boundingRect(forGlyphRange: layout.glyphRange(forCharacterRange: p.range, actualCharacterRange: nil), in: container)
         let o = leftovers.textContainerOrigin
         return textView.convert(NSPoint(x: o.x + r.minX + 8, y: o.y + r.midY), from: leftovers)
-    }
-
-    /// The middle of a tile's picture on the page, by its title (where a click plays a video).
-    func picturePoint(of title: String) -> NSPoint? {
-        guard let p = paragraphs().first(where: { $0.isBlock && self.title(of: $0) == title }) else { return nil }
-        let box = PageEmbedDrawing.tileBox(in: rect(of: p))
-        return NSPoint(x: box.midX, y: box.midY)
     }
 
     /// The middle of a subtask's box on the page (the marks' column, its line's middle), by its title.

@@ -7,6 +7,8 @@ import WxCore
 /// the page, comments; the controls row (+, a comment, ⋯) pinned at the bottom.
 final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
     let model: AppModel
+    /// The theme the pane last drew with (drawTheme sets it before each redraw).
+    var drawnPalette: Palette?
     let check = ThemeCheckbox()
     let titleField = DetailTitleField()
     /// The title's height: as many lines as it takes at the field's width (fitTitle).
@@ -447,7 +449,7 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
         drawSend()
         for b in [plusButton, optionsButton] { b.glass = palette.bgBase; b.border = .clear; b.ink = palette.detailActions }
         commentsRule.fillColor = palette.borderSubtle
-        PropertyButton.palette = palette
+        drawnPalette = palette
     }
 
     /// The mic shows while the pointer is over the comment field or you're writing in it.
@@ -469,7 +471,7 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
 
     /// Send in the primary colour when there's something to send.
     func drawSend() {
-        let palette = PropertyButton.palette ?? model.palette
+        let palette = drawnPalette ?? model.palette
         sendComment.isHidden = !sendComment.isEnabled
         if sendComment.superview != nil {
             commentFieldToEnd.isActive = false
@@ -1021,11 +1023,6 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
         DueDatePopover.show(relativeTo: sender, model: model, taskID: task.id)
     }
 
-    static func parseDate(_ iso: String) -> Date? {
-        let p = ISO8601DateFormatter()
-        p.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return p.date(from: iso) ?? ISO8601DateFormatter().date(from: iso)
-    }
 
     /// Who a to-do in this list can be assigned to: you, then `Store.assignChoices` (the
     /// list's people, and your own agents where they aren't members yet, except in a
@@ -1199,91 +1196,6 @@ final class DropView: NSView {
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         onDrop?(sender.draggingPasteboard) ?? false
     }
-}
-
-/// "Set due date" style buttons: an icon and a label, blue when set, red when overdue.
-/// A detail row: an icon centred in the pane's 28 pt icon column (the same axis
-/// as the header's checkbox, subtask checkboxes and the add-subtask +), then
-/// its text. Clicks anywhere in the row.
-class PropertyButton: NSButton {
-    /// The detail pane's icon column: icons, checkboxes and marks centre on this.
-    static let iconColumn: CGFloat = 28
-    /// How far row backgrounds (subtasks, the note, a hovered row) reach left of the icon
-    /// column: the space beside a subtask's box then equals the space above and below it.
-    static let bleed: CGFloat = 5
-    private let icon = NSImageView()
-    private let label = NSTextField(labelWithString: "")
-
-    convenience init(symbol: String) {
-        self.init(frame: .zero)
-        title = ""
-        isBordered = false
-        icon.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
-        icon.imageScaling = .scaleNone
-        for v in [icon, label] {
-            v.translatesAutoresizingMaskIntoConstraints = false
-            addSubview(v)
-        }
-        label.lineBreakMode = .byTruncatingTail
-        clipsToBounds = false
-        NSLayoutConstraint.activate([
-            icon.centerXAnchor.constraint(equalTo: leadingAnchor, constant: Self.iconColumn / 2),
-            icon.centerYAnchor.constraint(equalTo: centerYAnchor),
-            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.iconColumn + 10),
-            label.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),
-            label.centerYAnchor.constraint(equalTo: centerYAnchor),
-        ])
-    }
-
-    override var intrinsicContentSize: NSSize {
-        NSSize(width: Self.iconColumn + 10 + label.intrinsicContentSize.width, height: 38)
-    }
-
-    /// The pointer is over it: a rounded background, like a subtask row's.
-    private var hovering = false { didSet { if hovering != oldValue { needsDisplay = true } } }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        trackingAreas.forEach(removeTrackingArea)
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
-    }
-
-    override func mouseEntered(with event: NSEvent) { hovering = isEnabled }
-    override func mouseExited(with event: NSEvent) { hovering = false }
-    override func viewWillMove(toWindow newWindow: NSWindow?) {
-        super.viewWillMove(toWindow: newWindow)
-        hovering = false
-    }
-    override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
-
-    override func draw(_ dirtyRect: NSRect) {
-        guard hovering else { return }
-        (Self.palette?.bgBase ?? .quaternaryLabelColor).setFill()
-        let rect = NSRect(x: -Self.bleed, y: 2, width: bounds.width + Self.bleed + 12, height: bounds.height - 4)
-        NSBezierPath(roundedRect: rect, xRadius: 10, yRadius: 10).fill()
-    }
-
-    /// The whole row is the button.
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        let local = superview.map { convert(point, from: $0) } ?? point
-        // A hidden button keeps its last frame (a stack view leaves it there): it takes no clicks.
-        return !isHiddenOrHasHiddenAncestor && bounds.contains(local) ? self : nil
-    }
-
-    /// The theme the detail pane last drew with (set by drawTheme before each redraw).
-    nonisolated(unsafe) static var palette: Palette?
-
-    func set(_ text: String, active: Bool, warning: Bool) {
-        let p = Self.palette
-        let color: NSColor = warning ? (p?.fgDanger ?? .systemRed) : (active ? (p?.buttons ?? .controlAccentColor) : (p?.fgSecondary ?? .secondaryLabelColor))
-        label.attributedStringValue = NSAttributedString(string: text, attributes: [.foregroundColor: color, .font: p?.font(14) ?? NSFont.systemFont(ofSize: 14)])
-        icon.contentTintColor = color
-        setAccessibilityTitle(text)
-        invalidateIntrinsicContentSize()
-    }
-
-    /// What it says now (for tests and VoiceOver).
-    var text: String { label.stringValue }
 }
 
 extension TaskDetailViewController {

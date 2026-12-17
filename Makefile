@@ -1,4 +1,4 @@
-.PHONY: setup setup-mac server server-lan test test-server test-core test-bin build-core install-wx converge reset-db mac-project mac mac-run mac-snapshot mac-check ios-project ios ios-snapshot ios-check
+.PHONY: setup-mac server server-lan test test-server test-core test-bin build-core install-wx converge reset-db mac-project mac mac-run mac-snapshot mac-check ios-project ios ios-snapshot ios-check
 
 # All Swift goes through bin/swift, which uses Xcode's toolchain (xcrun swift).
 SWIFT := bin/swift
@@ -32,10 +32,6 @@ endif
 # A fresh Mac with Homebrew: installs tools, sets up the database, builds the CLI.
 setup-mac:
 	bin/setup-mac
-
-setup:
-	cd server && mix setup
-	$(SWIFT) package resolve
 
 # Attached files need Garage (bin/storage); everything else works without it.
 server:

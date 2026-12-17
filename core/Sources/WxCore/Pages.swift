@@ -358,7 +358,7 @@ extension SyncEngine {
 
 // MARK: - Live editing
 
-/// Live co-editing of one open page, like `NoteSession`.
+/// Live co-editing of one open page.
 ///
 /// Joins `page:<id>`, sends your edits as Automerge changes the moment you
 /// make them, and merges other people's changes into the local copy as they

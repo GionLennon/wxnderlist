@@ -218,49 +218,6 @@ extension SyncEngine {
 
     // MARK: Notes
 
-    @discardableResult
-    public func addNote(to taskID: String, text: String, id: String = UUIDv7.generate()) throws -> NoteRecord {
-        let task = try task(taskID)
-        let doc = try NoteDocument(text: text)
-        var note = NoteRecord(
-            id: id, revision: 0, taskID: task.id, listID: task.listID, body: Data(), plainText: "",
-            checklist: [], checklistTotal: 0, checklistDone: 0, createdByID: userID)
-        doc.apply(to: &note)
-        try insertNew(note)
-        return note
-    }
-
-    /// Replaces a note's text. Turned into minimal text edits, so it merges
-    /// with concurrent edits from other devices.
-    public func setNoteText(_ noteID: String, _ text: String) throws {
-        try editNote(noteID) { try $0.setText(text) }
-    }
-
-    /// Like `setNoteText`, and returns the changes it saved, to send to other
-    /// open copies. They must be these same changes: typing the text again in a
-    /// second copy makes different ones, and merging both doubles the text.
-    func setNoteTextLive(_ noteID: String, _ text: String) throws -> Data {
-        var changes = Data()
-        try editNote(noteID) { doc in
-            let before = doc.heads
-            try doc.setText(text)
-            changes = try doc.changes(since: before)
-        }
-        return changes
-    }
-
-    /// Checks or unchecks the nth checklist item (0-based) in a note.
-    public func setChecklistItem(_ noteID: String, index: Int, checked: Bool) throws {
-        try editNote(noteID) { try $0.setChecked(index, checked) }
-    }
-
-    func editNote(_ noteID: String, _ change: (NoteDocument) throws -> Void) throws {
-        guard let note = try store.fetch(NoteRecord.self, id: noteID) else { throw EngineError.notFound(noteID) }
-        let doc = try NoteDocument(bytes: note.body)
-        try change(doc)
-        try edit(NoteRecord.self, noteID) { doc.apply(to: &$0) }
-    }
-
     public func deleteNote(_ noteID: String) throws {
         try deleteEntity(NoteRecord.self, noteID)
     }

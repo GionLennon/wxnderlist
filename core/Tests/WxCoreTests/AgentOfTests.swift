@@ -12,9 +12,7 @@ import Testing
         let claude = user("c", "Robo", agentOf: "n")
         #expect(claude.agentOf(ownerName: "Noel Hart") == "Noel's agent")
         #expect(claude.agentOf(ownerName: nil) == "an agent")
-        #expect(claude.nameWithOwner(ownerName: "Noel") == "Robo (Noel's agent)")
         #expect(user("j", "Juno").agentOf(ownerName: "Noel") == nil)
-        #expect(user("j", "Juno").nameWithOwner(ownerName: "Noel") == "Juno")
     }
 
     @Test func fromTheStore() throws {

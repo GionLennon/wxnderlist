@@ -32,10 +32,8 @@ defmodule Wx.AutomergeTest do
     end
   end
 
-  test "projections and checklist toggles" do
+  test "projections" do
     text = "Bring:\n- [ ] passport\n- [x] charger"
     assert %{"checklist_total" => 2, "checklist_done" => 1, "checklist" => [%{"text" => "passport", "checked" => false} | _]} = Automerge.projections(text)
-    assert Automerge.set_checked(text, 1, true) == "Bring:\n- [x] passport\n- [x] charger"
-    assert Automerge.set_checked(text, 2, false) == "Bring:\n- [ ] passport\n- [ ] charger"
   end
 end

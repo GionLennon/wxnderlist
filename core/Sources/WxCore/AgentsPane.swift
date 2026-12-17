@@ -155,12 +155,6 @@ public struct AgentsDirectory: Sendable, Equatable {
         }
     }
 
-    /// Shared folders an agent could join: yours to add it to, that it isn't in.
-    public func joinable(_ agent: Agent, from folders: [(id: String, title: String)]) -> [(id: String, title: String)] {
-        let joined = Set((agent.worksIn ?? []).compactMap { $0.kind == .folder ? $0.id : nil })
-        return folders.filter { !joined.contains($0.id) }
-    }
-
     /// "Folder · Work", "List · Trip", "2 more you can't open".
     public static func lines(_ agent: Agent) -> [String] {
         let places = (agent.worksIn ?? []).map { ($0.kind == .folder ? "Folder · " : "List · ") + $0.title }

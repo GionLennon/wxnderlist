@@ -137,29 +137,6 @@ enum Importer {
         return .array(lists)
     }
 
-    /// Reminders made in memory (no access needed), converted the same way: for checks.
-    nonisolated static func sampleRemindersPayload(listTitle: String) -> JSONValue {
-        let store = EKEventStore()
-        let calendar = EKCalendar(for: .reminder, eventStore: store)
-        calendar.title = listTitle
-        let dentist = EKReminder(eventStore: store)
-        dentist.calendar = calendar
-        dentist.title = "Dentist appointment"
-        dentist.notes = "Bring the forms"
-        dentist.priority = 1
-        dentist.dueDateComponents = DateComponents(year: 2030, month: 1, day: 2)
-        dentist.addAlarm(EKAlarm(absoluteDate: Date(timeIntervalSinceNow: 86_400 * 3)))
-        let plants = EKReminder(eventStore: store)
-        plants.calendar = calendar
-        plants.title = "Water the plants"
-        plants.addRecurrenceRule(EKRecurrenceRule(recurrenceWith: .weekly, interval: 2, end: nil))
-        let done = EKReminder(eventStore: store)
-        done.calendar = calendar
-        done.title = "Old errand"
-        done.isCompleted = true
-        return remindersPayload(calendars: [calendar], reminders: [dentist, plants, done])
-    }
-
     static func done(_ model: AppModel, _ result: ImportResult) {
         NotificationCenter.default.post(name: .showToast, object: model, userInfo: ["message": result.summary])
     }

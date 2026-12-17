@@ -422,11 +422,6 @@ struct TaskDetailView: View {
         .padding(.leading, D.titleInset(for: task.kind))
     }
 
-    static func parseDate(_ iso: String) -> Date? {
-        let p = ISO8601DateFormatter()
-        p.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return p.date(from: iso) ?? ISO8601DateFormatter().date(from: iso)
-    }
 
     /// The comments: 26 below the page, a 1 c.line rule, 18, then 16 between each.
     func commentList(_ comments: [CommentRecord], swatch: Swatch) -> some View {

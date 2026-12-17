@@ -53,20 +53,18 @@ struct LinkIntegrationTests {
         let task = try await phone.engine.createTask(listID: list.id, title: "Reply to Juno")
         let mail = try await phone.engine.addLink(to: task.id, url: "message://%3Cicons@example.com%3E", title: "Juno: Icons")
         let page = try await phone.engine.addLink(to: task.id, url: "https://example.com/grout")
-        try await phone.engine.reorderLink(page.id, .before(mail.id))
         try await phone.engine.sync()
         #expect(try phone.store.allPending().isEmpty)
 
         let laptop = try await phone.anotherDevice(email: try phone.email())
         try await laptop.engine.sync()
-        #expect(try laptop.store.links(forTask: task.id).map(\.label) == ["example.com/grout", "Juno: Icons"])
+        #expect(try laptop.store.links(forTask: task.id).map(\.label) == ["Juno: Icons", "example.com/grout"])
 
         // The page's description arrives later (fetched on a device), and syncs.
         try await laptop.engine.describeLink(page.id, title: "Grout colours", description: "Warm greys", imageURL: nil, siteName: "Example")
         try await laptop.engine.sync()
         try await phone.engine.sync()
-        #expect(try phone.store.links(forTask: task.id).first?.title == "Grout colours")
-        #expect(try phone.store.linkCounts(inList: list.id)[task.id] == 2)
+        #expect(try phone.store.links(forTask: task.id).first { $0.id == page.id }?.title == "Grout colours")
 
         try await phone.engine.deleteLink(mail.id)
         try await phone.engine.sync()

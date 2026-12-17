@@ -85,5 +85,5 @@ config :wxnderlist, :apple_keys_fetch, false
 # Pushes go to Wx.Push.Fake, off unless a test turns it on.
 config :wxnderlist, :push_sender, Wx.Push.Fake
 
-# Exercise the legacy migration path in the existing connector tests.
-config :wxnderlist, :mcp_legacy, :issue
+# As servers run: old connector links still work, new ones aren't made.
+config :wxnderlist, :mcp_legacy, :read

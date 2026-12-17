@@ -122,13 +122,11 @@ import Testing
         #expect(nothing.showing(nil) == .add && nothing.apps.isEmpty && nothing.agents.isEmpty)
     }
 
-    @Test func whereAnAgentWorksAndWhichFoldersItCouldJoin() throws {
+    @Test func whereAnAgentWorks() throws {
         let a = try Agent(["id": "a1", "revision": 1, "name": "Claude", "email": "a@agents.invalid", "kind": "agent",
                            "works_in": [["kind": "folder", "id": "f1", "title": "Work"], ["kind": "list", "title": "Trip"]],
                            "works_in_hidden": 2])
         #expect(AgentsDirectory.lines(a) == ["Folder · Work", "List · Trip", "2 more you can't open"])
-        let d = AgentsDirectory(agents: [a], connections: nil)
-        #expect(d.joinable(a, from: [(id: "f1", title: "Work"), (id: "f2", title: "Home")]).map(\.id) == ["f2"])
         #expect(AgentsDirectory.whereLine(a) == "In Work, Trip" && AgentsDirectory.lists(a) == ["Trip"])
         #expect(AgentsDirectory.worksIn(a, folder: "f1") && !AgentsDirectory.worksIn(a, folder: "f2"))
         #expect(AgentsDirectory.whereLine(try agent()) == "No lists yet")

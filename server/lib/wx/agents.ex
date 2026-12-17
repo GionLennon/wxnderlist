@@ -28,9 +28,7 @@ defmodule Wx.Agents do
   end
 
   def legacy_mode, do: Application.get_env(:wxnderlist, :mcp_legacy, :read)
-  defp connector(agent) do
-    if legacy_mode() == :issue, do: Wx.McpUrls.create(agent, "connector"), else: {:ok, %{url: Wx.MCP.OAuth.resource()}}
-  end
+  defp connector(_agent), do: {:ok, %{url: Wx.MCP.OAuth.resource()}}
 
   def create_identity(%User{kind: "person"} = owner, name, assistant) do
     name = String.trim(name || "")
@@ -113,28 +111,8 @@ defmodule Wx.Agents do
   end
 
   @doc "How to add the connector URL to the assistant, step by step (Settings shows it under a new URL)."
-  def walkthrough(assistant) do
-    if legacy_mode() == :issue do
-      legacy_walkthrough(assistant)
-    else
-      ["Add the MCP URL to your assistant and choose OAuth.", "Sign in to Wxnderlist and choose As an agent: it makes a new agent with the name you give it."]
-    end
-  end
-
-  defp legacy_walkthrough("chatgpt") do
-    [
-      "Open chatgpt.com/plugins, then Add ▸ Add custom MCP server.",
-      "Name it, paste the URL, choose No authentication, and accept.",
-      "It needs a ChatGPT Business, Enterprise or Edu plan (on Pro it can only read). Codex: codex mcp add wx --url <the URL>."
-    ]
-  end
-
-  defp legacy_walkthrough(_claude) do
-    [
-      "Open claude.ai/plugins, then Add ▸ Add custom connector.",
-      "Name it, paste the URL, and choose No sign-in.",
-      "Claude Code: claude mcp add --transport http --scope user wx <the URL>."
-    ]
+  def walkthrough(_assistant) do
+    ["Add the MCP URL to your assistant and choose OAuth.", "Sign in to Wxnderlist and choose As an agent: it makes a new agent with the name you give it."]
   end
 
   @doc """
@@ -389,23 +367,9 @@ defmodule Wx.Agents do
     end
   end
 
-  @doc "Returns the public MCP URL, or rotates a secret link during legacy issuance."
+  @doc "Returns the public MCP URL."
   def mcp_url(%User{} = owner, id) do
-    with {:ok, agent} <- owned(owner, id) do
-      if legacy_mode() == :issue, do: rotate_legacy(owner, id), else: connector(agent)
-    end
-  end
-
-  defp rotate_legacy(owner, id) do
-    with {:ok, agent} <- owned(owner, id) do
-      Repo.update_all(
-        from(u in Wx.McpUrls.McpUrl, where: u.user_id == ^agent.id and u.kind == "mcp" and is_nil(u.revoked_at)),
-        set: [revoked_at: DateTime.utc_now()]
-      )
-
-      Wx.Security.record(owner, :agent_connector, name: agent.name)
-      Wx.McpUrls.create(agent, "connector")
-    end
+    with {:ok, agent} <- owned(owner, id), do: connector(agent)
   end
 
   @doc """

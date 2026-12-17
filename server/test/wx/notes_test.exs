@@ -12,15 +12,12 @@ defmodule Wx.NotesTest do
     %{ann: ann, bob: bob, task: task!(ann, list, "Pack")}
   end
 
-  test "the server adds, edits and checks notes as Automerge documents", %{ann: ann, task: task} do
+  test "the server adds and edits notes as Automerge documents", %{ann: ann, task: task} do
     {:ok, note} = Notes.add(ann, task.id, "- [ ] passport\n- [ ] charger")
     assert note.checklist_total == 2
 
-    {:ok, note} = Notes.set_checked(ann, note.id, 2, true)
-    assert note.plain_text == "- [ ] passport\n- [x] charger"
-    assert note.checklist_done == 1
-
     {:ok, note} = Notes.set_text(ann, note.id, "Bring:\n- [ ] passport\n- [x] charger")
+    assert note.checklist_done == 1
     saved = Repo.get!(Wx.Note, note.id)
     assert Automerge.text(saved.body) == "Bring:\n- [ ] passport\n- [x] charger"
   end

@@ -132,13 +132,6 @@ extension Store {
         }
     }
 
-    /// How many links each to-do in a list has (for the rows).
-    public func linkCounts(inList listID: String) throws -> [String: Int] {
-        try read { db in
-            let rows = try Row.fetchAll(db, sql: "SELECT task_id, COUNT(*) AS n FROM links WHERE list_id = ? GROUP BY task_id", arguments: [listID])
-            return Dictionary(uniqueKeysWithValues: rows.map { ($0["task_id"] as String, $0["n"] as Int) })
-        }
-    }
 }
 
 extension SyncEngine {
@@ -172,14 +165,6 @@ extension SyncEngine {
     public func renameLink(_ id: String, title: String) throws {
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         try edit(LinkRecord.self, id) { $0.title = title.isEmpty ? nil : title }
-    }
-
-    public func reorderLink(_ id: String, _ placement: Placement) throws {
-        guard let link = try store.fetch(LinkRecord.self, id: id) else { throw EngineError.notFound(id) }
-        let ordered = try store.links(forTask: link.taskID).map { (id: $0.id, key: $0.position) }
-        let (position, respaced) = try Self.placing(placement, moving: id, among: ordered)
-        for other in respaced { try edit(LinkRecord.self, other.id) { $0.position = other.key } }
-        try edit(LinkRecord.self, id) { $0.position = position }
     }
 
     public func deleteLink(_ id: String) throws {

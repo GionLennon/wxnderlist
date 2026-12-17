@@ -67,22 +67,4 @@ defmodule Wx.Automerge do
       "checklist_done" => Enum.count(checklist, & &1["checked"])
     }
   end
-
-  @doc "Checks or unchecks the nth checklist item (1-based) in `text`."
-  def set_checked(text, n, checked) do
-    {lines, _} =
-      text
-      |> String.split("\n")
-      |> Enum.map_reduce(0, fn line, seen ->
-        if Regex.match?(@checklist, line) do
-          seen = seen + 1
-          line = if seen == n, do: Regex.replace(~r/\[( |x|X)\]/, line, if(checked, do: "[x]", else: "[ ]"), global: false), else: line
-          {line, seen}
-        else
-          {line, seen}
-        end
-      end)
-
-    Enum.join(lines, "\n")
-  end
 end
