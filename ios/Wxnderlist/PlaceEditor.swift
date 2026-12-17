@@ -55,6 +55,8 @@ struct PlaceEditor: View {
                     Button { here.look() } label: { Label("Use my location", systemImage: "location") }
                     if here.denied {
                         Text("Location is off for Wxnderlist. Turn it on in Settings to remind you at places.").font(.footnote).foregroundStyle(.secondary)
+                    } else if here.status == .authorizedWhenInUse {
+                        Text("Allow “Always” for Wxnderlist in Settings, so places far away are picked up as you move, with the app closed.").font(.footnote).foregroundStyle(.secondary)
                     } else if here.failed {
                         Text("Couldn't find where you are.").font(.footnote).foregroundStyle(.secondary)
                     }

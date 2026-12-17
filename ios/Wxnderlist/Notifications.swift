@@ -83,6 +83,7 @@ final class Notifications: NSObject, @preconcurrency UNUserNotificationCenterDel
     func start(_ session: Session) {
         self.session = session
         listen()
+        PlaceMover.shared.start()
         openPending()
         // Provisional permission needs no prompt (reminders arrive quietly in
         // Notification Center until you allow them); setting a reminder asks for more.
@@ -113,6 +114,7 @@ final class Notifications: NSObject, @preconcurrency UNUserNotificationCenterDel
         let badge = (try? session.store.badgeCount()) ?? 0
         center.setBadgeCount(badge)
         let places = PlaceWatch.on ? ((try? session.store.watchedPlaces()) ?? []) : []
+        PlaceMover.shared.refresh(needed: !places.isEmpty)
         center.getPendingNotificationRequests { pending in
             // Places are another kind of request, kept by PlaceWatch.
             PlaceWatch.sync(places, pendingIDs: pending.map(\.identifier))

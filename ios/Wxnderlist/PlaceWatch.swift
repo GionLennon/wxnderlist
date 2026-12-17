@@ -59,6 +59,36 @@ nonisolated enum PlaceWatch {
     }
 }
 
+/// With "Always" allowed, iOS wakes the app when the phone has moved a good way (about half a kilometre, cheap
+/// on the battery), and the nearest 20 places are picked again. Without it, they're picked when the app opens.
+@MainActor
+final class PlaceMover: NSObject, CLLocationManagerDelegate {
+    static let shared = PlaceMover()
+    private let manager = CLLocationManager()
+
+    /// Set as the app starts, so a wake-up for a move is delivered.
+    func start() { manager.delegate = self }
+
+    /// Watching moves is worth it with places to watch, this phone on, and "Always" allowed.
+    func refresh(needed: Bool) {
+        if needed, PlaceWatch.on, manager.authorizationStatus == .authorizedAlways {
+            manager.startMonitoringSignificantLocationChanges()
+        } else {
+            manager.stopMonitoringSignificantLocationChanges()
+        }
+    }
+
+    nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        Task { @MainActor in Notifications.shared.reconcile() }
+    }
+
+    nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        Task { @MainActor in Notifications.shared.reconcile() }
+    }
+
+    nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {}
+}
+
 /// Where I am now, once, for "Use my location"; and what the Location permission is.
 @MainActor
 final class WhereAmI: NSObject, ObservableObject, CLLocationManagerDelegate {
@@ -90,6 +120,11 @@ final class WhereAmI: NSObject, ObservableObject, CLLocationManagerDelegate {
         Task { @MainActor in
             self.status = s
             if self.found == nil, s == .authorizedWhenInUse || s == .authorizedAlways { self.manager.requestLocation() }
+            // "While using" first, then "Always" (once): far-away places are picked again as I move, app closed.
+            if s == .authorizedWhenInUse, !UserDefaults.standard.bool(forKey: "wx.askedAlwaysForPlaces") {
+                UserDefaults.standard.set(true, forKey: "wx.askedAlwaysForPlaces")
+                self.manager.requestAlwaysAuthorization()
+            }
         }
     }
 
