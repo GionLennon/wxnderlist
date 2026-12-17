@@ -500,7 +500,7 @@ final class TouchTests: XCTestCase {
     }
 
     /// The detail's navigation at the bottom: tapping the comment capsule hides
-    /// Back and ⋯ for Send and ×; Send posts the comment (the field empties, the
+    /// Back and ⋯ for Send and ×; Return makes a new line; Send posts the comment (the field empties, the
     /// keyboard goes, the comment shows), × leaves the field
     /// (Back and ⋯ come back), and Back goes to the list.
     @MainActor func testTheDetailsNavigationAtTheBottom() {
@@ -520,10 +520,14 @@ final class TouchTests: XCTestCase {
         XCTAssert(back.waitForNonExistence(timeout: 5) && !more.exists, "Back and ⋯ stayed while writing")
         XCTAssertFalse(send.isEnabled, "Send works with nothing typed")
         field.typeText("Bring the receipt")
+        // Return is a new line, not Send.
+        app.keyboards.buttons["Return"].firstMatch.tap()
+        field.typeText("and the bag")
+        XCTAssertEqual(field.value as? String, "Bring the receipt\nand the bag", "Return didn't make a new line")
         XCTAssert(send.isEnabled, "Send doesn't work with words typed")
         send.tap()
         // Sent: the field is empty at once, the keyboard goes and the comment shows in the thread.
-        XCTAssert(app.staticTexts["Bring the receipt"].waitForExistence(timeout: 10), "the comment isn't there:\n\(app.debugDescription)")
+        XCTAssert(app.staticTexts["Bring the receipt\nand the bag"].waitForExistence(timeout: 10), "the comment isn't there:\n\(app.debugDescription)")
         XCTAssert(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "the keyboard stayed after sending")
         let left = (field.value as? String) ?? ""
         XCTAssert(left.isEmpty || left == "Add a comment…", "the field kept \(left) after sending")

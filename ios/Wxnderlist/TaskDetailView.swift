@@ -494,8 +494,7 @@ struct TaskDetailView: View {
                     .focused($writingComment)
                     .accessibilityIdentifier("comment-text")
                     .lineLimit(1...6)
-                    .submitLabel(.send)
-                    .onSubmit { sendComment(task.id, proxy: proxy) }
+                    // Return is a new line; the button sends.
                     .padding(.vertical, D.navFieldVertical)
                     // One line (17 type, about 22) is the capsule's 48, so the + and Send sit centred in it.
                     .frame(maxWidth: .infinity, minHeight: D.navControl, alignment: .leading)
@@ -513,6 +512,7 @@ struct TaskDetailView: View {
                     }
                     .buttonStyle(PressScale())
                     .disabled(empty)
+                    .keyboardShortcut(.return, modifiers: .command)
                     .padding(.bottom, (D.navControl - D.navSend) / 2)
                     .measured("control-send", global: true)
                     .accessibilityLabel("Send")
