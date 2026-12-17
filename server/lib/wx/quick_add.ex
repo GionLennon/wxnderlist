@@ -274,8 +274,8 @@ defmodule Wx.QuickAdd do
            end
            %{s | due: due}
          end),
-         {nil, state} <- take(state, "(\\d{1,2})\\.(\\d{1,2})\\.(\\d{4})?") |> on(fn [d, m, y], s ->
-           %{s | due: german_date(today, String.to_integer(d), String.to_integer(m), y)}
+         {nil, state} <- take(state, "(\\d{1,2})\\.(\\d{1,2})\\.(\\d{4})?") |> on(fn [d, m | rest], s ->
+           %{s | due: german_date(today, String.to_integer(d), String.to_integer(m), List.first(rest) || "")}
          end),
          {nil, state} <- take(state, "(\\d{1,2})\\.\\s*" <> @de_month_pattern) |> on(fn [d, m], s ->
            %{s | due: german_date(today, String.to_integer(d), de_month_number(m), "")}
@@ -322,8 +322,10 @@ defmodule Wx.QuickAdd do
 
   defp times(state) do
     with {nil, state} <- take(state, "(?:noon|mittags?)") |> on(fn _, s -> %{s | time: {12, 0}} end),
-         {nil, state} <- take(state, "(\\d{1,2})\\s*uhr(?:\\s*(\\d{2}))?") |> on(fn [h, m], s ->
-           %{s | time: {String.to_integer(h), if(m == "", do: 0, else: String.to_integer(m))}}
+         {nil, state} <- take(state, "(\\d{1,2})\\s*uhr(?:\\s*(\\d{2}))?") |> on(fn [h | rest], s ->
+           # A group at the end that didn't match isn't in the list at all.
+           m = if rest in [[], [""]], do: 0, else: String.to_integer(hd(rest))
+           %{s | time: {String.to_integer(h), m}}
          end),
          {nil, state} <- take_day_time(state, "(\\d{1,2})[:.](\\d{2})") |> on(fn [h, m], s ->
            %{s | time: {String.to_integer(h), String.to_integer(m)}}
