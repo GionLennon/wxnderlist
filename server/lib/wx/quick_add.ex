@@ -3,6 +3,9 @@ defmodule Wx.QuickAdd do
   Quick add, the Elixir port of `WxCore.QuickAdd` (the web and remote MCP use
   it). Both must pass `fixtures/quick_add.json`. See the Swift file for the
   phrases understood; the matching rules here mirror it step by step.
+
+  German phrases ("heute", "morgen", "Do 18:30", "5.12.", "jeden Montag") are read here
+  only, not in the Swift port. They pass `fixtures/quick_add_de.json`.
   """
 
   defstruct title: "", due_date: nil, remind_at: nil, recurrence_type: nil, recurrence_interval: nil, starred: false, tags: []
@@ -13,6 +16,15 @@ defmodule Wx.QuickAdd do
   @month_pattern "(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*"
   # A weekday before a date ("thu 3 dec", "friday, dec 4") goes with it.
   @weekday_prefix "(?:(?:sun|mon|tue|tues|wed|thu|thur|thurs|fri|sat)(?:day|nesday|sday|urday)?,?\\s+)?"
+
+  # German: weekday words (full names, and two-letter forms that are only read before a time),
+  # months, and the times read next to a day word. Calendar weekday 1 = Sunday, like `weekday/1`.
+  @de_weekday_full "montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag"
+  @de_weekday_short "mo|di|mi|do|fr|sa|so"
+  @de_weekdays %{"so" => 1, "mo" => 2, "di" => 3, "mi" => 4, "do" => 5, "fr" => 6, "sa" => 7}
+  @de_time "\\d{1,2}[:.]\\d{2}|\\d{4}|\\d{1,2}\\s*uhr"
+  @de_months ~w(jan feb mär apr mai jun jul aug sep okt nov dez)
+  @de_month_pattern "(jan|feb|mär|mar|apr|mai|jun|jul|aug|sep|okt|nov|dez)[a-zä]*"
 
   def hashtags(text) do
     ~r/(?:^|\s)#([\p{L}\p{N}_-]+)/u
@@ -29,7 +41,7 @@ defmodule Wx.QuickAdd do
   def parse(input, now \\ DateTime.utc_now(), offset_seconds \\ 0, opts \\ []) do
     local_now = DateTime.add(now, offset_seconds) |> DateTime.to_naive()
     today = NaiveDateTime.to_date(local_now)
-    state = %{text: " " <> input <> " ", due: nil, time: nil, result: %__MODULE__{title: input}}
+    state = %{text: " " <> input <> " ", due: nil, time: nil, weekday: false, result: %__MODULE__{title: input}}
 
     state =
       if Keyword.get(opts, :dates, true),
@@ -133,7 +145,7 @@ defmodule Wx.QuickAdd do
 
   # Removes the first match of `pattern` (case-insensitive) and returns {captures, state}.
   defp take(state, pattern) do
-    re = Regex.compile!("(?<=\\s)(?:(?:on|by|due|at)\\s+)?" <> pattern <> "(?=[\\s,.;]|$)", "iu")
+    re = Regex.compile!("(?<=\\s)(?:(?:on|by|due|at|am|um|bis|ab)\\s+)?" <> pattern <> "(?=[\\s,.;]|$)", "iu")
 
     case Regex.run(re, state.text, return: :index) do
       nil ->
@@ -149,6 +161,11 @@ defmodule Wx.QuickAdd do
         {captures, %{state | text: text}}
     end
   end
+
+  defp de_weekday_number(s), do: Map.fetch!(@de_weekdays, String.slice(s, 0, 2))
+
+  defp de_month_number("mar"), do: 3
+  defp de_month_number(m), do: Enum.find_index(@de_months, &(&1 == String.slice(m, 0, 3))) + 1
 
   defp weekday_number(s), do: Enum.find_index(@weekdays, &String.starts_with?(&1, String.slice(s, 0, 3))) + 1
 
@@ -169,6 +186,11 @@ defmodule Wx.QuickAdd do
     end)
   end
 
+  # "5.12." is the next 5 December, "5.12.2027" that day. An impossible date is no date.
+  defp german_date(today, day, month, "") when month in 1..12 and day in 1..31, do: upcoming(today, month, day)
+  defp german_date(_today, day, month, year) when month in 1..12 and day in 1..31 and year != "", do: clamped(String.to_integer(year), month, day)
+  defp german_date(_today, _day, _month, _year), do: nil
+
   # A day past the end of its month is the month's last day ("the 31st" in
   # November, "feb 30"); an impossible month is no date (as in Swift).
   defp clamped(year, month, day) when month in 1..12 do
@@ -178,6 +200,8 @@ defmodule Wx.QuickAdd do
 
   defp clamped(_year, _month, _day), do: nil
 
+  defp unit("t" <> _), do: "day"
+  defp unit("j" <> _), do: "year"
   defp unit("d" <> _), do: "day"
   defp unit("w" <> _), do: "week"
   defp unit("m" <> _), do: "month"
@@ -186,7 +210,19 @@ defmodule Wx.QuickAdd do
   defp put(state, fields), do: %{state | result: struct(state.result, fields)}
 
   defp repeats(state, today) do
-    with {nil, state} <- take(state, "every\\s+(?:other\\s+)?" <> @weekday_pattern) |> on(fn [wd], s ->
+    with {nil, state} <- take(state, "(?:jeden|jeder)\\s+(" <> @de_weekday_full <> ")") |> on(fn [wd], s ->
+           s |> put(recurrence_type: "week", recurrence_interval: 1) |> Map.put(:due, next_weekday(today, de_weekday_number(wd), false))
+         end),
+         {nil, state} <- take(state, "alle\\s+(\\d{1,3})\\s+(tage|wochen|monate|jahre)") |> on(fn [n, u], s ->
+           put(s, recurrence_type: unit(u), recurrence_interval: max(1, String.to_integer(n)))
+         end),
+         {nil, state} <- take(state, "(?:jeden|jede|jedes)\\s+(tag|woche|monat|jahr)") |> on(fn [u], s ->
+           put(s, recurrence_type: unit(u), recurrence_interval: 1)
+         end),
+         {nil, state} <- take(state, "(täglich|wöchentlich|monatlich|jährlich)") |> on(fn [w], s ->
+           put(s, recurrence_type: unit(w), recurrence_interval: 1)
+         end),
+         {nil, state} <- take(state, "every\\s+(?:other\\s+)?" <> @weekday_pattern) |> on(fn [wd], s ->
            other = state.result.title |> String.downcase() |> String.contains?("every other")
            s |> put(recurrence_type: "week", recurrence_interval: if(other, do: 2, else: 1)) |> Map.put(:due, next_weekday(today, weekday_number(wd), false))
          end),
@@ -223,7 +259,34 @@ defmodule Wx.QuickAdd do
   defp dates(%{due: due} = state, _today) when not is_nil(due), do: state
 
   defp dates(state, today) do
-    with {nil, state} <- take(state, "today") |> on(fn _, s -> %{s | due: today} end),
+    with {nil, state} <- take(state, "heute?\\s+abend") |> on(fn _, s -> %{s | due: today, time: {20, 0}} end),
+         {nil, state} <- take(state, "(?:heute?|heu)") |> on(fn _, s -> %{s | due: today} end),
+         {nil, state} <- take(state, "(?:übermorgen|uebermorgen)") |> on(fn _, s -> %{s | due: Date.add(today, 2)} end),
+         {nil, state} <- take(state, "(?:morgen|mor)") |> on(fn _, s -> %{s | due: Date.add(today, 1)} end),
+         {nil, state} <- take(state, "(?:nächste|naechste)\\s+woche") |> on(fn _, s -> %{s | due: next_weekday(today, 2, true)} end),
+         {nil, state} <- take(state, "in\\s+(\\d+|einem|einer|ein|zwei|drei)\\s+(tag|woche|monat|jahr)(?:e|en|n)?") |> on(fn [n, u], s ->
+           n = %{"ein" => 1, "einem" => 1, "einer" => 1, "zwei" => 2, "drei" => 3}[n] || String.to_integer(n)
+           due = case unit(u) do
+             "day" -> Date.add(today, n)
+             "week" -> Date.add(today, 7 * n)
+             "month" -> Date.shift(today, month: n)
+             "year" -> Date.shift(today, year: n)
+           end
+           %{s | due: due}
+         end),
+         {nil, state} <- take(state, "(\\d{1,2})\\.(\\d{1,2})\\.(\\d{4})?") |> on(fn [d, m, y], s ->
+           %{s | due: german_date(today, String.to_integer(d), String.to_integer(m), y)}
+         end),
+         {nil, state} <- take(state, "(\\d{1,2})\\.\\s*" <> @de_month_pattern) |> on(fn [d, m], s ->
+           %{s | due: german_date(today, String.to_integer(d), de_month_number(m), "")}
+         end),
+         {nil, state} <- take(state, "((?:nächste|naechste)[nrs]?\\s+)?(" <> @de_weekday_full <> ")") |> on(fn [nxt, wd], s ->
+           %{s | due: next_weekday(today, de_weekday_number(wd), nxt != ""), weekday: nxt == ""}
+         end),
+         {nil, state} <- take(state, "(" <> @de_weekday_short <> ")\\.?(?=\\s+(?:" <> @de_time <> "))") |> on(fn [wd], s ->
+           %{s | due: next_weekday(today, de_weekday_number(wd), false), weekday: true}
+         end),
+         {nil, state} <- take(state, "today") |> on(fn _, s -> %{s | due: today} end),
          {nil, state} <- take(state, "tonight") |> on(fn _, s -> %{s | due: today, time: {20, 0}} end),
          {nil, state} <- take(state, "tomorrow|tmrw") |> on(fn _, s -> %{s | due: Date.add(today, 1)} end),
          {nil, state} <- take(state, "next\\s+week") |> on(fn _, s -> %{s | due: next_weekday(today, 2, true)} end),
@@ -258,7 +321,16 @@ defmodule Wx.QuickAdd do
   defp times(%{time: t} = state) when not is_nil(t), do: state
 
   defp times(state) do
-    with {nil, state} <- take(state, "noon") |> on(fn _, s -> %{s | time: {12, 0}} end),
+    with {nil, state} <- take(state, "(?:noon|mittags?)") |> on(fn _, s -> %{s | time: {12, 0}} end),
+         {nil, state} <- take(state, "(\\d{1,2})\\s*uhr(?:\\s*(\\d{2}))?") |> on(fn [h, m], s ->
+           %{s | time: {String.to_integer(h), if(m == "", do: 0, else: String.to_integer(m))}}
+         end),
+         {nil, state} <- take_day_time(state, "(\\d{1,2})[:.](\\d{2})") |> on(fn [h, m], s ->
+           %{s | time: {String.to_integer(h), String.to_integer(m)}}
+         end),
+         {nil, state} <- take_day_time(state, "(\\d{2})(\\d{2})") |> on(fn [h, m], s ->
+           %{s | time: {String.to_integer(h), String.to_integer(m)}}
+         end),
          {nil, state} <- take(state, "(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)") |> on(fn [h, m, ampm], s ->
            h = rem(String.to_integer(h), 12) + if(ampm == "pm", do: 12, else: 0)
            %{s | time: {h, if(m == "", do: 0, else: String.to_integer(m))}}
@@ -269,6 +341,19 @@ defmodule Wx.QuickAdd do
       state
     else
       {:done, state} -> state
+    end
+  end
+
+  # A bare time ("17:30", "1700") is only read when a day was, so "Rechnung 1500" stays a title.
+  defp take_day_time(%{due: nil} = state, _pattern), do: {nil, state}
+
+  defp take_day_time(state, pattern) do
+    case take(state, pattern) do
+      {[h, m] = captures, taken} ->
+        if String.to_integer(h) < 24 and String.to_integer(m) < 60, do: {captures, taken}, else: {nil, state}
+
+      other ->
+        other
     end
   end
 
@@ -285,7 +370,10 @@ defmodule Wx.QuickAdd do
         {h, m} when h < 24 and m < 60 ->
           day = state.due || today
           at = NaiveDateTime.new!(day, Time.new!(h, m, 0))
-          at = if is_nil(state.due) and NaiveDateTime.compare(at, local_now) != :gt, do: NaiveDateTime.add(at, 86_400), else: at
+          past = NaiveDateTime.compare(at, local_now) != :gt
+          at = if is_nil(state.due) and past, do: NaiveDateTime.add(at, 86_400), else: at
+          # A weekday named for today whose time has gone is next week's.
+          at = if state.weekday and state.due == today and past, do: NaiveDateTime.add(at, 7 * 86_400), else: at
           utc = at |> DateTime.from_naive!("Etc/UTC") |> DateTime.add(-offset)
           %{state | due: NaiveDateTime.to_date(at)} |> put(remind_at: DateTime.to_iso8601(utc))
 

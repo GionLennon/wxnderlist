@@ -23,6 +23,27 @@ defmodule Wx.QuickAddTest do
     end
   end
 
+  test "reads German phrases (fixtures/quick_add_de.json, Elixir only)" do
+    de = Path.expand("../../../fixtures/quick_add_de.json", __DIR__) |> File.read!() |> Jason.decode!()
+    {:ok, now, 0} = DateTime.from_iso8601(de["now"])
+
+    for c <- de["cases"] do
+      got = Wx.QuickAdd.parse(c["input"], now, 0)
+
+      expected = %Wx.QuickAdd{
+        title: c["title"],
+        due_date: c["due_date"],
+        remind_at: c["remind_at"],
+        recurrence_type: c["recurrence_type"],
+        recurrence_interval: c["recurrence_interval"],
+        starred: c["starred"] || false,
+        tags: c["tags"] || []
+      }
+
+      assert got == expected, "#{c["input"]}: #{inspect(got)}"
+    end
+  end
+
   test "offers dates to tap, and adds only what was tapped (same cases as WxCore)" do
     {:ok, now, 0} = DateTime.from_iso8601(@fixtures["now"])
 
