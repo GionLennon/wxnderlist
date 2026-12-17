@@ -538,9 +538,13 @@ def state_settings_from_another_device():
 
 
 def state_account_from_another_device():
-    # Settings ▸ Account while another device signs in: it's in the list.
-    live, _, email = oracle("settings-account", "settings:account", "route:settings:account; wait:1500; remote",
-                            remote=lambda cli: cli_as(f"ioscheck-settings-account-{TAG}@example.com", "osettingsaccounttwo")("lists"))
+    # Settings ▸ Account while one device signs in and another signs out. (A development sign-in isn't
+    # announced; the sign-out tells the open page.)
+    def devices(cli):
+        email = f"ioscheck-settings-account-{TAG}@example.com"
+        cli_as(email, "osettingsaccounttwo")("lists")
+        cli_as(email, "osettingsaccountthree")("logout")
+    live, _, email = oracle("settings-account", "settings:account", "route:settings:account; wait:1500; remote", remote=devices)
     expect(live["settings_page"] == "account", f"not on Settings ▸ Account: {live['settings_page']!r}")
 
 
