@@ -64,7 +64,7 @@ test-server:
 
 # Set WX_SERVER_URL=http://localhost:4000 (with `make server` running) to include the end-to-end tests.
 test-core:
-	$(SWIFT) test 2>&1 | tee $(LOGS)/swift-test.log | tail -40
+	$(SWIFT) test > $(LOGS)/swift-test.log 2>&1; status=$$?; tail -40 $(LOGS)/swift-test.log; exit $$status
 
 # The checks' own scripts (simctl with time limits) against a stand-in xcrun, and
 # bin/self-host against a stand-in docker.
@@ -73,7 +73,7 @@ test-bin:
 	python3 bin/self_host_test.py
 
 build-core:
-	$(SWIFT) build 2>&1 | tee $(LOGS)/swift-build.log | tail -40
+	$(SWIFT) build > $(LOGS)/swift-build.log 2>&1; status=$$?; tail -40 $(LOGS)/swift-build.log; exit $$status
 
 # The wx command line, built for release, in ~/.local/bin (or PREFIX=/usr/local/bin).
 # The old wx is removed first: copied over in place, macOS kills the new one (its signature
