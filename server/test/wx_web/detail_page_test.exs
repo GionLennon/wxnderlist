@@ -411,7 +411,11 @@ defmodule WxWeb.DetailPageTest do
     item!(ann, list, "Packing list", "page")
     {:ok, view, _} = live(conn, "/app/lists/#{list.id}")
     assert has_element?(view, ".wx-task .wx-kind-page svg.wx-page-lines")
-    assert view |> element(".wx-task .wx-kind-page svg.wx-page-lines") |> render() |> then(&length(Regex.scan(~r/<rect /, &1))) == 4
+    mark = view |> element(".wx-task .wx-kind-page svg.wx-page-lines") |> render()
+    assert Regex.scan(~r/<rect x=/, mark) |> length() == 4
+    # With no page yet, the title's bar is all that's drawn over them.
+    assert Regex.scan(~r/<rect class="wx-page-ink"/, mark) |> length() == 1
+    assert Regex.scan(~r/<rect /, mark) |> length() == 5
     refute render(view) =~ "▤"
   end
 
