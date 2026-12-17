@@ -210,10 +210,9 @@ final class HoverImageButton: NSButton {
 enum StarImage {
     private static func starPath(in rect: NSRect, flipped: Bool = false) -> NSBezierPath {
         // The design's star on a 24 grid (y down).
-        let pts: [(CGFloat, CGFloat)] = [(12, 2.8), (14.8, 8.6), (21.1, 9.5), (16.5, 13.9), (17.6, 20.2), (12, 17.2), (6.4, 20.2), (7.5, 13.9), (2.9, 9.5), (9.2, 8.6)]
         let s = rect.width / 24
         let path = NSBezierPath()
-        for (i, (x, y)) in pts.enumerated() {
+        for (i, (x, y)) in RibbonPath.starGrid.enumerated() {
             let pt = NSPoint(x: rect.minX + x * s, y: flipped ? rect.minY + y * s : rect.maxY - y * s)
             i == 0 ? path.move(to: pt) : path.line(to: pt)
         }

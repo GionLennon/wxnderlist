@@ -22,38 +22,21 @@ import Testing
         #expect(byList.count == 1 && byList[0].list.id == "l1" && byList[0].tasks.count == 4)
     }
 
-    /// The assign menus: your own agents join a list's people, but not in a shared folder.
-    @Test func assignChoicesLeaveOutAgentsFromElsewhereInASharedFolder() throws {
+    /// Dropping a to-do on a person's or an agent's section assigns it only to someone on its
+    /// list: an agent that isn't on it has to be added first (nothing is shared by accident).
+    @Test func aDropAssignsOnlySomeoneOnTheList() throws {
         let store = try Store()
         try store.write { db in
             try db.execute(sql: "INSERT INTO meta (key, value) VALUES ('user_id', 'me')")
             try ListRecord(id: "l1", revision: 1, title: "Home").insert(db)
-            try MembershipRecord(id: "m1", revision: 1, userID: "me", listID: "l1", role: "owner", canInvite: true, status: "accepted", invitedByID: nil, sidebarPosition: "a0", privateFolderID: nil).insert(db)
-            try SharedFolderRecord(id: "sf1", revision: 1, title: "Wx", createdByID: "me").insert(db)
-            var shared = ListRecord(id: "l2", revision: 1, title: "Collab")
-            shared.sharedFolderID = "sf1"
-            try shared.insert(db)
-            for (i, user) in ["me", "juno", "helper"].enumerated() {
-                try FolderMembershipRecord(id: "f\(i)", revision: 1, userID: user, sharedFolderID: "sf1", role: "editor", canInvite: false, status: "accepted", invitedByID: nil, sidebarPosition: "a0").insert(db)
+            for (i, user) in ["me", "claude"].enumerated() {
+                try MembershipRecord(id: "m\(i)", revision: 1, userID: user, listID: "l1", role: i == 0 ? "owner" : "editor", canInvite: i == 0, status: "accepted", invitedByID: nil, sidebarPosition: "a0", privateFolderID: nil).insert(db)
             }
+            try TaskRecord(id: "t1", revision: 1, listID: "l1", title: "Plan", position: "a0").insert(db)
         }
-        #expect(try store.assignChoices(inList: "l1", ownAgents: ["claude", "yarrow", "claude"]) == ["me", "claude", "yarrow"])
-        // The folder's own agent (helper) stays; mine from elsewhere don't show.
-        #expect(Set(try store.assignChoices(inList: "l2", ownAgents: ["claude", "helper"])) == ["me", "juno", "helper"])
-    }
-
-    /// A list shared on its own (no folder): its members only, your agents that aren't on it don't show.
-    @Test func assignChoicesInASharedListAreItsMembers() throws {
-        let store = try Store()
-        try store.write { db in
-            try db.execute(sql: "INSERT INTO meta (key, value) VALUES ('user_id', 'me')")
-            try ListRecord(id: "l3", revision: 1, title: "Work").insert(db)
-            for (i, (user, role)) in [("me", "owner"), ("juno", "editor"), ("claude", "editor")].enumerated() {
-                try MembershipRecord(id: "w\(i)", revision: 1, userID: user, listID: "l3", role: role, canInvite: role == "owner", status: "accepted", invitedByID: nil, sidebarPosition: "a0", privateFolderID: nil).insert(db)
-            }
-        }
-        // claude is mine and on the list; yarrow and garden are mine but not members.
-        #expect(try store.assignChoices(inList: "l3", ownAgents: ["claude", "yarrow", "garden"]) == ["me", "juno", "claude"])
+        let task = try #require(try store.fetch(TaskRecord.self, id: "t1"))
+        #expect(try store.groupDrop([(task: task, from: "agent")], on: "agent:claude", by: .agent).map(\.id) == ["t1"])
+        #expect(try store.groupDrop([(task: task, from: "agent")], on: "agent:yarrow", by: .agent).isEmpty)
     }
 
     @Test func sidebarCountsInOneQuery() throws {

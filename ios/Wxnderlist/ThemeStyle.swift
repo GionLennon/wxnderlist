@@ -308,10 +308,9 @@ struct ThemeCheckbox: View {
 /// The design's star (24 grid).
 nonisolated struct StarShape: Shape {
     func path(in r: CGRect) -> Path {
-        let pts: [(CGFloat, CGFloat)] = [(12, 2.8), (14.8, 8.6), (21.1, 9.5), (16.5, 13.9), (17.6, 20.2), (12, 17.2), (6.4, 20.2), (7.5, 13.9), (2.9, 9.5), (9.2, 8.6)]
         let s = r.width / 24
         var p = Path()
-        for (i, (x, y)) in pts.enumerated() {
+        for (i, (x, y)) in RibbonPath.starGrid.enumerated() {
             let pt = CGPoint(x: r.minX + x * s, y: r.minY + y * s)
             i == 0 ? p.move(to: pt) : p.addLine(to: pt)
         }

@@ -497,20 +497,6 @@ public final class Store: Sendable {
         return try memberships(ofList: listID).filter(\.isAccepted).map(\.userID)
     }
 
-    /// Who a to-do in this list can be assigned to, as the assign menus list them: its people
-    /// (`people(inList:)`), then, in a list that's only yours, your own agents where they aren't
-    /// members yet (assigning adds them). A list shared with anyone (on its own or in a shared
-    /// folder) offers its members only: an agent from elsewhere would join it, and everyone
-    /// there would see one nobody added.
-    public func assignChoices(inList listID: String, ownAgents: [String]) throws -> [String] {
-        let members = try people(inList: listID)
-        guard let list = try fetch(ListRecord.self, id: listID), list.sharedFolderID == nil else { return members }
-        // Only yours: you and your own agents (you're the one person who isn't one of them).
-        let people = members.filter { !ownAgents.contains($0) }
-        guard people.count <= 1 else { return members }
-        return members + ownAgents.filter { !members.contains($0) }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
-    }
-
     /// A stable, comparable snapshot of every entity, for convergence checks.
     public func snapshot() throws -> [String: JSONValue] {
         try db.read { db in

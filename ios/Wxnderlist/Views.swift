@@ -1056,7 +1056,6 @@ struct TasksView: View {
     @State private var photoItem: PhotosPickerItem?
     @State private var takingPhoto = false
     @State private var scanning = false
-    @State private var slashMenu = false
     /// What's been tapped in the add field's chips (typing "tomorrow" alone sets nothing).
     @State private var addChoices = AddChoices()
     @State private var dictation = Dictation()
@@ -1293,6 +1292,12 @@ struct TasksView: View {
             // Tomorrow, Star, Assign To). Tapped, each is set (filled) until the to-do is added.
             let chips = addChips
             let more = addMenu
+            // "/" typed first: the choices, narrowing as you type (AddSlash); a tap or Return picks one.
+            if let choices = slashChoices {
+                slashList(choices)
+                    .padding(.leading, pushed && !writing ? D.navControl + D.navGap : 0)
+                    .transition(.opacity)
+            }
             // A link typed or pasted: its page as a card, before it's added.
             if let address = MixedAdd.previewAddress(newTask) {
                 AddLinkCard(address: address, swatch: session.swatch)
@@ -1339,19 +1344,13 @@ struct TasksView: View {
                                      AddedFile.add(session, data: data, name: AddedFile.name("Photo", ext: "jpg"), type: "image/jpeg", to: list.id)
                                  }
                              } },
-                             onReturn: { add() })
+                             onReturn: { returnInAdd() })
                     .onChange(of: newTask) { old, text in
                         // Emptied: a tapped date goes with it.
                         if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { addChoices = AddChoices() }
-                        // "/" as the first thing typed opens the + menu.
-                        if old.isEmpty, text == "/", mixedList != nil {
-                            newTask = ""
-                            slashMenu = true
-                            return
-                        }
                         guard text.hasSuffix("\n") else { return }
                         newTask = String(text.dropLast())
-                        add()
+                        returnInAdd()
                     }
                 if Dictation.available {
                     Button { toggleDictation() } label: {
@@ -1441,8 +1440,6 @@ struct TasksView: View {
             }
             .ignoresSafeArea()
         }
-        // "/" typed first: the same choices as the + menu.
-        .confirmationDialog("Add", isPresented: $slashMenu, titleVisibility: .hidden) { addMenuItems }
         .alert("Type by voice", isPresented: Binding(get: { dictation.problem != nil }, set: { if !$0 { dictation.problem = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(dictation.problem ?? "") }
@@ -1719,6 +1716,69 @@ struct TasksView: View {
     /// The + menu's choices (also shown when "/" is typed first). Page starts
     /// the field with "/page ": what's added then is a page item (MixedAdd; a ";"
     /// splits its title from its page's text).
+    /// "/" typed first in a list that takes pages, links and files: the choices that match (AddSlash),
+    /// of those this phone has (a camera, the scanner); nil when no list shows.
+    var slashChoices: [AddSlash]? {
+        guard mixedList != nil else { return nil }
+        let offered = AddSlash.allCases.filter {
+            switch $0 {
+            case .camera: UIImagePickerController.isSourceTypeAvailable(.camera)
+            case .scan: DocumentScanner.available
+            default: true
+            }
+        }
+        return AddSlash.matching(newTask, among: offered)
+    }
+
+    func slashList(_ choices: [AddSlash]) -> some View {
+        let swatch = session.swatch
+        return VStack(alignment: .leading, spacing: 0) {
+            if choices.isEmpty {
+                Text("No matches").foregroundStyle(swatch.fgSecondary).padding(10)
+            }
+            ForEach(choices, id: \.self) { choice in
+                Button { chooseSlash(choice) } label: {
+                    Label(choice.title, systemImage: slashSymbol(choice))
+                        .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
+                        .padding(.horizontal, 12)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(swatch.fgPrimary)
+                .accessibilityIdentifier("add-slash:" + choice.rawValue)
+            }
+        }
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(swatch.bgBase))
+    }
+
+    func slashSymbol(_ choice: AddSlash) -> String {
+        switch choice {
+        case .todo: "checkmark.circle"
+        case .page: "doc.text"
+        case .photo: "photo.on.rectangle"
+        case .camera: "camera"
+        case .scan: "doc.viewfinder"
+        case .file: "folder"
+        }
+    }
+
+    /// A choice: a command left in the field to type after, or a picker (the field emptied).
+    func chooseSlash(_ choice: AddSlash) {
+        newTask = choice.typed
+        switch choice {
+        case .todo, .page: adding = true
+        case .photo: pickingPhoto = true
+        case .camera: takingPhoto = true
+        case .scan: scanning = true
+        case .file: importingFiles = true
+        }
+    }
+
+    /// Return in the add field: the first "/" choice while they show, else add what's typed.
+    func returnInAdd() {
+        if let first = slashChoices?.first { chooseSlash(first) } else if slashChoices == nil { add() }
+    }
+
     @ViewBuilder var addMenuItems: some View {
         Button {
             newTask = "/page " + newTask.replacingOccurrences(of: #"^/page\s*"#, with: "", options: [.regularExpression, .caseInsensitive])
@@ -1773,11 +1833,10 @@ struct TasksView: View {
         return addChoices.chips(for: newTask, smartDates: (try? session.store.setting("smart_dates")) != "false", canAssign: assignListID != nil)
     }
 
-    /// Who Assign offers: you, then the list's people and your agents (Store.assignChoices).
+    /// Who Assign offers: you, then the list's people.
     var assignPeople: [String] {
         guard let listID = assignListID else { return [] }
-        let mine = ((try? session.store.fetchAll(UserRecord.self)) ?? []).filter { $0.isAgent && $0.ownerID == session.me }.map(\.id)
-        let choices = (try? session.store.assignChoices(inList: listID, ownAgents: mine)) ?? []
+        let choices = (try? session.store.people(inList: listID)) ?? []
         return [session.me] + choices.filter { $0 != session.me }
     }
 

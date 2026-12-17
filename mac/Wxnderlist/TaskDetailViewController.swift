@@ -1032,14 +1032,11 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
     }
 
 
-    /// Who a to-do in this list can be assigned to: you, then `Store.assignChoices` (the
-    /// list's people, and your own agents where they aren't members yet, except in a
-    /// shared folder). `name` on one line ("Claude (Ann)", for a menu); `member` as drawn
+    /// Who a to-do in this list can be assigned to: you, then the list's people
+    /// (`Store.people(inList:)`). `name` on one line ("Claude (Ann)", for a menu); `member` as drawn
     /// (an agent's with whose it is after it, dimmer: MemberName).
     static func assignable(inList listID: String, model: AppModel) -> [(id: String, name: String, member: MemberName)] {
-        let synced = ((try? model.store.fetchAll(UserRecord.self)) ?? []).filter { $0.isAgent && $0.ownerID == model.me }.map(\.id)
-        let mine = synced + (Agents.shared?.agents ?? []).map(\.id)
-        let choices = (try? model.store.assignChoices(inList: listID, ownAgents: mine)) ?? []
+        let choices = (try? model.store.people(inList: listID)) ?? []
         let people = [model.me] + choices.filter { $0 != model.me }
         return people.map { id in
             if id == model.me { let me = MemberName(name: String(localized: "Me"), isAgent: false, ownerName: nil); return (id, me.plain, me) }

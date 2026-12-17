@@ -358,22 +358,8 @@ defmodule Wx.Web do
         reminder: Repo.one(from r in Wx.Reminder, where: r.task_id == ^task_id and r.user_id == ^user.id and is_nil(r.deleted_at)),
         members: Reads.memberships_for_list(user, task.list_id) |> Enum.filter(&(&1.status == "accepted"))
       }
-      |> then(fn d ->
-        # Who it can be assigned to: the list's members, and, in a list that's only yours, your
-        # own agents (your Claude) where they aren't members yet: assigning adds them
-        # (Wx.Agents.join_if_assigned/3). A list shared with anyone, on its own or in a shared
-        # folder, offers its members only (WxCore's Store.assignChoices).
-        member_ids = Enum.map(d.members, & &1.user_id)
-        in_folder = Repo.one(from l in Wx.List, where: l.id == ^task.list_id, select: l.shared_folder_id) != nil
-        own = Wx.Agents.list(user)
-        own_ids = MapSet.new(own, & &1.id)
-        only_yours = not in_folder and Enum.all?(member_ids, &(&1 == user.id or MapSet.member?(own_ids, &1)))
-        agents = if only_yours, do: for(a <- own, a.id not in member_ids, do: {a.id, a.name}), else: []
-        # Those agents' rows, so the Who popover draws each as its hexagon in its colour (not
-        # yet on the list, they aren't among the list's people).
-        own_agents = for a <- own, a.id not in member_ids, into: %{}, do: {a.id, a}
-        d |> Map.put(:assignable, Enum.map(member_ids, &{&1, nil}) ++ agents) |> Map.put(:own_agents, own_agents)
-      end)
+      # Who it can be assigned to: the list's members (WxCore's Store.people(inList:)).
+      |> then(fn d -> Map.put(d, :assignable, Enum.map(d.members, &{&1.user_id, nil})) end)
     else
       _ -> nil
     end

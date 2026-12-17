@@ -142,15 +142,14 @@ struct Session {
 
     func close() async { await transport.disconnect() }
 
-    /// Whom `--assign` names: an email (unambiguous, the safest) or a name, of the people the apps'
-    /// Assign To offers (WxCore `assignChoices`): the list's people, on the list or through its
-    /// shared folder, and your own agents (assigning adds them to the list), except in a shared
-    /// folder. "me" is whoever this profile signed in as (a person, or an agent signed in as itself).
+    /// Whom `--assign` names: an email (unambiguous, the safest) or a name, of the list's people
+    /// (on the list or through its shared folder; an agent is added to the list first, as anyone).
+    /// "me" is whoever this profile signed in as (a person, or an agent signed in as itself).
     /// Nil for "none".
     func assignee(_ query: String, inList listID: String) async throws -> String? {
         if query == "none" { return nil }
         let agents = (try? await engine.agents()) ?? []
-        let members = try store.assignChoices(inList: listID, ownAgents: agents.map(\.user.id)).compactMap { id in
+        let members = try store.people(inList: listID).compactMap { id in
             try agents.first { $0.user.id == id }?.user ?? store.fetch(UserRecord.self, id: id)
         }
         return try Self.pickAssignee(query, me: profile.userID, members: members)
@@ -679,7 +678,7 @@ struct Add: AsyncParsableCommand {
     @Flag(name: .customLong("print-id"), help: "Print only the new to-do's id.") var printID = false
     @Option(help: "Due date: YYYY-MM-DD, or a day like \"tomorrow\", \"fri\" or \"dec 3\".") var due: String?
     @Flag(help: "Take the title exactly as typed (also when the smart_dates setting is off).") var literal = false
-    @Option(help: "Assign it: \"me\", an email (unambiguous, best for scripts and agents) or a name, of someone in the list, or one of your agents.") var assign: String?
+    @Option(help: "Assign it: \"me\", an email (unambiguous, best for scripts and agents) or a name, of someone in the list (an agent too, once added: wx agent add).") var assign: String?
 
     func run() async throws {
         let due = try due.map { try parseDue($0) }

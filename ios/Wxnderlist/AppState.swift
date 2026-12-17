@@ -521,7 +521,7 @@ final class Session {
     /// A to-do dragged from one section to another changes so it belongs there (nothing happens where that section doesn't take it).
     func move(_ id: String, from: String, to section: String, by grouping: Grouping) {
         guard let task = (try? store.fetch(TaskRecord.self, id: id)) ?? nil,
-              let changes = try? store.groupDrop([(task: task, from: from)], on: section, by: grouping, ownAgents: ownAgents.map(\.id)), !changes.isEmpty else { return }
+              let changes = try? store.groupDrop([(task: task, from: from)], on: section, by: grouping), !changes.isEmpty else { return }
         perform { try await $0.apply(changes) }
     }
 
