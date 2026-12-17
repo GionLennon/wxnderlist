@@ -216,7 +216,7 @@ def invite_an_address_with_no_account():
     # Sharing a list with someone who has no account: they're emailed a link of their own, and the sheet says so.
     nobody = f"maccheck-nobody-{TAG}@example.com"
     r, email = launch("invite-nobody", lambda cli: f"{cli('list', 'add', 'Groceries')}; wait:1500; show:Groceries; wait:400; share:Groceries; wait:1500; "
-                                                   f"inviteEmail:{nobody}; wait:1500")
+                                                   f"inviteEmail:{nobody}; wait:1500", env={"WX_SNAPSHOT_WINDOW": "share"})
     expect(r["share_emailed"] == f"Emailed an invitation to {nobody}. They join with the link in it.", f"the sheet says: {r['share_emailed']!r}")
     row = sql(f"select l.title, i.role, i.used_at is null from invite_links i join lists l on l.id = i.list_id where i.email = '{nobody}'")
     expect(row == "Groceries|editor|t", f"the server's invitation: {row!r}")
