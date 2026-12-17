@@ -34,6 +34,7 @@ struct TaskDetailView: View {
     /// The keyboard is up for the page or the title (not the comment): only an × shows, where ⋯ is.
     /// From the keyboard showing until it has gone, so nothing else rides it down.
     @State private var writingPage = false
+    @State private var showPlace = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var editingComment: CommentRecord?
     @State private var editedText = ""
@@ -198,6 +199,7 @@ struct TaskDetailView: View {
                 // Its detents and surface are its own (it fits its content as Repeat to-do and Remind me change).
                 DuePlanView(taskID: task.id)
             }
+            .sheet(isPresented: $showPlace) { PlaceEditor(taskID: task.id) }
         } else {
             ContentUnavailableView("Deleted", systemImage: "trash")
         }
@@ -420,6 +422,19 @@ struct TaskDetailView: View {
             .buttonStyle(.plain)
             .measured("pill-who")
             .accessibilityLabel(task.assigneeID.map { "Assigned to \($0 == session.me ? session.userName($0) : session.member($0).spoken)" } ?? "Who")
+            // Where: a reminder at a place (arriving or leaving), kept by the server like the time.
+            let place = (try? session.store.placeReminder(forTask: task.id)) ?? nil
+            Button { showPlace = true } label: {
+                DetailPill(text: place.map { $0.placeName ?? String(localized: "Place") } ?? String(localized: "Where"),
+                           textColor: place == nil ? swatch.pills : swatch.fgPrimary, fill: swatch.bgBase, leadingPadding: 10) {
+                    Image(systemName: place == nil ? "mappin" : "mappin.circle.fill").font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(place == nil ? swatch.pills : swatch.fgPrimary)
+                        .frame(width: D.pillIcon, height: D.pillIcon)
+                }
+            }
+            .buttonStyle(.plain)
+            .measured("pill-where")
+            .accessibilityLabel(place.map { "Reminder at \($0.placeName ?? "a place")" } ?? "Where")
             Spacer(minLength: 0)
         }
         .padding(.leading, D.titleInset(for: task.kind))

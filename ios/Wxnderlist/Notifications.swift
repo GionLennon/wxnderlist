@@ -112,8 +112,11 @@ final class Notifications: NSObject, @preconcurrency UNUserNotificationCenterDel
         let center = UNUserNotificationCenter.current()
         let badge = (try? session.store.badgeCount()) ?? 0
         center.setBadgeCount(badge)
+        let places = PlaceWatch.on ? ((try? session.store.watchedPlaces()) ?? []) : []
         center.getPendingNotificationRequests { pending in
-            let have = Set(pending.map(\.identifier))
+            // Places are another kind of request, kept by PlaceWatch.
+            PlaceWatch.sync(places, pendingIDs: pending.map(\.identifier))
+            let have = Set(pending.map(\.identifier).filter { !$0.hasPrefix(PlaceWatch.prefix) })
             center.removePendingNotificationRequests(withIdentifiers: Array(have.subtracting(wanted.keys)))
             for (id, r) in wanted where !have.contains(id) {
                 let content = UNMutableNotificationContent()

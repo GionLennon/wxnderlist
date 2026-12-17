@@ -63,6 +63,9 @@ targets:
         # An iPad app must turn every way (App Store uploads are refused otherwise).
         "UISupportedInterfaceOrientations~ipad": [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         WXServerURL: "$(WX_SERVER_URL)"
+        # Reminders at a place (PlaceWatch.swift): asked when the first one is set.
+        NSLocationWhenInUseUsageDescription: "Wxnderlist uses where you are to remind you when you arrive at or leave a place you chose."
+        NSLocationAlwaysAndWhenInUseUsageDescription: "Wxnderlist uses where you are to remind you when you arrive at or leave a place you chose, also with the app closed."
         # wx://task/<id> (Copy Link) and wxnderlist://task/<id> (the widget) open a to-do.
         CFBundleURLTypes:
           - CFBundleURLName: "$(WX_BUNDLE_ID)"

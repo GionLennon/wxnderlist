@@ -2406,6 +2406,8 @@ struct SettingsView: View {
                     }
                     // This device: Safari's "Add to Wxnderlist" button keeps a snapshot of the page.
                     Toggle("Keep a snapshot of pages captured from Safari", isOn: Binding(get: { SharedInbox.snapshotsOn }, set: { SharedInbox.snapshotsOn = $0; session.version += 1 }))
+                    // This device: reminders at a place. The places themselves are the account's.
+                    Toggle("Remind me at places on this device", isOn: Binding(get: { PlaceWatch.on }, set: { PlaceWatch.on = $0; Notifications.shared.reconcile(); session.version += 1 }))
                 }
                 Section {
                     LabeledContent("Push notifications", value: Notifications.words(push.status))

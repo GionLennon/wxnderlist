@@ -1,0 +1,100 @@
+import CoreLocation
+import UserNotifications
+import WxCore
+
+/// Reminders at a place, on this phone: each one the server has for me becomes a local notification that iOS
+/// fires itself when I arrive at or leave the circle, with the app closed (no server, no push). Each phone
+/// does it on its own, and a switch here turns it off for this phone only (the places stay).
+/// iOS watches at most 20 places per app.
+nonisolated enum PlaceWatch {
+    static let prefix = "place@"
+    static let limit = 20
+    private static let key = "wx.placeRemindersOn"
+
+    /// This phone tells me about places (the default).
+    static var on: Bool {
+        get { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: key) }
+    }
+
+    /// What's scheduled is part of the id, so moving the place, renaming the to-do or moving it replaces it.
+    static func id(_ p: WatchedPlace) -> String {
+        let facts = "\(p.latitude),\(p.longitude),\(p.radius),\(p.trigger.rawValue)\n\(p.title)\n\(p.list)\n\(p.name ?? "")"
+        return "\(prefix)\(p.reminderID)@\(StableHash.fnv1a(facts))"
+    }
+
+    static func request(_ p: WatchedPlace) -> UNNotificationRequest {
+        let id = id(p)
+        let content = UNMutableNotificationContent()
+        content.title = p.title
+        content.subtitle = p.list
+        switch (p.trigger, p.name) {
+        case (.arrive, let name?): content.body = "You're at \(name)"
+        case (.arrive, nil): content.body = "You've arrived"
+        case (.leave, let name?): content.body = "You've left \(name)"
+        case (.leave, nil): content.body = "You've left"
+        }
+        content.sound = .default
+        content.userInfo = ["task_id": p.taskID]
+        let region = CLCircularRegion(center: CLLocationCoordinate2D(latitude: p.latitude, longitude: p.longitude),
+                                      radius: CLLocationDistance(p.radius), identifier: id)
+        region.notifyOnEntry = p.trigger == .arrive
+        region.notifyOnExit = p.trigger == .leave
+        // Every time I arrive (or leave) until the to-do is done: a one-shot would be scheduled again
+        // each time the app opens.
+        return UNNotificationRequest(identifier: id, content: content, trigger: UNLocationNotificationTrigger(region: region, repeats: true))
+    }
+
+    /// Makes what's scheduled match `places` (none when this phone has them off): adds the new, removes the rest.
+    static func sync(_ places: [WatchedPlace], pendingIDs: [String]) {
+        let center = UNUserNotificationCenter.current()
+        let wanted = Dictionary(places.prefix(limit).map { (id($0), $0) }, uniquingKeysWith: { a, _ in a })
+        let have = Set(pendingIDs.filter { $0.hasPrefix(prefix) })
+        center.removePendingNotificationRequests(withIdentifiers: Array(have.subtracting(wanted.keys)))
+        for (id, place) in wanted where !have.contains(id) { center.add(request(place)) }
+    }
+}
+
+/// Where I am now, once, for "Use my location"; and what the Location permission is.
+@MainActor
+final class WhereAmI: NSObject, ObservableObject, CLLocationManagerDelegate {
+    @Published var status: CLAuthorizationStatus
+    @Published var found: CLLocationCoordinate2D?
+    @Published var failed = false
+    private let manager = CLLocationManager()
+
+    override init() {
+        status = manager.authorizationStatus
+        super.init()
+        manager.delegate = self
+        manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
+    }
+
+    var denied: Bool { status == .denied || status == .restricted }
+
+    /// Asks for permission the first time, then looks once.
+    func look() {
+        failed = false
+        if status == .notDetermined { manager.requestWhenInUseAuthorization() } else if !denied { manager.requestLocation() }
+    }
+
+    /// Asked when a place is saved, so a reminder at one can fire.
+    func ask() { if status == .notDetermined { manager.requestWhenInUseAuthorization() } }
+
+    nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        let s = manager.authorizationStatus
+        Task { @MainActor in
+            self.status = s
+            if self.found == nil, s == .authorizedWhenInUse || s == .authorizedAlways { self.manager.requestLocation() }
+        }
+    }
+
+    nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        guard let c = locations.last?.coordinate else { return }
+        Task { @MainActor in self.found = c }
+    }
+
+    nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        Task { @MainActor in self.failed = true }
+    }
+}
