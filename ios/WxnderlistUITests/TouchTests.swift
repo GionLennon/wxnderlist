@@ -503,6 +503,25 @@ final class TouchTests: XCTestCase {
     /// Back and ⋯ for Send and ×; Return makes a new line; Send posts the comment (the field empties, the
     /// keyboard goes, the comment shows), × leaves the field
     /// (Back and ⋯ come back), and Back goes to the list.
+    /// Someone's own server was put back from a backup: exporting what's on the device comes back
+    /// to the question, saved or not, and Keep Going ends it for this restore.
+    @MainActor func testARestoredServerAsksAgainAfterExporting() {
+        let app = launch(then: "restored-server:a1")
+        let question = app.alerts["This server was restored from a backup"]
+        XCTAssert(question.waitForExistence(timeout: 10), "no question:\n\(app.debugDescription)")
+        question.buttons["Export First…"].tap()
+        XCTAssert(question.waitForNonExistence(timeout: 5), "the question stayed over the export")
+        // iOS's own place to save a file.
+        let cancel = app.buttons["Cancel"].firstMatch
+        XCTAssert(cancel.waitForExistence(timeout: 20), "nowhere to save the export:\n\(app.debugDescription)")
+        cancel.tap()
+        XCTAssert(question.waitForExistence(timeout: 10), "it didn't ask again after the export:\n\(app.debugDescription)")
+        question.buttons["Keep Going"].tap()
+        XCTAssert(question.waitForNonExistence(timeout: 5), "the question stayed")
+        app.buttons["stamps"].firstMatch.tap()
+        XCTAssert(app.buttons["Back to Errands"].firstMatch.waitForExistence(timeout: 10), "the app doesn't work after the answer")
+    }
+
     @MainActor func testTheDetailsNavigationAtTheBottom() {
         let app = launch()
         app.buttons["stamps"].firstMatch.tap()

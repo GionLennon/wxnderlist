@@ -9,6 +9,18 @@ defmodule Wx.SelfHosted do
 
   def on?, do: Application.get_env(:wxnderlist, :self_hosted, false) == true
 
+  @doc """
+  What the apps are told when they connect (`WxWeb.UserChannel`): `%{restored: "…"}` on a
+  server put back from a backup, new after each restore (`WX_RESTORED`), so each device can
+  ask its person to export, sign out and in again, or keep going. Nothing anywhere else.
+  """
+  def restored do
+    case on?() and Application.get_env(:wxnderlist, :restored) do
+      text when is_binary(text) and text != "" -> %{restored: text}
+      _ -> %{}
+    end
+  end
+
   @ask "Ask whoever runs this server to add you."
 
   @doc "What someone without an account is told, wherever they tried."

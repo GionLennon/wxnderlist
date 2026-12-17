@@ -241,6 +241,10 @@ final class Session {
     var newEmail = ""
     var newEmailMessage: String?
     var newEmailDevLink: String?
+    /// The server was put back from a backup (WxCore's RestoredServer), and the question about it is
+    /// showing (RestoredServerPrompt), or its export is being saved.
+    var restoredServer: String?
+    var restoredExport: TextFile?
     /// A guest's "Sign out and lose everything?" is showing.
     var askToLeave = false
     /// Deleting the account: the "Delete your account?" question is showing.
@@ -342,6 +346,9 @@ final class Session {
                         DispatchQueue.main.asyncAfter(deadline: .now() + SyncIndicator.minimumShown) { [weak self] in self?.syncTick += 1 }
                     }
                 }
+            }
+            await coordinator.onRestoredServer { restored in
+                DispatchQueue.main.async { [weak self] in self?.askAboutRestore(restored) }
             }
             await coordinator.start()
         }

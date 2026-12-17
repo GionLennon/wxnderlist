@@ -34,7 +34,7 @@ defmodule WxWeb.UserChannel do
     if user_id == socket.assigns.user.id do
       # A process group, so every machine in the cluster sees it (it leaves when the channel ends).
       :pg.join(Wx.Online, user_id, self())
-      {:ok, %{push: Wx.Push.enabled?()}, assign(socket, in_flight: 0, queue: :queue.new())}
+      {:ok, Map.merge(%{push: Wx.Push.enabled?()}, Wx.SelfHosted.restored()), assign(socket, in_flight: 0, queue: :queue.new())}
     else
       {:error, %{reason: "unauthorized"}}
     end

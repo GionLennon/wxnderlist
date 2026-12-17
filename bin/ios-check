@@ -1303,6 +1303,12 @@ def try_without_an_account():
     expect(sql(f"select count(*) from tasks t join users u on u.id = t.created_by_id where u.email = '{email}' and t.title = 'Buy milk'") == "1", "the to-do isn't in the kept account")
 
 
+def restored_server():
+    # Someone's own server was put back from a backup: the app asks before it syncs.
+    r = launch("restored-server", route="home", actions="wait:1000; restored-server:a1; wait:1000")
+    expect(r["restored_ask"] == "a1", f"it doesn't ask: {r['restored_ask']!r}")
+
+
 def mailbox():
     """The test server's sent mail (dev keeps it in memory: /dev/mailbox)."""
     import urllib.request
@@ -1490,7 +1496,7 @@ def background_refresh():
 
 
 SCENARIOS = ORACLES + [detail_latest_layout, sending_a_comment_shows_it_whole, history_draws_like_activity, new_account_is_asked_its_name, report_and_block, sign_in_and_inbox, quick_add, page_and_comments, page_paste_picture, list_menu, group_by_people_shots, state_grouped_from_another_device, agents_smart_list, state_agents_from_another_device, group_by_agent_status_and_two_tags, state_two_tags_from_another_device, page_in_the_theme_font, reminders_ring, complete_then_reopen, delete_and_undo, tag_search, sharing_and_live_notes, folder_invitation, tomorrow_smart_list, smart_list_pills, settings_round_trip, agents_settings_inline, agents_as_members, share_sheet, shortcuts_widget_spotlight, task_links,
-                               try_without_an_account, diagnostic_report, delete_account, background_refresh]
+                               try_without_an_account, restored_server, diagnostic_report, delete_account, background_refresh]
 
 if __name__ == "__main__":
     picks = sys.argv[1:] or [""]

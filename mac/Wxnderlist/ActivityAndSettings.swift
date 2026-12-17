@@ -1427,6 +1427,65 @@ enum Exporter {
 }
 
 
+/// Someone's own server was put back from a backup (WxCore's RestoredServer): nothing syncs
+/// until they choose. Exporting asks again after.
+@MainActor
+enum RestoredServerQuestion {
+    static var asking = false
+
+    /// From the run loop, not the main queue: a dialog that runs inside a block of that queue
+    /// holds up everything else on it, also after its answer.
+    nonisolated static func askSoon(_ model: WeakModel, restored: String) {
+        RunLoop.main.perform {
+            MainActor.assumeIsolated {
+                if let model = model.model { ask(model, restored: restored) }
+            }
+        }
+    }
+
+    private static func ask(_ model: AppModel, restored: String) {
+        // Asked on each try to connect: once at a time, and not after an answer.
+        guard !asking, (NSApp.delegate as? AppDelegate)?.model === model, (try? RestoredServer.asks(model.store, restored: restored)) == true else { return }
+        asking = true
+        defer { asking = false }
+        while true {
+            let alert = NSAlert()
+            alert.messageText = RestoredServer.title
+            alert.informativeText = RestoredServer.message
+            alert.addButton(withTitle: RestoredServer.exportButton)
+            alert.addButton(withTitle: RestoredServer.signOutButton)
+            alert.addButton(withTitle: RestoredServer.keepGoingButton)
+            switch alert.runModal() {
+            case .alertFirstButtonReturn:
+                export(model)
+            case .alertSecondButtonReturn:
+                (NSApp.delegate as? AppDelegate)?.forgetAndSignIn()
+                return
+            case .alertThirdButtonReturn:
+                let coordinator = model.coordinator
+                Task {
+                    do { try await coordinator.keepGoing(afterRestore: restored) } catch { model.present(error) }
+                }
+                return
+            default:
+                return  // the app is quitting: asked again next time
+            }
+        }
+    }
+
+    /// What this Mac has, not the server (Exporter asks the server).
+    static func export(_ model: AppModel) {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = RestoredServer.fileName
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try Data(model.store.everythingAsText().utf8).write(to: url)
+        } catch {
+            NSAlert(error: error).runModal()
+        }
+    }
+}
+
 /// Settings panes: the window fits each pane, resizing (animated, top edge
 /// fixed) as you switch.
 final class SettingsTabs: NSTabViewController {

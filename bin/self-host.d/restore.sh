@@ -17,6 +17,9 @@ restore() {
   cp "$from/env" .env || die "Couldn't write .env."
   old_url=$(public_url)
   write_settings
+  # The apps see it's new, and ask people to sign out and in again (docs/self-hosting.md).
+  # Nothing is lost in a move, so the apps just go on.
+  [ -n "$moving" ] || set_setting WX_RESTORED "$(openssl rand -hex 8)"
   build
   ! has_data || die_and_keep "Something else set up Wxnderlist here meanwhile, so the restore stopped."
   restoring=made
@@ -49,7 +52,9 @@ restore() {
     "  2. Open a shared list from the last few days. Look at its newest to-dos, and at who's on it." \
     "  3. Open an attached file." \
     "Until then, keep the old server and this backup." \
-    "If people changed anything after this backup was made, everyone signs out of the apps and in again." \
+    "$([ -n "$moving" ] &&
+      echo "At the same address, nobody has to sign in again." ||
+      echo "What changed after this backup is lost here. The Mac and iPhone apps say so when they connect, and ask people to sign out and in again.")" \
     "Nightly backups aren't on here yet. To turn them on: bin/self-host backup --nightly"
   [ -z "$trouble" ] || die "" "Something above isn't right. Don't send anyone here yet."
 }

@@ -106,6 +106,22 @@ defmodule WxWeb.UserChannelTest do
       end
     end
 
+    test "a self-hosted server says it was restored from a backup; ours never does", %{ann: ann} do
+      joined = fn ->
+        {:ok, socket} = connect(WxWeb.UserSocket, %{"token" => Wx.Accounts.issue_token(ann)})
+        {:ok, reply, _} = subscribe_and_join(socket, "user:#{ann.id}", %{})
+        reply
+      end
+
+      on_exit(fn -> for key <- [:restored, :self_hosted], do: Application.delete_env(:wxnderlist, key) end)
+      Application.put_env(:wxnderlist, :restored, "a1")
+      assert joined.() == %{push: false}
+      Application.put_env(:wxnderlist, :self_hosted, true)
+      assert joined.() == %{push: false, restored: "a1"}
+      Application.put_env(:wxnderlist, :restored, nil)
+      assert joined.() == %{push: false}
+    end
+
     test "registering this sign-in's device, and the join saying whether the server pushes", %{ann: ann} do
       token = Wx.Accounts.issue_token(ann)
       {:ok, socket} = connect(WxWeb.UserSocket, %{"token" => token})

@@ -122,6 +122,8 @@ enum Automation {
                     for n in 1...max(1, count) { _ = try? await engine.createTask(listID: l.id, title: "\(parts[0]) \(n)") }
                 }
             case "ask-to-leave": session.askToLeave = true
+            // What a server put back from a backup says when the app connects ("restored-server:a1").
+            case "restored-server": session.askAboutRestore(arg)
             case "keep-email":
                 session.keepEmail = arg
                 await session.requestEmailCode()
@@ -783,6 +785,7 @@ enum Automation {
             "filter_on": .string(selection(session).flatMap { PillRow.bar(session, selection: $0) }?.selected.id ?? ""),
             // The Group by pill at the row's end (WxCore GroupPill, as TasksView draws it): its words, label, on, and its menu's choices.
             "group_pill": groupPill(session),
+            "restored_ask": .string(session.restoredServer ?? ""),
             "leave_ask": .string(session.askingToLeave.flatMap { ListLeaveAsk.make(session, listID: $0) }.map { $0.title + " | " + $0.message + " | " + $0.button } ?? ""),
         ]
         let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("automation-report.json")

@@ -53,7 +53,8 @@ public enum UserFacingError {
     /// What the sync status says after a failed sync: Offline only when the server can't be
     /// reached; anything else "Couldn't sync" (either way the coordinator tries again).
     public static func syncStatus(for error: Error) -> SyncCoordinator.Status {
-        isUnreachable(error) ? .offline(offlineReason) : .failed(couldntSync)
+        if error is RestoredServer.Waiting { return .failed(RestoredServer.title) }
+        return isUnreachable(error) ? .offline(offlineReason) : .failed(couldntSync)
     }
 
     static let unreachableURLCodes: Set<Int> = [

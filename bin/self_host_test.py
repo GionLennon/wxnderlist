@@ -437,7 +437,10 @@ class SelfHost(unittest.TestCase):
         self.assertIn("Copy it to another machine.", self.out)
         self.new_machine("192.0.2.30")
         self.ok("restore", folder, "--address", "192.0.2.30")
-        self.assertEqual(self.env_file(), {**saved, "WX_HOST": "192.0.2.30"})
+        here = self.env_file()
+        self.assertRegex(here.pop("WX_RESTORED"), "^[0-9a-f]{16}$")
+        self.assertEqual(here, {**saved, "WX_HOST": "192.0.2.30"})
+        self.assertIn("ask people to sign out and in again", self.out)
         self.assertEqual(self.get("restored-database"), "the database\n")
         self.assertIn("Wx.Release.backup_forgotten()", self.get("calls"))
         self.assertIn("2 people and agents, 3 lists, 20 to-dos", self.out)
@@ -445,6 +448,23 @@ class SelfHost(unittest.TestCase):
         self.assertIn("Look at its newest to-dos, and at who's on it.", self.out)
         self.assertIn("The address was http://192.0.2.20", self.out)
         self.assertFalse(os.path.exists(f"{self.repo}/.restoring"))
+
+    def test_each_restore_is_new_to_the_apps_but_not_a_move(self):
+        folder = self.a_backup()
+        seen = set()
+        for _ in range(2):
+            self.new_machine()
+            self.ok("restore", folder)
+            seen.add(self.env_file()["WX_RESTORED"])
+        self.assertEqual(len(seen), 2)
+        # A move loses nothing, so the apps aren't told: theirs stays as it was.
+        before = self.env_file()["WX_RESTORED"]
+        self.ok("backup", f"{self.state}/last")
+        [name] = os.listdir(f"{self.state}/last")
+        self.new_machine()
+        self.ok("restore", f"{self.state}/last/{name}", "--moving")
+        self.assertEqual(self.env_file()["WX_RESTORED"], before)
+        self.assertIn("nobody has to sign in again", self.out)
 
     def a_backup(self):
         """One made on a server, outside the repository."""

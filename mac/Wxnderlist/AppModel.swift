@@ -294,6 +294,10 @@ final class AppModel {
                     NotificationCenter.default.post(name: .syncStatusDidChange, object: self)
                 }
             }
+            let model = WeakModel(self)
+            await coordinator.onRestoredServer { restored in
+                RestoredServerQuestion.askSoon(model, restored: restored)
+            }
             await coordinator.start()
         }
     }

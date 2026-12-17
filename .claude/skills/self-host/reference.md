@@ -100,7 +100,7 @@ Backups hold everyone's data and the server's passwords. Keep them private, and 
 
 It never deletes old copies. Check the next day that the newest folder arrived.
 
-**What can still be lost:** everything since the last backup that reached the other machine. The apps aren't a backup. They drop what an older server doesn't have.
+**What can still be lost:** everything since the last backup that reached the other machine. The apps aren't a backup. They drop what an older server doesn't have (they ask first, and can export it).
 
 ## Restoring
 
@@ -110,7 +110,7 @@ Only on a machine without Wxnderlist. Where there's data or a `.env`, `restore` 
 2. `bin/self-host restore <backup> --https off --address <this machine's address>`. Run it like setup, in the background: it builds the server first.
 3. Read its output. It compares every table with the backup and checks every file. Its exit code is 0 only when all of that and the status are right.
 4. With the person: sign in (`bin/self-host sign-in-link ann@example.com`), open a shared list from the last few days and look at its newest to-dos and who's on it, and open an attached file.
-5. If anything changed after that backup, everyone signs out of the apps and in again, on every device. Otherwise devices can show different things.
+5. Have the person tell everyone what's coming. When the Mac and iPhone apps connect, they say the server was restored, and sync nothing until each person chooses: export what's on that device, sign out, or keep going. Recommend exporting if they changed something after the backup, then signing out and in again, on every device. The guide says what each choice does ("If the machine breaks"). Older apps don't ask, so those people sign out and in by themselves.
 6. Offer nightly backups for this machine.
 
 When it fails, it removes what it made, and it can be run again. If it was killed or the power went, the next command says what to remove. That's for the person to agree to.
@@ -121,7 +121,7 @@ To only try a backup, do the same, then `bin/self-host stop`. A copy that sends 
 
 1. Ask the person to have everyone open their apps and let them sync.
 2. On the old machine: `bin/self-host stop`, then `bin/self-host backup`. Stopping first means nothing changes after the backup.
-3. Restore that backup on the new machine, and do the checks ([Restoring](#restoring)).
+3. Restore that backup on the new machine with `--moving`, and do the checks ([Restoring](#restoring)). `--moving` keeps the apps from asking everyone to sign out. Use it only when nothing changed on the old server after that backup.
 4. Move the old address to the new machine (the tunnel, the Tailscale name, the IP address). Then run `bin/self-host https <way>` there, or `bin/self-host setup --address <the old address>`.
 5. Offer nightly backups on the new machine.
 

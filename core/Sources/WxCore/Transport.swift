@@ -107,10 +107,20 @@ public actor SocketTransport: ApiTransport {
         return true
     }
 
+    var check: (@Sendable (JSONValue) throws -> Void)?
+
+    /// Runs on each join's reply before anything else is sent; throwing closes the connection
+    /// and fails whatever wanted it (RestoredServer).
+    func beforeSyncing(_ check: @escaping @Sendable (JSONValue) throws -> Void) { self.check = check }
+
     private func connectAndJoin() async throws {
         joined = false
         try await client.connect()
         let reply = try await client.join(topic)
+        do { try check?(reply) } catch {
+            await client.disconnect()
+            throw error
+        }
         joined = true
         pushOn = reply["push"]?.boolValue == true
         // A new channel starts without a device: say it again.

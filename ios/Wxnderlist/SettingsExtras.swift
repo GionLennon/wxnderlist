@@ -103,6 +103,72 @@ nonisolated struct ExportFile: Transferable, Sendable {
     }
 }
 
+// MARK: - A server put back from a backup
+
+extension Session {
+    /// Asked on each try to connect until there's an answer, so not while something else is over
+    /// the app (the question couldn't show): the next try asks.
+    func askAboutRestore(_ restored: String) {
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        guard restoredServer == nil, restoredExport == nil, windows.allSatisfy({ $0.rootViewController?.presentedViewController == nil }),
+              (try? RestoredServer.asks(store, restored: restored)) == true else { return }
+        restoredServer = restored
+    }
+}
+
+/// Export what this device has, sign out, or keep going (WxCore's RestoredServer). Exporting asks again after.
+struct RestoredServerPrompt: ViewModifier {
+    @Environment(AppState.self) var app
+    let session: Session
+    /// The restore being asked about while its export is saved.
+    @State private var exporting: String?
+
+    func body(content: Content) -> some View {
+        content
+            .alert(RestoredServer.title, isPresented: Binding(get: { session.restoredServer != nil }, set: { if !$0 { session.restoredServer = nil } }),
+                   presenting: session.restoredServer) { restored in
+                Button(RestoredServer.exportButton) {
+                    do {
+                        session.restoredExport = TextFile(text: try session.store.everythingAsText())
+                        exporting = restored
+                    } catch { session.showToast("Couldn't export: \(Session.describe(error))") }
+                }
+                Button(RestoredServer.signOutButton, role: .destructive) { Task { await app.signOut() } }
+                Button(RestoredServer.keepGoingButton, role: .cancel) {
+                    Task {
+                        do { try await session.coordinator.keepGoing(afterRestore: restored) } catch { session.showToast(Session.describe(error)) }
+                    }
+                }
+            } message: { _ in
+                Text(RestoredServer.message)
+            }
+            .fileExporter(isPresented: Binding(get: { session.restoredExport != nil }, set: { if !$0 { session.restoredExport = nil } }),
+                          item: session.restoredExport, contentTypes: [TextFile.contentType], defaultFilename: RestoredServer.fileName) { result in
+                if case .failure(let error) = result { session.showToast("Couldn't save the export: \(Session.describe(error))") }
+                askAgain()
+            } onCancellation: {
+                askAgain()
+            }
+    }
+
+    func askAgain() {
+        session.restoredExport = nil
+        session.restoredServer = exporting
+        exporting = nil
+    }
+}
+
+/// Writing people can read, as a Markdown file.
+nonisolated struct TextFile: Transferable, Sendable {
+    let text: String
+
+    static let contentType = UTType(filenameExtension: "md", conformingTo: .text) ?? .plainText
+
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: contentType) { (file: TextFile) in Data(file.text.utf8) }
+    }
+}
+
 // MARK: - Settings ▸ Mail to Wxnderlist
 
 /// Mail to Wxnderlist: there's no address to send to yet,

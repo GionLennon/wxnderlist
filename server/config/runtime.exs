@@ -12,6 +12,8 @@ if config_env() != :test do
   config :wxnderlist, :self_hosted, self_hosted
   # No Sign in with Apple there, so Apple's keys aren't fetched.
   if self_hosted, do: config(:wxnderlist, :apple_keys_fetch, false)
+  # New after each restore from a backup (bin/self-host restore writes it): the apps ask people to sign in again.
+  if self_hosted, do: config(:wxnderlist, :restored, System.get_env("WX_RESTORED"))
 end
 
 # Sign in with Apple: the bundle IDs whose identity tokens this server accepts

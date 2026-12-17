@@ -72,6 +72,7 @@ struct RootView: View {
                     }
                     // Report or Block (an invitation, a person, someone else's comment).
                     .reportSheet(session, host: .root)
+                    .modifier(RestoredServerPrompt(session: session))
             } else {
                 SignInView()
             }

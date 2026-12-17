@@ -114,6 +114,9 @@ extension Snapshot {
         case "answer":
             // The buttons to press on the next dialogs, in order ("Delete|OK").
             SnapshotDialogs.answer(arg.split(separator: "|").map(String.init), picturePath: picturePath)
+        case "restoredServer":
+            // What a server put back from a backup says when the app connects ("restoredServer:a1").
+            RestoredServerQuestion.askSoon(WeakModel(model), restored: arg)
         case "typeInDialog":
             // Typed into the next dialog's field before its button is pressed.
             SnapshotDialogs.typeNext = arg

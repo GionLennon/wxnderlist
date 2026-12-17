@@ -215,7 +215,7 @@ Look in `~/wx-backups` now and then. The newest folder should be from last night
 
 You can lose everything that changed since the last backup that reached the other machine. With nightly backups, that's about a day, with the files attached that day.
 
-The apps aren't a backup. When a server comes back from an older backup, they drop what was added after it at their next sync.
+The apps aren't a backup. When a server comes back from an older backup, they drop what was added after it at their next sync. The Mac and iPhone apps ask first: see [If the machine breaks](#if-the-machine-breaks).
 
 ### Try a restore before you need one
 
@@ -249,8 +249,10 @@ Turn the copy off when you've checked it: `bin/self-host stop`. If the server se
 3. Install Docker and clone the repository on the new machine. Use the same version as on the old one, or a newer one. Copy the new backup over, and restore it at the new machine's own address:
 
    ```bash
-   bin/self-host restore <backup> --https off --address 192.168.1.30
+   bin/self-host restore <backup> --moving --https off --address 192.168.1.30
    ```
+
+   `--moving` says nothing changed on the old server after this backup. Without it, the apps ask everyone to sign out and in again.
 
 4. Check it yourself, as above.
 5. Move the old address to the new machine: the domain's tunnel, the Tailscale name or the IP address. Then tell the server its address, with `bin/self-host https` or `bin/self-host setup --address`.
@@ -266,7 +268,15 @@ To go back before anyone used the new one, stop the new one and run `bin/self-ho
 
 Restore the newest backup from the other machine on a new one, the same way. Then check it and send people there.
 
-If people changed things after that backup, everyone signs out of the apps and in again, on every device. Until then, a to-do that was changed after the backup can look different from one device to the next.
+What changed after that backup is gone from the server, but people's devices may still have it. After a restore, the Mac and iPhone apps say so when they connect, and sync nothing until the person chooses:
+
+- **Export First…** saves everything on that device as a text file: lists, to-dos, subtasks, pages, links and comments, and the names of files. Then it asks again. The file is for reading and copying from. The apps can't import it.
+- **Sign Out** forgets what's on that device. After signing in again, it matches the server. This is what we recommend, on every device.
+- **Keep Going** syncs without signing out. To-dos the server doesn't have go away on that device too. A to-do that was changed after the backup can look different from one device to the next, and a reminder can come twice.
+
+Tell people about it before you send them there. Anyone who may have changed something after the backup should export first. Older apps and the `wx` command don't ask, so tell those people to sign out and in again.
+
+The web app keeps nothing on the device, so it always shows what the server has.
 
 ## Updating
 
@@ -330,4 +340,4 @@ You need at least Postgres 17 and Garage 2.6 (or other S3-compatible storage), a
 
 People's apps talk to the server and to storage, so both need an address they can reach, over HTTPS.
 
-Back up the database and Garage's `meta` and `data` folders together.
+Back up the database and Garage's `meta` and `data` folders together. After putting back an older backup, set `WX_RESTORED` to something new, such as the output of `openssl rand -hex 8`. The apps then ask people what to do, as in [If the machine breaks](#if-the-machine-breaks).
