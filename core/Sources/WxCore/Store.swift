@@ -198,6 +198,13 @@ public final class Store: Sendable {
                                arguments: [table == "lists" ? EntityType.list.rawValue : EntityType.task.rawValue])
             }
         }
+        migrator.registerMigration("v30 nested folders") { db in
+            try db.alter(table: "private_folders") { $0.add(column: "parent_id", .text) }
+            // Fetch the folders once more, so the places the server has them in come in.
+            try db.execute(sql: "UPDATE roots SET revision = -1")
+            try db.execute(sql: "UPDATE private_folders SET revision = -1 WHERE id NOT IN (SELECT entity_id FROM pending WHERE entity_type = ?)",
+                           arguments: [EntityType.privateFolder.rawValue])
+        }
         return migrator
     }
 
@@ -396,7 +403,9 @@ public final class Store: Sendable {
 
     /// The sidebar in order. Lists in a private folder are ordered by their
     /// (personal) sidebar position; lists in a shared folder by their shared position.
-    public func sidebar() throws -> [SidebarItem] {
+    /// `nested`: leave out the private folders that sit inside another of mine (`subfolders(of:)` has them); the
+    /// default lists every private folder at the top, as the apps did before folders nested.
+    public func sidebar(nested: Bool = false) throws -> [SidebarItem] {
         guard let me = try currentUserID() else { return [] }
         return try db.read { db in
             let lists = Dictionary(uniqueKeysWithValues: try ListRecord.fetchAll(db).map { ($0.id, $0) })
@@ -408,7 +417,7 @@ public final class Store: Sendable {
             for m in mine where m.privateFolderID == nil || !privateIDs.contains(m.privateFolderID!) {
                 if let list = lists[m.listID], list.sharedFolderID == nil { items.append(.list(list, m)) }
             }
-            for folder in privateFolders {
+            for folder in privateFolders where !(nested && (folder.parentID.map(privateIDs.contains) ?? false)) {
                 let inside = mine.filter { $0.privateFolderID == folder.id }
                     .sorted { ($0.sidebarPosition, $0.id) < ($1.sidebarPosition, $1.id) }
                     .compactMap { lists[$0.listID] }

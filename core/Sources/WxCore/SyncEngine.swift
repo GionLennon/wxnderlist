@@ -366,6 +366,15 @@ public actor SyncEngine {
             if try Store.base(db, .privateFolder, id) == nil { try Store.setBase(db, .privateFolder, id, try folder.json()) }
             // The server clears these too; doing it locally keeps the sidebar right meanwhile.
             try db.execute(sql: "UPDATE list_memberships SET private_folder_id = NULL WHERE private_folder_id = ?", arguments: [id])
+            // Its folders move up one level, to where it was (the server does the same).
+            for var child in try PrivateFolderRecord.filter(Column("parent_id") == id).fetchAll(db) {
+                if try Store.base(db, .privateFolder, child.id) == nil, try Store.pending(db, .privateFolder, child.id)?.kind != .create {
+                    try Store.setBase(db, .privateFolder, child.id, try child.json())
+                }
+                child.parentID = folder.parentID
+                try child.update(db)
+                if try Store.pending(db, .privateFolder, child.id) == nil { try Store.markPending(db, .privateFolder, child.id, .update) }
+            }
             _ = try PrivateFolderRecord.deleteOne(db, key: id)
             if neverSent { try Store.clearPending(db, .privateFolder, id) } else { try Store.markPending(db, .privateFolder, id, .delete) }
         }

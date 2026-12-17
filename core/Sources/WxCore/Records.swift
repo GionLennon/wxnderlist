@@ -311,17 +311,20 @@ public struct TaskRecord: SyncRecord {
 public struct PrivateFolderRecord: SyncRecord {
     public static let entityType = EntityType.privateFolder
     public static let databaseTableName = "private_folders"
-    public static let editableFields = ["title", "sidebar_position"]
+    public static let editableFields = ["title", "sidebar_position", "parent_id"]
     public var id: String
     public var revision: Int
     public var userID: String
     public var title: String
     public var sidebarPosition: String
+    /// The private folder this one is inside (nil: top level). Folders nest `Store.maxFolderDepth` deep.
+    public var parentID: String? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, revision, title
         case userID = "user_id"
         case sidebarPosition = "sidebar_position"
+        case parentID = "parent_id"
     }
 }
 
