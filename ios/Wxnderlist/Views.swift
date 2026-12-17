@@ -2140,7 +2140,7 @@ struct TaskRow: View {
                     KindTileView(task: task, fileType: nil, side: PhoneRow.card - 2 * 8, radius: 12 - 8, preview: true)
                         .padding(.trailing, PhoneRow.markToTitle)
                 } else if task.kind != .todo {
-                    KindTileView(task: task, fileType: ItemFilter.fileType(task, store: session.store))
+                    KindTileView(task: task, fileType: ItemFilter.fileType(task, store: session.store), pageMark: content.pageMark)
                         .frame(width: 28, height: 32)
                         .padding(.trailing, PhoneRow.markToTitle)
                 } else {
@@ -2320,6 +2320,8 @@ struct KindTileView: View {
     var edge = false
     /// A web link shows its preview (list rows only; the detail keeps ↗).
     var preview = false
+    /// A page's mark as its row worked it out (`TaskRowContent.pageMark`); elsewhere read from the store.
+    var pageMark: [PagePreview.Bar?]? = nil
     /// Only to redraw once a fetched thumbnail is in the cache (the cache is what's drawn).
     @State private var fetched = 0
 
@@ -2345,7 +2347,7 @@ struct KindTileView: View {
                     .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(Color.black.opacity(edge ? 0.14 : 0), lineWidth: 0.5))
             } else {
                 switch task.kind {
-                case .page: PageLines(swatch: swatch)
+                case .page: PageLines(swatch: swatch, preview: pageMark ?? PagePreview.lines(task, store: session.store))
                 case .link: Text("↗").font(.caption.weight(.bold))
                 default: Text((fileType ?? "FILE").prefix(4).uppercased()).font(.system(size: 7, weight: .heavy))
                 }

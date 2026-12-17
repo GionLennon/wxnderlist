@@ -1908,7 +1908,7 @@ final class TaskCell: NSTableCellView, ThemeDrawn {
         tileInset.isActive = preview
         kindTile.radius = preview ? LinkRowMark.radius : 5
         kindTile.frame.size = NSSize(width: side, height: side)
-        kindTile.draw(task: task, fileType: fileType, palette: palette, model: model) { [weak self] in
+        kindTile.draw(task: task, fileType: fileType, palette: palette, model: model, pageMark: content.pageMark) { [weak self] in
             // A thumbnail arrived: redraw if this cell still shows the same item.
             if let self, let content = self.content, content.id == task.id { self.configure(content) }
         }
@@ -2075,6 +2075,9 @@ final class KindTile: NSView {
     private var ink: NSColor = .labelColor
     /// A page's lines: the checkbox's colour (the theme's "checkbox", else fill.base).
     private var lines: NSColor = .quaternaryLabelColor
+    /// Over them, in the text colour: the title's line, then how much is on the page (`PagePreview`).
+    private var preview: [PagePreview.Bar?] = []
+    private var pageInk: NSColor = .labelColor
     enum Glyph { case none, page }
     /// Its corner radius (the detail's header icon is rounded as its checkbox, 5.83).
     var radius: CGFloat = 5 { didSet { layer?.cornerRadius = radius } }
@@ -2116,10 +2119,14 @@ final class KindTile: NSView {
     private var pictureEdge = false
 
     /// Draws the tile for an item; `loaded` runs if an image's thumbnail had to be fetched.
-    func draw(task: TaskRecord, fileType: String?, palette: Palette, model: AppModel, loaded: @escaping @MainActor () -> Void) {
+    /// `pageMark`: a page's mark as its row worked it out (`TaskRowContent.pageMark`); without it, read from the store.
+    func draw(task: TaskRecord, fileType: String?, palette: Palette, model: AppModel, pageMark: [PagePreview.Bar?]? = nil,
+              loaded: @escaping @MainActor () -> Void) {
         layer?.backgroundColor = palette.bgSelected.cgColor
         ink = palette.buttons
         lines = palette.emptyCheckbox
+        pageInk = palette.fgPrimary
+        preview = []
         glyph = .none
         image.image = nil
         image.isHidden = true
@@ -2133,6 +2140,7 @@ final class KindTile: NSView {
             name = String(localized: "To-do")
         case .page:
             glyph = .page
+            preview = pageMark ?? PagePreview.lines(task, store: model.store)
             // No tile: the lines stand where a to-do's checkbox would.
             layer?.backgroundColor = nil
             name = String(localized: "Page")
@@ -2196,6 +2204,7 @@ final class KindTile: NSView {
     override func draw(_ dirtyRect: NSRect) {
         guard glyph == .page else { return }
         PageLines.draw(in: bounds, color: lines, flipped: isFlipped)
+        PageLines.draw(preview, in: bounds, ink: pageInk, flipped: isFlipped)
     }
 }
 
@@ -2214,6 +2223,18 @@ enum PageLines {
     static func draw(in bounds: NSRect, color: NSColor, flipped: Bool) {
         color.setFill()
         for r in rects(in: bounds, flipped: flipped) { NSBezierPath(roundedRect: r, xRadius: 1, yRadius: 1).fill() }
+    }
+
+    /// The page's bars (`PagePreview`, in the box's units, which are points here), each on its line.
+    static func rects(_ preview: [PagePreview.Bar?], in bounds: NSRect, flipped: Bool) -> [NSRect] {
+        zip(rects(in: bounds, flipped: flipped), preview).compactMap { line, bar in
+            bar.map { NSRect(x: line.minX + CGFloat($0.x), y: line.minY, width: CGFloat($0.width), height: 2) }
+        }
+    }
+
+    static func draw(_ preview: [PagePreview.Bar?], in bounds: NSRect, ink: NSColor, flipped: Bool) {
+        ink.setFill()
+        for r in rects(preview, in: bounds, flipped: flipped) { NSBezierPath(roundedRect: r, xRadius: 1, yRadius: 1).fill() }
     }
 }
 

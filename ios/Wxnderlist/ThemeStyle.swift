@@ -242,15 +242,22 @@ struct ActionFrames<Content: View>: View {
 
 /// A page item's mark where a to-do's checkbox is (Figma "Text / Notes"): four lines in the
 /// checkbox's colour, 2 high and rounded, 5/18 of the box apart, the last 13/18 long.
+/// Over them, in the text colour: the title's line, then how much is on the page (`PagePreview`, in 18ths of the box).
 struct PageLines: View {
     let swatch: Swatch
+    var preview: [PagePreview.Bar?] = []
     var side: CGFloat = 20
 
     var body: some View {
         Canvas { context, _ in
-            for (i, width) in [side, side, side, side * 13 / 18].enumerated() {
-                let rect = CGRect(x: 0, y: CGFloat(i) * side * 5 / 18, width: width, height: 2)
-                context.fill(Path(roundedRect: rect, cornerRadius: 1), with: .color(swatch.fillBase))
+            let unit = side / CGFloat(PagePreview.side)
+            for (i, width) in PagePreview.widths.enumerated() {
+                let y = CGFloat(i * PagePreview.gap) * unit
+                context.fill(Path(roundedRect: CGRect(x: 0, y: y, width: CGFloat(width) * unit, height: 2), cornerRadius: 1), with: .color(swatch.fillBase))
+                if i < preview.count, let bar = preview[i] {
+                    let rect = CGRect(x: CGFloat(bar.x) * unit, y: y, width: CGFloat(bar.width) * unit, height: 2)
+                    context.fill(Path(roundedRect: rect, cornerRadius: 1), with: .color(swatch.fgPrimary))
+                }
             }
         }
         .frame(width: side, height: side)
