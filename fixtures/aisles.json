@@ -171,6 +171,70 @@
   {
    "title": "Feuchttücher",
    "aisle": "personal"
+  },
+  {
+   "title": "Milk",
+   "aisle": "dairy"
+  },
+  {
+   "title": "2 liters of milk",
+   "aisle": "dairy"
+  },
+  {
+   "title": "Apples",
+   "aisle": "produce"
+  },
+  {
+   "title": "Chicken breast",
+   "aisle": "meat"
+  },
+  {
+   "title": "Toothpaste",
+   "aisle": "personal"
+  },
+  {
+   "title": "Bread",
+   "aisle": "bakery"
+  },
+  {
+   "title": "Eggs",
+   "aisle": "dairy"
+  },
+  {
+   "title": "Toilet paper",
+   "aisle": "household"
+  },
+  {
+   "title": "Coffee",
+   "aisle": "pantry"
+  },
+  {
+   "title": "Ice cream",
+   "aisle": "frozen"
+  },
+  {
+   "title": "Orange juice",
+   "aisle": "drinks"
+  },
+  {
+   "title": "Oat milk",
+   "aisle": "drinks"
+  },
+  {
+   "title": "Bell pepper",
+   "aisle": "produce"
+  },
+  {
+   "title": "Peanut butter",
+   "aisle": "pantry"
+  },
+  {
+   "title": "Dishwasher tabs",
+   "aisle": "household"
+  },
+  {
+   "title": "Whatchamacallit",
+   "aisle": null
   }
  ]
 }
