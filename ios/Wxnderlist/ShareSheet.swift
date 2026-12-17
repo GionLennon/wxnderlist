@@ -56,7 +56,7 @@ struct ShareForm: View {
                         NavigationLink { PersonSharingView(target: context.membersTarget, membershipID: row.id) } label: { SharePersonLabel(row: row) }
                             .swipeActions {
                                 if row.removable {
-                                    Button(row.isPending ? "Cancel" : "Remove", role: .destructive) { confirming = .remove(row) }
+                                    Button(row.isPending ? "Cancel" : "Remove", role: .destructive) { confirming = .remove(row) }.tint(.red)
                                 }
                             }
                     } else {

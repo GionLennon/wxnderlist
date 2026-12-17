@@ -2336,6 +2336,7 @@ struct TaskRow: View {
         }
         .swipeActions(edge: .trailing) {
             Button(role: .destructive) { session.deleteWithUndo(task) } label: { Label("Delete", systemImage: "trash") }
+                .tint(.red)  // the app's own tint would turn the action cream, with white text on it
         }
         .swipeActions(edge: .leading) {
             Button { toggleStar() } label: { Label("Star", systemImage: "star") }

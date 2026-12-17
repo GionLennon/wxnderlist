@@ -18,7 +18,7 @@ struct SecurityView: View {
                         Text(d.name)
                         Text(d.lastUsedAt.map { "Last used \($0.shortTimestamp)" } ?? "Signed in \(d.createdAt?.shortTimestamp ?? "")").font(.caption).foregroundStyle(.secondary)
                     }
-                    .swipeActions { Button("Sign Out", role: .destructive) { revoke(d) } }
+                    .swipeActions { Button("Sign Out", role: .destructive) { revoke(d) }.tint(.red) }
                     .contextMenu { Button("Sign Out", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) { revoke(d) } }
                 }
             } header: {
