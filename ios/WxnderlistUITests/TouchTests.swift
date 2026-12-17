@@ -18,7 +18,8 @@ final class TouchTests: XCTestCase {
     /// next run and bin/ios-check, whose screenshots it dims. Each test starts and ends without one.
     @MainActor static func cancelLeftQuestions() {
         let alert = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
-        for _ in 0..<3 where alert.exists {
+        for _ in 0..<3 {
+            guard alert.exists else { break }
             let cancel = alert.buttons["Cancel"].firstMatch
             if cancel.exists { cancel.tap() } else { alert.buttons.firstMatch.tap() }
             _ = alert.waitForNonExistence(timeout: 5)
@@ -458,7 +459,8 @@ final class TouchTests: XCTestCase {
         let chores = app.staticTexts["Chores \(run)"].firstMatch
         _ = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Inbox'")).firstMatch.waitForExistence(timeout: 60)
         // Made last, they're at the bottom of the sidebar.
-        for _ in 0..<6 where !(home.exists && home.isHittable && errands.exists && chores.exists) {
+        for _ in 0..<6 {
+            guard !(home.exists && home.isHittable && errands.exists && chores.exists) else { break }
             app.swipeUp()
             _ = home.waitForExistence(timeout: 3)
         }
@@ -491,7 +493,8 @@ final class TouchTests: XCTestCase {
 
     /// Who opens a native menu of people (as Reminders does it); a tap assigns and closes it.
     @MainActor func testWhoIsAMenuOfPeople() {
-        let app = launch(then: "make-agent:Helper")
+        // Helper is on the list; Scout, also yours, isn't, so it isn't offered.
+        let app = launch(then: "make-agent:Helper; add-agent:Errands=Helper; make-agent:Scout")
         app.buttons["stamps"].firstMatch.tap()
         // The page's Who chip.
         let who = app.buttons["Who"].firstMatch
@@ -500,6 +503,7 @@ final class TouchTests: XCTestCase {
         let me = app.buttons["Me"].firstMatch
         XCTAssert(me.waitForExistence(timeout: 5) && app.buttons["None"].exists, "no people in the menu:\n\(app.debugDescription)")
         XCTAssert(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Helper'")).firstMatch.waitForExistence(timeout: 10), "your agent isn't in the menu:\n\(app.debugDescription)")
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Scout'")).firstMatch.exists, "an agent that isn't on the list is offered")
         Thread.sleep(forTimeInterval: hold)
         me.tap()
         XCTAssert(me.waitForNonExistence(timeout: 5), "the menu stayed open")
@@ -571,7 +575,7 @@ final class TouchTests: XCTestCase {
         app.launch()
         XCTAssert(app.navigationBars["Account"].waitForExistence(timeout: 60), "Settings ▸ Account didn't open")
         let button = app.buttons["Download Backup"].firstMatch
-        for _ in 0..<12 where !(button.exists && button.isHittable) { app.swipeUp() }
+        for _ in 0..<12 { guard !(button.exists && button.isHittable) else { break }; app.swipeUp() }
         button.tap()
         // Files' own bar: where it saves to.
         XCTAssert(app.buttons["Save"].firstMatch.waitForExistence(timeout: 30) || app.buttons["Move"].firstMatch.exists, "nowhere to save the backup:\n\(app.debugDescription)")
@@ -1280,7 +1284,7 @@ final class TouchTests: XCTestCase {
         // Its page: where it's connected (nothing yet), then the setup prompt, closed and opened by taps.
         func shows(_ label: String) -> Bool {
             let found = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
-            for _ in 0..<4 where !found.exists { form.swipeUp() }
+            for _ in 0..<4 { guard !found.exists else { break }; form.swipeUp() }
             return found.exists
         }
         func shot(_ name: String) {
@@ -1292,12 +1296,12 @@ final class TouchTests: XCTestCase {
         XCTAssert(shows("Nothing yet."), "it doesn't say it's connected nowhere yet:\n\(app.debugDescription)")
         // Made a moment ago, its Setup prompt is open; a tap closes it, another opens it again.
         let setup = app.buttons["Setup prompt"].firstMatch
-        for _ in 0..<4 where !(setup.exists && setup.isHittable) { form.swipeUp() }
+        for _ in 0..<4 { guard !(setup.exists && setup.isHittable) else { break }; form.swipeUp() }
         XCTAssertEqual(setup.value as? String, "open", "a new agent's Setup prompt isn't open:\n\(app.debugDescription)")
         setup.tap()
         XCTAssertEqual(setup.value as? String, "closed", "a tap didn't close the Setup prompt:\n\(app.debugDescription)")
         XCTAssertFalse(app.buttons["agent-copy-watch-prompt"].exists, "Copy Prompt shows with the Setup prompt closed:\n\(app.debugDescription)")
-        for _ in 0..<4 where !setup.isHittable { form.swipeUp() }
+        for _ in 0..<4 { guard !setup.isHittable else { break }; form.swipeUp() }
         setup.tap()
         XCTAssertEqual(setup.value as? String, "open", "a tap didn't open the Setup prompt again:\n\(app.debugDescription)")
         XCTAssert(shows("Copy Prompt"), "no prompt to copy under Setup prompt:\n\(app.debugDescription)")
@@ -1703,12 +1707,12 @@ final class TouchTests: XCTestCase {
         for (name, keys, expected, selected) in cases {
             let row = app.buttons[name].firstMatch
             // The list draws only the rows on screen: scrolled down to it.
-            for _ in 0..<10 where !row.waitForExistence(timeout: 2) { app.swipeUp(velocity: .slow) }
+            for _ in 0..<10 { guard !row.waitForExistence(timeout: 2) else { break }; app.swipeUp(velocity: .slow) }
             XCTAssert(row.exists, "no to-do \(name):\n\(app.debugDescription)")
             // The list is longer than the screen: scrolled to the row first (the newest are on top).
             // (Clear of the bar at the bottom, which is over the list.)
             let bottom = app.windows.firstMatch.frame.maxY - 140
-            for _ in 0..<8 where !row.isHittable || row.frame.maxY > bottom { app.swipeUp(velocity: .slow) }
+            for _ in 0..<8 { guard !row.isHittable || row.frame.maxY > bottom else { break }; app.swipeUp(velocity: .slow) }
             row.tap()
             let end = element(app, "page-end")
             XCTAssert(end.waitForExistence(timeout: 10), "no page to write on (\(name)):\n\(app.debugDescription)")
@@ -1871,7 +1875,7 @@ final class TouchTests: XCTestCase {
         openAccount(app)
         let add = app.buttons["add-device"].firstMatch
         // Below the devices already signed in (the form makes rows as they're scrolled to).
-        for _ in 0..<12 where !(add.waitForExistence(timeout: 1) && add.isHittable) { app.swipeUp() }
+        for _ in 0..<12 { guard !(add.waitForExistence(timeout: 1) && add.isHittable) else { break }; app.swipeUp() }
         XCTAssert(add.exists, "no Add a Device:\n\(app.debugDescription)")
         add.tap()
         XCTAssert(app.images["QR code of the sign-in link"].firstMatch.waitForExistence(timeout: 10), "no QR code:\n\(app.debugDescription)")
@@ -1929,7 +1933,7 @@ final class TouchTests: XCTestCase {
         keepPicture(app, "server/ios-after-no-email")
 
         let back = app.buttons["use-ours"].firstMatch
-        for _ in 0..<4 where !back.isHittable { app.swipeUp() }
+        for _ in 0..<4 { guard !back.isHittable else { break }; app.swipeUp() }
         back.tap()
         XCTAssert(address.waitForNonExistence(timeout: 5))
         XCTAssert(app.buttons["Email Me a Code"].firstMatch.waitForExistence(timeout: 5), "not our server's screen:\n\(app.debugDescription)")
@@ -1959,7 +1963,7 @@ final class TouchTests: XCTestCase {
 
         openAccount(app)
         let server = app.buttons["server"].firstMatch
-        for _ in 0..<15 where !(server.exists && server.isHittable) { app.swipeUp() }
+        for _ in 0..<15 { guard !(server.exists && server.isHittable) else { break }; app.swipeUp() }
         server.tap()
         let switchServer = app.buttons["Sign In to Another Server…"].firstMatch
         XCTAssert(switchServer.waitForExistence(timeout: 5), "\(app.debugDescription)")

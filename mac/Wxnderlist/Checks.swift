@@ -125,7 +125,7 @@ import WxCore
         guard let controller = app.signInWindow else { return }
         Task {
             func waitFor(_ done: () -> Bool) async {
-                for _ in 0..<80 where !done() { try? await Task.sleep(for: .milliseconds(125)) }
+                for _ in 0..<80 { guard !done() else { break }; try? await Task.sleep(for: .milliseconds(125)) }
             }
             controller.email.stringValue = email
             controller.button.performClick(nil)

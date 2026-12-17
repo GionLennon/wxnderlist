@@ -375,7 +375,7 @@ final class AppModel {
     func finishEditing() async {
         for window in NSApp.windows { window.makeFirstResponder(nil) }
         NotificationCenter.default.post(name: .finishEditing, object: nil)
-        for _ in 0..<60 where Deferred.count > 0 || writing > 0 { try? await Task.sleep(for: .milliseconds(50)) }
+        for _ in 0..<60 { guard Deferred.count > 0 || writing > 0 else { break }; try? await Task.sleep(for: .milliseconds(50)) }
     }
 
     func perform(_ edit: @escaping @Sendable (SyncEngine) async throws -> Void, then: (() -> Void)? = nil) {

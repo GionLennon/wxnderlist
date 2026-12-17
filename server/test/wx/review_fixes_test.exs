@@ -110,7 +110,8 @@ defmodule Wx.ReviewFixesTest do
             {:ok, client} ->
               {:ok, asked} = :gen_tcp.recv(client, 0, 2_000)
               send(test, {:asked, asked})
-              body = "<title>Found it</title>"
+              # An icon named: no second request for /favicon.ico (this server answers once; it would wait 8 s).
+              body = ~s(<title>Found it</title><link rel="icon" href="/icon.png">)
               :gen_tcp.send(client, "HTTP/1.1 200 OK\r\ncontent-length: #{byte_size(body)}\r\n\r\n#{body}")
               :gen_tcp.close(client)
 

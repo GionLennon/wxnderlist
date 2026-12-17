@@ -145,7 +145,7 @@ extension Snapshot {
             settings.choose(pane: "Account")
             settings.showAddDevice()
             guard let view = settings.account.addDevice, let sheet = settings.account.sheet else { return false }
-            for _ in 0..<40 where view.qrView.image == nil { try? await Task.sleep(for: .milliseconds(250)) }
+            for _ in 0..<40 { guard view.qrView.image == nil else { break }; try? await Task.sleep(for: .milliseconds(250)) }
             await Settle.drain()
             if view.qrView.image != nil { writeWindow(sheet, to: picturePath.replacingOccurrences(of: ".png", with: "-add-device.png")) }
         case "addEmail":
