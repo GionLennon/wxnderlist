@@ -522,6 +522,20 @@ final class TouchTests: XCTestCase {
         XCTAssert(app.buttons["Back to Errands"].firstMatch.waitForExistence(timeout: 10), "the app doesn't work after the answer")
     }
 
+    /// Settings ▸ Download a Backup… gets as far as iOS's own place to save it.
+    @MainActor func testDownloadingABackupOffersToSaveIt() {
+        let app = XCUIApplication()
+        app.launchEnvironment = ["WX_SERVER_URL": Self.server, "WX_SIGN_IN_EMAIL": "touch-\(UUID().uuidString.prefix(8).lowercased())@example.com",
+                                 "WX_ROUTE": "app-settings"]
+        app.launch()
+        XCTAssert(app.navigationBars["Settings"].waitForExistence(timeout: 60), "Settings didn't open")
+        let button = app.buttons["Download a Backup…"].firstMatch
+        for _ in 0..<12 where !(button.exists && button.isHittable) { app.swipeUp() }
+        button.tap()
+        // Files' own bar: where it saves to.
+        XCTAssert(app.buttons["Save"].firstMatch.waitForExistence(timeout: 30) || app.buttons["Move"].firstMatch.exists, "nowhere to save the backup:\n\(app.debugDescription)")
+    }
+
     @MainActor func testTheDetailsNavigationAtTheBottom() {
         let app = launch()
         app.buttons["stamps"].firstMatch.tap()

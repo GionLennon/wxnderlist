@@ -119,6 +119,7 @@ nonisolated struct BackupFile: Transferable, Sendable {
 
     static var transferRepresentation: some TransferRepresentation {
         FileRepresentation(exportedContentType: contentType) { (file: BackupFile) in SentTransferredFile(file.url) }
+            .suggestedFileName { $0.url.lastPathComponent }  // without one, saving it crashes the app
     }
 }
 
