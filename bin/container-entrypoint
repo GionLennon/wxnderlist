@@ -1,6 +1,7 @@
 #!/bin/sh
 # Container start: migrate, make sure the storage bucket exists, then run.
 set -e
+release=${WX_RELEASE:-/app/bin/wxnderlist}  # Outside Docker: where the release is.
 
 # Started as root (the image doesn't switch user itself): raise the open-files
 # limit first, since every app's socket is one and the default (Fly's 10,240) is
@@ -11,6 +12,6 @@ if [ "$(id -u)" = 0 ]; then
   export HOME=/home/wx
   exec setpriv --reuid=wx --regid=wx --init-groups "$0" "$@"
 fi
-/app/bin/wxnderlist eval "Wx.Release.migrate()"
-/app/bin/wxnderlist eval "Wx.Release.setup_storage()" || echo "storage setup failed; attachments won't work until it's reachable"
-exec /app/bin/wxnderlist start
+"$release" eval "Wx.Release.migrate()"
+"$release" eval "Wx.Release.setup_storage()" || echo "storage setup failed; attachments won't work until it's reachable"
+exec "$release" start

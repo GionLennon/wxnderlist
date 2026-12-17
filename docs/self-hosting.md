@@ -11,11 +11,6 @@ It runs as three containers: the server, a [Postgres](https://www.postgresql.org
 - A Linux machine or a Mac with 4 GB of memory and 10 GB of free disk.
 - A way for people to reach it: [Tailscale](https://tailscale.com), a Cloudflare Tunnel, or your own network.
 
-`bin/self-host` brings the right Postgres and Garage with it. If you run them yourself, outside Docker, use at least:
-
-- Postgres 17
-- Garage 2.6
-
 ## Install Docker
 
 On Ubuntu 24.04:
@@ -321,3 +316,18 @@ SMTP_PASSWORD=...
 | `SMTP_TLS` | `starttls` (the default), `tls` (encrypted from the start; the default on port 465) or `none`. With `none`, everything is sent unencrypted, the password too: use it only for a mail server on the same machine or your own network. |
 
 The mail server's certificate must be valid for the name in `SMTP_HOST`. If it isn't, no email is sent.
+
+## Without Docker
+
+The server also runs straight on a machine. `bin/self-host` doesn't work there: starting it, backups and updates are up to you.
+
+You need at least Postgres 17 and Garage 2.6 (or other S3-compatible storage), and Elixir, Rust, Node and a C compiler to build the server.
+
+1. **Build it** with the steps in the [`Dockerfile`](../Dockerfile): everything from `mix deps.get` to `mix release`, in `server/` of a checkout, with `MIX_ENV=prod`. The release is in `server/_build/prod/rel/wxnderlist`.
+2. **Set the settings** as environment variables. They're in [`compose.yaml`](../compose.yaml), under `app`, with `STORAGE_ACCESS_KEY_ID` and `STORAGE_SECRET_ACCESS_KEY` beside them. Garage's configuration is there too. Also set `PHX_SERVER=true`, `PORT=4000`, and `WX_RELEASE` to the full path of the release's `bin/wxnderlist`. `SELF_HOSTED=on` keeps strangers from making accounts.
+3. **Start it** with [`bin/container-entrypoint`](../bin/container-entrypoint). It updates the database, then runs the server.
+4. **Add yourself** with the same settings: `bin/container-people add you@example.com --admin`. It prints a link that signs you in. `bin/container-sign-in-link you@example.com` makes another.
+
+People's apps talk to the server and to storage, so both need an address they can reach, over HTTPS.
+
+Back up the database and Garage's `meta` and `data` folders together.

@@ -1,6 +1,7 @@
 #!/bin/sh
 # Prints a one-time sign-in link: docker compose exec app /app/sign-in-link ann@example.com
 set -e
+release=${WX_RELEASE:-/app/bin/wxnderlist}  # Outside Docker: where the release is.
 [ -n "$1" ] || { echo "usage: sign-in-link <email>"; exit 1; }
 # The address goes in as data (base64), never as code.
-exec /app/bin/wxnderlist rpc "Wx.Release.sign_in_link(Base.decode64!(\"$(printf %s "$1" | base64 | tr -d '\n')\"))"
+exec "$release" rpc "Wx.Release.sign_in_link(Base.decode64!(\"$(printf %s "$1" | base64 | tr -d '\n')\"))"
