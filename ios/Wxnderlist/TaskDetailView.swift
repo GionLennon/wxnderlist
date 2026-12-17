@@ -446,9 +446,10 @@ struct TaskDetailView: View {
     /// comment capsule (52 tall: "Add a comment…" and, at its end, a 36 + for
     /// what goes on the page) · ⋯ (52, the options), 10 apart. Writing a
     /// comment, Back and ⋯ step aside: the capsule is the field (it grows with
-    /// what's typed, up to six lines) with a 40 Send at its end, and an × (52)
-    /// puts the keyboard away (what's typed stays). Return sends; sending empties
-    /// the field, puts the keyboard away and shows the comment in the thread.
+    /// what's typed, up to six lines) with a 40 Send at its end (also with the keyboard
+    /// down while a draft is there). No × beside it: a drag on the page puts the keyboard
+    /// away and what's typed stays. Sending empties the field, puts the keyboard away and
+    /// shows the comment in the thread.
     func navigation(_ task: TaskRecord, swatch: Swatch, proxy: ScrollViewProxy) -> some View {
         let listName = session.list(task.listID)?.displayName ?? ""
         let empty = comment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -462,18 +463,8 @@ struct TaskDetailView: View {
         // One glass group (the native way to draw glass side by side).
         GlassEffectContainer(spacing: D.navGap) { HStack(alignment: .bottom, spacing: D.navGap) {
             if writingPage {
-                // Writing the page, its × is in the bar above the keyboard, beside the block buttons
-                // (PageTextView's blockBar), so it never sits over them; writing the title, it's here.
-                if writingTitle {
-                    Spacer(minLength: 0)
-                    Button {
-                        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-                    } label: { DetailControl(symbol: "xmark", swatch: swatch) }
-                        .buttonStyle(PressScale())
-                        .measured("control-cancel", global: true)
-                        .accessibilityLabel("Stop writing")
-                        .transition(.scale(scale: 0.01, anchor: .center).combined(with: .opacity))
-                }
+                // Writing the page, the keyboard-away button is the last one inside the bar above the
+                // keyboard (PageTextView's blockBar); writing the title, Return closes it. Nothing here.
             } else {
             if !writingComment {
                 Button { saveTitle(); dismiss() } label: { DetailControl(symbol: "chevron.left", swatch: swatch) }
@@ -497,7 +488,7 @@ struct TaskDetailView: View {
                     // The capsule's padding is the field too (not the + beside it).
                     .onTapGesture { writingComment = true }
                     .measured("comment-text", global: true)
-                if writingComment {
+                if writingComment || !empty {
                     Button { sendComment(task.id, proxy: proxy) } label: {
                         Image(systemName: "arrow.up").font(.system(size: 17, weight: .bold))
                             .foregroundStyle(empty ? swatch.fgSecondary : swatch.onSolid)
@@ -525,13 +516,7 @@ struct TaskDetailView: View {
             .measured("comment-field", global: true)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("comment-field")
-            if writingComment {
-                Button { writingComment = false } label: { DetailControl(symbol: "xmark", swatch: swatch) }
-                    .buttonStyle(PressScale())
-                    .measured("control-cancel", global: true)
-                    .accessibilityLabel("Stop writing")
-                    .transition(.scale(scale: 0.01, anchor: .center).combined(with: .opacity))
-            } else {
+            if !writingComment {
                 optionsMenu(task, swatch: swatch)
                     .accessibilityIdentifier("detail-more")
                     .transition(.scale(scale: 0.01, anchor: .center).combined(with: .opacity))

@@ -1742,10 +1742,11 @@ final class PageTextView: UITextView, UIGestureRecognizerDelegate {
 
     /// Above the keyboard, as Notes' bar: a glass capsule of what the line can become (a subtask,
     /// a heading, a list…) and a link, photo or file, one tap each (without typing "/"),
-    /// scrolling inside the capsule; beside it the × that puts the keyboard away. Both are the
-    /// bottom bars' 48 and sit where the list's add field does (D.navSideAboveKeyboard in, D.navAboveKeyboard up).
+    /// scrolling inside the capsule, and at its end the button that puts the keyboard away (a page has
+    /// nothing to send; what's typed is kept). The capsule is the bottom bars' 48 and sits where the list's
+    /// add field does (D.navSideAboveKeyboard in, D.navAboveKeyboard up).
     private lazy var blockBar: UIView = {
-        let side = D.navSideAboveKeyboard, gap = D.navGap, control = D.navControl, below = D.navAboveKeyboard
+        let side = D.navSideAboveKeyboard, control = D.navControl, below = D.navAboveKeyboard
         let bar = UIView(frame: CGRect(x: 0, y: 0, width: 320, height: control + 2 * below))
         bar.backgroundColor = .clear
         let capsule = UIVisualEffectView(effect: UIGlassEffect())
@@ -1781,36 +1782,28 @@ final class PageTextView: UITextView, UIGestureRecognizerDelegate {
         scroll.addSubview(stack)
         capsule.contentView.addSubview(scroll)
         bar.addSubview(capsule)
-        // The ×: a 48 glass circle.
-        let close = UIVisualEffectView(effect: UIGlassEffect(style: .regular))
-        (close.effect as? UIGlassEffect)?.isInteractive = true
-        close.translatesAutoresizingMaskIntoConstraints = false
-        close.cornerConfiguration = .capsule()
+        // The keyboard away: the last button inside the capsule, not a circle beside it.
         var x = UIButton.Configuration.plain()
-        x.image = UIImage(systemName: "xmark")
-        x.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 19, weight: .semibold)
+        x.image = UIImage(systemName: "keyboard.chevron.compact.down")
+        x.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 17, weight: .medium)
+        x.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8)
         let stop = UIButton(configuration: x, primaryAction: UIAction { [weak self] _ in _ = self?.resignFirstResponder() })
         stop.tintColor = tintColor
         stop.accessibilityLabel = "Stop writing"
         stop.accessibilityIdentifier = "page-stop-writing"
         stop.translatesAutoresizingMaskIntoConstraints = false
-        close.contentView.addSubview(stop)
-        bar.addSubview(close)
+        capsule.contentView.addSubview(stop)
         NSLayoutConstraint.activate([
             capsule.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: side),
-            capsule.trailingAnchor.constraint(equalTo: close.leadingAnchor, constant: -gap),
+            capsule.trailingAnchor.constraint(equalTo: bar.trailingAnchor, constant: -side),
             capsule.bottomAnchor.constraint(equalTo: bar.bottomAnchor, constant: -below),
             capsule.heightAnchor.constraint(equalToConstant: control),
-            close.trailingAnchor.constraint(equalTo: bar.trailingAnchor, constant: -side),
-            close.bottomAnchor.constraint(equalTo: capsule.bottomAnchor),
-            close.widthAnchor.constraint(equalToConstant: control),
-            close.heightAnchor.constraint(equalToConstant: control),
-            stop.leadingAnchor.constraint(equalTo: close.contentView.leadingAnchor),
-            stop.trailingAnchor.constraint(equalTo: close.contentView.trailingAnchor),
-            stop.topAnchor.constraint(equalTo: close.contentView.topAnchor),
-            stop.bottomAnchor.constraint(equalTo: close.contentView.bottomAnchor),
+            stop.trailingAnchor.constraint(equalTo: capsule.contentView.trailingAnchor, constant: -8),
+            stop.topAnchor.constraint(equalTo: capsule.contentView.topAnchor),
+            stop.bottomAnchor.constraint(equalTo: capsule.contentView.bottomAnchor),
+            stop.widthAnchor.constraint(greaterThanOrEqualToConstant: 44),
             scroll.leadingAnchor.constraint(equalTo: capsule.contentView.leadingAnchor),
-            scroll.trailingAnchor.constraint(equalTo: capsule.contentView.trailingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: stop.leadingAnchor),
             scroll.topAnchor.constraint(equalTo: capsule.contentView.topAnchor),
             scroll.bottomAnchor.constraint(equalTo: capsule.contentView.bottomAnchor),
             stack.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor, constant: 8),

@@ -1380,9 +1380,13 @@ struct TasksView: View {
                 // and what's written stays as a draft in the field, to add later.
                 if !newTask.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     Button { add() } label: {
-                        // 30 points: larger than .title2.
-                        Image(systemName: "arrow.up.circle.fill").font(.system(size: 30)).foregroundStyle(swatch.buttons)
+                        // As a comment's Send (TaskDetailView): the arrow in a solid circle.
+                        Image(systemName: "arrow.up").font(.system(size: 17, weight: .bold))
+                            .foregroundStyle(swatch.onSolid)
+                            .frame(width: D.navSend, height: D.navSend)
+                            .background(Circle().fill(swatch.solidBase))
                     }
+                    .buttonStyle(PressScale())
                     .accessibilityLabel("Add")
                     .accessibilityIdentifier("add-submit")
                 }
