@@ -449,10 +449,11 @@ struct TaskDetailView: View {
     /// comment capsule (52 tall: "Add a comment…" and, at its end, a 36 + for
     /// what goes on the page) · ⋯ (52, the options), 10 apart. Writing a
     /// comment, Back and ⋯ step aside: the capsule is the field (it grows with
-    /// what's typed, up to six lines) with a 40 Send at its end (also with the keyboard
-    /// down while a draft is there). No × beside it: a drag on the page puts the keyboard
-    /// away and what's typed stays. Sending empties the field, puts the keyboard away and
-    /// shows the comment in the thread.
+    /// what's typed, up to six lines); its end holds the + while nothing is written and a ×
+    /// (clears it) once something is. Send is a 48 circle beside the capsule (where ⋯ is), also
+    /// with the keyboard down while a draft is there. A drag on the page puts the keyboard away
+    /// and what's typed stays. Sending empties the field, puts the keyboard away and shows the
+    /// comment in the thread.
     func navigation(_ task: TaskRecord, swatch: Swatch, proxy: ScrollViewProxy) -> some View {
         let listName = session.list(task.listID)?.displayName ?? ""
         let empty = comment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -491,8 +492,12 @@ struct TaskDetailView: View {
                     // The capsule's padding is the field too (not the + beside it).
                     .onTapGesture { writingComment = true }
                     .measured("comment-text", global: true)
-                // Written: a × at the text's end clears it all (the keyboard stays).
-                if !empty {
+                // The text's end holds one thing: the + (what goes on the page) while nothing is written, a ×
+                // that clears it all once something is (the keyboard stays). Send is beside the capsule.
+                if empty {
+                    plusMenu(task, swatch: swatch)
+                        .padding(.bottom, (D.navControl - D.navPlus) / 2)
+                } else {
                     Button { comment = "" } label: {
                         Image(systemName: "xmark.circle.fill").font(.system(size: 18)).foregroundStyle(swatch.fgSecondary)
                             .frame(width: 30, height: 30)
@@ -501,25 +506,6 @@ struct TaskDetailView: View {
                     .padding(.bottom, (D.navControl - 30) / 2)
                     .accessibilityLabel("Clear")
                     .accessibilityIdentifier("comment-clear")
-                }
-                if writingComment || !empty {
-                    Button { sendComment(task.id, proxy: proxy) } label: {
-                        Image(systemName: "arrow.up").font(.system(size: 17, weight: .bold))
-                            .foregroundStyle(empty ? swatch.fgSecondary : swatch.onSolid)
-                            .frame(width: D.navSend, height: D.navSend)
-                            .background(Circle().fill(empty ? swatch.bgBase : swatch.solidBase))
-                            .touchArea(width: D.navSend, height: D.navSend)
-                    }
-                    .buttonStyle(PressScale())
-                    .disabled(empty)
-                    .keyboardShortcut(.return, modifiers: .command)
-                    .padding(.bottom, (D.navControl - D.navSend) / 2)
-                    .measured("control-send", global: true)
-                    .accessibilityLabel("Send")
-                    .accessibilityIdentifier("comment-send")
-                } else {
-                    plusMenu(task, swatch: swatch)
-                        .padding(.bottom, (D.navControl - D.navPlus) / 2)
                 }
             }
             .padding(.leading, D.navFieldLeading)
@@ -530,7 +516,21 @@ struct TaskDetailView: View {
             .measured("comment-field", global: true)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("comment-field")
-            if !writingComment {
+            if !empty {
+                // Send, beside the capsule (a 48 circle in the accent colour), where ⋯ is when nothing is written.
+                Button { sendComment(task.id, proxy: proxy) } label: {
+                    Image(systemName: "arrow.up").font(.system(size: 19, weight: .bold))
+                        .foregroundStyle(swatch.onSolid)
+                        .frame(width: D.navControl, height: D.navControl)
+                        .background(Circle().fill(swatch.solidBase))
+                }
+                .buttonStyle(PressScale())
+                .keyboardShortcut(.return, modifiers: .command)
+                .measured("control-send", global: true)
+                .accessibilityLabel("Send")
+                .accessibilityIdentifier("comment-send")
+                .transition(.scale(scale: 0.01, anchor: .center).combined(with: .opacity))
+            } else if !writingComment {
                 optionsMenu(task, swatch: swatch)
                     .accessibilityIdentifier("detail-more")
                     .transition(.scale(scale: 0.01, anchor: .center).combined(with: .opacity))
@@ -539,6 +539,7 @@ struct TaskDetailView: View {
         }
         // One short, eased movement; none with Reduce Motion.
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: writingComment)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: empty)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: writingPage) }
         .sheet(isPresented: Binding(get: { session.showHistoryFor == task.id }, set: { if !$0 { session.showHistoryFor = nil } })) {
             NavigationStack { HistoryView(subject: .task(task.id)) }

@@ -1307,6 +1307,8 @@ struct TasksView: View {
             if invitation == nil {
             // Writing (the add field or the list's name): Back steps aside, an × puts the keyboard away.
             let writing = adding || editingTitle
+            // Something written (or said): Send appears beside the field, and the field's end holds a ×.
+            let written = !newTask.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             VStack(alignment: .leading, spacing: 8) {
             // Chips to tap, as Reminders' quick bar (AddChoices): only what applies (a date typed;
             // the date, star and who it's for once chosen), then a … menu with every choice (Today,
@@ -1374,20 +1376,18 @@ struct TasksView: View {
                         newTask = String(text.dropLast())
                         add()
                     }
-                // Written: a × at the text's end clears it all (the keyboard stays), as a search field's.
-                if !newTask.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    Button {
-                        if dictation.listening { dictation.cancel() }
-                        newTask = ""
-                    } label: {
+                // The text's end holds one thing: the mic while nothing is written (or while listening), a ×
+                // that clears it all once something is (the keyboard stays), as a search field's. Send is
+                // beside the field, where the × once was.
+                if written, !dictation.listening {
+                    Button { newTask = "" } label: {
                         Image(systemName: "xmark.circle.fill").font(.system(size: 18)).foregroundStyle(swatch.fgSecondary)
                             .frame(width: 30, height: 30)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Clear")
                     .accessibilityIdentifier("add-clear")
-                }
-                if Dictation.available {
+                } else if Dictation.available {
                     Button { toggleDictation() } label: {
                         // Listening: a filled mic in the accent colour, pulsing; tap it to stop.
                         Image(systemName: dictation.listening ? "waveform.circle.fill" : "mic")
@@ -1396,21 +1396,6 @@ struct TasksView: View {
                             .symbolEffect(.variableColor.iterative, isActive: dictation.listening)
                     }
                     .accessibilityLabel(dictation.listening ? "Stop listening" : "Type by voice")
-                }
-                // Anything written or said: an arrow at the field's end adds it (as in Messages), with the
-                // keyboard up or down. There is no × beside the field: a tap on the list lowers the keyboard
-                // and what's written stays as a draft in the field, to add later.
-                if !newTask.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    Button { add() } label: {
-                        // As a comment's Send (TaskDetailView): the arrow in a solid circle.
-                        Image(systemName: "arrow.up").font(.system(size: 17, weight: .bold))
-                            .foregroundStyle(swatch.onSolid)
-                            .frame(width: D.navSend, height: D.navSend)
-                            .background(Circle().fill(swatch.solidBase))
-                    }
-                    .buttonStyle(PressScale())
-                    .accessibilityLabel("Add")
-                    .accessibilityIdentifier("add-submit")
                 }
             }
             .padding(.horizontal, 14)
@@ -1421,7 +1406,20 @@ struct TasksView: View {
             // The capsule, for touch tests that measure it: an element its glass's size behind it (a
             // container's frame is its children's, the field's 22, not the capsule's 48).
             .background { Color.clear.accessibilityElement().accessibilityIdentifier("addCapsule").accessibilityHidden(false) }
-            if hasListMenu, !writing, !dictation.listening {
+            if written {
+                // Send, beside the field (a 48 circle in the accent colour, as the bar's other controls): the one
+                // prominent button of the bar. It stands where ⋯ does, so the list's options wait until it's added or cleared.
+                Button { add() } label: {
+                    Image(systemName: "arrow.up").font(.system(size: 19, weight: .bold))
+                        .foregroundStyle(swatch.onSolid)
+                        .frame(width: D.navControl, height: D.navControl)
+                        .background(Circle().fill(swatch.solidBase))
+                }
+                .buttonStyle(PressScale())
+                .accessibilityLabel("Add")
+                .accessibilityIdentifier("add-submit")
+                .transition(.scale(scale: 0.01, anchor: .center).combined(with: .opacity))
+            } else if hasListMenu, !writing, !dictation.listening {
                 // The list's options, as a to-do's ⋯ is: a 48 glass circle at the bar's right, its menu
                 // the Mac's (WxCore ListMenu). Every list, and every smart list with something to group by.
                 ListOptionsMenu(selection: selection, swatch: swatch)
@@ -1434,6 +1432,7 @@ struct TasksView: View {
             .padding(.horizontal, D.navSide(writing: writing))
             .padding(.bottom, writing ? D.navAboveKeyboard : D.navBottom(homeIndicator: HomeIndicator.height))
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: writing)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: written)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.15), value: addChips)
             }
         }
