@@ -96,6 +96,31 @@ defmodule Wx.PushTest do
       assert collapse == task.id
     end
 
+    test "a push or email cut off more than a day ago (run again after a crash) isn't sent" do
+      ann = user!("ann")
+      bob = user!("bob")
+      list = list!(ann, "Trip")
+      share!(ann, list, bob)
+      task = task!(bob, list, "Pack")
+      device!(bob)
+      {:ok, _} = Router.call("POST", "comments", %{"id" => Wx.UUIDv7.generate(), "task_id" => task.id, "text" => "socks?"}, ann)
+      [push] = all_enqueued(worker: Push.Job)
+      long_ago = DateTime.add(DateTime.utc_now(), -2, :day)
+      assert {:cancel, _} = perform_job(Push.Job, push.args, inserted_at: long_ago)
+      refute_received {:push, _, _}
+      for job <- all_enqueued(worker: Wx.Notify.EmailJob), do: assert({:cancel, _} = perform_job(Wx.Notify.EmailJob, job.args, inserted_at: long_ago))
+      # An hour ago is fine.
+      assert :ok = perform_job(Push.Job, push.args, inserted_at: DateTime.add(DateTime.utc_now(), -1, :hour))
+      assert_received {:push, _, _}
+    end
+
+    test "finished jobs are deleted after a week, and cut-off ones run again" do
+      # Tests run Oban without its plugins: this is what every other server starts with.
+      conf = Oban.Config.new(Keyword.delete(Application.fetch_env!(:wxnderlist, Oban), :testing))
+      assert {Oban.Pruner, [max_age: 604_800]} = List.keyfind(conf.plugins, Oban.Pruner, 0)
+      assert {Oban.Lifeline, [rescue_after: 3_600_000]} = List.keyfind(conf.plugins, Oban.Lifeline, 0)
+    end
+
     test "a comment deleted before the job runs: no push" do
       ann = user!("ann")
       bob = user!("bob")

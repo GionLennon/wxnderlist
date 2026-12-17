@@ -106,7 +106,11 @@ defmodule Wx.Notify do
     use Oban.Worker, queue: :emails, max_attempts: 5, unique: [period: 3600]
 
     @impl true
-    def perform(%Oban.Job{args: args}) do
+    def perform(%Oban.Job{args: args} = job) do
+      if Wx.Notify.too_old?(job), do: {:cancel, "older than a day"}, else: send(args)
+    end
+
+    defp send(args) do
       case Wx.Notify.build(args) do
         nil -> :ok
         # Guests and agents have stand-in addresses: nobody to email.
@@ -119,6 +123,13 @@ defmodule Wx.Notify do
     defp kind("reminder"), do: "reminder"
     defp kind(_), do: "notification"
   end
+
+  @doc """
+  An email or push about something more than a day ago (a job cut off by a crash, run again
+  later) isn't sent: it would only surprise.
+  """
+  def too_old?(%Oban.Job{inserted_at: %DateTime{} = at}), do: DateTime.diff(DateTime.utc_now(), at) > 24 * 60 * 60
+  def too_old?(_job), do: false
 
   @doc false
   def build(%{"kind" => "invited_list", "membership_id" => id}) do

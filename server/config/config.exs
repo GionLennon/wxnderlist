@@ -72,6 +72,11 @@ config :ex_aws, region: "us-east-1", json_codec: Jason, http_client: Wx.Storage.
 config :wxnderlist, Oban,
   repo: Wx.Repo,
   queues: [default: 2, reminders: 10, emails: 5],
+  # Finished jobs are deleted after a week (longer than the hour push and email jobs look
+  # back to stay unique). A job cut off by a crash or a deploy runs again an hour later;
+  # email and push jobs older than a day give up instead (Wx.Notify.too_old?/1).
+  pruner: [max_age: 7 * 24 * 60 * 60],
+  lifeline: [rescue_after: :timer.hours(1)],
   plugins: [{Oban.Plugins.Cron, crontab: [{"17 * * * *", Wx.UploadSweeper}, {"43 4 * * *", Wx.Guests.Sweeper}, {"13 3 * * *", Wx.DeletedAtSweeper}]}]
 
 config :swoosh, :api_client, Swoosh.ApiClient.Req

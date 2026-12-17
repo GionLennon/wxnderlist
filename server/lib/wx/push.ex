@@ -134,8 +134,8 @@ defmodule Wx.Push do
     def timeout(_job), do: :timer.seconds(60)
 
     @impl true
-    def perform(%Oban.Job{args: %{"to" => to} = args}) do
-      Wx.Push.send_now(to, Wx.Push.note(args))
+    def perform(%Oban.Job{args: %{"to" => to} = args} = job) do
+      if Wx.Notify.too_old?(job), do: {:cancel, "older than a day"}, else: Wx.Push.send_now(to, Wx.Push.note(args))
     end
   end
 
