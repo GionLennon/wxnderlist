@@ -1309,7 +1309,12 @@ html[data-platform=mac] .wx-mod-other, html:not([data-platform=mac]) .wx-mod-mac
   .wx-app .wx-header .wx-rename input { height: 44px; }
   .wx-app .wx-share, .wx-app .wx-header-actions .wx-more summary { position: relative; height: 40px; min-width: 44px; font-size: 15px; }
   .wx-app .wx-header-actions .wx-menu { top: 46px; width: min(290px, calc(100vw - 32px)); max-height: calc(var(--app-h, 100dvh) - 80px); overflow-y: auto; }
-  .wx-app .wx-add-wrap { margin: 12px 0 10px; }
+  /* The add field is a bar at the bottom of the list, as in the iPhone app: it stays while the rows scroll, sits above the
+     keys when typing (--app-h shrinks with them), and its chips and menus open upward, over it. */
+  .wx-app .wx-add-wrap { order: 50; position: sticky; bottom: 0; z-index: 7; display: flex; flex-direction: column-reverse; margin: auto -16px 0; padding: 8px 16px max(10px, env(safe-area-inset-bottom)); background: var(--bg-base); }
+  .wx-app .wx-add-wrap:focus-within { padding-bottom: 10px; }
+  .wx-app .wx-add-menu { top: auto; bottom: calc(100% + 6px); left: 16px; }
+  .wx-app .wx-add-more-menu { top: auto; bottom: calc(100% + 6px); left: 16px; }
   .wx-app .wx-add input { height: 48px; padding-left: 46px; }
   .wx-app .wx-add-menu-button { left: 0; width: 46px; height: 48px; }
   .wx-app .wx-add-menu button { min-height: 44px; font-size: 16px; }
@@ -1318,7 +1323,7 @@ html[data-platform=mac] .wx-mod-other, html:not([data-platform=mac]) .wx-mod-mac
   .wx-app .wx-add-accepted button { width: 36px; height: 36px; align-items: center; justify-content: center; }
   .wx-app .wx-add-more { position: static; }
   .wx-app .wx-add-more > summary { min-width: 44px; justify-content: center; }
-  .wx-app .wx-add-more-menu { top: calc(100% + 6px); min-width: 220px; }
+  .wx-app .wx-add-more-menu { min-width: 220px; }
   .wx-app .wx-add-more-menu > button, .wx-app .wx-add-more-menu > .wx-add-assign { height: 44px; font-size: 16px; }
   .wx-app .wx-pills { gap: 8px; }
   .wx-app .wx-pill { position: relative; height: 36px; max-width: 100%; padding: 0 14px; border-radius: 18px; font-size: 14px; white-space: nowrap; }
