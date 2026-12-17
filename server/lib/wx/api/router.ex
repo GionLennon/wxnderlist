@@ -558,6 +558,10 @@ defmodule Wx.Api.Router do
 
   # Invite links (online-only; owners manage them, anyone signed in joins).
   defp route("GET", ["invite_links"], params, user), do: link_reply(Wx.InviteLinks.get(user, params))
+  defp route("GET", ["invite_links", "emailed"], params, user), do: (case Wx.InviteLinks.emailed(user, params) do
+    {:ok, list} -> {:ok, %{emailed: list}}
+    error -> link_reply(error)
+  end)
   defp route("POST", ["invite_links"], params, user), do: link_reply(Wx.InviteLinks.create(user, params))
   defp route("PUT", ["invite_links", id], %{"role" => role}, user), do: link_reply(Wx.InviteLinks.update_role(user, id, role))
   defp route("DELETE", ["invite_links", id], _params, user), do: link_reply(with({:ok, _} <- Wx.InviteLinks.revoke(user, id), do: {:ok, nil}))

@@ -134,6 +134,8 @@ extension NSHostingView: DumpDescribed, DumpLeaf where Content == SharingSheetVi
     var invitePrefill: [InviteTokens.Token] = []
     /// Who was just emailed an invitation (they had no account), said under the people (session state, like a toast).
     var emailed: String?
+    /// Invitations emailed to people with no account, not used yet (from the server; for those who can invite).
+    private(set) var waiting: [EmailedInvitation] = []
     /// The confirmation showing, if any.
     var confirming: Confirmation?
 
@@ -167,12 +169,15 @@ extension NSHostingView: DumpDescribed, DumpLeaf where Content == SharingSheetVi
         // (InviteLinks.tell_managers): once that sync is done, ask for the link again.
         observers.append(center.addObserver(forName: .syncStatusDidChange, object: model, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, case .idle = self.model.syncStatus, self.sheet.managesLink, !self.linkBusy else { return }
+                guard let self, case .idle = self.model.syncStatus else { return }
+                if self.sheet.adding == .people { self.loadWaiting() }
+                guard self.sheet.managesLink, !self.linkBusy else { return }
                 self.loadLink()
             }
         })
         // (reload asks for the link once the sheet shows it: owners and admins.)
         loadAgents()
+        if sheet.adding == .people { loadWaiting() }
     }
 
     func stop() {
@@ -223,6 +228,29 @@ extension NSHostingView: DumpDescribed, DumpLeaf where Content == SharingSheetVi
             let agents = (try? await engine.agents()) ?? []
             self?.agents = agents
             self?.reload()
+        }
+    }
+
+    /// Who was emailed an invitation and hasn't used it yet (nothing when offline or not allowed).
+    func loadWaiting() {
+        let engine = model.engine, target = membersTarget
+        Task { [weak self] in
+            guard let waiting = try? await engine.emailedInvitations(target) else { return }
+            if self?.waiting != waiting { self?.waiting = waiting }
+        }
+    }
+
+    /// Cancels an emailed invitation: its link stops working.
+    func cancelWaiting(_ invitation: EmailedInvitation) {
+        let engine = model.engine
+        Task { [weak self] in
+            do {
+                try await engine.cancelEmailedInvitation(invitation.id)
+                self?.waiting.removeAll { $0.id == invitation.id }
+            } catch {
+                self?.linkProblem = Self.linkProblem(error)
+            }
+            self?.loadWaiting()
         }
     }
 
@@ -378,6 +406,7 @@ extension NSHostingView: DumpDescribed, DumpLeaf where Content == SharingSheetVi
         }
         await model.coordinator.nudge()
         emailed = InviteTokens.emailedNote(emailedTo)
+        if !emailedTo.isEmpty { loadWaiting() }
         return failed
     }
 
@@ -447,6 +476,20 @@ struct SharingSheetView: View {
                         if let note = sheet.note { Text(note).foregroundStyle(.secondary) }
                     }
                 }
+                if !state.waiting.isEmpty {
+                    Section(String(localized: "Waiting to Join")) {
+                        ForEach(state.waiting) { invitation in
+                            LabeledContent(invitation.email) {
+                                if invitation.canCancel {
+                                    Button(String(localized: "Cancel Invitation")) { state.cancelWaiting(invitation) }
+                                        .buttonStyle(.link)
+                                        .accessibilityIdentifier("cancelInvitation")
+                                }
+                            }
+                            .accessibilityIdentifier("waiting")
+                        }
+                    }
+                }
                 if sheet.managesLink { linkSection }
             }
             .formStyle(.grouped)
@@ -494,6 +537,7 @@ struct SharingSheetView: View {
         h += 32 + CGFloat(sheet.rows.count + (sheet.adding == .none ? 0 : 1)) * 51 + 16
         if sheet.note != nil { h += 22 }
         if state.emailed != nil { h += 36 }
+        if !state.waiting.isEmpty { h += 32 + CGFloat(state.waiting.count) * 39 + 16 }
         if sheet.managesLink { h += 32 + (state.anyoneCanJoin ? 2 : 1) * 39 + 16 + (state.linkProblem == nil && !state.anyoneCanJoin ? 0 : 22) }
         return min(max(h, 240), 720)
     }

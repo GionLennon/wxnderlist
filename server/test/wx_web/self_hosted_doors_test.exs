@@ -153,6 +153,19 @@ defmodule WxWeb.SelfHostedDoorsTest do
       assert conn |> recycle() |> post("/sign_in/" <> token(link)) |> redirected_to() == "/join/" <> join
     end
 
+    test "an emailed invitation from before (it makes the account elsewhere) only signs in here", %{ann: ann, count: count} do
+      list = list!(ann)
+      Application.put_env(:wxnderlist, :self_hosted, false)
+      {:ok, %{emailed: _}} = Wx.Api.Router.call("POST", "list_memberships", %{"id" => Wx.UUIDv7.generate(), "list_id" => list.id, "email" => "stranger@example.com"}, ann)
+      Application.put_env(:wxnderlist, :self_hosted, true)
+      [link] = Wx.Repo.all(Wx.InviteLink) |> Enum.filter(&(&1.email == "stranger@example.com"))
+      join = Wx.InviteLinks.emailed_url(link) |> String.split("/join/") |> List.last()
+      assert {:error, :not_found} = Wx.InviteLinks.newcomer(join)
+      assert build_conn() |> get("/join/" <> join) |> redirected_to() == "/sign_in"
+      assert build_conn() |> post("/join/" <> join) |> redirected_to() == "/sign_in"
+      assert people() == count
+    end
+
     test "connecting an assistant and allowing wx: both sign in first, and it's shut", %{count: count} do
       conn = get(build_conn(), "/connect")
       assert redirected_to(conn) == "/sign_in"

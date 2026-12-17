@@ -38,6 +38,8 @@ struct ShareForm: View {
     @State private var confirming: ShareConfirmation?
     /// Who was just emailed an invitation (they had no account), said under the people (session state, like a toast).
     @State private var emailed: String?
+    /// Invitations emailed to people with no account, not used yet (server data, for those who can invite).
+    @State private var waiting: [EmailedInvitation] = []
 
     var body: some View {
         let _ = session.version
@@ -89,6 +91,19 @@ struct ShareForm: View {
                     if let note = sheet.note { Text(note) }
                 }
             }
+            if !waiting.isEmpty {
+                Section("Waiting to Join") {
+                    ForEach(waiting) { invitation in
+                        LabeledContent(invitation.email) {
+                            if invitation.canCancel {
+                                Button("Cancel Invitation") { cancel(invitation, context.membersTarget) }
+                                    .accessibilityIdentifier("cancelInvitation")
+                            }
+                        }
+                        .accessibilityIdentifier("waiting")
+                    }
+                }
+            }
             if sheet.managesLink { linkSection }
             switch sheet.ending {
             case .stopSharing?:
@@ -113,6 +128,11 @@ struct ShareForm: View {
         }
         // Server data: your agents, refetched on each change while open (one made elsewhere appears).
         .task(id: session.version) { if let fetched = try? await session.engine.agents() { agents = fetched } }
+        // Who hasn't used their emailed invitation yet: asked again with each change and each invite sent.
+        .task(id: "\(session.version) \(emailed ?? "")") {
+            guard sheet.adding == .people, let fetched = try? await session.engine.emailedInvitations(context.membersTarget) else { return }
+            if fetched != waiting { waiting = fetched }
+        }
         // Links aren't synced: while the link shows, ask again every few seconds.
         .task(id: sheet.managesLink) {
             guard sheet.managesLink else { return }
@@ -163,6 +183,19 @@ struct ShareForm: View {
     }
 
     // MARK: Link (online only)
+
+    /// Cancels an emailed invitation: its link stops working.
+    func cancel(_ invitation: EmailedInvitation, _ target: InviteTarget) {
+        Task {
+            do {
+                try await session.engine.cancelEmailedInvitation(invitation.id)
+                waiting.removeAll { $0.id == invitation.id }
+            } catch {
+                linkProblem = UserFacingError.words(for: error)
+            }
+            if let fetched = try? await session.engine.emailedInvitations(target) { waiting = fetched }
+        }
+    }
 
     func loadLink() async {
         do {

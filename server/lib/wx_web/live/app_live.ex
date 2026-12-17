@@ -381,7 +381,6 @@ defmodule WxWeb.AppLive do
   defp grouping_key({:smart, kind}), do: "smart:" <> kind
   defp grouping_key(_), do: nil
 
-  defp grouping(view, groupings, overdue \\ false)
   defp grouping({:search, _}, _groupings, _overdue), do: nil
   defp grouping(nil, _groupings, _overdue), do: nil
   defp grouping(view, groupings, overdue), do: Wx.Grouping.applied(groupings[grouping_key(view)], smart_kind(view), overdue)
@@ -1639,6 +1638,14 @@ defmodule WxWeb.AppLive do
   def handle_event("close_sharing", _, socket), do: {:noreply, assign(socket, sharing: nil, inviting: nil, invite_problems: [], invite_not_here: [])}
 
   # Who can join: anyone with the link (a new link, people who join can view) or only people you invite (the link off).
+  # Waiting to join's Cancel invitation: the link in their email stops working.
+  def handle_event("cancel_emailed", %{"id" => id}, socket) do
+    case Wx.InviteLinks.revoke(socket.assigns.current_user, id) do
+      {:ok, _} -> {:noreply, load(socket)}
+      _ -> {:noreply, socket |> put_flash(:error, "That invitation can't be cancelled.") |> load()}
+    end
+  end
+
   def handle_event("who_can_join", %{"anyone" => anyone, "key" => key, "target" => id} = params, socket) when key in ["list_id", "shared_folder_id"] do
     user = socket.assigns.current_user
 
@@ -2758,7 +2765,10 @@ defmodule WxWeb.AppLive do
     link = if sheet0.manages_link, do: invite_link(user, %{key => id}), else: :none
     sheet = if is_map(link), do: Wx.SharingSheet.make(user.id, kind, members, has_agents_to_add: agents_to_add != [], has_link: true), else: sheet0
 
-    %{kind: kind, id: id, key: key, sheet: sheet, link: link, agents_to_add: agents_to_add,
+    # Invitations emailed to people with no account, not used yet (for those who can invite).
+    waiting = with(true <- sheet.adding == :people, {:ok, list} <- Wx.InviteLinks.emailed(user, %{key => id}), do: list, else: (_ -> []))
+
+    %{kind: kind, id: id, key: key, sheet: sheet, link: link, agents_to_add: agents_to_add, waiting: waiting,
       suggestions: if(sheet.adding == :people, do: Web.invite_suggestions(user, target), else: [])}
   end
 
@@ -4332,6 +4342,17 @@ defmodule WxWeb.AppLive do
       </li>
     </ul>
     <p :if={@share.sheet.note} class="wx-share-note">{@share.sheet.note}</p>
+
+    <%= if @share.waiting != [] do %>
+      <h3 class="wx-share-heading">Waiting to join</h3>
+      <ul class="wx-share-group" id={"waiting-#{@share.id}"} aria-label="Invited by email, not joined yet">
+        <li :for={w <- @share.waiting} class="wx-share-row" id={"waiting-#{w.id}"}>
+          <span class="wx-grow">{w.email}</span>
+          <button :if={w.can_cancel} type="button" id={"cancel-waiting-#{w.id}"} phx-click="cancel_emailed" phx-value-id={w.id}
+                  data-confirm={"Cancel the invitation to #{w.email}? The link in their email stops working."}>Cancel invitation</button>
+        </li>
+      </ul>
+    <% end %>
 
     <%= if @share.sheet.manages_link and @share.link != :none do %>
       <h3 class="wx-share-heading">Link</h3>

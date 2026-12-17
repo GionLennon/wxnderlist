@@ -328,6 +328,10 @@ defmodule WxWeb.JoinController do
   button joins (a POST with the page's forgery token) and goes to the list. Opening the
   link alone joins nothing and tells nobody who opened it: another site can send a
   signed-in browser to a link.
+
+  An invitation emailed to an address with no account, opened signed out, asks too, and its
+  button makes that account, signs this browser in and joins (Wx.InviteLinks.join_as_newcomer/2):
+  the email it came in shows the address is theirs, as a sign-in link does.
   """
   use WxWeb, :controller
 
@@ -336,7 +340,19 @@ defmodule WxWeb.JoinController do
   def show(conn, %{"token" => token}) do
     case conn.assigns.current_user do
       nil ->
-        conn |> put_session(:join_token, token) |> put_flash(:info, "Sign in to join.") |> redirect(to: "/sign_in")
+        with :ok <- Wx.Rates.check(:invite_link_join, network: WxWeb.ClientIP.from_conn(conn)),
+             {:ok, email} <- Wx.InviteLinks.newcomer(token),
+             {:ok, %{title: title, kind: kind}} <- Wx.InviteLinks.peek(token) do
+          WxWeb.ConfirmPage.render(conn,
+            id: "join",
+            title: "Join “#{title}”?",
+            text: "You'll make a Wxnderlist account for #{email} and join this #{kind}. The people in it see that you did.",
+            action: "/join/" <> token,
+            button: "Join"
+          )
+        else
+          _ -> conn |> put_session(:join_token, token) |> put_flash(:info, "Sign in to join.") |> redirect(to: "/sign_in")
+        end
 
       user ->
         # A wrong token counts too: guessing links is what this limits (docs/limits.md).
@@ -361,7 +377,16 @@ defmodule WxWeb.JoinController do
   def join(conn, %{"token" => token}) do
     case conn.assigns.current_user do
       nil ->
-        conn |> put_session(:join_token, token) |> put_flash(:info, "Sign in to join.") |> redirect(to: "/sign_in")
+        with :ok <- Wx.Rates.check(:invite_link_join, network: WxWeb.ClientIP.from_conn(conn)),
+             {:ok, %{session: session, joined: joined}} <- Wx.InviteLinks.join_as_newcomer(token, device: WxWeb.Browser.name(conn)) do
+          to = case joined do
+            %{list_id: id} -> "/app/lists/#{id}"
+            %{shared_folder_id: id} -> first_list(id)
+          end
+          WxWeb.Auth.sign_in(conn, session.token, to, new_account: session.new_account, new_user: true)
+        else
+          _ -> conn |> put_session(:join_token, token) |> put_flash(:info, "Sign in to join.") |> redirect(to: "/sign_in")
+        end
 
       user ->
         with :ok <- Wx.Rates.check(:invite_link_join, person: user.id, network: WxWeb.ClientIP.from_conn(conn)) do

@@ -330,6 +330,14 @@ defmodule Wx.SignIn do
     end
   end
 
+  @doc """
+  Makes the account for an address shown to be someone's another way (they opened an
+  invitation emailed to it: Wx.InviteLinks.join_as_newcomer/2) and signs it in, as a first
+  sign-in link would. Call it only when the address has no account and accounts are open
+  (not self-hosted).
+  """
+  def sign_up(email, opts \\ []) when is_binary(email), do: sign_in(nil, email, opts)
+
   defp sign_in(user, email, opts) do
     {user, new?, guessed?} =
       case user do

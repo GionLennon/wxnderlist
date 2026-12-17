@@ -823,6 +823,11 @@ enum Snapshot {
                     if let state = SharingWindowController.open.first?.state {
                         _ = await state.invite([.email(arg)], role: "editor")
                     }
+                case "cancelInvitation":
+                    // Waiting to Join's Cancel Invitation for an address, in the open sharing sheet.
+                    if let state = SharingWindowController.open.first?.state, let invitation = state.waiting.first(where: { $0.email == arg }) {
+                        state.cancelWaiting(invitation)
+                    } else { Snapshot.unhandled.append(step) }
                 case "inviteLink":
                     // The open sharing sheet's link: new (Anyone with the Link, or Reset Link…), off, or a role (editor, commenter, viewer).
                     if let state = SharingWindowController.open.first?.state {
@@ -1543,6 +1548,7 @@ enum Snapshot {
                                                                    "starred": controller.model.visibleTasks().open.filter(\.starred).map(\.title),
                                                                    // The open sharing sheet: who was just emailed an invitation (nil: nobody).
                                                                    "share_emailed": SharingWindowController.open.last?.state.emailed as Any,
+                                                                   "share_waiting": (SharingWindowController.open.last?.state.waiting ?? []).map { $0.email + ($0.canCancel ? "" : " (can't cancel)") },
                                                                    "share_link": (SharingWindowController.open.last?.state.link ?? nil)?.url as Any,
                                                                    "kinds": Dictionary(controller.model.visibleTasks().open.map { ($0.title, $0.kind.rawValue) }, uniquingKeysWith: { a, _ in a })] as [String: Any], uniquingKeysWith: { a, _ in a }), options: [.sortedKeys, .prettyPrinted]) {
             try? data.write(to: URL(fileURLWithPath: path))

@@ -76,12 +76,13 @@ defmodule WxWeb.CriticalFlowsTest do
     assert email.to == [{"", "dee@example.com"}]
     [_, token] = Regex.run(~r{/join/([A-Za-z0-9_-]+)}, email.text_body)
 
-    # Signed out, the link goes to sign-in and is remembered; signed up, it joins and lands in the list.
+    # Signed out, the link asks once, then makes their account (no address to type again), signs
+    # in and joins; after their name, they land in the list.
     out = get(build_conn(), "/join/#{token}")
-    assert redirected_to(out) == "/sign_in" and get_session(out, :join_token) == token
-    dee = user!("dee")
-    joined = sign_in(build_conn(), dee) |> post("/join/#{token}")
-    assert redirected_to(joined) == path
+    assert html_response(out, 200) =~ "dee@example.com"
+    joined = out |> recycle() |> post("/join/#{token}")
+    assert redirected_to(joined) == "/welcome" and get_session(joined, :after_name) == path
+    dee = Wx.Repo.get_by!(Wx.User, email: "dee@example.com")
     sees_groceries(build_conn(), dee, path)
   end
 

@@ -220,6 +220,13 @@ def invite_an_address_with_no_account():
     expect(r["share_emailed"] == f"Emailed an invitation to {nobody}. They join with the link in it.", f"the sheet says: {r['share_emailed']!r}")
     row = sql(f"select l.title, i.role, i.used_at is null from invite_links i join lists l on l.id = i.list_id where i.email = '{nobody}'")
     expect(row == "Groceries|editor|t", f"the server's invitation: {row!r}")
+    # It waits to be used under Waiting to Join, which cancels it.
+    expect(r["share_waiting"] == [nobody], f"Waiting to Join: {r['share_waiting']}")
+    r, _ = launch("invite-nobody-cancel", lambda cli: f"{cli('list', 'add', 'Trip')}; wait:1500; show:Trip; wait:400; share:Trip; wait:1500; "
+                                                       f"inviteEmail:{nobody}; wait:1500; cancelInvitation:{nobody}; wait:1500", env={"WX_SNAPSHOT_WINDOW": "share"})
+    expect(r["share_waiting"] == [], f"Waiting to Join after cancelling: {r['share_waiting']}")
+    row = sql(f"select count(*) from invite_links i join lists l on l.id = i.list_id where l.title = 'Trip' and i.email = '{nobody}' and i.revoked_at is not null")
+    expect(row == "1", f"the cancelled invitation still works: {row!r}")
 
 
 def starring_moves_the_row_at_once():
