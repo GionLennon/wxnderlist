@@ -172,19 +172,3 @@ nonisolated struct DatabaseFile: Transferable, Sendable {
             .suggestedFileName { $0.url.lastPathComponent }  // without one, saving it crashes the app
     }
 }
-
-// MARK: - Settings ▸ Mail to Wxnderlist
-
-/// Mail to Wxnderlist: there's no address to send to yet,
-/// so nothing to set up here.
-struct MailInSection: View {
-    var body: some View {
-        Section {
-            Text("Coming soon").foregroundStyle(.secondary)
-        } header: {
-            Heading("Mail to Wxnderlist")
-        } footer: {
-            Text("Send an email to make a to-do.")
-        }
-    }
-}

@@ -11,28 +11,18 @@ defmodule WxWeb.SettingsPage do
   use WxWeb, :html
 
   # {key, the live view that draws it, its address after /app/settings, its name, its icon}.
-  # The names are the Mac's and the iPhone's.
+  # The names and their order are the Mac's and the iPhone's.
   @groups [
     {nil,
      [
+       {:general, :settings, "/general", "General", "hero-adjustments-horizontal"},
+       {:lists, :settings, "/lists", "Lists", "hero-list-bullet"},
+       {:appearance, :settings, "/appearance", "Appearance", "hero-swatch"},
+       {:notifications, :settings, "/notifications", "Notifications", "hero-bell"},
+       {:agents, :agents, "/agents", "Agents", "hero-link"},
        {:account, :settings, "/account", "Account", "hero-user-circle"},
        {:devices, :settings, "/devices", "Devices & Security", "hero-computer-desktop"},
-       {:notifications, :settings, "/notifications", "Notifications", "hero-bell"}
-     ]},
-    {"Your lists",
-     [
-       {:general, :settings, "/general", "General", "hero-cog-6-tooth"},
-       {:smart_lists, :settings, "/smart-lists", "Smart Lists", "hero-list-bullet"},
-       {:appearance, :settings, "/appearance", "Appearance", "hero-paint-brush"}
-     ]},
-    {"Connections",
-     [
-       {:agents, :agents, "/agents", "Agents", "hero-sparkles"},
-       {:calendar, :settings, "/calendar", "Calendar", "hero-calendar"},
-       {:import, :settings, "/import", "Import & Backup", "hero-arrow-down-tray"}
-     ]},
-    {"More",
-     [
+       {:import, :settings, "/import", "Import & Backup", "hero-arrow-down-tray"},
        {:blocked, :settings, "/blocked", "Blocked People", "hero-no-symbol"},
        {:tip_jar, :settings, "/tip-jar", "Tip Jar", "hero-heart"}
      ]},
@@ -44,6 +34,12 @@ defmodule WxWeb.SettingsPage do
   ]
 
   @sections for {_, sections} <- @groups, {key, view, path, name, _} <- sections, do: {key, view, "/app/settings" <> path, name}
+
+  # Where sections that were here before went (old links, bookmarks).
+  @moved %{"/smart-lists" => :lists, "/calendar" => :notifications}
+
+  @doc "Addresses of sections that are part of another one now, as `{address, section}`."
+  def moved, do: for({path, section} <- @moved, do: {"/app/settings" <> path, section})
 
   @doc "The sections `SettingsLive` draws, as `{key, address}`: the router's routes."
   def routes, do: for({key, :settings, path, _} <- @sections, do: {key, path})
@@ -119,6 +115,7 @@ defmodule WxWeb.SettingsPage do
   end
 
   attr :label, :string, required: true
+  attr :icon, :string, default: nil
   attr :for, :string, default: nil, doc: "The id of the control it names."
   attr :hint, :string, default: nil
   attr :rest, :global
@@ -128,6 +125,7 @@ defmodule WxWeb.SettingsPage do
   def setting(assigns) do
     ~H"""
     <div class="wx-setting" {@rest}>
+      <.icon :if={@icon} name={@icon} class="wx-nav-icon" />
       <div class="wx-setting-words"><label for={@for}>{@label}</label><small :if={@hint} id={@for && @for <> "-hint"}>{@hint}</small></div>
       {render_slot(@inner_block)}
     </div>

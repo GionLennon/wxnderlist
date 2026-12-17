@@ -132,9 +132,9 @@ struct PushTests {
         #expect(S.state(permission: .notAsked, serverOn: true, wanted: true, registered: false) == (.notAsked, .ask))
         #expect(S.state(permission: .denied, serverOn: true, wanted: true, registered: false) == (.denied, .openSystemSettings))
         #expect(S.state(permission: .denied, serverOn: true, wanted: false, registered: false) == (.denied, .openSystemSettings))
-        // Allowed: this device's own switch.
-        #expect(S.state(permission: .allowed, serverOn: true, wanted: true, registered: true) == (.on, .turnOff))
-        #expect(S.state(permission: .allowed, serverOn: true, wanted: true, registered: false) == (.turningOn, .turnOff))
+        // Allowed: the system's settings turn it off; what was turned off here is turned on here.
+        #expect(S.state(permission: .allowed, serverOn: true, wanted: true, registered: true) == (.on, .openSystemSettings))
+        #expect(S.state(permission: .allowed, serverOn: true, wanted: true, registered: false) == (.turningOn, .openSystemSettings))
         #expect(S.state(permission: .allowed, serverOn: true, wanted: false, registered: false) == (.off, .turnOn))
         // The iPhone's quiet kind: asking for more is what's left (unless it's off here).
         #expect(S.state(permission: .quiet, serverOn: true, wanted: true, registered: true) == (.quiet, .ask))

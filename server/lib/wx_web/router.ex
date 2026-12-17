@@ -58,6 +58,7 @@ defmodule WxWeb.Router do
       live "/app/smart/:kind", AppLive
       live "/app/settings", SettingsLive, :index
       for {section, path} <- WxWeb.SettingsPage.routes(), do: live(path, SettingsLive, section)
+      for {path, _} <- WxWeb.SettingsPage.moved(), do: live(path, SettingsLive, :moved)
       live "/app/settings/agents", AgentsLive, :index
       live "/app/settings/agents/new", AgentsLive, :new
       live "/app/settings/agents/apps/:app", AgentsLive, :app

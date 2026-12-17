@@ -289,7 +289,7 @@ defmodule WxWeb.AppLiveMoreTest do
   end
 
   test "settings: smart lists, general, export", %{conn: conn, ann: ann} do
-    {:ok, view, html} = live(conn, "/app/settings/smart-lists")
+    {:ok, view, html} = live(conn, "/app/settings/lists")
     render_change(view, "set", %{"key" => "smart_list.all", "value" => "show"})
     assert Wx.Web.setting(ann, "smart_list.all", nil) == "show"
     # Tomorrow, right after Today, starts as Automatic.

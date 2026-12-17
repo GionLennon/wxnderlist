@@ -830,13 +830,12 @@ final class SettingsWindowController: NSWindowController {
     private var appleLinkRows: [NSView] = []
     let appleLinkButton = NSButton(title: String(localized: "Link Apple ID…"), target: nil, action: nil)
     var appleLinker: AppleLinker?
-    /// Appearance's chips (a setting's choices as segments) and the theme grid.
-    var chips: [String: NSSegmentedControl] = [:]
-    var chipValues: [String: [String]] = [:]
+    /// Lists: each smart list's icon, in the sidebar's colour.
+    var smartIcons: [NSImageView] = []
     lazy var themeGrid = ThemeGrid(model: model)
     // Settings ▸ Agents: its own pane (AgentsPaneController), drawn from Agents' state and this window's session.
     lazy var agentsPane = AgentsPaneController(model: model)
-    /// General ▸ Push notifications: this Mac's state and the one thing to do about it (PushSetting).
+    /// Notifications ▸ Push notifications: this Mac's state and the one thing to do about it (PushSetting).
     let pushStatus = NSTextField(labelWithString: "")
     let pushButton = NSButton(title: "", target: nil, action: nil)
     var pushAction: PushSetting.Action?
@@ -845,6 +844,12 @@ final class SettingsWindowController: NSWindowController {
         if shared?.model !== model { shared = SettingsWindowController(model: model) }
         shared?.showWindow(nil)
         shared?.window?.makeKeyAndOrderFront(nil)
+    }
+
+    /// Opens the pane named so.
+    func choose(pane: String) {
+        guard let tabs = window?.contentViewController as? NSTabViewController, let i = tabs.tabViewItems.firstIndex(where: { $0.label == pane }) else { return }
+        tabs.selectedTabViewItemIndex = i
     }
 
     init(model: AppModel) {
@@ -882,33 +887,18 @@ final class SettingsWindowController: NSWindowController {
                 tall.isActive = true
             }
             container.edgeInsets = NSEdgeInsets(top: 24, left: 30, bottom: 24, right: 30)
+            add(container, title, symbol)
+        }
+        func add(_ view: NSView, _ title: String, _ symbol: String) {
             let controller = NSViewController()
-            controller.view = container
+            controller.view = view
             controller.title = title
-            container.layoutSubtreeIfNeeded()
-            controller.preferredContentSize = container.fittingSize
+            view.layoutSubtreeIfNeeded()
+            controller.preferredContentSize = view.fittingSize
             let item = NSTabViewItem(viewController: controller)
             item.label = title
             item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)
             tabs.addTabViewItem(item)
-        }
-        func checkbox(_ rows: inout [[NSView]], _ key: String, _ title: String, label: String? = nil) {
-            let box = NSButton(checkboxWithTitle: title, target: self, action: #selector(toggled(_:)))
-            box.identifier = .init(key)
-            controls[key] = box
-            rows.append([label.map { NSTextField(labelWithString: $0 + ":") } ?? NSGridCell.emptyContentView, box])
-        }
-        func popup(_ rows: inout [[NSView]], _ key: String, _ title: String, _ options: [SettingOptions.Option]) {
-            let p = NSPopUpButton()
-            for option in options {
-                p.addItem(withTitle: String(localized: String.LocalizationValue(option.label)))
-                p.lastItem?.representedObject = option.value
-            }
-            p.identifier = .init(key)
-            p.target = self
-            p.action = #selector(picked(_:))
-            controls[key] = p
-            rows.append([NSTextField(labelWithString: title + ":"), p])
         }
         func note(_ rows: inout [[NSView]], _ text: String) {
             let label = NSTextField(wrappingLabelWithString: text)
@@ -919,85 +909,17 @@ final class SettingsWindowController: NSWindowController {
             rows.append([NSGridCell.emptyContentView, label])
         }
 
-        pane(String(localized: "General"), "gearshape") { rows in
-            checkbox(&rows, "smart_dates", String(localized: "Offer dates typed in new to-dos (“tomorrow at 5pm”)"))
-            // Push notifications on this Mac: what it does now, and a button for what's left to do.
-            pushStatus.widthAnchor.constraint(equalToConstant: 210).isActive = true
-            pushStatus.lineBreakMode = .byTruncatingTail
-            pushButton.target = self
-            pushButton.action = #selector(pushButtonPressed)
-            pushButton.bezelStyle = .rounded
-            pushButton.identifier = .init("pushButton")
-            let pushRow = NSStackView(views: [pushStatus, pushButton])
-            pushRow.spacing = 8
-            pushRow.alignment = .firstBaseline
-            rows.append([NSTextField(labelWithString: String(localized: "Push notifications:")), pushRow])
-            // Email notifications: the switch, then what they're about.
-            checkbox(&rows, "email_notifications", String(localized: "Email me when I’m away"), label: String(localized: "Email notifications"))
-            checkbox(&rows, "notify_reminders", String(localized: "Reminders"))
-            checkbox(&rows, "notify_comments", String(localized: "Comments and mentions"))
-            checkbox(&rows, "notify_activity", String(localized: "Activity in shared lists"))
-            note(&rows, String(localized: "Reminders, comments and activity choose what pushes and emails tell you. Emails come only when none of your devices is open."))
-            popup(&rows, "start_week", String(localized: "Week starts on"), SettingOptions.weekStart)
-            // The add field is at the top, so new to-dos go there unless you say otherwise.
-            popup(&rows, "new_todo_position", String(localized: "New to-dos"), SettingOptions.newTodos)
-            popup(&rows, "badge", String(localized: "Dock badge"), SettingOptions.badge)
-            // This Mac only: the keys that capture what's selected in the app you're in.
-            let hotKey = NSPopUpButton()
-            for choice in GlobalHotKey.choices {
-                hotKey.addItem(withTitle: choice.title)
-                hotKey.lastItem?.representedObject = choice.id
-            }
-            hotKey.addItem(withTitle: String(localized: "Off"))
-            hotKey.lastItem?.representedObject = "off"
-            hotKey.selectItem(at: hotKey.itemArray.firstIndex { $0.representedObject as? String == GlobalHotKey.choiceID } ?? 0)
-            hotKey.target = self
-            hotKey.action = #selector(pickCaptureHotKey(_:))
-            hotKey.identifier = .init("captureHotKey")
-            let label = NSTextField(labelWithString: String(localized: "Capture from any app"))
-            label.alignment = .right
-            rows.append([label, hotKey])
-            let allow = NSButton(title: String(localized: "Allow Reading Selected Text…"), target: self, action: #selector(allowReadingSelections(_:)))
-            allow.isHidden = Capture.canReadSelections()
-            rows.append([NSGridCell.emptyContentView, allow])
-            note(&rows, String(localized: "Mail’s selected email, your browser’s page or the selected text becomes a to-do. Also in every app’s Services menu."))
-            let snapshot = NSButton(checkboxWithTitle: String(localized: "Keep a snapshot of pages captured from Safari"), target: self, action: #selector(toggleSnapshots(_:)))
-            snapshot.state = SharedInbox.snapshotsOn ? .on : .off
-            rows.append([NSGridCell.emptyContentView, snapshot])
-        }
-        pane(String(localized: "Lists"), "list.bullet") { rows in
-            for kind in Store.SmartList.allCases {
-                popup(&rows, "smart_list.\(kind.rawValue)", kind.title, SettingOptions.smartList)
-            }
-            note(&rows, String(localized: "Which smart lists show in the sidebar."))
-        }
-        pane(String(localized: "Appearance"), "paintbrush") { rows in
-            // The design's chips: Font (the theme's, or one of four), Sound (the theme's, or off) with ▶,
-            // then every theme as a card in its own colours.
-            let fonts = [("theme", String(localized: "Theme")), ] + Theme.Font.allCases.map { ($0.rawValue, $0.label) }
-            let font = NSSegmentedControl(labels: fonts.map(\.1), trackingMode: .selectOne, target: self, action: #selector(chipPicked(_:)))
-            font.identifier = .init("font")
-            font.segmentStyle = .capsule
-            chipValues["font"] = fonts.map(\.0)
-            chips["font"] = font
-            rows.append([NSTextField(labelWithString: String(localized: "Font:")), font])
-            let sound = NSSegmentedControl(labels: [String(localized: "Theme’s Sound"), String(localized: "Off")], trackingMode: .selectOne, target: self, action: #selector(chipPicked(_:)))
-            sound.identifier = .init("sounds")
-            sound.segmentStyle = .capsule
-            chipValues["sounds"] = ["true", "false"]
-            chips["sounds"] = sound
-            let play = NSButton(image: NSImage(systemSymbolName: "play.fill", accessibilityDescription: String(localized: "Play the completion sound"))!, target: self, action: #selector(previewSound))
-            play.bezelStyle = .circular
-            rows.append([NSTextField(labelWithString: String(localized: "Sound:")), NSStackView(views: [sound, play])])
-            let modes = WxCore.Appearance.Mode.allCases
-            let mode = NSSegmentedControl(labels: modes.map { String(localized: String.LocalizationValue($0.label)) }, trackingMode: .selectOne, target: self, action: #selector(chipPicked(_:)))
-            mode.identifier = .init("appearance")
-            mode.segmentStyle = .capsule
-            chipValues["appearance"] = modes.map(\.rawValue)
-            chips["appearance"] = mode
-            rows.append([NSTextField(labelWithString: String(localized: "Appearance:")), mode])
-            rows.append([NSTextField(labelWithString: String(localized: "Theme:")), themeGrid])
-            note(&rows, String(localized: "Your theme is yours alone: it follows you to your devices, and nobody you share with sees it."))
+        add(generalPane(), String(localized: "General"), "slider.horizontal.3")
+        add(listsPane(), String(localized: "Lists"), "checklist")
+        add(appearancePane(), String(localized: "Appearance"), "swatchpalette")
+        add(notificationsPane(), String(localized: "Notifications"), "bell")
+        // Your agents: Claude or ChatGPT as members of your lists, in a sidebar with + and −, the chosen
+        // one's settings beside it. The iPhone has a list you tap into.
+        do {
+            let item = NSTabViewItem(viewController: agentsPane)
+            item.label = String(localized: "Agents")
+            item.image = NSImage(systemSymbolName: "link", accessibilityDescription: item.label)
+            tabs.addTabViewItem(item)
         }
         pane(String(localized: "Account"), "person.crop.circle") { rows in
             let name = NSTextField(string: "")
@@ -1050,20 +972,6 @@ final class SettingsWindowController: NSWindowController {
             let delete = NSButton(title: String(localized: "Delete Account…"), target: self, action: #selector(deleteAccount))
             rows.append([NSGridCell.emptyContentView, delete])
         }
-        // Your agents: Claude or ChatGPT as members of your lists, in a sidebar with + and −, the chosen
-        // one's settings beside it. The iPhone has a list you tap into.
-        do {
-            let item = NSTabViewItem(viewController: agentsPane)
-            item.label = String(localized: "Agents")
-            item.image = NSImage(systemSymbolName: "sparkles", accessibilityDescription: item.label)
-            tabs.addTabViewItem(item)
-        }
-        pane(String(localized: "Connections"), "link") { rows in
-            rows.append([NSTextField(labelWithString: String(localized: "Calendar:")), NSButton(title: String(localized: "Subscribe in Calendar…"), target: self, action: #selector(subscribeCalendar))])
-            note(&rows, String(localized: "To-dos with due dates as all-day events."))
-            rows.append([NSTextField(labelWithString: String(localized: "Mail:")), NSTextField(labelWithString: String(localized: "Coming soon"))])
-            note(&rows, String(localized: "Send an email to make a to-do."))
-        }
         addTipJarPaneIfEnabled(to: tabs)
         window.center()
         NotificationCenter.default.addObserver(self, selector: #selector(reload), name: .storeDidChange, object: model)
@@ -1104,15 +1012,9 @@ final class SettingsWindowController: NSWindowController {
             if let box = control as? NSButton { box.state = value == "true" ? .on : .off }
             if let p = control as? NSPopUpButton, let i = p.itemArray.firstIndex(where: { $0.representedObject as? String == value }) { p.selectItem(at: i) }
         }
-        for (key, chip) in chips {
-            let value = (try? model.store.setting(key)) ?? ""
-            if let i = chipValues[key]?.firstIndex(of: value) { chip.selectedSegment = i }
-        }
         refreshPush()
         themeGrid.draw(selected: model.palette.appearance.theme.name, dark: model.palette.dark)
-        if let font = chips["font"] {
-            font.setLabel(String(localized: "Theme (\(model.palette.appearance.theme.font.label))"), forSegment: 0)
-        }
+        for icon in smartIcons { icon.contentTintColor = model.palette.navIcon }
     }
 
     @objc func pushChanged() { refreshPush() }
@@ -1134,13 +1036,8 @@ final class SettingsWindowController: NSWindowController {
             pushAction = action
             pushButton.isHidden = action == nil
             if let action { pushButton.title = Notifications.title(action) }
+            refitPane(of: pushStatus)
         }
-    }
-
-    @objc func chipPicked(_ sender: NSSegmentedControl) {
-        guard let key = sender.identifier?.rawValue, let values = chipValues[key], values.indices.contains(sender.selectedSegment) else { return }
-        let value = values[sender.selectedSegment]
-        model.perform { try await $0.setSetting(key, value) }
     }
 
     @objc func previewSound() { Sounds.preview(model.palette.appearance.sound) }
@@ -1197,7 +1094,7 @@ final class SettingsWindowController: NSWindowController {
     /// Makes a calendar feed URL and opens it in Calendar (webcal://).
     @objc func subscribeCalendar() {
         guard Prompt.confirm(String(localized: "Subscribe to your to-dos in Calendar?"),
-                             message: "To-dos with due dates show up as all-day events. This makes a new private URL; any older one stops working.",
+                             message: String(localized: "To-dos with due dates appear as all-day events. Subscribing again replaces the previous link."),
                              button: "Subscribe") else { return }
         let model = model
         Task {
@@ -1329,8 +1226,9 @@ final class SettingsWindowController: NSWindowController {
 
     /// The pane's size follows its rows (an email added or removed).
     func refitPane(of view: NSView) {
-        guard let container = view.superview?.superview, let tabs = window?.contentViewController as? SettingsTabs,
-              let pane = tabs.tabViewItems.first(where: { $0.viewController?.view === container })?.viewController else { return }
+        guard let tabs = window?.contentViewController as? SettingsTabs,
+              let pane = tabs.tabViewItems.compactMap(\.viewController).first(where: { $0.isViewLoaded && view.isDescendant(of: $0.view) }) else { return }
+        let container = pane.view
         container.layoutSubtreeIfNeeded()
         pane.preferredContentSize = container.fittingSize
         if tabs.tabViewItems[safe: tabs.selectedTabViewItemIndex]?.viewController === pane { tabs.fitSelectedPane() }

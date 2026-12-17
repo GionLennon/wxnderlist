@@ -16,7 +16,7 @@ final class Notifications: NSObject, @preconcurrency UNUserNotificationCenterDel
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in done?() }
     }
 
-    // MARK: Settings ▸ Push notifications (PushSetting's rules)
+    // MARK: Settings ▸ Notifications (PushSetting's rules)
 
     static func permission() async -> PushSetting.Permission {
         switch await UNUserNotificationCenter.current().notificationSettings().authorizationStatus {
@@ -32,9 +32,9 @@ final class Notifications: NSObject, @preconcurrency UNUserNotificationCenterDel
         case .connecting: String(localized: "Connecting…")
         case .serverOff: String(localized: "This server doesn’t send them")
         case .notAsked: String(localized: "Not allowed yet")
-        case .denied: String(localized: "Turned off in Settings")
+        case .denied: String(localized: "Off")
         case .quiet: String(localized: "Quietly, without banners")
-        case .off: String(localized: "Off on this iPhone")
+        case .off: String(localized: "Off")
         case .turningOn: String(localized: "Turning on…")
         case .on: String(localized: "On")
         }
@@ -45,7 +45,6 @@ final class Notifications: NSObject, @preconcurrency UNUserNotificationCenterDel
         case .ask: String(localized: "Allow Notifications")
         case .openSystemSettings: String(localized: "Open Settings")
         case .turnOn: String(localized: "Turn On")
-        case .turnOff: String(localized: "Turn Off")
         }
     }
 
@@ -68,12 +67,6 @@ final class Notifications: NSObject, @preconcurrency UNUserNotificationCenterDel
             PushSetting.wanted = true
             UIApplication.shared.registerForRemoteNotifications()
             changed()
-        case .turnOff:
-            PushSetting.wanted = false
-            Task {
-                await transport.removePush()
-                changed()
-            }
         }
     }
 

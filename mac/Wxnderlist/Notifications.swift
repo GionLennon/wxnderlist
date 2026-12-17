@@ -15,7 +15,7 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in done?() }
     }
 
-    // MARK: Settings ▸ General ▸ Push notifications (PushSetting's rules)
+    // MARK: Settings ▸ Notifications (PushSetting's rules)
 
     static func permission() async -> PushSetting.Permission {
         switch await UNUserNotificationCenter.current().notificationSettings().authorizationStatus {
@@ -31,20 +31,19 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         case .connecting: String(localized: "Connecting…")
         case .serverOff: String(localized: "This server doesn’t send them")
         case .notAsked: String(localized: "Not allowed yet")
-        case .denied: String(localized: "Turned off in System Settings")
+        case .denied: String(localized: "Off")
         case .quiet: String(localized: "Delivered quietly")
-        case .off: String(localized: "Off on this Mac")
+        case .off: String(localized: "Off")
         case .turningOn: String(localized: "Turning on…")
-        case .on: String(localized: "On for this Mac")
+        case .on: String(localized: "On")
         }
     }
 
     static func title(_ action: PushSetting.Action) -> String {
         switch action {
         case .ask: String(localized: "Allow…")
-        case .openSystemSettings: String(localized: "Open System Settings…")
+        case .openSystemSettings: String(localized: "System Settings…")
         case .turnOn: String(localized: "Turn On")
-        case .turnOff: String(localized: "Turn Off")
         }
     }
 
@@ -68,12 +67,6 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
             PushSetting.wanted = true
             NSApp.registerForRemoteNotifications()
             changed()
-        case .turnOff:
-            PushSetting.wanted = false
-            Task {
-                await transport.removePush()
-                changed()
-            }
         }
     }
 

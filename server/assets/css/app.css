@@ -213,6 +213,7 @@
 .wx-section > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 34px; } .wx-section > header h2 { font-size: 20px; }
 /* One setting: what it is on the left, its control on the right, a line between two. */
 .wx-setting { display: flex; align-items: center; gap: 8px; min-height: 34px; } .wx-setting-words { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.wx-setting > .wx-nav-icon { width: 18px; height: 18px; color: var(--nav-icon); } .wx-section-note { margin: -8px 16px 0; }
 .wx-setting-words small { line-height: 1.35; } .wx-setting > :not(.wx-setting-words) { flex: none; }
 .wx-settings :is(.wx-setting, form:has(> .wx-setting)) + :is(.wx-setting, form:has(> .wx-setting)) { border-top: 1px solid var(--line); padding-top: 10px; }
 .wx-here { color: var(--link); } .wx-here::after { content: " ·"; color: var(--quiet); }

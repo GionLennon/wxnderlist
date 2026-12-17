@@ -4113,14 +4113,15 @@ defmodule WxWeb.AppLive do
   defp sidebar_emoji(list), do: list.title |> Wx.ListTitle.split() |> elem(0)
   defp sidebar_name(list), do: list.title |> Wx.ListTitle.split() |> elem(1)
 
-  defp smart_icon("assigned"), do: "hero-user"
-  defp smart_icon("starred"), do: "hero-star"
-  defp smart_icon("today"), do: "hero-calendar"
-  defp smart_icon("tomorrow"), do: "hero-calendar-days"
-  defp smart_icon("agents"), do: "hero-cpu-chip"
-  defp smart_icon("all"), do: "hero-inbox-stack"
-  defp smart_icon("completed"), do: "hero-check-circle"
-  defp smart_icon(_), do: "hero-list-bullet"
+  @doc "A smart list's icon (the sidebar's; Settings ▸ Lists shows the same)."
+  def smart_icon("assigned"), do: "hero-user"
+  def smart_icon("starred"), do: "hero-star"
+  def smart_icon("today"), do: "hero-calendar"
+  def smart_icon("tomorrow"), do: "hero-calendar-days"
+  def smart_icon("agents"), do: "hero-cpu-chip"
+  def smart_icon("all"), do: "hero-inbox-stack"
+  def smart_icon("completed"), do: "hero-check-circle"
+  def smart_icon(_), do: "hero-list-bullet"
 
   @doc """
   The command key's name: ⌘ on a Mac, Ctrl elsewhere. Both are drawn and CSS

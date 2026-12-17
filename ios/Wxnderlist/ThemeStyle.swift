@@ -65,12 +65,14 @@ struct ThemeCard: View {
     var body: some View {
         let places = ThemePreview.phone
         VStack(spacing: ThemePreview.nameGap) {
-            preview(places)
+            // Each card in its theme's font, its name in the system's: the app's own font doesn't reach them.
+            preview(places).fontDesign(theme.font.design)
                 .frame(width: places.box.width, height: places.box.height)
                 .overlay(RoundedRectangle(cornerRadius: ThemePreview.boxRadius, style: .circular)
                     .strokeBorder(selected ? Color(css: theme.set(dark: dark).colors.ribbon) : Color(css: ThemePreview.line(dark: dark)),
                                   lineWidth: selected ? ThemePreview.ringWidth : ThemePreview.lineWidth))
             Text(theme.name).font(.system(size: ThemePreview.nameSize, weight: selected ? .semibold : .regular, design: .default))
+                .fontDesign(.default)
                 .foregroundStyle(Color.primary)
         }
         .frame(width: places.card.width, height: places.card.height, alignment: .top)
@@ -117,56 +119,6 @@ extension CGRect {
     init(_ box: ThemePreview.Box) { self.init(x: box.x, y: box.y, width: box.width, height: box.height) }
     /// A place in `row`.
     init(_ box: ThemePreview.Box, in row: CGRect) { self.init(x: row.minX + box.x, y: row.minY + box.y, width: box.width, height: box.height) }
-}
-
-/// Settings ▸ Theme: every theme as a tile; the font and the sound.
-struct ThemePickerView: View {
-    @Environment(Session.self) var session
-
-    var body: some View {
-        let _ = session.version
-        let appearance = session.appearance
-        let swatch = session.swatch
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Picker("Appearance", selection: Binding(get: { appearance.mode.rawValue }, set: { set("appearance", $0) })) {
-                    ForEach(WxCore.Appearance.Mode.allCases, id: \.self) { Text(LocalizedStringKey($0.label)).tag($0.rawValue) }
-                }
-                .pickerStyle(.segmented)
-                Picker("Font", selection: Binding(get: { appearance.fontChoice }, set: { set("font", $0) })) {
-                    Text("The theme’s (\(appearance.theme.font.label))").tag("theme")
-                    ForEach(Theme.Font.allCases, id: \.self) { Text($0.label).tag($0.rawValue) }
-                }
-                HStack {
-                    Toggle("Completion sound: \(appearance.sound.spec.label)", isOn: Binding(get: { appearance.soundOn }, set: { set("sounds", $0 ? "true" : "false") }))
-                    Button("Play") { ThemeSoundPlayer.shared.play(appearance.sound) }.buttonStyle(.bordered)
-                }
-                LazyVGrid(columns: Array(repeating: GridItem(.fixed(ThemePreview.phone.card.width), spacing: ThemePreview.gridGap), count: 2), spacing: ThemePreview.gridGap) {
-                    ForEach(Theme.all) { theme in
-                        Button { session.perform { try await $0.chooseTheme(theme.name) }; if appearance.soundOn { ThemeSoundPlayer.shared.play(theme.sound) } } label: {
-                            ThemeCard(theme: theme, dark: swatch.dark, selected: theme.name == appearance.theme.name)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                Text("Your theme is yours alone: it follows you to your devices, and nobody you share with sees it.")
-                    .font(.footnote).foregroundStyle(swatch.fgSecondary)
-            }
-            .padding()
-            .foregroundStyle(swatch.fgPrimary)
-        }
-        // The screen wears the theme being picked, and changes with each pick.
-        .tint(swatch.buttons)
-        .background(swatch.bgBase.ignoresSafeArea())
-        .toolbarBackground(swatch.bgBase, for: .navigationBar)
-        .preferredColorScheme(swatch.colorScheme)
-        .animation(.easeInOut(duration: 0.25), value: appearance.theme.name)
-        .navigationTitle("Theme")
-    }
-
-    func set(_ key: String, _ value: String) {
-        session.perform { try await $0.setSetting(key, value) }
-    }
 }
 
 // MARK: - The design's look, adapted for iPhone

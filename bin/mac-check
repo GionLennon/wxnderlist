@@ -1524,25 +1524,25 @@ def check_title_stays_put_after_return():
 
 def check_settings_fit_each_pane():
     # Each Settings pane fits its window (Appearance, with the theme grid, is the tallest).
-    for i, name in enumerate(["General", "Lists", "Appearance", "Account", "Agents", "Connections"]):
-        r, _ = launch(f"settings-{i}", f"settings:{i}; wait:1200")
+    for name in ["General", "Lists", "Appearance", "Notifications", "Agents", "Account"]:
+        r, _ = launch(f"settings-{name.lower()}", f"settings:{name}; wait:1200", env={"WX_SNAPSHOT_WINDOW": "settings"})
         expect(r["settings_fits"] is True, f"Settings ▸ {name} doesn't fit its window exactly")
         # Each label is on its control's line (they sat at the top of taller pop-ups and buttons).
         expect(r["settings_misaligned"] == [], f"Settings ▸ {name}: labels off their control's line: {r['settings_misaligned']}")
     # Agents with an agent in it shows more rows (a Claude agent, a ChatGPT one): it still fits.
     for assistant in ["claude", "chatgpt"]:
         r, _ = launch(f"settings-agents-{assistant}", lambda cli: "; ".join([
-            cli("agent", "create", "--for", assistant), "agentsRefresh", "wait:800", "settings:4", "wait:1200"]), env={"WX_SNAPSHOT_WINDOW": "settings"})
+            cli("agent", "create", "--for", assistant), "agentsRefresh", "wait:800", "settings:Agents", "wait:1200"]), env={"WX_SNAPSHOT_WINDOW": "settings"})
         expect(r["settings_fits"] is True, f"Settings ▸ Agents with a {assistant} agent doesn't fit its window exactly")
     # Picked before the window has even appeared: it still ends at that pane's size.
-    r, _ = launch("settings-at-once", "settingsAtOnce:2; wait:1200")
+    r, _ = launch("settings-at-once", "settingsAtOnce:Appearance; wait:1200")
     expect(r["settings_fits"] is True, "Settings ▸ Appearance picked at once doesn't fit its window exactly")
 
 
 def check_choosing_a_theme_keeps_the_font():
     # A click on a theme's card in Settings ▸ Appearance: that card is ringed, the theme is
     # stored, and the font shown before (Classic's, rounded) is kept rather than Rosé Pine's serif.
-    r, email = launch("theme-pick", "add:x; wait:1200; settings:2; wait:1000; pickTheme:Rosé Pine; wait:2000", env={"WX_SNAPSHOT_WINDOW": "settings"})
+    r, email = launch("theme-pick", "add:x; wait:1200; settings:Appearance; wait:1000; pickTheme:Rosé Pine; wait:2000", env={"WX_SNAPSHOT_WINDOW": "settings"})
     expect(r["theme_cards_ringed"] == ["Rosé Pine"], f"ringed: {r['theme_cards_ringed']}")
     stored = sql(f"select string_agg(s.key || '=' || s.value, ',' order by s.key) from settings s join users u on u.id = s.user_id "
                  f"where u.email = '{email}' and s.key in ('font', 'theme')")
@@ -1552,7 +1552,7 @@ def check_choosing_a_theme_keeps_the_font():
 def check_a_refused_theme_says_why():
     # A theme the server doesn't allow (an older server and a newer theme) is put back as the
     # server has it, and a toast says why instead of the choice just jumping back.
-    r, email = launch("theme-refused", "add:x; wait:1200; settings:2; wait:1000; pickTheme:Rosé Pine; wait:1500; "
+    r, email = launch("theme-refused", "add:x; wait:1200; settings:Appearance; wait:1000; pickTheme:Rosé Pine; wait:1500; "
                       "setting:theme=No Such Theme; wait:2500", env={"WX_SNAPSHOT_WINDOW": "settings"})
     stored = sql(f"select s.value from settings s join users u on u.id = s.user_id where u.email = '{email}' and s.key = 'theme'")
     expect(stored == "Rosé Pine", f"stored theme: {stored!r}")
@@ -1561,17 +1561,17 @@ def check_a_refused_theme_says_why():
 
 
 def check_settings_clicks_land_where_aimed():
-    # Clicks on Settings ▸ Appearance choices set exactly what was clicked: one after another, and
-    # straight after switching to the pane.
+    # What's chosen in Settings ▸ Appearance is what's set: pop-ups and clicks on the cards, one after
+    # another, and clicks straight after switching to the pane.
     seq = ["font:Serif", "appearance:Dark", "theme:Rosé Pine", "font:Mono", "appearance:Light", "theme:Everforest", "font:Grotesk"]
-    r, email = launch("settings-clicks", "add:x; wait:1000; settings:2; wait:1200; " + "; ".join(f"settingsClick:{c}; wait:300" for c in seq) + "; wait:2000",
+    r, email = launch("settings-clicks", "add:x; wait:1000; settings:Appearance; wait:1200; " + "; ".join(f"settingsClick:{c}; wait:300" for c in seq) + "; wait:2000",
                       env={"WX_SNAPSHOT_WINDOW": "settings"})
     def stored():
         return sql(f"select string_agg(s.key || '=' || s.value, ',' order by s.key) from settings s join users u on u.id = s.user_id "
                    f"where u.email = '{email}' and s.key in ('appearance', 'font', 'theme')")
     expect(stored() == "appearance=light,font=grotesk,theme=Everforest", f"after clicks one by one: {stored()!r}")
     expect(r["theme_cards_ringed"] == ["Everforest"], f"ringed: {r['theme_cards_ringed']}")
-    r, email = launch("settings-clicks-at-once", "add:x; wait:1000; settings:2; wait:1200; settingsClicksAfterSwitch:appearance:Dark|font:Mono|theme:Rosé Pine; wait:2000",
+    r, email = launch("settings-clicks-at-once", "add:x; wait:1000; settings:Appearance; wait:1200; settingsClick:appearance:Dark; settingsClick:font:Mono; settingsClicksAfterSwitch:theme:Mint|theme:Rosé Pine; wait:2000",
                       env={"WX_SNAPSHOT_WINDOW": "settings"})
     expect(r["settings_switched_at_once"] is True, f"Appearance there at once, General gone: {r['settings_switched_at_once']!r}")
     expect(stored() == "appearance=dark,font=mono,theme=Rosé Pine", f"clicked as the pane appeared: {stored()!r}")
@@ -1584,7 +1584,7 @@ def check_windows_follow_the_appearance_setting():
     mac_dark = subprocess.run(["defaults", "read", "-g", "AppleInterfaceStyle"], capture_output=True, text=True).stdout.strip() == "Dark"
     for mode, clicks in [("Light", ["Light"]), ("Dark", ["Dark"]), ("System", ["Dark", "System"])]:
         want = {"Light": False, "Dark": True, "System": mac_dark}[mode]
-        steps = "add:Pack; wait:800; history:Pack; wait:800; settings:2; wait:1000; " + "; ".join(f"settingsClick:appearance:{c}; wait:600" for c in clicks)
+        steps = "add:Pack; wait:800; history:Pack; wait:800; settings:Appearance; wait:1000; " + "; ".join(f"settingsClick:appearance:{c}; wait:600" for c in clicks)
         r, _ = launch(f"windows-{mode.lower()}", steps + "; openCommand:the; wait:1200", env={"WX_SNAPSHOT_WINDOW": "settings"})
         windows = r["windows_dark"]
         expect(r["palette_dark"] == want, f"{mode} (Mac {'dark' if mac_dark else 'light'}): palette dark {r['palette_dark']}")
@@ -1596,13 +1596,13 @@ def check_windows_follow_the_appearance_setting():
 def check_agents_sidebar():
     # Settings ▸ Agents, one page as on the web: "Acting as you" (apps signed in as you), then "Agents",
     # each with a line when empty, then + Add Agent; the chosen one beside it.
-    r, _ = launch("agents-sidebar-empty", "settings:4; wait:800", env={"WX_SNAPSHOT_WINDOW": "settings"})
+    r, _ = launch("agents-sidebar-empty", "settings:Agents; wait:800", env={"WX_SNAPSHOT_WINDOW": "settings"})
     pane = r["agents_pane"]
     expect(pane["sidebar"] == ["# Acting as you", "~ Nothing acts as you.", "# Agents", "~ No agents yet.", "+ Add Agent"], f"empty sidebar: {pane['sidebar']}")
     expect(pane["showing"] == "add" and pane["add_kind"] == "", f"with nothing, Add Agent shows: {pane}")
     r, _ = launch("agents-sidebar", lambda cli: "; ".join([
         cli("agent", "create", "--for", "claude"), cli("agent", "create", "--for", "chatgpt"), "agentsRefresh", "wait:800",
-        "settings:4", "wait:800", "agentChoose:ChatGPT", "wait:400"]), env={"WX_SNAPSHOT_WINDOW": "settings"})
+        "settings:Agents", "wait:800", "agentChoose:ChatGPT", "wait:400"]), env={"WX_SNAPSHOT_WINDOW": "settings"})
     pane = r["agents_pane"]
     expect(pane["sidebar"][2] == "# Agents" and sorted(pane["sidebar"][3:5]) == ["ChatGPT", "Claude"] and pane["sidebar"][5] == "+ Add Agent", f"sidebar: {pane['sidebar']}")
     expect(pane["sidebar_lines"] == ["No lists yet", "No lists yet"], f"lines under the names: {pane['sidebar_lines']}")
@@ -1616,13 +1616,13 @@ def check_agents_settings_inline():
         expect(r["alerts_or_sheets"] == [] and r["alerts_or_sheets_seen"] == [] and r["dialogs"] == [],
                f"{name}: an alert or sheet: {r['alerts_or_sheets']} {r['alerts_or_sheets_seen']} {r['dialogs']}")
     # Add ▸ Acts as you: the address to copy and Claude's and ChatGPT's pages.
-    r, _ = launch("agents-acts-as-you", "settings:4; agentAddKind:actsAsYou; agentCopyPrompt:url; wait:800", env={"WX_SNAPSHOT_WINDOW": "settings"})
+    r, _ = launch("agents-acts-as-you", "settings:Agents; agentAddKind:actsAsYou; agentCopyPrompt:url; wait:800", env={"WX_SNAPSHOT_WINDOW": "settings"})
     pane = r["agents_pane"]
     no_dialogs(r, "Acts as you")
     expect(pane["add_kind"] == "actsAsYou" and pane["address"] == f"{SERVER}/mcp" and r["clipboard"] == f"{SERVER}/mcp", f"Acts as you: {pane} {r['clipboard']}")
     expect(pane["vendors"] == ["https://chatgpt.com/plugins", "https://claude.ai/plugins"], f"vendors: {pane['vendors']}")
     # Add ▸ An agent ▸ Make: its page, its Setup prompt open (wx, nothing secret in it).
-    r, _ = launch("agents-made", "settings:4; agentAdd:claude; agentCopyPrompt:code; wait:800", env={"WX_SNAPSHOT_WINDOW": "settings"})
+    r, _ = launch("agents-made", "settings:Agents; agentAdd:claude; agentCopyPrompt:code; wait:800", env={"WX_SNAPSHOT_WINDOW": "settings"})
     pane = r["agents_pane"]
     no_dialogs(r, "Make")
     expect(pane["showing"] == "agent" and pane["agent"] == "Claude" and pane["setup_open"], f"made: {pane}")
@@ -1633,34 +1633,34 @@ def check_agents_settings_inline():
     expect("--token" not in clip and clip == pane["prompt"], "the prompt holds a token, or isn't the one shown")
     expect(r["settings_fits"] is True, "Settings ▸ Agents on a new agent doesn't fit its window")
     # Make with no name says so in place.
-    r, _ = launch("agents-no-name", "settings:4; agentAdd:; wait:400", env={"WX_SNAPSHOT_WINDOW": "settings"})
+    r, _ = launch("agents-no-name", "settings:Agents; agentAdd:; wait:400", env={"WX_SNAPSHOT_WINDOW": "settings"})
     expect(r["agents_pane"]["errors"] == ["Give the agent a name."] and r["agents_pane"]["showing"] == "add", f"no name: {r['agents_pane']}")
     # Something signed in as it elsewhere shows up on its page, while Settings is open.
     r, _ = launch("agents-signed-in", lambda cli: "; ".join([
-        "settings:4", "agentAdd:claude", "wait:800", cli("agent", "token", "Claude", "--save", "made"), cli.sh('"$WX" agent queue -p made'),
+        "settings:Agents", "agentAdd:claude", "wait:800", cli("agent", "token", "Claude", "--save", "made"), cli.sh('"$WX" agent queue -p made'),
         cli("agent", "token", "Claude", "--save", "made"), "wait:1500"]), env={"WX_SNAPSHOT_WINDOW": "settings"})
     signed_in = r["agents_pane"]["signed_in"]
     expect(len(signed_in) == 1 and signed_in[0].startswith("A token · last used"), f"signing in elsewhere isn't shown: {signed_in}")
     # It can't sign in? Make a token instead: shown in place (and copied), still there after switching panes.
     r, _ = launch("agents-inline", "; ".join([
-        "settings:4", "agentAdd:claude", "agentNewToken", "settings:0", "wait:300", "settings:4", "wait:600"]),
+        "settings:Agents", "agentAdd:claude", "agentNewToken", "settings:General", "wait:300", "settings:Agents", "wait:600"]),
         env={"WX_SNAPSHOT_WINDOW": "settings"})
     pane = r["agents_pane"]
     no_dialogs(r, "New Token")
-    expect(pane["pane"] == 4 and pane["window_open"] and pane["setup_open"], f"not back on Agents with the token under Setup prompt: {pane}")
+    expect(pane["pane"] == "Agents" and pane["window_open"] and pane["setup_open"], f"not back on Agents with the token under Setup prompt: {pane}")
     expect(pane["token_shown"] and r["clipboard"] == "<token>" and pane["errors"] == [], f"the token isn't shown after switching panes: {pane}")
     expect(r["settings_fits"] is True, "Settings ▸ Agents with a token doesn't fit its window")
     # Closing Settings forgets the token (shown once); it opens again on the agent.
     r, _ = launch("agents-closed", "; ".join([
-        "settings:4", "agentAdd:claude", "agentNewToken", "settingsClose", "wait:400", "settings:4", "wait:800"]),
+        "settings:Agents", "agentAdd:claude", "agentNewToken", "settingsClose", "wait:400", "settings:Agents", "wait:800"]),
         env={"WX_SNAPSHOT_WINDOW": "settings"})
     pane = r["agents_pane"]
     expect(pane["window_open"] and pane["agent"] == "Claude", f"Settings didn't open again on the agent: {pane}")
     expect(not pane["token_shown"], f"the token is still there after closing Settings: {pane}")
     # Delete Agent asks in place, then it's gone and Add shows.
-    r, _ = launch("agents-delete", "settings:4; agentAdd:chatgpt; agentDelete; wait:200", env={"WX_SNAPSHOT_WINDOW": "settings"})
+    r, _ = launch("agents-delete", "settings:Agents; agentAdd:chatgpt; agentDelete; wait:200", env={"WX_SNAPSHOT_WINDOW": "settings"})
     expect(r["agents_pane"]["confirm_delete"], f"Delete Agent didn't ask in place: {r['agents_pane']}")
-    r, _ = launch("agents-deleted", "settings:4; agentAdd:chatgpt; agentDelete; agentConfirm:delete; wait:600", env={"WX_SNAPSHOT_WINDOW": "settings"})
+    r, _ = launch("agents-deleted", "settings:Agents; agentAdd:chatgpt; agentDelete; agentConfirm:delete; wait:600", env={"WX_SNAPSHOT_WINDOW": "settings"})
     no_dialogs(r, "Delete")
     expect(r["agents_pane"]["agent"] == "" and r["agents_pane"]["agents"] == [] and r["agents_pane"]["showing"] == "add", f"the agent wasn't deleted: {r['agents_pane']}")
 
@@ -2754,7 +2754,7 @@ def check_report_a_comment_and_a_person():
     friend("comment", "add", "Tickets", "buy now!!")
     r = run_app("report-comment", "show:Trip; wait:600; select:Tickets; wait:600; comment:mine; wait:1500; clickBubble; "
                 "typeInDialog:rude; answer:Report|Done; commentMenu:Report Comment…; wait:2500; "
-                "share:Trip; wait:1500; answer:Block without reporting|Block; reportPerson:Pat Friend; wait:2500; settings:3; wait:1500",
+                "share:Trip; wait:1500; answer:Block without reporting|Block; reportPerson:Pat Friend; wait:2500; settings:Account; wait:1500",
                 home, email)
     menus = sorted(r["comment_menus"])
     expect(menus == [["Copy Text", "Edit Comment…", "Delete Comment"], ["Copy Text", "Report Comment…"]], f"the comments' menus: {r['comment_menus']}")
@@ -2764,7 +2764,7 @@ def check_report_a_comment_and_a_person():
     expect(blocked(email, friend_email) == "1", "the person isn't blocked")
     expect(r["blocks"] == [{"name": "Pat Friend", "email": friend_email}], f"blocks: {r['blocks']}")
     expect(r["blocked_people_drawn"][:2] == ["Pat Friend", friend_email], f"Settings shows {r['blocked_people_drawn']}")
-    r = run_app("unblock", "settings:3; wait:1200; unblock:Pat Friend; wait:2000", home, email)
+    r = run_app("unblock", "settings:Account; wait:1200; unblock:Pat Friend; wait:2000", home, email)
     expect(blocked(email, friend_email) == "0" and r["blocks"] == [], f"still blocked: {r['blocks']}")
     expect(r["blocked_people_drawn"] == ["You haven't blocked anyone."], f"Settings shows {r['blocked_people_drawn']}")
 

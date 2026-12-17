@@ -90,9 +90,10 @@ public enum PushSetting {
     public enum Action: Sendable, Equatable {
         /// Ask for permission (the system shows its question, once).
         case ask
-        /// Asked and refused: only the system's settings can change it.
+        /// On, or asked and refused: the system's settings change it.
         case openSystemSettings
-        case turnOn, turnOff
+        /// It was turned off on this device (Settings had a Turn Off button once).
+        case turnOn
     }
 
     public static func state(permission: Permission, serverOn: Bool?, wanted: Bool, registered: Bool) -> (status: Status, action: Action?) {
@@ -104,7 +105,7 @@ public enum PushSetting {
         case .quiet, .allowed:
             guard wanted else { return (.off, .turnOn) }
             if permission == .quiet { return (.quiet, .ask) }
-            return registered ? (.on, .turnOff) : (.turningOn, .turnOff)
+            return (registered ? .on : .turningOn, .openSystemSettings)
         }
     }
 

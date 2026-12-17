@@ -1,7 +1,7 @@
 defmodule WxWeb.SettingsLive do
   @moduledoc """
   Settings on the web, all but Agents (`AgentsLive`), People and This Server (`PeopleLive`). Each
-  section is an address (`WxWeb.SettingsPage`); `/app/settings` is the first one, Account.
+  section is an address (`WxWeb.SettingsPage`); `/app/settings` is the first one, General.
 
   What isn't in the database (a new sign-in link, a new calendar link, what just happened) belongs
   to the section it's in, and goes when you leave it.
@@ -49,8 +49,13 @@ defmodule WxWeb.SettingsLive do
   end
 
   @impl true
+  def handle_params(_params, uri, %{assigns: %{live_action: :moved}} = socket) do
+    {_, section} = List.keyfind(SettingsPage.moved(), URI.parse(uri).path, 0)
+    {:noreply, push_patch(socket, to: SettingsPage.path(section), replace: true)}
+  end
+
   def handle_params(params, _uri, %{assigns: %{live_action: action}} = socket) do
-    section = if action == :index, do: :account, else: action
+    section = if action == :index, do: :general, else: action
     socket = load(socket)
 
     cond do
@@ -395,26 +400,51 @@ defmodule WxWeb.SettingsLive do
     """
   end
 
-  defp section(:smart_lists, assigns) do
+  defp section(:lists, assigns) do
     ~H"""
-    <section>
-      <p class="wx-quiet">Which ones show beside your lists.</p>
-      <.choice :for={kind <- smart()} key={"smart_list.#{kind}"} label={Web.smart_title(kind)} options={Wx.Setting.options("smart_list.#{kind}")} settings={@settings} />
+    <%!-- The sidebar's icons in the sidebar's colour. --%>
+    <style><%= Phoenix.HTML.raw(Wx.Theme.stylesheet("#smart-lists .wx-nav-icon", @settings["theme"], @settings["font"], @settings["appearance"])) %></style>
+    <section id="smart-lists">
+      <h3>Smart lists in the sidebar</h3>
+      <.choice :for={kind <- smart()} key={"smart_list.#{kind}"} label={Web.smart_title(kind)} icon={WxWeb.AppLive.smart_icon(kind)} options={Wx.Setting.options("smart_list.#{kind}")} settings={@settings} />
     </section>
+    <p class="wx-quiet wx-section-note">Automatic shows a list only when it has to-dos.</p>
     """
   end
 
   defp section(:notifications, assigns) do
     ~H"""
-    <section>
-      <.switch key="email_notifications" label="Email me when I'm away" hint="When none of your devices is open." settings={@settings} />
+    <section id="email-me">
+      <.switch key="email_notifications" label="Email me when I’m away" hint="Only when Wxnderlist is closed on all devices." settings={@settings} />
     </section>
-    <section>
-      <h3>Tell me about</h3>
-      <p class="wx-quiet">In emails, and in notifications on your iPhone, iPad and Mac.</p>
+    <section id="notify-me">
+      <h3>Notify me about</h3>
       <.switch key="notify_reminders" label="Reminders" settings={@settings} />
       <.switch key="notify_comments" label="Comments and mentions" settings={@settings} />
-      <.switch key="notify_activity" label="Activity in shared lists" settings={@settings} />
+      <.switch key="notify_activity" label="Shared list activity" settings={@settings} />
+    </section>
+    <p class="wx-quiet wx-section-note">These choices apply to both push and email.</p>
+    <section id="badge">
+      <h3>Badge</h3>
+      <.choice key="badge" label="App badge" hint="On your iPhone, iPad and Mac." options={Wx.Setting.options("badge")} settings={@settings} />
+    </section>
+    <section id="calendar">
+      <h3>Calendar</h3>
+      <p class="wx-quiet">To-dos with due dates appear as all-day events.</p>
+      <div :if={@calendar_url} class="wx-created-url">
+        <label for="calendar-url">Your calendar link</label>
+        <div class="wx-row">
+          <input id="calendar-url" readonly value={@calendar_url} class="wx-grow" onclick="this.select()" />
+          <button type="button" phx-click={JS.dispatch("wx:copy", to: "#calendar-url")}>Copy Link</button>
+          <a href={String.replace_prefix(@calendar_url, URI.parse(@calendar_url).scheme <> "://", "webcal://")} class="wx-button wx-primary">Subscribe</a>
+        </div>
+        <p>Shown only now. Anyone with the link can see those to-dos.</p>
+      </div>
+      <div :if={!@has_calendar}><button type="button" phx-click="calendar_url" class="wx-primary" id="calendar-make">Make a Calendar Link</button></div>
+      <SettingsPage.setting :if={@has_calendar} label="Your calendar link is on" hint="A new link replaces the previous one." id="calendar-on">
+        <button type="button" phx-click="calendar_url" id="calendar-make">Make a New Link</button>
+        <button type="button" phx-click="calendar_off" class="wx-link-danger" id="calendar-off">Turn Off</button>
+      </SettingsPage.setting>
     </section>
     """
   end
@@ -423,9 +453,8 @@ defmodule WxWeb.SettingsLive do
     ~H"""
     <section>
       <.choice key="new_todo_position" label="New to-dos" options={Wx.Setting.options("new_todo_position")} settings={@settings} />
-      <.switch key="smart_dates" label="Read dates from new to-dos" hint="“Call Ben tomorrow” is due tomorrow." settings={@settings} />
+      <.switch key="smart_dates" label="Suggest dates as I type" hint="Try “Call Sam tomorrow at 5pm”." settings={@settings} />
       <.choice key="start_week" label="Week starts on" options={Wx.Setting.options("start_week")} settings={@settings} />
-      <.choice key="badge" label="App badge" hint="The number on the app's icon, on your iPhone, iPad and Mac." options={Wx.Setting.options("badge")} settings={@settings} />
     </section>
     """
   end
@@ -449,28 +478,6 @@ defmodule WxWeb.SettingsLive do
         <button type="button" id="play-sound" class="wx-icon-button" aria-label="Play the completion sound"
           phx-click={JS.dispatch("wx:play", detail: %{sound: Wx.Theme.get(@settings["theme"]).sound})}><.icon name="hero-play-circle" /></button>
       </.switch>
-    </section>
-    """
-  end
-
-  defp section(:calendar, assigns) do
-    ~H"""
-    <section id="calendar">
-      <p>See to-dos with due dates in Calendar, Google Calendar or Outlook.</p>
-      <div :if={@calendar_url} class="wx-created-url">
-        <label for="calendar-url">Your calendar link</label>
-        <div class="wx-row">
-          <input id="calendar-url" readonly value={@calendar_url} class="wx-grow" onclick="this.select()" />
-          <button type="button" phx-click={JS.dispatch("wx:copy", to: "#calendar-url")}>Copy Link</button>
-          <a href={String.replace_prefix(@calendar_url, URI.parse(@calendar_url).scheme <> "://", "webcal://")} class="wx-button wx-primary">Subscribe</a>
-        </div>
-        <p>Shown only now. Anyone with the link can see those to-dos.</p>
-      </div>
-      <div :if={!@has_calendar}><button type="button" phx-click="calendar_url" class="wx-primary" id="calendar-make">Make a Calendar Link</button></div>
-      <SettingsPage.setting :if={@has_calendar} label="Your calendar link is on" hint="A new link turns the old one off." id="calendar-on">
-        <button type="button" phx-click="calendar_url" id="calendar-make">Make a New Link</button>
-        <button type="button" phx-click="calendar_off" class="wx-link-danger" id="calendar-off">Turn Off</button>
-      </SettingsPage.setting>
     </section>
     """
   end
@@ -538,6 +545,7 @@ defmodule WxWeb.SettingsLive do
   attr :key, :string, required: true
   attr :label, :string, required: true
   attr :hint, :string, default: nil
+  attr :icon, :string, default: nil
   attr :options, :list, required: true
   attr :settings, :map, required: true
 
@@ -545,7 +553,7 @@ defmodule WxWeb.SettingsLive do
     ~H"""
     <form phx-change="set" id={"set-" <> @key}>
       <input type="hidden" name="key" value={@key} />
-      <SettingsPage.setting label={@label} for={"setting-" <> @key} hint={@hint}>
+      <SettingsPage.setting label={@label} icon={@icon} for={"setting-" <> @key} hint={@hint}>
         <select name="value" id={"setting-" <> @key} aria-describedby={@hint && "setting-#{@key}-hint"}>
           <%= for {{label, value}, i} <- Enum.with_index(@options) do %>
             <%!-- The theme's own font, then the others. --%>

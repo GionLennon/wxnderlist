@@ -45,7 +45,7 @@ defmodule WxWeb.SettingsMoreTest do
 
   test "calendar: make a URL that works, then turn it off", %{conn: conn} do
     ann = user!("ann")
-    {:ok, view, _} = live(sign_in(conn, ann), "/app/settings/calendar")
+    {:ok, view, _} = live(sign_in(conn, ann), "/app/settings/notifications")
     html = render_click(view, "calendar_url", %{})
     [url] = Regex.run(~r{http://[^"]+/calendar/[^"]+\.ics}, html)
     assert html =~ "webcal://"
@@ -112,7 +112,7 @@ defmodule WxWeb.SettingsMoreTest do
   test "emails: add one by its link, then remove the first (the other becomes main)", %{conn: conn} do
     ann = user!("ann")
     conn = sign_in(conn, ann)
-    {:ok, view, html} = live(conn, "/app/settings")
+    {:ok, view, html} = live(conn, "/app/settings/account")
     assert html =~ "Emails" and html =~ ann.email
     html = render_submit(view, "add_email", %{"email" => "nope"})
     assert html =~ "look like an email address"
@@ -123,7 +123,7 @@ defmodule WxWeb.SettingsMoreTest do
     assert get(conn, link) |> html_response(200) =~ "Add ann@work.example"
     assert redirected_to(post(conn, link)) == "/app/settings/account"
 
-    {:ok, view, html} = live(conn, "/app/settings")
+    {:ok, view, html} = live(conn, "/app/settings/account")
     assert html =~ "ann@work.example"
     html = render_click(view, "remove_email", %{"email" => ann.email})
     assert html =~ "is off your account"

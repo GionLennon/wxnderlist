@@ -614,6 +614,11 @@ enum Automation {
             if !session.showActivity { session.showActivity = true }
         case "app-settings"?:
             if !session.showSettings { session.showSettings = true }
+        case let r? where r.hasPrefix("settings:"):
+            // A page of Settings ("settings:appearance"), as its row opens it.
+            guard let page = SettingsPage(rawValue: String(r.dropFirst(9))) else { break }
+            if !session.showSettings { session.showSettings = true }
+            if session.settingsPath != [page] { session.settingsPath = [page] }
         case let r? where r.hasPrefix("sharing:"):
             // A list's sharing sheet (as a tap on its people does), by the list's title; "List|To-do"
             // over that to-do, open beside the list (the iPad's screenshot: not an empty detail behind it).
@@ -730,6 +735,7 @@ enum Automation {
             "version": .number(Double(session.version)),
             // Settings ▸ Agents (the model its views draw from), secrets reduced to their shape.
             "settings_open": .bool(session.showSettings),
+            "settings_page": .string(session.settingsPath.last?.rawValue ?? ""),
             "agents_pane": {
                 let pane = session.agentsPane
                 let id = pane.lastAgentID ?? ""

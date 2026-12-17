@@ -851,7 +851,7 @@ defmodule WxWeb.StateOracleTest do
         do: api!(ann, "POST", "settings", %{"id" => Wx.UUIDv7.generate(), "key" => key, "value" => value})
 
     html = Map.new(open, fn {path, view} -> {path, assert_fresh(view, conn, path)} end)
-    assert html["/app/settings"] =~ "Annie Avery"
+    assert html["/app/settings/account"] =~ "Annie Avery"
     assert html["/app/settings/devices"] =~ "New iPad"
     assert html["/app/settings/agents"] =~ "Claude"
   end

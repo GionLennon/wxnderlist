@@ -317,6 +317,19 @@ extension Store {
             }
         }
 
+        /// Its SF Symbol, in the sidebar and in Settings ▸ Lists.
+        public var symbol: String {
+            switch self {
+            case .assigned: "person"
+            case .starred: "star"
+            case .today: "calendar"
+            case .tomorrow: "calendar.day.timeline.right"
+            case .agents: "hexagon"
+            case .all: "tray.full"
+            case .completed: "checkmark.circle"
+            }
+        }
+
         /// The due date a to-do added to (or dropped on) this smart list gets, so it
         /// lands in it: today in Today, tomorrow in Tomorrow; nil in the others.
         public func dueDate(today: String = Store.localDate()) -> String? {

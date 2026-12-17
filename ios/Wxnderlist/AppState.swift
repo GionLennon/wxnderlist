@@ -219,8 +219,10 @@ final class Session {
     var sharing: InviteTarget?
     /// The app's Settings sheet. Closing it ends what Settings ▸ Agents showed once.
     var showSettings = false {
-        didSet { if !showSettings { agentsPane = AgentsPaneModel() } }
+        didSet { if !showSettings { agentsPane = AgentsPaneModel(); settingsPath = [] } }
     }
+    /// The page open in Settings (empty: its root).
+    var settingsPath: [SettingsPage] = []
     /// Settings ▸ Agents' shown-once secrets, confirmations in place and errors, while Settings is open.
     var agentsPane = AgentsPaneModel()
     /// Keeping a guest account (KeepAccount.swift): what's typed, and what's showing.
