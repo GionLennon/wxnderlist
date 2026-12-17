@@ -17,6 +17,20 @@ struct CompletionTests {
         #expect(state.tap == .complete)
     }
 
+    /// Only an open to-do can turn into a page: not a completed one, one just ticked, or another kind.
+    @Test func onlyAnOpenToDoCanTurnIntoAPage() {
+        var pending = PendingCompletions()
+        #expect(TaskRowState(task: task(), pending: pending, now: t0).canTurnIntoPage)
+        #expect(!TaskRowState(task: task(completed: true), pending: pending, now: t0).canTurnIntoPage)
+        for kind in [TaskRecord.Kind.page, .link, .file] {
+            var item = task()
+            item.kind = kind
+            #expect(!TaskRowState(task: item, pending: pending, now: t0).canTurnIntoPage)
+        }
+        pending.begin("t1", at: t0)
+        #expect(!TaskRowState(task: task(), pending: pending, now: t0.addingTimeInterval(0.2)).canTurnIntoPage)
+    }
+
     @Test func completedIsCheckedAndTapReopens() {
         let state = TaskRowState(task: task(completed: true), pending: PendingCompletions(), now: t0)
         #expect(state.checked && !state.completing && state.struck && !state.showsDue)

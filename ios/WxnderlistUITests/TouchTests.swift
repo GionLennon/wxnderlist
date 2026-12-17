@@ -295,6 +295,24 @@ final class TouchTests: XCTestCase {
         XCTAssert(element(app, "listTitleField").exists, "the menu opened the to-do:\n\(app.debugDescription)")
     }
 
+    /// Long-press ▸ Turn Into Page makes the to-do a page without opening it; its menu then offers
+    /// Turn Into To-Do instead.
+    @MainActor func testLongPressTurnsIntoAPage() {
+        let app = launch(animations: false)
+        let row = app.buttons["stamps"].firstMatch
+        row.press(forDuration: 1.2)
+        let turn = app.buttons["Turn Into Page"].firstMatch
+        XCTAssert(turn.waitForExistence(timeout: 5), "no Turn Into Page in the menu:\n\(app.debugDescription)")
+        Thread.sleep(forTimeInterval: hold)
+        turn.tap()
+        XCTAssert(turn.waitForNonExistence(timeout: 5), "the menu stayed open")
+        XCTAssert(element(app, "listTitleField").exists, "Turn Into Page opened the to-do:\n\(app.debugDescription)")
+        row.press(forDuration: 1.2)
+        XCTAssert(app.buttons["Turn Into To-Do"].firstMatch.waitForExistence(timeout: 5), "it isn't a page:\n\(app.debugDescription)")
+        XCTAssertFalse(turn.exists, "a page offers Turn Into Page")
+        Thread.sleep(forTimeInterval: hold)
+    }
+
     /// Long-press ▸ Copy Link copies the to-do's link (bin/ios-check's task_links reads what's
     /// copied) and says so, without opening the to-do.
     @MainActor func testLongPressCopyLink() {

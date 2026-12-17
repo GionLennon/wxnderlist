@@ -91,6 +91,10 @@ public struct TaskRowState: Equatable, Sendable {
         tap = CompletionTap(task: task, pending: pending, now: now)
     }
 
+    /// "Turn into page" is offered: an open to-do. A page can't be completed, so a completed
+    /// to-do (or one just ticked) is reopened first.
+    public var canTurnIntoPage: Bool { tap == .complete }
+
     /// VoiceOver label and tooltip for the checkbox.
     public var actionTitle: String {
         switch tap {
