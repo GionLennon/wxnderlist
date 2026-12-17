@@ -684,8 +684,10 @@ defmodule Wx.MCP do
   end
 
   def call(name, args, user) when name in ~w(settings update_settings), do: Wx.MCP.Settings.call(name, args, user)
-  def call(name, _args, _user) when name in ~w(lists list tasks task accept_invitation decline_invitation add_task update_task delete_task create_list comment write_page replace_in_page add_subtask update_subtask delete_subtask), do: {:error, "Missing arguments for #{name}"}
-  def call(name, _args, _user), do: {:error, "Unknown tool #{name}"}
+  # A tool there is, without what it needs.
+  def call(name, _args, _user) do
+    if name in tool_names(), do: {:error, "Missing arguments for #{name}"}, else: {:error, "Unknown tool #{name}"}
+  end
 
   # ── Helpers ──────────────────────────────────────────────────────────────
 

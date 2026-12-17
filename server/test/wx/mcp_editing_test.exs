@@ -21,6 +21,17 @@ defmodule Wx.MCPEditingTest do
     assert "wx:share" in scopes.("update_list", %{"folder" => "other"})
   end
 
+  test "every tool, called with nothing, answers as itself: never \"Unknown tool\"" do
+    user = user!("Ann")
+
+    for name <- MCP.tool_names() do
+      result = MCP.call(name, %{}, user)
+      refute match?({:error, "Unknown tool" <> _}, result), "#{name}: #{inspect(result)}"
+    end
+
+    assert MCP.call("no_such_tool", %{}, user) == {:error, "Unknown tool no_such_tool"}
+  end
+
   test "order, reminders, own comments, files and links" do
     user = user!("Ann")
     list = list!(user)
