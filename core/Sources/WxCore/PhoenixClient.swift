@@ -209,7 +209,7 @@ public actor PhoenixClient {
             return URLError(error.code, userInfo: [NSLocalizedDescriptionKey: ns.localizedDescription])
         }
         guard let query = url.query(percentEncoded: true), "\(error) \(ns.userInfo) \(ns.localizedDescription)".contains(query) else { return error }
-        return NSError(domain: ns.domain, code: ns.code, userInfo: [NSLocalizedDescriptionKey: ns.localizedDescription.contains(query) ? "The connection failed." : ns.localizedDescription])
+        return NSError(domain: ns.domain, code: ns.code, userInfo: [NSLocalizedDescriptionKey: ns.localizedDescription.contains(query) ? String(localized: "The connection failed.") : ns.localizedDescription])
     }
 
     func fail(ref: String, error: Error) {

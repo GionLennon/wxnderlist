@@ -195,9 +195,9 @@ public struct MCPConnections: Sendable {
             var details = scopes.compactMap { titles[$0] }
             if let date = item["created_at"]?.stringValue {
                 let stamp = date.prefix(16).replacingOccurrences(of: "T", with: " ")
-                details.append("Connected \(stamp) UTC")
+                details.append(String(localized: "Connected \(stamp) UTC"))
             }
-            details.append("Last used \(used)")
+            details.append(String(localized: "Last used \(used)"))
             return App(id: id, label: "\(name) · \(who) · \(id.suffix(6))",
                        details: details.joined(separator: " · "), removable: removable, legacy: legacy,
                        name: name, mode: App.Mode(rawValue: item["mode"]?.stringValue ?? "") ?? .agent,

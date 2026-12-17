@@ -14,25 +14,25 @@ import FoundationNetworking
 public enum DiagnosticReport {
     // MARK: What the dialog says (the same on the Mac and the iPhone)
 
-    public static let title = "Send Diagnostic Report"
+    public static let title = String(localized: "Send Diagnostic Report")
     /// The menu item (Mac) and the Settings row (iPhone).
-    public static let menuTitle = "Send Diagnostic Report…"
+    public static let menuTitle = String(localized: "Send Diagnostic Report…")
     /// True about the report and about what goes with it: the server's email adds the sender's
     /// name, email and account id (Wx.Diagnostics), so whoever runs it can write back.
-    public static let intro = "This helps us find problems. It has no titles, notes or other people's names. It's sent with your name and email so we can write back."
-    public static let sendButton = "Send"
-    public static let copyButton = "Copy Report"
-    public static let sentTitle = "Sent"
-    public static let failedTitle = "Couldn't send it"
+    public static let intro = String(localized: "This helps us find problems. It has no titles, notes or other people's names. It's sent with your name and email so we can write back.")
+    public static let sendButton = String(localized: "Send")
+    public static let copyButton = String(localized: "Copy Report")
+    public static let sentTitle = String(localized: "Sent")
+    public static let failedTitle = String(localized: "Couldn't send it")
     /// After sending: the code the server gave it, and where to write (the server's own support
     /// address, never one built in: a self-hosted server's people write to whoever runs it).
     public static func sent(code: String, support: String?) -> String {
-        if let support { "Sent. If you write to \(support), mention \(code)." } else { "Sent. If you write about it, mention \(code)." }
+        if let support { String(localized: "Sent. If you write to \(support), mention \(code).") } else { String(localized: "Sent. If you write about it, mention \(code).") }
     }
     /// Under a failure's words: the report is still there to copy, and where to send it (the
     /// address the server's answer gave; without one, whoever runs the server).
     public static func copyInstead(support: String?) -> String {
-        if let support { "You can copy the report and email it to \(support) instead." } else { "Copy the report and send it to whoever runs your server." }
+        if let support { String(localized: "You can copy the report and email it to \(support) instead.") } else { String(localized: "Copy the report and send it to whoever runs your server.") }
     }
     /// The support address in a failed send's answer (`support_email`), when the server gave one.
     public static func support(in error: Error) -> String? { address((error as? ApiError)?.body["support_email"]?.stringValue) }

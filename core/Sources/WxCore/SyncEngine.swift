@@ -145,9 +145,9 @@ public actor SyncEngine {
     public func createList(title: String, inPrivateFolder privateFolderID: String? = nil, inSharedFolder sharedFolderID: String? = nil) throws -> ListRecord {
         let lastSidebar = try store.lastSidebarPosition()
         return try store.write { db in
-            try Self.check(title.count, limits.titleLength, "That name is too long")
+            try Self.check(title.count, limits.titleLength, String(localized: "That name is too long"))
             try Self.check(try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM list_memberships WHERE user_id = ? AND status = 'accepted'", arguments: [userID]) ?? 0,
-                           limits.listsPerPerson - 1, "You have too many lists")
+                           limits.listsPerPerson - 1, String(localized: "You have too many lists"))
             if let sharedFolderID {
                 let last = try String.fetchOne(db, sql: "SELECT MAX(position) FROM lists WHERE shared_folder_id = ?", arguments: [sharedFolderID])
                 let list = ListRecord(
@@ -242,7 +242,7 @@ public actor SyncEngine {
 
     public func completeTask(_ id: String, _ completed: Bool = true) throws {
         // Only to-dos complete (the server refuses a ticked note, link or file).
-        if completed, try task(id).kind != .todo { throw EngineError.invalid("Only to-dos can be completed") }
+        if completed, try task(id).kind != .todo { throw EngineError.invalid(String(localized: "Only to-dos can be completed")) }
         // The time now, until the server's arrives, so the row goes straight to the top of Completed.
         let now = Self.completedTime()
         try edit(TaskRecord.self, id) {

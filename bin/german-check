@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+"""Finds texts the iPhone app shows in English on a German iPhone.
+
+Every `String(localized:)` and every SwiftUI literal has to have a German entry in its string
+catalog. The keys come from the compiler, so interpolations are exact (`%@`, `%lld`):
+- WxCore: `swift build` with `-emit-localized-strings`; its texts live in the app's catalog.
+- The app, widget and share sheet: the `.stringsdata` files the last `make ios` left in ios/.build.
+
+Run `make ios` first, then `bin/german-check`. Exit 1 lists the keys that have no German text.
+Texts with no letters ("%lld", "↗") need none. Section headings given to `Heading(...)` are looked
+up while the app runs, so the compiler doesn't see them: the check reads them from the source.
+"""
+import glob, json, os, re, subprocess, sys, tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+APP, WIDGET, SHARE = (f"{ROOT}/ios/{d}/Localizable.xcstrings" for d in ("Wxnderlist", "Widget", "ShareExtension"))
+BUILD = f"{ROOT}/ios/.build/Build/Intermediates.noindex/WxnderlistiOS.build/Debug-iphonesimulator"
+HEADING = re.compile(r'(?:Heading\(|Section\(heading: |Section\()"([^"\\]+)"')
+
+
+def headings():
+    found = set()
+    for path in glob.glob(f"{ROOT}/ios/Wxnderlist/*.swift"):
+        found.update(HEADING.findall(open(path, encoding="utf-8").read()))
+    return found
+
+
+def keys_in(pattern):
+    found = set()
+    for path in glob.glob(pattern):
+        for rows in json.load(open(path))["tables"].values():
+            found.update(r["key"] for r in rows)
+    return found
+
+
+def german(path):
+    done = set()
+    for key, entry in json.load(open(path))["strings"].items():
+        de = entry.get("localizations", {}).get("de", {})
+        if de.get("stringUnit", {}).get("value") or de.get("variations"):
+            done.add(key)
+    return done
+
+
+def core_keys():
+    out = tempfile.mkdtemp()
+    cmd = [f"{ROOT}/bin/swift", "build", "--scratch-path", f"{out}/build", "--product", "WxCore",
+           "-Xswiftc", "-emit-localized-strings", "-Xswiftc", "-emit-localized-strings-path", "-Xswiftc", f"{out}/sd"]
+    run = subprocess.run(cmd, capture_output=True, text=True, env={**os.environ, "LC_ALL": "en_US.UTF-8"})
+    if run.returncode:
+        sys.exit(run.stdout + run.stderr)
+    keys = keys_in(f"{out}/sd/*.stringsdata")
+    subprocess.run(["rm", "-rf", out])
+    return keys
+
+
+def main():
+    checks = [
+        ("app and WxCore", APP, keys_in(f"{BUILD}/Wxnderlist.build/Objects-normal/arm64/*.stringsdata") | core_keys() | headings()),
+        ("widget", WIDGET, keys_in(f"{BUILD}/WxnderlistWidget.build/Objects-normal/arm64/*.stringsdata")),
+        ("share sheet", SHARE, keys_in(f"{BUILD}/WxnderlistShare.build/Objects-normal/arm64/*.stringsdata")),
+    ]
+    bad = 0
+    for name, catalog, keys in checks:
+        if not keys:
+            sys.exit(f"No texts found for the {name}: run make ios first.")
+        missing = sorted(k for k in keys if re.search(r"[A-Za-zÄÖÜäöü]{2}", re.sub(r"%[0-9$]*(@|lld|d)", "", k)) and not k.startswith(("http", "main")) and k not in german(catalog))
+        for k in missing:
+            print(f"{name}: no German for {k!r}")
+        bad += len(missing)
+    print("Every text has a German entry." if not bad else f"{bad} without German.")
+    return 1 if bad else 0
+
+
+sys.exit(main())

@@ -1,6 +1,16 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    " (uploading)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " (wird hochgeladen)"
+          }
+        }
+      }
+    },
     " What they added stays in its lists.": {
       "localizations": {
         "de": {
@@ -1973,6 +1983,16 @@
         }
       }
     },
+    "Connected %@ UTC": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbunden %@ UTC"
+          }
+        }
+      }
+    },
     "Connecting…": {
       "localizations": {
         "de": {
@@ -2053,6 +2073,16 @@
         }
       }
     },
+    "Copy Report": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bericht kopieren"
+          }
+        }
+      }
+    },
     "Copy Text": {
       "localizations": {
         "de": {
@@ -2069,6 +2099,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Als Text kopieren"
+          }
+        }
+      }
+    },
+    "Copy the report and send it to whoever runs your server.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopiere den Bericht und sende ihn an die Betreiber deines Servers."
           }
         }
       }
@@ -2249,6 +2289,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Export konnte nicht gesichert werden: %@"
+          }
+        }
+      }
+    },
+    "Couldn't send it": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Senden nicht möglich"
           }
         }
       }
@@ -2833,6 +2883,16 @@
         }
       }
     },
+    "Email notifications": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "E-Mail-Mitteilungen"
+          }
+        }
+      }
+    },
     "Emails": {
       "localizations": {
         "de": {
@@ -3339,6 +3399,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Verlauf…"
+          }
+        }
+      }
+    },
+    "If it has no https, type http:// in front of the address.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hat er kein https, gib http:// vor der Adresse ein."
           }
         }
       }
@@ -4001,6 +4071,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ich"
+          }
+        }
+      }
+    },
+    "Members": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mitglieder"
           }
         }
       }
@@ -4705,6 +4785,16 @@
         }
       }
     },
+    "Notifications": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mitteilungen"
+          }
+        }
+      }
+    },
     "Notifications are off for Wxnderlist, so this reminder won't alert you.": {
       "localizations": {
         "de": {
@@ -4861,6 +4951,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nur wer die Liste besitzt, kann sie in einen geteilten Ordner oder daraus verschieben."
+          }
+        }
+      }
+    },
+    "Only to-dos can be completed": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur Aufgaben lassen sich erledigen"
           }
         }
       }
@@ -6065,12 +6165,62 @@
         }
       }
     },
+    "Send Diagnostic Report": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagnosebericht senden"
+          }
+        }
+      }
+    },
+    "Send Diagnostic Report…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagnosebericht senden…"
+          }
+        }
+      }
+    },
     "Send an email to make a to-do.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Sende eine E-Mail, um eine Aufgabe zu erstellen."
+          }
+        }
+      }
+    },
+    "Sent": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gesendet"
+          }
+        }
+      }
+    },
+    "Sent. If you write about it, mention %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gesendet. Wenn du dazu schreibst, nenne %@."
+          }
+        }
+      }
+    },
+    "Sent. If you write to %@, mention %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gesendet. Wenn du an %1$@ schreibst, nenne %2$@."
           }
         }
       }
@@ -7107,6 +7257,16 @@
         }
       }
     },
+    "The connection failed.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Verbindung ist fehlgeschlagen."
+          }
+        }
+      }
+    },
     "The current link stops working and a new one takes its place. People who already joined stay.": {
       "localizations": {
         "de": {
@@ -7167,12 +7327,42 @@
         }
       }
     },
+    "The server didn't save %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server hat %@ nicht gesichert"
+          }
+        }
+      }
+    },
+    "The server didn't save a change": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server hat eine Änderung nicht gesichert"
+          }
+        }
+      }
+    },
     "The server didn't send the block back.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Der Server hat die Blockierung nicht zurückgesendet."
+          }
+        }
+      }
+    },
+    "The server doesn't know %@, so it wasn't saved. The server may need updating.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server kennt %@ nicht, deshalb wurde es nicht gesichert. Der Server muss vielleicht aktualisiert werden."
           }
         }
       }
@@ -7287,6 +7477,26 @@
         }
       }
     },
+    "They lose access to every list in the folder. What they added stays.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie verlieren den Zugriff auf jede Liste im Ordner. Was sie hinzugefügt haben, bleibt."
+          }
+        }
+      }
+    },
+    "They lose access to the list. What they added stays.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie verlieren den Zugriff auf die Liste. Was sie hinzugefügt haben, bleibt."
+          }
+        }
+      }
+    },
     "Things (JSON)": {
       "localizations": {
         "de": {
@@ -7333,6 +7543,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dieses Gerät vergisst deine Listen hier; alles, was noch nicht synchronisiert ist, geht verloren."
+          }
+        }
+      }
+    },
+    "This helps us find problems. It has no titles, notes or other people's names. It's sent with your name and email so we can write back.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das hilft uns, Probleme zu finden. Er enthält keine Titel, Notizen oder Namen anderer Personen. Er wird mit deinem Namen und deiner E-Mail-Adresse gesendet, damit wir antworten können."
           }
         }
       }
@@ -8287,6 +8507,16 @@
         }
       }
     },
+    "You can copy the report and email it to %@ instead.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du kannst den Bericht stattdessen kopieren und per E-Mail an %@ senden."
+          }
+        }
+      }
+    },
     "You can only come back if someone invites you again.": {
       "localizations": {
         "de": {
@@ -8333,6 +8563,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Darauf hast du keinen Zugriff."
+          }
+        }
+      }
+    },
+    "You have too many lists": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du hast zu viele Listen"
           }
         }
       }
@@ -8857,6 +9097,16 @@
         }
       }
     },
+    "the appearance “%@”": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "das Erscheinungsbild «%@»"
+          }
+        }
+      }
+    },
     "the circle goes from 50 m to 5 km": {
       "localizations": {
         "de": {
@@ -8877,12 +9127,32 @@
         }
       }
     },
+    "the font “%@”": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "die Schrift «%@»"
+          }
+        }
+      }
+    },
     "the list or folder's name": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "den Namen der Liste oder des Ordners"
+          }
+        }
+      }
+    },
+    "the theme “%@”": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "das Design «%@»"
           }
         }
       }

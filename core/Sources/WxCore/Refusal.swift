@@ -32,13 +32,19 @@ public struct Refusal: Sendable, Equatable {
     public var message: String {
         let key = ["theme", "appearance", "font"].first { settings[$0] != nil } ?? settings.keys.sorted().first
         if let key, let value = settings[key] {
-            let what = "the \(key.replacingOccurrences(of: "_", with: " ")) “\(Self.shown(key, value))”"
-            if reason?.hasPrefix("is not allowed") == true {
-                return "The server doesn't know \(what), so it wasn't saved. The server may need updating."
+            let shown = Self.shown(key, value)
+            let what = switch key {
+            case "theme": String(localized: "the theme “\(shown)”")
+            case "appearance": String(localized: "the appearance “\(shown)”")
+            case "font": String(localized: "the font “\(shown)”")
+            default: "the \(key.replacingOccurrences(of: "_", with: " ")) “\(shown)”"
             }
-            return "The server didn't save \(what)" + (reason.map { ": \($0)." } ?? ".")
+            if reason?.hasPrefix("is not allowed") == true {
+                return String(localized: "The server doesn't know \(what), so it wasn't saved. The server may need updating.")
+            }
+            return String(localized: "The server didn't save \(what)") + (reason.map { ": \($0)." } ?? ".")
         }
-        return "The server didn't save a change" + (reason.map { ": \($0)." } ?? ".")
+        return String(localized: "The server didn't save a change") + (reason.map { ": \($0)." } ?? ".")
     }
 
     static func shown(_ key: String, _ value: String) -> String {

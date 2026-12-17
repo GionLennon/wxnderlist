@@ -34,7 +34,7 @@ public struct HistoryEntry: Sendable, Identifiable, Equatable {
         entity = e["entity"]?.stringValue ?? ""
         entityID = e["entity_id"]?.stringValue ?? ""
         action = e["action"]?.stringValue ?? ""
-        actor = e["actor"]?.stringValue ?? "Someone"
+        actor = e["actor"]?.stringValue ?? String(localized: "Someone")
         text = e["text"]?.stringValue ?? ""
         at = e["at"]?.stringValue ?? ""
         actorID = e["actor_id"]?.stringValue
