@@ -122,7 +122,7 @@ struct ThemePickerView: View {
             .foregroundStyle(swatch.fgPrimary)
         }
         // The screen wears the theme being picked, and changes with each pick.
-        .tint(swatch.buttons)
+        .tint(swatch.control)
         .background(swatch.bgBase.ignoresSafeArea())
         .toolbarBackground(swatch.bgBase, for: .navigationBar)
         .preferredColorScheme(swatch.colorScheme)
@@ -152,6 +152,9 @@ struct Swatch {
     }
 
     var dark: Bool { colors.dark }
+    /// Symbols, bar buttons and menu tint: the theme's `buttons` when it sets one, else the primary text colour
+    /// (the bright of the home screen's search field), not `buttons`' neutral fallback `fg.secondary`, which reads grey.
+    var control: Color { colors.accentButtons ? Color(css: colors.buttons) : Color(css: colors.fgPrimary) }
     /// What to ask iOS for: nothing when following the device (so `colorScheme` stays the device's).
     var colorScheme: ColorScheme? { appearance.mode == .system ? nil : (dark ? .dark : .light) }
     subscript(dynamicMember key: KeyPath<ColorSet.Colors, String>) -> Color { Color(css: colors[keyPath: key]) }
@@ -175,7 +178,7 @@ struct Themed: ViewModifier {
     func body(content: Content) -> some View {
         content
             .preferredColorScheme(swatch.colorScheme)
-            .tint(swatch.buttons)
+            .tint(swatch.control)
             .fontDesign(swatch.appearance.font.design)
     }
 }

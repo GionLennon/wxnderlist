@@ -207,7 +207,8 @@ struct AddTextField: UIViewRepresentable {
         view.textColor = UIColor(swatch.fgPrimary)
         view.tintColor = UIColor(swatch.link)
         view.placeholderLabel.text = placeholder
-        view.placeholderLabel.textColor = UIColor(swatch.fgSecondary)
+        // As bright as the home screen's search field's prompt: the primary text colour at 55%.
+        view.placeholderLabel.textColor = UIColor(swatch.fgPrimary).withAlphaComponent(0.55)
         if view.text != text { view.text = text }
         view.placeholderLabel.isHidden = !text.isEmpty
         view.accessibilityLabel = text.isEmpty ? placeholder : nil

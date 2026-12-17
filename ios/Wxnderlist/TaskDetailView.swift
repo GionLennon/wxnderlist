@@ -478,7 +478,7 @@ struct TaskDetailView: View {
                     .transition(.scale(scale: 0.01, anchor: .center).combined(with: .opacity))
             }
             HStack(alignment: .bottom, spacing: 8) {
-                TextField(text: $comment, prompt: Text("Add a comment…").foregroundStyle(swatch.fgSecondary), axis: .vertical) { Text("Comment") }
+                TextField(text: $comment, prompt: Text("Add a comment…").foregroundStyle(swatch.fgPrimary.opacity(0.55)), axis: .vertical) { Text("Comment") }
                     .font(DetailFont.font(D.fieldText))
                     .foregroundStyle(swatch.fgPrimary)
                     .focused($writingComment)
@@ -601,7 +601,7 @@ struct TaskDetailView: View {
             }
         } label: {
             Image(systemName: "plus").font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(swatch.buttons)
+                .foregroundStyle(swatch.control)
                 .frame(width: D.navPlus, height: D.navPlus)
                 .background(Circle().fill(swatch.bgBase))
                 .touchArea(width: D.navPlus, height: D.navPlus)
@@ -782,7 +782,7 @@ struct RelatedSection: View {
     func unlinkButton(_ entry: RelatedItem, swatch: Swatch) -> some View {
         Button { unlink(entry) } label: {
             Image(systemName: "link").font(.system(size: 13, weight: .medium))
-                .foregroundStyle(swatch.buttons)
+                .foregroundStyle(swatch.control)
                 .frame(width: D.unlinkButton, height: D.unlinkButton)
                 .contentShape(Circle())
                 .touchArea(width: D.unlinkButton, height: D.unlinkButton)

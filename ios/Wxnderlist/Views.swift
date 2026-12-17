@@ -524,12 +524,12 @@ struct HomeView: View {
                     let unread = (try? session.store.unreadActivityCount()) ?? 0
                     Button { session.showActivity = true } label: {
                         Image(systemName: unread > 0 ? "bell.badge.fill" : "bell")
-                            .foregroundStyle(unread > 0 ? session.swatch.solidBase : session.swatch.buttons)
+                            .foregroundStyle(unread > 0 ? session.swatch.solidBase : session.swatch.control)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(unread > 0 ? "Activity, \(unread) new" : "Activity")
                 }
-                ToolbarItem { FolderActions().foregroundStyle(session.swatch.buttons).buttonStyle(.plain) }
+                ToolbarItem { FolderActions().foregroundStyle(session.swatch.control).buttonStyle(.plain) }
             }
             .refreshable { await session.syncNow() }
             // Settings and every page pushed in it (an agent's page too) share what Settings ▸ Agents showed once.
@@ -1017,7 +1017,7 @@ struct FolderRow: View {
                 if shared { SharedMark(share: share) }
                 if open, let add {
                     Button(action: add) {
-                        Image(systemName: "plus").font(.body.weight(.medium)).foregroundStyle(swatch.fgSecondary)
+                        Image(systemName: "plus").font(.body.weight(.medium)).foregroundStyle(swatch.control)
                             .frame(width: 32, height: 32).contentShape(Rectangle())
                     }
                     .buttonStyle(.borderless)
@@ -1259,7 +1259,7 @@ struct TasksView: View {
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 16))
                     .listRowSeparator(.hidden)
-                    .foregroundStyle(swatch.buttons)
+                    .foregroundStyle(swatch.control)
             }
             if showCompleted || selection == .smart(.completed) {
                 ForEach(done, id: \.id) { TaskRow(content: session.rowContent($0, showList: !isList)) }
@@ -1345,10 +1345,10 @@ struct TasksView: View {
                 // Listening: no + (the field is the words being heard).
                 if dictation.listening {
                 } else if mixedList != nil {
-                    Menu { addMenuItems } label: { Image(systemName: "plus").foregroundStyle(swatch.fgSecondary) }
+                    Menu { addMenuItems } label: { Image(systemName: "plus").foregroundStyle(swatch.control) }
                         .accessibilityLabel("Add a photo, scan or file")
                 } else {
-                    Image(systemName: "plus").foregroundStyle(swatch.fgSecondary)
+                    Image(systemName: "plus").foregroundStyle(swatch.control)
                 }
                 // Grows to a few lines, so Return types a line break instead of closing the keyboard
                 // (a one-line field closes it, and opening it again is slow when adding several).
@@ -2471,7 +2471,7 @@ struct KindTileView: View {
                 }
             }
         }
-        .foregroundStyle(swatch.buttons)
+        .foregroundStyle(swatch.control)
         .frame(width: side, height: side)
         .accessibilityLabel(task.kind == .file ? "\(fileType ?? "File") file" : task.kind.rawValue)
         .task(id: file?.id) {

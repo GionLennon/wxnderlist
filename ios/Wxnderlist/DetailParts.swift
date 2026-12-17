@@ -191,7 +191,7 @@ struct DetailControl: View {
     var body: some View {
         Image(systemName: symbol)
             .font(.system(size: 19, weight: .semibold))
-            .foregroundStyle(swatch.buttons)
+            .foregroundStyle(swatch.control)
             .frame(width: D.navControl, height: D.navControl)
             .contentShape(Circle())
             .navGlass(Circle(), swatch: swatch)
@@ -290,7 +290,7 @@ struct LatestCommentBubble: View {
                     Spacer(minLength: 0)
                     Text("\(count)")
                         .font(DetailFont.font(D.bubbleText, .bold)).monospacedDigit()
-                        .foregroundStyle(swatch.buttons)
+                        .foregroundStyle(swatch.control)
                         .padding(.horizontal, 12)
                         .frame(minWidth: D.bubbleBadge, minHeight: D.bubbleBadge)
                         .background(Capsule().fill(swatch.bgBase))
