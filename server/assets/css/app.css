@@ -660,9 +660,11 @@ html[data-platform=mac] .wx-mod-other, html:not([data-platform=mac]) .wx-mod-mac
 .wx-app .wx-add-dates .hero-calendar, .wx-app .wx-add-dates .hero-x-mark, .wx-app .wx-add-dates .hero-star, .wx-app .wx-add-dates .hero-plus,
 .wx-app .wx-add-dates .hero-star-solid, .wx-app .wx-add-dates .hero-user-circle { width: 15px; height: 15px; }
 .wx-app .wx-add-dates .wx-add-on { background: var(--btn-on); color: var(--on-btn-on); }
+/* The date read from the words is taken on Enter, so it looks like the chosen one (same fill, calendar). */
+.wx-app .wx-add-dates > .wx-add-suggestion.wx-add-taken { background: var(--buttons); color: var(--on-buttons); }
 /* Offered, not chosen (it won't happen unless clicked): a dashed outline, dimmer, with a +;
    chosen ones are filled. */
-.wx-app .wx-add-dates > .wx-add-suggestion:not(.wx-add-on) { background: none; border: 1px dashed var(--fg-tertiary); color: var(--fg-secondary); }
+.wx-app .wx-add-dates > .wx-add-suggestion:not(.wx-add-on):not(.wx-add-taken) { background: none; border: 1px dashed var(--fg-tertiary); color: var(--fg-secondary); }
 .wx-app .wx-add-more { position: relative; }
 .wx-app .wx-add-more > summary { list-style: none; padding: 0 8px; }
 .wx-app .wx-add-more > summary::-webkit-details-marker { display: none; }
