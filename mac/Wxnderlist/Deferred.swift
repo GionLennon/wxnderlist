@@ -26,4 +26,6 @@ import Foundation
 
 extension Notification.Name {
     static let deferredDidFinish = Notification.Name("WxDeferredDidFinish")
+    /// Save what's typed now (AppModel.finishEditing).
+    static let finishEditing = Notification.Name("WxFinishEditing")
 }

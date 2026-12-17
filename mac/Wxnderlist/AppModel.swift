@@ -365,9 +365,22 @@ final class AppModel {
 
     /// Runs an edit on the engine, then nudges a sync. Errors are shown on the
     /// main window. `then` runs afterwards on the main actor, worked or not.
+    /// What's being typed is written now (every field ends editing; open pages save), and
+    /// then this waits for what the app has put off for a moment: page saves, a tick in its
+    /// short pause, edits being written (Deferred). At most 3 seconds. Quitting and opening a
+    /// sign-in link use it before the last sync, so nothing typed or ticked just before is lost.
+    func finishEditing() async {
+        for window in NSApp.windows { window.makeFirstResponder(nil) }
+        NotificationCenter.default.post(name: .finishEditing, object: nil)
+        for _ in 0..<60 where Deferred.count > 0 { try? await Task.sleep(for: .milliseconds(50)) }
+    }
+
     func perform(_ edit: @escaping @Sendable (SyncEngine) async throws -> Void, then: (() -> Void)? = nil) {
         let engine = engine, coordinator = coordinator
+        // Counted until it's written: quitting waits for it (finishEditing).
+        Deferred.begin()
         Task {
+            defer { Deferred.end() }
             do {
                 try await edit(engine)
                 await coordinator.nudge()
@@ -432,13 +445,13 @@ final class AppModel {
         feedback(ids.map(ActionMotion.Action.check))
         var tokens: [String: Int] = [:]
         for id in ids { tokens[id] = pendingCompletions.begin(id) }
-        DispatchQueue.main.asyncAfter(deadline: .now() + pause) { [weak self] in
+        Deferred.after(pause, DispatchWorkItem { [weak self] in
             guard let self else { return }
             let current = ids.filter { id in tokens[id].map { self.pendingCompletions.isCurrent(id, token: $0) } ?? false }
             guard !current.isEmpty else { return }
             perform({ engine in for id in current { try await engine.completeTask(id, true) } },
                     then: { [weak self] in current.forEach { self?.pendingCompletions.end($0) } })
-        }
+        })
     }
 
     /// Reopens these to-dos now (and drops any tick not yet written).

@@ -87,6 +87,8 @@ final class PageEditor: NSView, NSTextViewDelegate, NSTextStorageDelegate {
         leftovers = Self.makeTextView(leftoverStorage)
         endView = Self.makeTextView(endStorage)
         super.init(frame: .zero)
+        // Quitting: what's typed is saved now, not after the pause (AppModel.finishEditing).
+        NotificationCenter.default.addObserver(self, selector: #selector(finishEditing), name: .finishEditing, object: nil)
 
         for view in [textView, endView] {
             view.editor = self
@@ -1736,6 +1738,8 @@ final class PageEditor: NSView, NSTextViewDelegate, NSTextStorageDelegate {
     }
 
     // MARK: - Saving
+
+    @objc private func finishEditing() { if saveTask != nil { saveNow() } }
 
     func scheduleSave() {
         saveTask?.cancel()

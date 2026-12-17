@@ -310,8 +310,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let model else { return .terminateNow }
-        // One last sync so edits made just before quitting go out.
+        // What was typed or ticked just before is written, then one last sync sends it.
         Task {
+            await model.finishEditing()
             await model.coordinator.syncNow()
             await model.stop()
             NSApp.reply(toApplicationShouldTerminate: true)

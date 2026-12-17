@@ -449,6 +449,25 @@ enum Snapshot {
                         editor.selectAll(nil)
                         for ch in arg { editor.insertText(String(ch), replacementRange: editor.selectedRange()) }
                     }
+                case "quitWhileTyping":
+                    // Someone types a few words into the to-do's title and its page, ticks it,
+                    // and presses ⌘Q at once: no step settles in between (the app's own quit does).
+                    if let report = env["WX_SNAPSHOT_REPORT"] { writeReport(controller, to: report) }
+                    controller.window?.makeFirstResponder(controller.detail.titleField)
+                    if let editor = controller.window?.firstResponder as? NSTextView {
+                        editor.setSelectedRange(NSRange(location: (editor.string as NSString).length, length: 0))
+                        editor.insertText(" " + arg, replacementRange: editor.selectedRange())
+                    }
+                    if let page = controller.detail.pageEditor {
+                        let view = page.isEndShown ? page.endView : page.textView
+                        controller.window?.makeFirstResponder(view)
+                        view.insertText(arg, replacementRange: view.selectedRange())
+                    }
+                    controller.tasks.toggleCompleted(nil)
+                    // From the run loop, as ⌘Q is: inside a main-queue job its wait would stall the queue.
+                    RunLoop.main.perform { NSApp.terminate(nil) }
+                    // The app quits once what was typed and ticked is written and sent.
+                    try? await Task.sleep(for: .seconds(30))
                 case "completeSelected":
                     // ⌘↩ on the rows: completes the selected to-dos (TaskTableView's keyDown sends this).
                     controller.tasks.toggleCompleted(nil)

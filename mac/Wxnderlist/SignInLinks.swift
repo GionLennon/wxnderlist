@@ -16,13 +16,11 @@ extension AppDelegate {
             do {
                 let email = try await EmailAuth.email(of: link)
                 guard ask(SignInLinkQuestion(link, email: email, current: signInLinkAccount)) else { return }
-                // What's being typed is saved, as when leaving the field.
-                for window in NSApp.windows { window.makeFirstResponder(nil) }
                 let old = model
                 let guest = signInLinkAccount?.isGuest == true
                 let signedIn = try await EmailAuth.signIn(with: link, device: Host.current().localizedName ?? "Mac", leaving: old?.account.server) {
                     guard let old, !guest else { return true }
-                    for _ in 0..<40 where Deferred.count > 0 { try? await Task.sleep(for: .milliseconds(50)) }
+                    await old.finishEditing()
                     return await old.coordinator.sendEverything()
                 }
                 await finish(link, email: email, signedIn)
