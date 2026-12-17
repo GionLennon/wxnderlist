@@ -33,8 +33,6 @@ struct ImportSection: View {
                 Button(source.multiple ? "Choose Files…" : "Choose File…") { choosing = true }
             }
             if let result { Text(result) }
-        } header: {
-            Heading("Import")
         } footer: {
             Text(ImportSource.explanation)
         }
@@ -65,23 +63,20 @@ struct ImportSection: View {
     }
 }
 
-// MARK: - Settings ▸ Download a Backup
+// MARK: - Settings ▸ Account ▸ Download Backup
 
 /// Everything you can see, files included, as a .wxbackup file (the Mac's and
-/// the web's Download a Backup). Restore it on any server with Import.
-struct BackupSection: View {
+/// the web's Backup). Restore it on any server with Import.
+struct BackupRow: View {
     @Environment(Session.self) var session
     @State private var file: BackupFile?
     @State private var downloading = false
     @State private var saving = false
 
     var body: some View {
-        Section {
-            Button(downloading ? "Downloading…" : "Download a Backup…") { Task { await download() } }
-                .disabled(downloading)
-        } footer: {
-            Text("A backup has everything, files included. Restore it on any Wxnderlist server (another one, or your own) with Import ▸ Wxnderlist backup.")
-        }
+        Button { Task { await download() } } label: { Label(downloading ? "Downloading…" : "Download Backup", systemImage: "arrow.down.circle") }
+            .tint(.primary)
+            .disabled(downloading)
         .fileExporter(isPresented: $saving, item: file, contentTypes: [BackupFile.contentType], defaultFilename: file?.url.lastPathComponent) { outcome in
             if case .failure(let error) = outcome { session.showToast("Couldn't save the backup: \(Session.describe(error))") }
             done()

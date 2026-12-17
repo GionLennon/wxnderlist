@@ -852,7 +852,7 @@ defmodule WxWeb.StateOracleTest do
 
     html = Map.new(open, fn {path, view} -> {path, assert_fresh(view, conn, path)} end)
     assert html["/app/settings/account"] =~ "Annie Avery"
-    assert html["/app/settings/devices"] =~ "New iPad"
+    assert html["/app/settings/account"] =~ "New iPad"
     assert html["/app/settings/agents"] =~ "Claude"
   end
 

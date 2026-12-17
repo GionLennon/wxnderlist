@@ -538,10 +538,10 @@ enum Snapshot {
                         state.report(row)
                     }
                 case "unblock":
-                    // Settings ▸ Account ▸ Blocked people: Unblock beside this name.
+                    // Settings ▸ Account ▸ Blocked People: Unblock beside this name.
                     if let settings = SettingsWindowController.shared,
                        let row = BlockedPeople.rows(model.store).first(where: { $0.name == arg }),
-                       let button = SnapshotDialogs.buttons(in: settings.blockedStack).first(where: { $0.identifier?.rawValue == row.id }) {
+                       let button = SnapshotDialogs.buttons(in: settings.account.blockedStack).first(where: { $0.identifier?.rawValue == row.id }) {
                         button.performClick(nil)
                     }
                 case "clickBubble":
@@ -1742,7 +1742,7 @@ extension Snapshot {
             "menus": Snapshot.menus,
             // Settings ▸ Blocked people as the store has them, and as Settings draws them.
             "blocks": BlockedPeople.rows(controller.model.store).map { ["name": $0.name, "email": $0.email ?? ""] },
-            "blocked_people_drawn": SettingsWindowController.shared.map { SnapshotDialogs.textFields(in: $0.blockedStack).map(\.stringValue) } ?? [],
+            "blocked_people_drawn": SettingsWindowController.shared.map { SnapshotDialogs.textFields(in: $0.account.blockedStack).map(\.stringValue) } ?? [],
             // Links clicked in comments (recorded, not opened).
             "comment_links_clicked": CommentTextField.clicked,
             "sidebar_menu": Snapshot.sidebarMenu,

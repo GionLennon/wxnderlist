@@ -53,7 +53,7 @@ A sign-in link can be used once and expires after two days. Whoever opens it is 
 - **An agent:** `wx login -p helper --agent Helper --server <address>`. It prints a link that the person opens and allows in a browser signed in to the server.
 - **An assistant that connects by URL (MCP):** copy the URL from Settings ▸ Agents on the web. The server must be reachable from the internet over https.
 
-Codes come by email when it's set up. Otherwise the person signs in with a link first, then chooses Settings ▸ Devices & Security (Security on the iPhone) ▸ **Add a Device**. It shows a QR code and a code, which work for 15 minutes. An address can ask for five codes an hour.
+Codes come by email when it's set up. Otherwise the person signs in with a link first, then chooses Settings ▸ Account ▸ **Add a Device**. It shows a QR code and a code, which work for 15 minutes. An address can ask for five codes an hour.
 
 ## HTTPS
 

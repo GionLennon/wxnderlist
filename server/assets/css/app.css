@@ -216,7 +216,14 @@
 .wx-setting > .wx-nav-icon { width: 18px; height: 18px; color: var(--nav-icon); } .wx-section-note { margin: -8px 16px 0; }
 .wx-setting-words small { line-height: 1.35; } .wx-setting > :not(.wx-setting-words) { flex: none; }
 .wx-settings :is(.wx-setting, form:has(> .wx-setting)) + :is(.wx-setting, form:has(> .wx-setting)) { border-top: 1px solid var(--line); padding-top: 10px; }
-.wx-here { color: var(--link); } .wx-here::after { content: " ·"; color: var(--quiet); }
+.wx-account-head { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.wx-picture { position: relative; display: block; width: 76px; height: 76px; padding: 2px; cursor: pointer; border-radius: 50%; }
+.wx-picture-badge { position: absolute; right: 0; bottom: 0; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; background: white; color: #222; border: 1px solid rgba(0,0,0,.12); } .wx-picture-badge > span { width: 13px; height: 13px; }
+.wx-settings .wx-hidden-words { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.wx-settings #profile-name { width: 260px; max-width: 100%; height: 30px; padding: 0 8px; font-size: 17px; font-weight: 600; text-align: center; background: var(--field); border: 1px solid var(--field-line); border-radius: 6px; }
+.wx-device-link { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--line); padding-top: 10px; }
+.wx-settings section > details { border-top: 1px solid var(--line); padding-top: 10px; } .wx-settings section > details[open] > summary { margin-bottom: 10px; }
+.wx-account-foot { display: flex; align-items: center; justify-content: space-between; border-top: 1px solid var(--line); padding-top: 16px; } .wx-account-foot .wx-link-danger { align-self: center; }
 .wx-switch { appearance: none; position: relative; width: 44px; height: 30px; margin-right: -3px; border-radius: 8px; cursor: pointer; }
 .wx-switch::before { content: ""; position: absolute; inset: calc(50% - 11px) 3px; border-radius: 11px; background: #8b8e95; }
 .wx-switch::after { content: ""; position: absolute; top: calc(50% - 9px); left: 5px; width: 18px; height: 18px; border-radius: 50%; background: white; }
@@ -1497,7 +1504,7 @@ html[data-platform=mac] .wx-mod-other, html:not([data-platform=mac]) .wx-mod-mac
   .wx-settings .wx-row > .wx-grow { flex: 1 1 100px; }
   .wx-settings :is(.wx-row, .wx-field) input:not([type=hidden], [type=checkbox], [type=radio], [type=file]) { flex: 1 1 150px; min-width: 0; }
   .wx-setting { flex-wrap: wrap; } .wx-setting-words { flex: 1 1 130px; } .wx-setting > select { max-width: 60%; }
-  #backup .wx-setting-words { flex-basis: 220px; } #activity .wx-row { min-height: 0; flex-wrap: nowrap; align-items: baseline; } .wx-import { grid-template-columns: minmax(0, 1fr); } .wx-import button { grid-column: 1; }
+  #your-data .wx-setting-words { flex-basis: 220px; } #activity .wx-row { min-height: 0; flex-wrap: nowrap; align-items: baseline; } .wx-import { grid-template-columns: minmax(0, 1fr); } .wx-import button { grid-column: 1; }
   .wx-settings .wx-check { width: auto; min-height: 44px; }
   .wx-settings :is(input[type=checkbox], input[type=radio]):not(.wx-segmented input, .wx-agent-swatch input, .wx-switch) { width: 20px; height: 20px; }
   .wx-agent-swatch { padding: 8px; }

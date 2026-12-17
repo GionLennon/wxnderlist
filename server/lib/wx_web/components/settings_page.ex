@@ -21,9 +21,6 @@ defmodule WxWeb.SettingsPage do
        {:notifications, :settings, "/notifications", "Notifications", "hero-bell"},
        {:agents, :agents, "/agents", "Agents", "hero-link"},
        {:account, :settings, "/account", "Account", "hero-user-circle"},
-       {:devices, :settings, "/devices", "Devices & Security", "hero-computer-desktop"},
-       {:import, :settings, "/import", "Import & Backup", "hero-arrow-down-tray"},
-       {:blocked, :settings, "/blocked", "Blocked People", "hero-no-symbol"},
        {:tip_jar, :settings, "/tip-jar", "Tip Jar", "hero-heart"}
      ]},
     {"Admin",
@@ -36,7 +33,7 @@ defmodule WxWeb.SettingsPage do
   @sections for {_, sections} <- @groups, {key, view, path, name, _} <- sections, do: {key, view, "/app/settings" <> path, name}
 
   # Where sections that were here before went (old links, bookmarks).
-  @moved %{"/smart-lists" => :lists, "/calendar" => :notifications}
+  @moved %{"/smart-lists" => :lists, "/calendar" => :notifications, "/devices" => :account, "/import" => :account, "/blocked" => :account}
 
   @doc "Addresses of sections that are part of another one now, as `{address, section}`."
   def moved, do: for({path, section} <- @moved, do: {"/app/settings" <> path, section})

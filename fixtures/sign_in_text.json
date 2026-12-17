@@ -14,7 +14,7 @@
     "not_a_server": "That isn't a server's address. Type one like wx.example.com.",
     "nothing_answered": "Nothing answered at %@. Check the address, and that the server is on.",
     "without_https": "If it has no https, type http:// in front of the address.",
-    "no_email": "This server doesn't send email. The easiest way in is to open a sign-in link here: from whoever runs the server, or from a device you're signed in on (Settings ▸ Devices & Security ▸ Add a Device).",
+    "no_email": "This server doesn't send email. The easiest way in is to open a sign-in link here: from whoever runs the server, or from a device you're signed in on (Settings ▸ Account ▸ Add a Device).",
     "or_code": "Or type your email and the code from that device."
   }
 }

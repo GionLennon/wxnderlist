@@ -2,66 +2,56 @@ import AuthenticationServices
 import SwiftUI
 import WxCore
 
-/// Settings ▸ Emails: every email on the account (each signs in, and invitations
-/// to any of them find you), remove any but the last, and two rows that push
-/// their own screens: Add Another Email (by an emailed link) and Sign in with
-/// Apple (link an Apple ID). Wx.UserEmails on the server. Asked for when Settings
-/// opens; what it shows lives in Session, so the pushed screens and this section
-/// draw the same thing.
+/// Settings ▸ Account ▸ Emails: every email on the account (each signs in, and invitations
+/// to any of them find you), Add Email (by an emailed link), and your Apple ID where the
+/// server has Sign in with Apple. Wx.UserEmails on the server. Asked for when the page
+/// opens; what it shows lives in Session, so the sheet and this section draw the same thing.
 struct AccountEmailsSection: View {
     @Environment(Session.self) var session
     @State private var removing: String?
+    @State private var adding = false
 
     var body: some View {
         let emails = session.accountEmails
         Section {
             ForEach(emails?.emails ?? [AccountEmails.Email(email: session.email, main: true)]) { email in
                 HStack {
-                    Text(email.email)
-                    if email.main, (emails?.emails.count ?? 1) > 1 {
-                        Text("main").foregroundStyle(.secondary).font(.footnote)
-                    }
+                    Text(email.email).lineLimit(1).truncationMode(.middle)
                     Spacer()
-                    if emails?.canRemove == true {
-                        Button("Remove", role: .destructive) { removing = email.email }.buttonStyle(.borderless)
-                    }
+                    if email.main { Text("Primary").foregroundStyle(.secondary).fixedSize() }
+                }
+                    .swipeActions { if emails?.canRemove == true { Button("Remove", role: .destructive) { removing = email.email } } }
+                    .contextMenu { if emails?.canRemove == true { Button("Remove…", systemImage: "trash", role: .destructive) { removing = email.email } } }
+            }
+            if emails?.canAdd == true { Button("Add Email") { adding = true } }
+            if let message = session.emailsMessage { Text(message).font(.footnote).foregroundStyle(.secondary) }
+            if session.offersApple {
+                if emails?.apple == true {
+                    LabeledContent("Apple ID", value: String(localized: "Linked"))
+                } else {
+                    NavigationLink { LinkAppleView() } label: { LabeledContent("Apple ID", value: String(localized: "Link")) }
                 }
             }
-            if emails?.canAdd == true {
-                NavigationLink("Add Another Email") { AddEmailView() }
-            }
-            if let message = session.emailsMessage { Text(message).font(.footnote).foregroundStyle(.secondary) }
         } header: {
-            Heading("Emails")
+            Text("Emails")
         } footer: {
-            Text("Each one signs you in, and invitations sent to any of them find you. Emails from Wxnderlist go to the first.")
+            Text("Each one signs you in. Emails from Wxnderlist go to the primary one.")
         }
-        .task {
-            await session.reloadAccountEmails()
-            await session.reloadSignInOptions()
-        }
+        .task(id: session.version) { await session.reloadAccountEmails() }
+        .task { await session.reloadSignInOptions() }
         .alert("Remove \(removing ?? "")?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })) {
             Button("Remove", role: .destructive) { if let email = removing { Task { await session.removeAccountEmail(email) } } }
             Button("Cancel", role: .cancel) {}
         } message: { Text("It won't sign you in any more, and invitations sent to it won't find you.") }
-        if session.offersApple {
-            Section {
-                if emails?.apple == true {
-                    Label("Apple ID linked", systemImage: "checkmark.circle")
-                } else {
-                    NavigationLink { LinkAppleView() } label: { Label("Sign in with Apple", systemImage: "apple.logo") }
-                }
-            } footer: {
-                Text("Link your Apple ID and Sign in with Apple finds this account, even with Hide My Email.")
-            }
-        }
+        .sheet(isPresented: $adding) { NavigationStack { AddEmailView() } }
     }
 }
 
-/// Settings ▸ Add Another Email: the email, "Email Me a Link", and what the
+/// Add Email: the email, "Email Me a Link", and what the
 /// server said (a development server shows the link itself).
 struct AddEmailView: View {
     @Environment(Session.self) var session
+    @Environment(\.dismiss) var dismiss
 
     var body: some View {
         @Bindable var session = session
@@ -86,8 +76,9 @@ struct AddEmailView: View {
                 }
             }
         }
-        .navigationTitle("Add Another Email")
+        .navigationTitle("Add Email")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar { ToolbarItem { Button("Done") { dismiss() } } }
         // A fresh screen: nothing said yet (what's typed stays).
         .onAppear { session.newEmailMessage = nil; session.newEmailDevLink = nil }
     }
@@ -137,7 +128,7 @@ struct LinkAppleView: View {
                 if let message = session.emailsMessage { Text(message) }
             }
         }
-        .navigationTitle("Sign in with Apple")
+        .navigationTitle("Apple ID")
         .navigationBarTitleDisplayMode(.inline)
     }
 }
@@ -152,7 +143,7 @@ extension Session {
         if let fresh = try? await engine.accountEmails() { accountEmails = fresh }
     }
 
-    /// Add Another Email's button: the server emails a link to the address.
+    /// Add Email's button: the server emails a link to the address.
     func addAccountEmail() async {
         let email = newEmail.trimmingCharacters(in: .whitespaces)
         guard !email.isEmpty else { return }

@@ -822,14 +822,8 @@ final class SettingsWindowController: NSWindowController {
     static var shared: SettingsWindowController?
     let model: AppModel
     var controls: [String: NSControl] = [:]
-    /// Account ▸ Emails: one row per email (Remove), then Add Email…; filled when the server answers.
-    let emailsStack = NSStackView()
-    /// Settings ▸ Account ▸ Blocked people: each with Unblock (WxCore BlockedPeople).
-    let blockedStack = NSStackView()
-    var drawnBlocks: [BlockedPeople.Row]?
-    private var appleLinkRows: [NSView] = []
-    let appleLinkButton = NSButton(title: String(localized: "Link Apple ID…"), target: nil, action: nil)
-    var appleLinker: AppleLinker?
+    /// Account: its parts, and what the server last said about the account (AccountPane).
+    let account = AccountParts()
     /// Lists: each smart list's icon, in the sidebar's colour.
     var smartIcons: [NSImageView] = []
     lazy var themeGrid = ThemeGrid(model: model)
@@ -867,28 +861,6 @@ final class SettingsWindowController: NSWindowController {
         window.title = String(localized: "Settings")
         super.init(window: window)
 
-        func pane(_ title: String, _ symbol: String, sidebar: NSView? = nil, _ build: (inout [[NSView]]) -> Void) {
-            var rows: [[NSView]] = []
-            build(&rows)
-            let grid = NSGridView(views: rows)
-            grid.column(at: 0).xPlacement = .trailing
-            // A label sits on its control's line ("Week starts on:" level with "Monday"), not
-            // at the top of a taller pop-up or button.
-            grid.rowAlignment = .firstBaseline
-            grid.rowSpacing = 10
-            grid.columnSpacing = 10
-            // A sidebar (Agents) goes on the left, as tall as the settings beside it.
-            let container = NSStackView(views: [sidebar, grid].compactMap { $0 })
-            container.alignment = .top
-            container.spacing = 20
-            if let sidebar {
-                let tall = sidebar.heightAnchor.constraint(equalTo: grid.heightAnchor)
-                tall.priority = .defaultHigh
-                tall.isActive = true
-            }
-            container.edgeInsets = NSEdgeInsets(top: 24, left: 30, bottom: 24, right: 30)
-            add(container, title, symbol)
-        }
         func add(_ view: NSView, _ title: String, _ symbol: String) {
             let controller = NSViewController()
             controller.view = view
@@ -900,15 +872,6 @@ final class SettingsWindowController: NSWindowController {
             item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)
             tabs.addTabViewItem(item)
         }
-        func note(_ rows: inout [[NSView]], _ text: String) {
-            let label = NSTextField(wrappingLabelWithString: text)
-            label.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
-            label.textColor = .secondaryLabelColor
-            label.preferredMaxLayoutWidth = 320
-            label.widthAnchor.constraint(equalToConstant: 320).isActive = true
-            rows.append([NSGridCell.emptyContentView, label])
-        }
-
         add(generalPane(), String(localized: "General"), "slider.horizontal.3")
         add(listsPane(), String(localized: "Lists"), "checklist")
         add(appearancePane(), String(localized: "Appearance"), "swatchpalette")
@@ -921,57 +884,7 @@ final class SettingsWindowController: NSWindowController {
             item.image = NSImage(systemSymbolName: "link", accessibilityDescription: item.label)
             tabs.addTabViewItem(item)
         }
-        pane(String(localized: "Account"), "person.crop.circle") { rows in
-            let name = NSTextField(string: "")
-            name.identifier = .init("name")
-            name.target = self
-            name.action = #selector(renamed(_:))
-            name.widthAnchor.constraint(equalToConstant: 240).isActive = true
-            controls["name"] = name
-            rows.append([NSTextField(labelWithString: String(localized: "Name:")), name])
-            let me = (try? model.store.me()) ?? nil
-            if me?.isGuest == true {
-                rows.append([NSTextField(labelWithString: String(localized: "Email:")),
-                             NSButton(title: String(localized: "Add Your Email to Keep Your Lists…"), target: self, action: #selector(addEmail))])
-            } else {
-                // Every email of the account (Wx.UserEmails): until the server answers, the one we know.
-                emailsStack.orientation = .vertical
-                emailsStack.alignment = .leading
-                emailsStack.spacing = 4
-                emailsStack.setViews([NSTextField(labelWithString: me?.email ?? model.account.email)], in: .top)
-                rows.append([NSTextField(labelWithString: String(localized: "Emails:")), emailsStack])
-                note(&rows, String(localized: "Each one signs you in, and invitations sent to any of them find you. Emails from Wxnderlist go to the first."))
-                if SignInWindowController.canSignInWithApple {
-                    let before = rows.count
-                    appleLinkButton.target = self
-                    appleLinkButton.action = #selector(linkAppleID)
-                    rows.append([NSTextField(labelWithString: String(localized: "Apple ID:")), appleLinkButton])
-                    note(&rows, String(localized: "Then Sign in with Apple finds this account, even with Hide My Email."))
-                    // Only where the server has it (drawAppleLink).
-                    appleLinkRows = rows[before...].compactMap(\.last)
-                }
-                reloadEmails()
-            }
-            rows.append([NSTextField(labelWithString: String(localized: "Server:")), NSStackView(views: [NSTextField(labelWithString: model.account.server), NSButton(title: String(localized: "Sign In to Another Server…"), target: self, action: #selector(switchServer))])])
-            rows.append([NSTextField(labelWithString: String(localized: "Picture:")), NSButton(title: String(localized: "Change Picture…"), target: self, action: #selector(changePicture))])
-            rows.append([NSTextField(labelWithString: String(localized: "Security:")), NSButton(title: String(localized: "Devices & Security…"), target: self, action: #selector(showSecurity))])
-            blockedStack.orientation = .vertical
-            blockedStack.alignment = .leading
-            blockedStack.spacing = 4
-            blockedStack.setAccessibilityIdentifier("blocked-people")
-            drawBlocked()
-            rows.append([NSTextField(labelWithString: String(localized: "\(BlockedPeople.title):")), blockedStack])
-            note(&rows, BlockedPeople.explanation)
-            // Your data, as on the iPhone and the web: a backup (files included; restore it on any
-            // server with Import), everything as JSON, or bring lists in.
-            let backup = NSButton(title: String(localized: "Download a Backup…"), target: self, action: #selector(downloadBackup))
-            let export = NSButton(title: String(localized: "Export…"), target: self, action: #selector(exportData(_:)))
-            let importButton = NSButton(title: String(localized: "Import…"), target: self, action: #selector(importData))
-            rows.append([NSTextField(labelWithString: String(localized: "Your data:")), NSStackView(views: [backup, export, importButton])])
-            note(&rows, String(localized: "A backup has everything, files included. Restore it on any Wxnderlist server (another one, or your own) with Import ▸ Wxnderlist backup."))
-            let delete = NSButton(title: String(localized: "Delete Account…"), target: self, action: #selector(deleteAccount))
-            rows.append([NSGridCell.emptyContentView, delete])
-        }
+        add(accountPane(), String(localized: "Account"), "person.crop.circle")
         addTipJarPaneIfEnabled(to: tabs)
         window.center()
         NotificationCenter.default.addObserver(self, selector: #selector(reload), name: .storeDidChange, object: model)
@@ -983,6 +896,7 @@ final class SettingsWindowController: NSWindowController {
         NotificationCenter.default.addObserver(self, selector: #selector(pushChanged), name: NSWindow.didBecomeKeyNotification, object: window)
         reload()
         agentsReload()
+        loadAccount(options: true)
     }
 
     // MARK: Settings ▸ Agents
@@ -997,12 +911,17 @@ final class SettingsWindowController: NSWindowController {
     static func describe(_ error: Error) -> String { UserFacingError.words(for: error) }
 
     /// Closing Settings ends what it showed once: reopened, it starts afresh.
-    @objc func settingsWillClose(_ note: Notification) { agentsPane.reset() }
+    @objc func settingsWillClose(_ note: Notification) {
+        agentsPane.reset()
+        closeSheet()
+    }
 
     required init?(coder: NSCoder) { fatalError() }
 
     @objc func reload() {
-        drawBlocked()
+        drawAccount()
+        // Emails and devices are the server's to say: asked again while Settings shows.
+        if window?.isVisible == true { loadAccount() }
         for (key, control) in controls {
             if key == "name" {
                 if control.currentEditor() == nil { control.stringValue = ((try? model.store.fetch(UserRecord.self, id: model.me)) ?? nil)?.name ?? "" }
@@ -1066,7 +985,9 @@ final class SettingsWindowController: NSWindowController {
 
     @objc func renamed(_ sender: NSTextField) {
         let name = sender.stringValue.trimmingCharacters(in: .whitespaces)
-        guard !name.isEmpty else { return }
+        let stored = ((try? model.store.fetch(UserRecord.self, id: model.me)) ?? nil)?.name ?? ""
+        // Emptied, or as it was: the stored name, and nothing to save.
+        guard !name.isEmpty, name != stored else { sender.stringValue = stored; return }
         model.perform { try await $0.rename(to: name) }
     }
 
@@ -1078,8 +999,6 @@ final class SettingsWindowController: NSWindowController {
 
 
     @objc func changePicture() { model.chooseAvatar(in: window) }
-
-    @objc func showSecurity() { SecurityWindowController.show(model: model) }
 
     /// Self-hosting: sign out here and sign in to another server.
     @objc func switchServer() {
@@ -1111,12 +1030,12 @@ final class SettingsWindowController: NSWindowController {
 
     /// A guest adds an email: the account and everything in it stay.
     @objc func addEmail() {
-        guard let email = Prompt.text(String(localized: "Add your email"), message: String(localized: "Keeps your lists, and lets you share them and use other devices. We'll email you a code."), placeholder: "you@example.com") else { return }
         let model = model
-        Task {
+        Task { @MainActor in
+            guard let email = await Dialog.run({ Prompt.text(String(localized: "Add your email"), message: String(localized: "Keeps your lists, and lets you share them and use other devices. We'll email you a code."), placeholder: "you@example.com") }) else { return }
             do {
                 let sent = try await model.engine.requestEmailCode(email)
-                guard let code = Prompt.text(String(localized: "Enter the code from your email"), message: sent.message ?? String(localized: "We sent a code to \(email)."), placeholder: "123456", initial: sent.devCode ?? "") else { return }
+                guard let code = await Dialog.run({ Prompt.text(String(localized: "Enter the code from your email"), message: sent.message ?? String(localized: "We sent a code to \(email)."), placeholder: "123456", initial: sent.devCode ?? "") }) else { return }
                 try await model.engine.addEmail(email, code: code)
                 var account = model.account
                 account.email = email
@@ -1124,104 +1043,6 @@ final class SettingsWindowController: NSWindowController {
                 window?.close()
             } catch { model.present(error) }
         }
-    }
-
-    // MARK: Emails (Wx.UserEmails)
-
-    /// Who you've blocked, each with Unblock (redrawn when the store changes).
-    func drawBlocked() {
-        let rows = BlockedPeople.rows(model.store)
-        guard rows != drawnBlocks else { return }
-        let first = drawnBlocks == nil
-        drawnBlocks = rows
-        var views: [NSView] = rows.map { row in
-            let name = NSTextField(labelWithString: row.name)
-            var parts: [NSView] = [name]
-            if let email = row.email {
-                let label = NSTextField(labelWithString: email)
-                label.textColor = .secondaryLabelColor
-                parts.append(label)
-            }
-            let unblock = NSButton(title: BlockedPeople.unblock, target: self, action: #selector(unblock(_:)))
-            unblock.controlSize = .small
-            unblock.identifier = .init(row.id)
-            parts.append(unblock)
-            let stack = NSStackView(views: parts)
-            stack.spacing = 8
-            return stack
-        }
-        if views.isEmpty {
-            let none = NSTextField(labelWithString: BlockedPeople.empty)
-            none.textColor = .secondaryLabelColor
-            views = [none]
-        }
-        blockedStack.setViews(views, in: .top)
-        if !first { refitPane(of: blockedStack) }
-    }
-
-    @objc func unblock(_ sender: NSButton) {
-        guard let id = sender.identifier?.rawValue, let block = ((try? model.store.blocks()) ?? []).first(where: { $0.id == id }) else { return }
-        let engine = model.engine
-        Task { @MainActor [weak self] in
-            do {
-                try await engine.unblock(block)
-                self?.drawBlocked()
-            } catch {
-                ReportDialog.tell(ReportPrompt.failure(error))
-            }
-        }
-    }
-
-    func reloadEmails() {
-        let engine = model.engine
-        Task { @MainActor [weak self] in
-            self?.drawAppleLink()
-            if let self, let url = URL(string: model.account.server), let answer = await EmailAuth.signInOptions(baseURL: url) {
-                model.signInOptions = answer
-                drawAppleLink()
-            }
-            guard let emails = try? await engine.accountEmails() else { return }
-            self?.drawEmails(emails)
-        }
-    }
-
-    /// Link Apple ID shows when the account's server has Sign in with Apple (SignInOffer).
-    func drawAppleLink() {
-        let shown = SignInOffer(model.signInOptions, server: model.account.server, builtInApple: SignInWindowController.canSignInWithApple).apple
-        for view in appleLinkRows { (view.superview as? NSGridView)?.cell(for: view)?.row?.isHidden = !shown }
-        refitPane(of: emailsStack)
-    }
-
-    func drawEmails(_ emails: AccountEmails) {
-        var views: [NSView] = emails.emails.map { email in
-            let label = NSTextField(labelWithString: email.email)
-            var row: [NSView] = [label]
-            if email.main, emails.emails.count > 1 {
-                let main = NSTextField(labelWithString: String(localized: "main"))
-                main.textColor = .secondaryLabelColor
-                row.append(main)
-            }
-            if emails.canRemove {
-                let remove = NSButton(title: String(localized: "Remove…"), target: self, action: #selector(removeAccountEmail(_:)))
-                remove.controlSize = .small
-                remove.identifier = .init(email.email)
-                row.append(remove)
-            }
-            let stack = NSStackView(views: row)
-            stack.spacing = 8
-            return stack
-        }
-        if emails.canAdd { views.append(NSButton(title: String(localized: "Add Email…"), target: self, action: #selector(addAccountEmail))) }
-        emailsStack.setViews(views, in: .top)
-        appleLinkButton.title = emails.apple ? String(localized: "Linked") : String(localized: "Link Apple ID…")
-        appleLinkButton.isEnabled = !emails.apple
-        // Emails from here on go to the main one: the app shows that one too.
-        if let main = emails.emails.first(where: \.main)?.email, main != model.account.email {
-            var account = model.account
-            account.email = main
-            try? account.save()
-        }
-        refitPane(of: emailsStack)
     }
 
     /// The pane's size follows its rows (an email added or removed).
@@ -1234,53 +1055,6 @@ final class SettingsWindowController: NSWindowController {
         if tabs.tabViewItems[safe: tabs.selectedTabViewItemIndex]?.viewController === pane { tabs.fitSelectedPane() }
     }
 
-    @objc func addAccountEmail() {
-        guard let email = Prompt.text(String(localized: "Add an email"), message: String(localized: "We'll send a link to it. Open the link to add the email to your account."), placeholder: "you@example.com"),
-              !email.trimmingCharacters(in: .whitespaces).isEmpty else { return }
-        let model = model
-        Task { @MainActor in
-            do {
-                let devLink = try await model.engine.addAccountEmail(email)
-                let alert = NSAlert()
-                alert.messageText = String(localized: "Check your email")
-                alert.informativeText = String(localized: "We sent a link to \(email). Open it to add the email to your account; it works for a day.")
-                alert.addButton(withTitle: String(localized: "OK"))
-                // A server that doesn't send email shows the link (development).
-                if devLink != nil { alert.addButton(withTitle: String(localized: "Open the Link")) }
-                if await Dialog.run({ alert.runModal() }) == .alertSecondButtonReturn, let devLink, let url = URL(string: model.account.server + devLink) {
-                    NSWorkspace.shared.open(url)
-                }
-            } catch { model.present(error) }
-        }
-    }
-
-    @objc func removeAccountEmail(_ sender: NSButton) {
-        guard let email = sender.identifier?.rawValue,
-              Prompt.confirm(String(localized: "Remove \(email)?"), message: String(localized: "It won't sign you in any more, and invitations sent to it won't find you."), button: String(localized: "Remove")) else { return }
-        let model = model
-        Task { @MainActor [weak self] in
-            do {
-                try await model.engine.removeAccountEmail(email)
-                self?.reloadEmails()
-            } catch { model.present(error) }
-        }
-    }
-
-    @objc func linkAppleID() {
-        let model = model
-        appleLinker = AppleLinker(window: window, server: model.account.server) { [weak self] token, secret in
-            self?.appleLinker = nil
-            guard let token else { return }
-            Task { @MainActor in
-                do {
-                    try await model.engine.linkApple(identityToken: token, secret: secret)
-                    self?.reloadEmails()
-                } catch { model.present(error) }
-            }
-        }
-        appleLinker?.start()
-    }
-
     @objc func deleteAccount() {
         guard Prompt.confirm(String(localized: "Delete your account?"),
                              message: "Lists you share go to the longest-standing member; everything else is deleted. Export first if you want a copy. This can't be undone.",
@@ -1290,9 +1064,9 @@ final class SettingsWindowController: NSWindowController {
             do {
                 // A code from your email confirms it (a device left signed in can't delete you).
                 let sent = try await model.engine.requestAccountDeletion()
-                guard let code = Prompt.text(String(localized: "Enter the code from your email"),
-                                             message: "We sent a code to \(sent.email). Entering it deletes your account.",
-                                             placeholder: "123456", initial: sent.devCode ?? ""),
+                guard let code = await Dialog.run({ Prompt.text(String(localized: "Enter the code from your email"),
+                                                                message: "We sent a code to \(sent.email). Entering it deletes your account.",
+                                                                placeholder: "123456", initial: sent.devCode ?? "") }),
                       !code.isEmpty else { return }
                 try await model.engine.deleteAccount(code: code)
                 window?.close()

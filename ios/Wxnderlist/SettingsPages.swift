@@ -1,4 +1,3 @@
-import PhotosUI
 import SwiftUI
 import WxCore
 
@@ -285,58 +284,5 @@ struct NotificationSettings: View {
             parts.scheme = "webcal"
             if let webcal = parts.url { await UIApplication.shared.open(webcal) }
         } catch { session.showToast(Session.describe(error)) }
-    }
-}
-
-struct AccountSettings: View {
-    @Environment(AppState.self) var app
-    @Environment(Session.self) var session
-    @State private var switchingServer = false
-    @State private var picture: PhotosPickerItem?
-
-    var body: some View {
-        let _ = session.version
-        Form {
-            if session.isGuest { KeepAccountSection() } else { AccountEmailsSection() }
-            Section(heading: "Profile") {
-                HStack {
-                    AvatarView(userID: session.me, size: 44)
-                    PhotosPicker("Change Picture", selection: $picture, matching: .images)
-                }
-                ProfileNameField()
-            }
-            .onChange(of: picture) { _, item in
-                guard let item else { return }
-                Task {
-                    if let data = try? await item.loadTransferable(type: Data.self) {
-                        let url = FileManager.default.temporaryDirectory.appendingPathComponent("avatar-\(UUIDv7.generate()).jpg")
-                        let jpeg = UIImage(data: data)?.jpegData(compressionQuality: 0.85) ?? data
-                        if (try? jpeg.write(to: url)) != nil { try? await session.engine.setAvatar(imageAt: url.path, contentType: "image/jpeg"); await session.coordinator.nudge() }
-                    }
-                    picture = nil
-                }
-            }
-            Section { NavigationLink("Devices & Security") { SecurityView() } } footer: { Text("Signed-in devices and recent account activity.") }
-            Section { NavigationLink(BlockedPeople.title) { BlockedPeopleView() }.accessibilityIdentifier("blocked-people") } footer: { Text(BlockedPeople.explanation) }
-            BackupSection()
-            ExportSection()
-            ImportSection()
-            Section {
-                LabeledContent("Server", value: session.account.server)
-                Button("Sign In to Another Server…") { switchingServer = true }
-            } footer: {
-                Text("Self-hosting? Sign in to your own server. This device forgets its lists (changes it hasn't synced yet are lost) and signs in fresh.")
-            }
-            .confirmationDialog("Sign in to another server?", isPresented: $switchingServer, titleVisibility: .visible) {
-                Button("Sign Out and Switch", role: .destructive) { Task { await app.signOut(toAnotherServer: true) } }
-            } message: {
-                Text("This device forgets your lists here; anything not synced yet is lost.")
-            }
-            Section(session.isGuest ? "No email yet" : session.email) {
-                // A guest can't get back in, so ask first.
-                Button("Sign Out", role: .destructive) { if session.isGuest { session.askToLeave = true } else { Task { await app.signOut() } } }
-            }
-            DeleteAccountSection()
-        }
     }
 }

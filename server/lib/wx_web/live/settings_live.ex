@@ -114,11 +114,19 @@ defmodule WxWeb.SettingsLive do
     {:noreply, if(heard?, do: push_event(socket, "theme-sound", %{sound: Wx.Theme.get(value).sound}), else: socket)}
   end
 
-  def handle_event("rename", %{"name" => name}, socket) do
+  # Leaving the field sends its value; Return sends the form.
+  def handle_event("rename", %{"value" => name}, socket), do: handle_event("rename", %{"name" => name}, socket)
+
+  def handle_event("rename", %{"name" => typed}, socket) do
     # The current revision: the user row is bumped by every change to their lists.
     user = Wx.Repo.get!(Wx.User, socket.assigns.current_user.id)
-    result = Web.api(user, "PUT", "users/#{user.id}", %{"revision" => user.revision, "name" => String.trim(name)})
-    {:noreply, socket |> assign(message: elem_message(result, "Saved.")) |> load()}
+    name = String.trim(typed)
+
+    result = if name in ["", user.name], do: :same, else: Web.api(user, "PUT", "users/#{user.id}", %{"revision" => user.revision, "name" => name})
+    socket = if result == :same, do: socket, else: assign(socket, message: elem_message(result, "Saved."))
+    socket = load(socket)
+    # What's typed isn't the name (emptied, or refused): draw the field again.
+    {:noreply, if(socket.assigns.user.name == typed, do: socket, else: assign(socket, epoch: socket.assigns.epoch + 1))}
   end
 
   # Blocked people (docs/features.md, Report and block): unblocking lets their invitations through again.
@@ -250,6 +258,8 @@ defmodule WxWeb.SettingsLive do
     end
   end
 
+  def handle_event("ask_delete", _, socket), do: {:noreply, assign(socket, confirm_delete: :asked)}
+
   # Deleting the account: email a code, then type it here (Wx.AccountDeletion).
   def handle_event("send_delete_code", _, socket) do
     case Wx.AccountDeletion.start(socket.assigns.user) do
@@ -269,7 +279,7 @@ defmodule WxWeb.SettingsLive do
     case Wx.AccountDeletion.finish(socket.assigns.user, code) do
       :ok -> {:noreply, redirect(socket, to: "/sign_in")}
       {:error, {:wrong_code, left}} -> {:noreply, assign(socket, delete_problem: "That code isn't right (#{left} tries left).")}
-      {:error, :expired} -> {:noreply, assign(socket, confirm_delete: nil, delete_problem: "That code has expired. Ask for a new one.")}
+      {:error, :expired} -> {:noreply, assign(socket, confirm_delete: :asked, delete_problem: "That code has expired. Ask for a new one.")}
       {:error, _} -> {:noreply, assign(socket, delete_problem: "Couldn't delete the account. Try again.")}
     end
   end
@@ -303,7 +313,6 @@ defmodule WxWeb.SettingsLive do
   def render(assigns) do
     ~H"""
     <SettingsPage.page id={"settings-#{@epoch}"} flash={@flash} nav={@nav} view={:settings} section={@section} screen={@screen}>
-      <:action :if={@section == :devices and !@device}><button type="button" phx-click="add_device" class="wx-primary" id="add-device">Add a Device</button></:action>
       <p :if={@message} class="wx-notice" role="status" id="settings-message">{@message}</p>
       {section(@section, assigns)}
     </SettingsPage.page>
@@ -314,25 +323,29 @@ defmodule WxWeb.SettingsLive do
 
   defp section(:account, assigns) do
     ~H"""
-    <section id="profile">
-      <h3>Profile</h3>
-      <form phx-change="validate_picture" id="picture-form" class="wx-row">
-        <WxWeb.AppLive.avatar user={@user} size={56} />
-        <label class="wx-button">Change Picture… <.live_file_input upload={@uploads.picture} class="wx-hidden-input" /></label>
+    <div class="wx-account-head" id="profile">
+      <form phx-change="validate_picture" id="picture-form">
+        <label class="wx-picture" phx-drop-target={@uploads.picture.ref} title="Click or drop an image to change your picture">
+          <WxWeb.AppLive.avatar user={@user} size={72} />
+          <span class="wx-picture-badge"><.icon name="hero-camera-solid" /></span>
+          <span class="wx-hidden-words">Change Picture</span>
+          <.live_file_input upload={@uploads.picture} class="wx-hidden-input" />
+        </label>
       </form>
-      <form phx-submit="rename" class="wx-row" id="name-form">
-        <label for="profile-name">Name</label>
-        <input id="profile-name" name="name" value={@user.name} autocomplete="name" />
-        <button class="wx-primary">Save Name</button>
+      <%!-- Saved with Return, and on leaving it. --%>
+      <form phx-submit="rename" id="name-form">
+        <input id="profile-name" name="name" value={@user.name} autocomplete="name" aria-label="Name" placeholder="Your name" phx-blur="rename" />
       </form>
-    </section>
+      <p :if={@emails != []} class="wx-quiet" id="primary-email">{@user.email}</p>
+    </div>
 
     <section :if={@emails != []} id="emails">
       <h3>Emails</h3>
-      <p class="wx-quiet">Sign in and get invitations with any of them. We write to the main one.</p>
       <div :for={e <- @emails} class="wx-setting">
-        <span class="wx-setting-words"><bdi>{e.email}</bdi><small :if={e.main}>Main</small></span>
-        <button :if={length(@emails) > 1} type="button" phx-click="remove_email" phx-value-email={e.email} aria-label={"Remove #{e.email}"}>Remove</button>
+        <span class="wx-setting-words"><bdi>{e.email}</bdi></span>
+        <span :if={e.main} class="wx-quiet">Primary</span>
+        <button :if={length(@emails) > 1} type="button" phx-click="remove_email" phx-value-email={e.email} aria-label={"Remove #{e.email}"}
+          data-confirm={"Remove #{e.email}? It won't sign you in any more, and invitations sent to it won't find you."}>Remove…</button>
       </div>
       <form :if={length(@emails) < @email_max} phx-submit="add_email" class="wx-row">
         <input name="email" type="email" placeholder="another@example.com" aria-label="Another email" autocomplete="email" required class="wx-grow" />
@@ -340,19 +353,85 @@ defmodule WxWeb.SettingsLive do
       </form>
       <p :if={@email_note} role="status" id="email-note">{@email_note}</p>
       <p :if={@email_link}>This server doesn't send email: <a href={@email_link} class="wx-link">open the link here</a>.</p>
+      <%!-- Linked in the apps (Settings ▸ Account): the web only says so. --%>
+      <SettingsPage.setting :if={@user.apple_sub} label="Apple ID" id="apple-id"><span class="wx-quiet">Linked</span></SettingsPage.setting>
     </section>
+    <p :if={@emails != []} class="wx-quiet wx-section-note">Each one signs you in. Emails from Wxnderlist go to the primary one.</p>
 
-    <section id="sign-out">
-      <SettingsPage.setting label="Sign out" hint="On this browser only.">
-        <.link href="/sign_out" method="delete" class="wx-button">Sign Out</.link>
+    <section id="devices">
+      <h3>Signed in on</h3>
+      <SettingsPage.setting :for={d <- Enum.sort_by(@devices, &(&1.id != @device_id))} label={if d.id == @device_id, do: "This browser", else: d.name} icon={device_icon(d)} id={"device-" <> d.id}>
+        <span class="wx-quiet">{if d.id == @device_id, do: "This device", else: used(d)}</span>
+        <button :if={d.id != @device_id} type="button" phx-click="revoke_device" phx-value-id={d.id} aria-label={"Sign out #{d.name}"}
+          data-confirm={"Sign out #{d.name}? It stops syncing right away."}>Sign Out…</button>
       </SettingsPage.setting>
+      <SettingsPage.setting :if={!@device} label="Add a device" hint="With a QR code or link" icon="hero-plus">
+        <button type="button" phx-click="add_device" id="add-device">Add a Device</button>
+      </SettingsPage.setting>
+      <p :if={@device_problem} class="wx-error" role="alert" id="add-device-problem">{@device_problem}</p>
+      <div :if={@device} id="device-link" class="wx-device-link">
+        <h3>Add a device</h3>
+        <p>Scan this with your phone's camera.</p>
+        <%!-- Made by Wx.QRCode from our own link: safe unescaped. --%>
+        <div class="wx-qr" role="img" aria-label="QR code of the sign-in link">{Phoenix.HTML.raw(@device.qr)}</div>
+        <label for="device-link-value">Or open this link on the other device</label>
+        <div class="wx-row">
+          <input id="device-link-value" readonly value={@device.link} class="wx-grow" onclick="this.select()" />
+          <button type="button" phx-click={JS.dispatch("wx:copy", to: "#device-link-value")}>Copy Link</button>
+        </div>
+        <p>Or sign in there with {@user.email} and the code <strong id="device-code-value">{@device.code}</strong></p>
+        <p class="wx-quiet">It signs in to your account, so don't send it to anyone. It works once, for 15 minutes.</p>
+        <div><button type="button" phx-click="add_device" id="add-device">Make a New Link</button></div>
+      </div>
+      <details id="activity" phx-mounted={JS.ignore_attributes(["open"])}>
+        <summary>Recent Sign-ins</summary>
+        <div :for={e <- @events} class="wx-row"><span class="wx-quiet wx-when">{Calendar.strftime(e.created_at, "%b %-d %H:%M")}</span><span class="wx-grow">{Wx.Security.describe(e)}</span></div>
+        <p :if={@events == []} class="wx-quiet">Nothing yet.</p>
+        <p class="wx-quiet">Devices unused for 90 days are signed out automatically. If you don't recognize one, sign it out.</p>
+      </details>
     </section>
 
-    <section id="delete">
+    <section id="your-data">
+      <h3>Your data</h3>
+      <SettingsPage.setting label="Backup" hint="Everything, files included. Import it on any Wxnderlist server." id="backup">
+        <a href="/export.wxbackup" class="wx-button">Download</a>
+      </SettingsPage.setting>
+      <SettingsPage.setting label="Export" hint="A JSON file for another program to read. It can't be imported here." id="export">
+        <a href="/export.json" class="wx-button">Export</a>
+      </SettingsPage.setting>
+      <details id="import" phx-mounted={JS.ignore_attributes(["open"])}>
+        <summary>Import…</summary>
+        <p class="wx-quiet">Bring in lists from another app, or a backup. Importing twice makes two copies. For Apple Reminders, use the Mac app.</p>
+        <form phx-submit="import" phx-change="validate_import" id="import-form" class="wx-import">
+          <label for="import-source">From</label>
+          <select name="source" id="import-source">
+            <option :for={{v, l} <- [{"wxnderlist", "Wxnderlist backup (.wxbackup)"}, {"todoist", "Todoist (CSV, one per project)"}, {"ticktick", "TickTick backup (CSV)"}, {"things", "Things (JSON)"}, {"wunderlist", "Wunderlist backup (JSON)"}]} value={v} selected={v == @import_source}>{l}</option>
+          </select>
+          <label for={@uploads.wunderlist.ref}>File</label>
+          <.live_file_input upload={@uploads.wunderlist} />
+          <button>Import</button>
+        </form>
+      </details>
+      <details :if={@blocks != []} id="blocked" phx-mounted={JS.ignore_attributes(["open"])}>
+        <summary>Blocked People…</summary>
+        <p class="wx-quiet">People you block can't invite you to lists or shared folders. They aren't told.</p>
+        <div :for={b <- @blocks} class="wx-setting" id={"block-#{b.id}"}>
+          <span class="wx-setting-words"><bdi>{b.blocked_name || "Someone you blocked"}</bdi><small :if={b.blocked_email}>{b.blocked_email}</small></span>
+          <button type="button" phx-click="unblock" phx-value-id={b.id} id={"unblock-#{b.id}"} aria-label={"Unblock #{b.blocked_name}"}>Unblock</button>
+        </div>
+      </details>
+    </section>
+
+    <div class="wx-account-foot">
+      <.link href="/sign_out" method="delete" class="wx-button" id="sign-out" data-confirm="Sign out of this browser?">Sign Out…</.link>
+      <button :if={!@confirm_delete} type="button" phx-click="ask_delete" class="wx-link-danger" id="ask-delete">Delete Account…</button>
+    </div>
+
+    <section :if={@confirm_delete} id="delete">
       <h3>Delete account</h3>
       <p>Your lists, to-dos and files are deleted. A list you share goes to whoever has been on it longest. This can't be undone.</p>
-      <p class="wx-quiet">To keep a copy, <.link patch={SettingsPage.path(:import)} class="wx-link">download a backup</.link> first. We email you a code, so nobody else can do this.</p>
-      <div :if={@confirm_delete != :sent}><button type="button" phx-click="send_delete_code" class="wx-link-danger" id="send-delete-code">Delete Account…</button></div>
+      <p class="wx-quiet">To keep a copy, download a backup first. We email you a code, so nobody else can do this.</p>
+      <div :if={@confirm_delete == :asked}><button type="button" phx-click="send_delete_code" class="wx-danger" id="send-delete-code">Email Me a Code</button></div>
       <form :if={@confirm_delete == :sent} phx-submit="delete_account" class="wx-row" id="delete-account">
         <label for="delete-code">Code sent to {@user.email}</label>
         <input id="delete-code" name="code" inputmode="numeric" autocomplete="one-time-code" value={@delete_dev_code} required phx-mounted={JS.focus()} />
@@ -360,42 +439,6 @@ defmodule WxWeb.SettingsLive do
       </form>
       <p :if={@delete_dev_code} class="wx-quiet">This server doesn't email codes. Yours is {@delete_dev_code}.</p>
       <p :if={@delete_problem} class="wx-error" role="alert">{@delete_problem}</p>
-    </section>
-    """
-  end
-
-  defp section(:devices, assigns) do
-    ~H"""
-    <p :if={@device_problem} class="wx-error" role="alert" id="add-device-problem">{@device_problem}</p>
-    <section :if={@device} id="device-link">
-      <h3>Add a device</h3>
-      <p>Scan this with your phone's camera.</p>
-      <%!-- Made by Wx.QRCode from our own link: safe unescaped. --%>
-      <div class="wx-qr" role="img" aria-label="QR code of the sign-in link">{Phoenix.HTML.raw(@device.qr)}</div>
-      <label for="device-link-value">Or open this link on the other device</label>
-      <div class="wx-row">
-        <input id="device-link-value" readonly value={@device.link} class="wx-grow" onclick="this.select()" />
-        <button type="button" phx-click={JS.dispatch("wx:copy", to: "#device-link-value")}>Copy Link</button>
-      </div>
-      <p>Or sign in there with {@user.email} and the code <strong id="device-code-value">{@device.code}</strong></p>
-      <p class="wx-quiet">It signs in as you, so don't send it to anyone. It works once, for 15 minutes.</p>
-      <div><button type="button" phx-click="add_device" id="add-device">Make a New Link</button></div>
-    </section>
-
-    <section id="devices">
-      <h3>Signed in</h3>
-      <p class="wx-quiet">Sign out any you don't know. One you don't use for 90 days is signed out.</p>
-      <div :for={d <- Enum.sort_by(@devices, &(&1.id != @device_id))} class="wx-setting" id={"device-" <> d.id}>
-        <span class="wx-setting-words"><bdi>{d.name}</bdi><small><strong :if={d.id == @device_id} class="wx-here" id="this-device">This browser</strong> {used(d)}</small></span>
-        <button phx-click="revoke_device" phx-value-id={d.id} aria-label={"Sign out #{d.name}"}
-          data-confirm={if d.id == @device_id, do: "Sign out of this browser?", else: "Sign out #{d.name}? It stops syncing right away."}>Sign Out</button>
-      </div>
-    </section>
-
-    <section id="activity">
-      <h3>Recent activity</h3>
-      <div :for={e <- @events} class="wx-row"><span class="wx-quiet wx-when">{Calendar.strftime(e.created_at, "%b %-d %H:%M")}</span><span class="wx-grow">{Wx.Security.describe(e)}</span></div>
-      <p :if={@events == []} class="wx-quiet">Nothing yet.</p>
     </section>
     """
   end
@@ -482,47 +525,6 @@ defmodule WxWeb.SettingsLive do
     """
   end
 
-  defp section(:import, assigns) do
-    ~H"""
-    <section id="import">
-      <h3>Import</h3>
-      <p class="wx-quiet">Bring in lists from another app, or a backup. Importing twice makes two copies. For Apple Reminders, use the Mac app.</p>
-      <form phx-submit="import" phx-change="validate_import" id="import-form" class="wx-import">
-        <label for="import-source">From</label>
-        <select name="source" id="import-source">
-          <option :for={{v, l} <- [{"wxnderlist", "Wxnderlist backup (.wxbackup)"}, {"todoist", "Todoist (CSV, one per project)"}, {"ticktick", "TickTick backup (CSV)"}, {"things", "Things (JSON)"}, {"wunderlist", "Wunderlist backup (JSON)"}]} value={v} selected={v == @import_source}>{l}</option>
-        </select>
-        <label for={@uploads.wunderlist.ref}>File</label>
-        <.live_file_input upload={@uploads.wunderlist} />
-        <button class="wx-primary">Import</button>
-      </form>
-    </section>
-
-    <section id="backup">
-      <h3>Backup</h3>
-      <SettingsPage.setting label="Everything, files included" hint="Import it on any Wxnderlist server. Lists others shared with you become yours there.">
-        <a href="/export.wxbackup" class="wx-button">Download a Backup</a>
-      </SettingsPage.setting>
-      <SettingsPage.setting label="A JSON file" hint="For another program to read. It can't be imported here.">
-        <a href="/export.json" class="wx-button">Export</a>
-      </SettingsPage.setting>
-    </section>
-    """
-  end
-
-  defp section(:blocked, assigns) do
-    ~H"""
-    <section id="blocked">
-      <p class="wx-quiet">People you block can't invite you to lists or shared folders. They aren't told.</p>
-      <p :if={@blocks == []} id="blocked-none">You haven't blocked anyone.</p>
-      <div :for={b <- @blocks} class="wx-setting" id={"block-#{b.id}"}>
-        <span class="wx-setting-words"><bdi>{b.blocked_name || "Someone you blocked"}</bdi><small :if={b.blocked_email}>{b.blocked_email}</small></span>
-        <button type="button" phx-click="unblock" phx-value-id={b.id} id={"unblock-#{b.id}"} aria-label={"Unblock #{b.blocked_name}"}>Unblock</button>
-      </div>
-    </section>
-    """
-  end
-
   defp section(:tip_jar, assigns) do
     ~H"""
     <section id="tip-jar">
@@ -538,9 +540,18 @@ defmodule WxWeb.SettingsLive do
 
   defp smart, do: @smart
 
-  defp used(%{last_used_at: nil, created_at: at}), do: "Signed in " <> day(at)
-  defp used(%{last_used_at: at}), do: "Last used " <> day(at)
-  defp day(at), do: if(DateTime.to_date(at) == Date.utc_today(), do: "today", else: Calendar.strftime(at, "%b %-d"))
+  # "Today", "Yesterday", "3 days ago", as the apps say it.
+  defp used(device), do: Wx.Security.last_used(DateTime.to_date(device.last_used_at || device.created_at), Date.utc_today())
+
+  defp device_icon(device) do
+    case Wx.Security.kind(device.name) do
+      :phone -> "hero-device-phone-mobile"
+      :tablet -> "hero-device-tablet"
+      :computer -> "hero-computer-desktop"
+      :web -> "hero-globe-alt"
+      :terminal -> "hero-command-line"
+    end
+  end
 
   attr :key, :string, required: true
   attr :label, :string, required: true

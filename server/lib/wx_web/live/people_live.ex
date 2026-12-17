@@ -262,7 +262,7 @@ defmodule WxWeb.PeopleLive do
       </.question>
     </div>
 
-    <p :if={@mine} class="wx-quiet" id="person-mine">Your own devices are in <.link navigate={SettingsPage.path(:devices)} class="wx-link">Devices &amp; Security</.link>, and your account is in <.link navigate={SettingsPage.path(:account)} class="wx-link">Account</.link>.</p>
+    <p :if={@mine} class="wx-quiet" id="person-mine">Your own devices and account are in <.link navigate={SettingsPage.path(:account)} class="wx-link">Account</.link>.</p>
 
     <div :if={!@mine} class="wx-people-part">
       <h3>Devices</h3>

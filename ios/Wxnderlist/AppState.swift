@@ -240,6 +240,9 @@ final class Session {
     var emailsMessage: String?
     /// Settings ▸ Add Another Email: what's typed, what the server said, and the
     /// link itself when a development server sends it back.
+    /// Where the account is signed in, as the server last said, or why it isn't known (Settings ▸ Account).
+    var devices: [Device]?
+    var devicesProblem: String?
     var newEmail = ""
     var newEmailMessage: String?
     var newEmailDevLink: String?

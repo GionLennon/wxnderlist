@@ -126,7 +126,7 @@ enum MacSignInText {
     /// A server that sends no email: the code comes from another device.
     static let continueButton = String(localized: "Continue")
     static let otherCodeHeading = String(localized: "Enter your code")
-    static let otherCodeNote = String(localized: "It's on the device you're signed in on, in Settings ▸ Devices & Security ▸ Add a Device.")
+    static let otherCodeNote = String(localized: "It's on the device you're signed in on, in Settings ▸ Account ▸ Add a Device.")
     static let otherEmail = String(localized: "Use another email")
     static let or = String(localized: "or")
     static let nameHeading = String(localized: "What should we call you?")

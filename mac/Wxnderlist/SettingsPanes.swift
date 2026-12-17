@@ -1,7 +1,8 @@
 import AppKit
 import WxCore
 
-/// Settings' panes, built from AppKit's own controls: General, Lists, Appearance and Notifications.
+/// Settings' panes, built from AppKit's own controls: General, Lists, Appearance and Notifications
+/// (Account is in AccountPane.swift, Agents in AgentsPane.swift).
 /// What they show is set in `SettingsWindowController.reload()`, from the store.
 extension SettingsWindowController {
     static let inset: CGFloat = 36
@@ -181,7 +182,7 @@ extension SettingsWindowController {
 
 /// Rows in a box with lines between them, like System Settings' groups.
 final class SettingsGroup: NSBox {
-    static let rowHeight: CGFloat = 38
+    nonisolated static let rowHeight: CGFloat = 38
     private let stack = NSStackView()
 
     init(_ rows: [NSView]) {
@@ -212,12 +213,12 @@ final class SettingsGroup: NSBox {
     }
 
     /// A row: what it's about on the left, its controls on the right.
-    static func row(_ leading: [NSView], _ trailing: [NSView]) -> NSStackView {
+    static func row(_ leading: [NSView], _ trailing: [NSView], height: CGFloat = rowHeight) -> NSStackView {
         let row = NSStackView()
         row.setViews(leading, in: .leading)
         row.setViews(trailing, in: .trailing)
         row.spacing = 8
-        row.heightAnchor.constraint(greaterThanOrEqualToConstant: rowHeight).isActive = true
+        row.heightAnchor.constraint(greaterThanOrEqualToConstant: height).isActive = true
         return row
     }
 

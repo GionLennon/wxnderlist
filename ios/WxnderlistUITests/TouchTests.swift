@@ -540,14 +540,14 @@ final class TouchTests: XCTestCase {
         XCTAssert(app.buttons["Back to Errands"].firstMatch.waitForExistence(timeout: 10), "the app doesn't work after the answer")
     }
 
-    /// Settings ▸ Download a Backup… gets as far as iOS's own place to save it.
+    /// Settings ▸ Account ▸ Download Backup gets as far as iOS's own place to save it.
     @MainActor func testDownloadingABackupOffersToSaveIt() {
         let app = XCUIApplication()
         app.launchEnvironment = ["WX_SERVER_URL": Self.server, "WX_SIGN_IN_EMAIL": "touch-\(UUID().uuidString.prefix(8).lowercased())@example.com",
-                                 "WX_ROUTE": "app-settings"]
+                                 "WX_ROUTE": "settings:account"]
         app.launch()
-        XCTAssert(app.navigationBars["Settings"].waitForExistence(timeout: 60), "Settings didn't open")
-        let button = app.buttons["Download a Backup…"].firstMatch
+        XCTAssert(app.navigationBars["Account"].waitForExistence(timeout: 60), "Settings ▸ Account didn't open")
+        let button = app.buttons["Download Backup"].firstMatch
         for _ in 0..<12 where !(button.exists && button.isHittable) { app.swipeUp() }
         button.tap()
         // Files' own bar: where it saves to.
@@ -1181,7 +1181,16 @@ final class TouchTests: XCTestCase {
         }
     }
 
-    /// Settings ▸ Sign Out goes straight back to the sign-in screen.
+    /// Settings ▸ Account.
+    @MainActor private func openAccount(_ app: XCUIApplication) {
+        app.buttons["Settings"].firstMatch.tap()
+        let account = app.descendants(matching: .any)["settings-account"].firstMatch
+        XCTAssert(account.waitForExistence(timeout: 10), "no Account in Settings:\n\(app.debugDescription)")
+        account.tap()
+        XCTAssert(app.navigationBars["Account"].waitForExistence(timeout: 10), "Account didn't open:\n\(app.debugDescription)")
+    }
+
+    /// Settings ▸ Account ▸ Sign Out asks, then goes back to the sign-in screen.
     @MainActor func testSignOut() {
         let app = XCUIApplication()
         app.launchEnvironment = [
@@ -1192,14 +1201,15 @@ final class TouchTests: XCTestCase {
         // Your picture opens Settings.
         let settings = app.buttons["Settings"].firstMatch
         XCTAssert(settings.waitForExistence(timeout: 30), "not signed in:\n\(app.debugDescription)")
-        settings.tap()
+        openAccount(app)
         let signOut = app.buttons["Sign Out"].firstMatch
-        XCTAssert(app.navigationBars["Settings"].waitForExistence(timeout: 10), "Settings didn't open:\n\(app.debugDescription)")
         let form = app.collectionViews.firstMatch
         var tries = 0
         while !(signOut.exists && signOut.isHittable), tries < 12 { form.swipeUp(); tries += 1 }
         XCTAssert(signOut.isHittable, "no Sign Out button:\n\(app.debugDescription)")
         signOut.tap()
+        XCTAssert(app.staticTexts["Sign out?"].waitForExistence(timeout: 5), "it didn't ask:\n\(app.debugDescription)")
+        app.buttons.matching(identifier: "Sign Out").allElementsBoundByIndex.last?.tap()
         XCTAssert(app.textFields["Email"].waitForExistence(timeout: 5), "still signed in after Sign Out:\n\(app.debugDescription)")
     }
 
@@ -1830,18 +1840,16 @@ final class TouchTests: XCTestCase {
         XCTAssert(packing.waitForNonExistence(timeout: 10), "the last account's list is still here")
     }
 
-    /// Settings ▸ Devices & Security ▸ Add a Device: a QR code, a link to share and a code.
+    /// Settings ▸ Account ▸ Add a Device: a QR code, a link to share and a code.
     @MainActor func testAddADevice() {
         let app = XCUIApplication()
         app.launchEnvironment = ["WX_SERVER_URL": Self.server, "WX_SIGN_IN_EMAIL": "ann@example.com", "WX_ROUTE": "home", "WX_ACTIONS": "wait:1"]
         app.launch()
         waitForHome(app)
-        app.buttons["Settings"].firstMatch.tap()
-        let security = app.buttons["Devices & Security"].firstMatch
-        for _ in 0..<12 where !(security.exists && security.isHittable) { app.swipeUp() }
-        security.tap()
+        openAccount(app)
         let add = app.buttons["add-device"].firstMatch
         XCTAssert(add.waitForExistence(timeout: 10), "no Add a Device:\n\(app.debugDescription)")
+        for _ in 0..<12 where !add.isHittable { app.swipeUp() }
         add.tap()
         XCTAssert(app.images["QR code of the sign-in link"].firstMatch.waitForExistence(timeout: 10), "no QR code:\n\(app.debugDescription)")
         XCTAssert(app.buttons["Share the Link"].firstMatch.exists)
@@ -1905,7 +1913,7 @@ final class TouchTests: XCTestCase {
     }
 
     /// Typed without http://, a server at home is found and signed in to; next time it's offered, and
-    /// Settings ▸ Sign In to Another Server… opens with the field showing.
+    /// Settings ▸ Account ▸ Server ▸ Sign In to Another Server… opens with the field showing.
     @MainActor func testSigningInToAnotherServer() async throws {
         let email = "touch-\(UUID().uuidString.prefix(8).lowercased())@example.com"
         _ = try await ask("dev/session", ["email": email, "name": "Ann"])
@@ -1926,9 +1934,12 @@ final class TouchTests: XCTestCase {
         signIn.tap()
         XCTAssert(app.buttons["Inbox"].firstMatch.waitForExistence(timeout: 30), "not signed in:\n\(app.debugDescription)")
 
-        app.buttons["Settings"].firstMatch.tap()
+        openAccount(app)
+        let server = app.buttons["server"].firstMatch
+        for _ in 0..<15 where !(server.exists && server.isHittable) { app.swipeUp() }
+        server.tap()
         let switchServer = app.buttons["Sign In to Another Server…"].firstMatch
-        for _ in 0..<15 where !(switchServer.exists && switchServer.isHittable) { app.swipeUp() }
+        XCTAssert(switchServer.waitForExistence(timeout: 5), "\(app.debugDescription)")
         switchServer.tap()
         app.buttons["Sign Out and Switch"].firstMatch.tap()
         XCTAssert(address.waitForExistence(timeout: 10), "the address field isn't there:\n\(app.debugDescription)")

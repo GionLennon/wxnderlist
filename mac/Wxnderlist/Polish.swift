@@ -298,14 +298,17 @@ enum AgentFaceDrawing {
 
 extension AppModel {
     /// Lets you pick a new profile picture.
+    func setAvatar(_ url: URL) {
+        let type = url.pathExtension.lowercased() == "png" ? "image/png" : "image/jpeg"
+        let path = url.path
+        perform { try await $0.setAvatar(imageAt: path, contentType: type) }
+    }
+
     func chooseAvatar(in window: NSWindow?) {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.image]
         let pick = { [weak self] in
-            guard let self, let url = panel.url else { return }
-            let type = url.pathExtension.lowercased() == "png" ? "image/png" : "image/jpeg"
-            let path = url.path
-            perform { try await $0.setAvatar(imageAt: path, contentType: type) }
+            if let url = panel.url { self?.setAvatar(url) }
         }
         if let window { panel.beginSheetModal(for: window) { if $0 == .OK { pick() } } } else if panel.runModal() == .OK { pick() }
     }

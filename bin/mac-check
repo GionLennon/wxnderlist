@@ -2744,7 +2744,7 @@ def check_block_from_the_sidebar_and_activity():
 
 def check_report_a_comment_and_a_person():
     # Report Comment… on someone else's comment only; Report or Block… on a person in the sharing
-    # sheet (never yourself); Settings ▸ Blocked people lists them with Unblock.
+    # sheet (never yourself); Settings ▸ Account ▸ Blocked People lists them with Unblock.
     def steps(me):
         return [("list", "add", "Trip"), ("add", "Trip", "Tickets"), ("share", "Trip", me)]
     email, friend_email, friend = friend_setup("report-comment", steps)
@@ -2984,9 +2984,9 @@ def check_sign_in_link():
 
 
 def check_add_a_device():
-    # Devices & Security ▸ Add a Device: a QR code, a link to copy and a code, all one request for 15 minutes.
+    # Settings ▸ Account ▸ Add a Device…: a QR code, a link to copy and a code, all one request for 15 minutes.
     r, email = launch("add-device", "addDevice; wait:500", env={"WX_SNAPSHOT_APPEARANCE": "light"})
-    expect(os.path.exists(os.path.join(OUT, "add-device-add-device.png")), "no QR code in the window")
+    expect(os.path.exists(os.path.join(OUT, "add-device-add-device.png")), "no QR code in the sheet")
     made = sql(f"select count(*), bool_and(expires_at - created_at between '14 minutes' and '15 minutes 1 second'), bool_and(used_at is null) from sign_in_requests where email = '{email}'")
     expect(made == "1|t|t", f"what it made: {made}")
 

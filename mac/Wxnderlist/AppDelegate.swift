@@ -276,7 +276,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Nothing of the old account stays on screen: its other windows, the badge, its reminders.
         for window in NSApp.windows where window.isVisible && window.title != "" { window.close() }
         SettingsWindowController.shared = nil
-        SecurityWindowController.open = nil
         HistoryWindowController.open = []
         SharingWindowController.open = []
         NSApp.dockTile.badgeLabel = nil

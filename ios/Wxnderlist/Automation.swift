@@ -60,7 +60,7 @@ enum Automation {
                 // new account's name step.
                 let address = String(email.dropFirst(5)), url = URL(string: server)!
                 let started = try await EmailAuth.start(baseURL: url, email: address)
-                // WX_SIGN_IN_CODE: a real server's code (Settings ▸ Devices & Security ▸ "Get a code for another device").
+                // WX_SIGN_IN_CODE: a real server's code (Settings ▸ Account ▸ Add a Device).
                 let code = env["WX_SIGN_IN_CODE"] ?? started.devCode ?? ""
                 let signedIn = try await EmailAuth.verifyCode(baseURL: url, email: address, code: code, device: "iPhone")
                 return try app.signedIn(Account(server: server, email: address, token: signedIn.session.token, userID: signedIn.session.userID),

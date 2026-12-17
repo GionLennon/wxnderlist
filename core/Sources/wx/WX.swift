@@ -254,7 +254,7 @@ func withSession(_ common: Common, _ body: (Session) async throws -> Void) async
 struct Login: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         abstract: "Sign in with a code sent to your email, or as one of your agents, and save a profile.",
-        discussion: "With --link, a sign-in link signs you in: the one in the email, from whoever runs the server, or from Settings ▸ Devices & Security ▸ Add a Device. With --email, a code is sent to you (new emails get an account). With --agent, wx signs in as one of your agents: you allow it in your browser, on this computer or (the link and code it prints) any other.")
+        discussion: "With --link, a sign-in link signs you in: the one in the email, from whoever runs the server, or from Settings ▸ Account ▸ Add a Device. With --email, a code is sent to you (new emails get an account). With --agent, wx signs in as one of your agents: you allow it in your browser, on this computer or (the link and code it prints) any other.")
     @OptionGroup var common: Common
     @Option(help: "A sign-in link, whole and in quotes. It says which server and account; you're asked before anything happens.") var link: String?
     @Flag(name: .shortAndLong, help: "With --link: don't ask, for scripts.") var yes = false

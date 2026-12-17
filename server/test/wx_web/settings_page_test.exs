@@ -17,7 +17,7 @@ defmodule WxWeb.SettingsPageTest do
   end
 
   test "the sections: a tip jar only where it's on, people and the server only for an admin of a self-hosted server" do
-    everyone = ["General", "Lists", "Appearance", "Notifications", "Agents", "Account", "Devices & Security", "Import & Backup", "Blocked People"]
+    everyone = ["General", "Lists", "Appearance", "Notifications", "Agents", "Account"]
     assert names(SettingsPage.nav(user!("ann"))) == everyone
     self_host()
     assert names(SettingsPage.nav(person!("Ben"))) == everyone
@@ -75,13 +75,13 @@ defmodule WxWeb.SettingsPageTest do
   end
 
   test "what a section showed once goes when you leave it" do
-    {:ok, view, _} = live(sign_in(user!("ann")), "/app/settings/devices")
+    {:ok, view, _} = live(sign_in(user!("ann")), "/app/settings/account")
     view |> element("#add-device") |> render_click()
     assert has_element?(view, "#device-link")
     view |> element("#nav-notifications") |> render_click()
     view |> element("#calendar-make") |> render_click()
     assert has_element?(view, "#calendar-url")
-    view |> element("#nav-devices") |> render_click()
+    view |> element("#nav-account") |> render_click()
     refute has_element?(view, "#device-link")
     view |> element("#nav-notifications") |> render_click()
     refute has_element?(view, "#calendar-url")

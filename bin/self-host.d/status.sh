@@ -117,6 +117,6 @@ say_moved() {
   say "The address was $1. Now it's $(public_url)." \
     "Devices that are signed in still use the old address, so they don't sync any more." \
     "Sign in again on each of them. Changes a device hasn't synced are lost when you do." \
-    "  iPhone and Mac  Settings ▸ Account ▸ Sign In to Another Server…" \
+    "  iPhone and Mac  Settings ▸ Account ▸ Server" \
     "  Web and wx      as on a new device" ""
 }

@@ -85,7 +85,7 @@ defmodule WxWeb.StopSharingAndCodesTest do
 
   test "settings on the web shows the code from the same route", %{conn: conn} do
     ann = user!("ann")
-    {:ok, view, _} = live(sign_in(conn, ann), "/app/settings/devices")
+    {:ok, view, _} = live(sign_in(conn, ann), "/app/settings/account")
     view |> element("#add-device") |> render_click()
     assert view |> element("#device-code-value") |> render() =~ ~r/\d{6}/
   end

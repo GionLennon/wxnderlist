@@ -1,0 +1,22 @@
+{
+  "about": "Settings ▸ Account ▸ Signed in on: what a device's name says it is (its icon), and when it was last used, by whole days before today.",
+  "kinds": [
+    ["iPhone", "phone"],
+    ["Ann's iPhone", "phone"],
+    ["Ann's iPad", "tablet"],
+    ["Mac", "computer"],
+    ["Ann's MacBook Air", "computer"],
+    ["Studio", "computer"],
+    ["Safari on iPhone", "web"],
+    ["Chrome on Mac", "web"],
+    ["Firefox", "web"],
+    ["Web", "web"],
+    ["wx on studio", "terminal"]
+  ],
+  "last_used": [
+    [0, "Today"],
+    [1, "Yesterday"],
+    [3, "3 days ago"],
+    [40, "40 days ago"]
+  ]
+}

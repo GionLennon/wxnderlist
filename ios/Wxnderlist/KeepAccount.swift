@@ -16,7 +16,7 @@ struct KeepAccountSection: View {
                 .textContentType(.emailAddress).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
             Button("Email Me a Code") { Task { await session.requestEmailCode() } }.disabled(session.keepEmail.isEmpty)
         } header: {
-            Heading("Keep your lists")
+            Text("Keep your lists")
         } footer: {
             Text("You're trying it without an account, so your lists are only reachable from this iPhone. Add your email to keep them, share lists and use other devices.")
         }

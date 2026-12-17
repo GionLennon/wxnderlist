@@ -110,7 +110,7 @@ It also takes a `note` (up to 2,000 characters) and `block: true` (with a `block
 
 A report is an email to the server's `SUPPORT_EMAIL`. It says who reported (the reply-to is them); who was reported (name, email, id, and whether it's a person or an agent, and whose); the list or folder's name, or the comment's text and its to-do; when it was sent or written, and when it was reported; and the note. Nothing is stored. Without `SUPPORT_EMAIL`, a report is only logged, by kind and ids. The reply's `sent` says which happened. Reports are rate-limited: 20 an hour per person, 60 per network.
 
-**Where it is.** "Report or Block…" is on an invitation, on a person in the sharing sheet (never yourself), and as "Report Comment…" on someone else's comment (right-click, or press and hold on the iPhone). The dialog has a note, "Also block …", Report, and Block without reporting. Settings ▸ Blocked People (the Mac: Account) lists who you've blocked, with Unblock. The web's dialog is `WxWeb.Reporting`; the Mac and iPhone draw WxCore's `ReportPrompt` and `BlockedPeople`. `wx` and MCP have no commands for it.
+**Where it is.** "Report or Block…" is on an invitation, on a person in the sharing sheet (never yourself), and as "Report Comment…" on someone else's comment (right-click, or press and hold on the iPhone). The dialog has a note, "Also block …", Report, and Block without reporting. Settings ▸ Account ▸ Blocked People (there once you've blocked someone) lists who you've blocked, with Unblock. The web's dialog is `WxWeb.Reporting`; the Mac and iPhone draw WxCore's `ReportPrompt` and `BlockedPeople`. `wx` and MCP have no commands for it.
 
 ## Agents and automation
 
@@ -161,7 +161,7 @@ The apps are in English.
 |---|---|---|
 | Sign in | Mac · iPhone · web · `wx` | Email codes and links, or Sign in with Apple. No passwords. The sign-in screens show only what the chosen server has. |
 | Sign-in links | Mac · iPhone · web · `wx` | The link's page signs in in the app or in the browser. The app asks first, with the server and the email. If it's signed in to another account, it sends that account's changes before it switches. |
-| Add a device | Mac · iPhone · web | Settings ▸ Devices & Security (Security on the iPhone): a QR code and a link that sign in on another device, and a code for one without a camera. They can be used once and expire after 15 minutes. |
+| Add a device | Mac · iPhone · web | Settings ▸ Account: a QR code and a link that sign in on another device, and a code for one without a camera. They can be used once and expire after 15 minutes. |
 | Without an account | Mac · iPhone | Try it first, add an email later, when the server allows it ([guests.md](guests.md)). |
 | People on your own server | web | Settings ▸ People, for the admins of a [self-hosted server](self-hosting.md#people): add and remove people, make sign-in links, choose who's an admin. Settings ▸ This Server says how the server is doing. |
 | Profile | Mac · iPhone · web | Name, picture, and up to ten emails, each of which signs in and receives invitations. Link an Apple ID from Settings. |
