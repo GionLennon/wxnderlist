@@ -41,15 +41,15 @@ struct HistoryView: View {
             case .task(let id): entries = try await session.engine.history(task: id)
             case .list(let id): entries = try await session.engine.history(list: id)
             }
-            message = entries.isEmpty ? "Nothing yet." : "Press and hold a change to go back to it."
+            message = entries.isEmpty ? String(localized: "Nothing yet.") : String(localized: "Press and hold a change to go back to it.")
         } catch {
-            message = "History needs a connection to the server."
+            message = String(localized: "History needs a connection to the server.")
         }
     }
 
     func restore(_ e: HistoryEntry) {
         Task {
-            do { try await session.engine.restore(e) } catch { message = "Couldn't restore that (it may have changed meanwhile)." }
+            do { try await session.engine.restore(e) } catch { message = String(localized: "Couldn't restore that (it may have changed meanwhile).") }
             await load()
         }
     }
@@ -57,7 +57,7 @@ struct HistoryView: View {
     func restoreList(_ e: HistoryEntry) {
         guard case .list(let id) = subject else { return }
         Task {
-            do { try await session.engine.restoreList(id, to: e.at) } catch { message = "Some things couldn't be restored; try again." }
+            do { try await session.engine.restoreList(id, to: e.at) } catch { message = String(localized: "Some things couldn't be restored; try again.") }
             await load()
         }
     }

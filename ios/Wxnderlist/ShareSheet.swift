@@ -190,20 +190,20 @@ struct ShareForm: View {
 
     func confirmTitle(_ context: ShareContext) -> String {
         switch confirming {
-        case .remove(let r)?: r.isPending ? "Cancel the invitation to \(r.name)?" : "Remove \(r.name) from “\(context.title)”?"
-        case .stopSharing?: "Stop sharing “\(context.title)”?"
-        case .leave?: "Leave “\(context.title)”?"
-        case .resetLink?: "Reset the invite link?"
+        case .remove(let r)?: r.isPending ? String(localized: "Cancel the invitation to \(r.name)?") : String(localized: "Remove \(r.name) from “\(context.title)”?")
+        case .stopSharing?: String(localized: "Stop sharing “\(context.title)”?")
+        case .leave?: String(localized: "Leave “\(context.title)”?")
+        case .resetLink?: String(localized: "Reset the invite link?")
         case nil: ""
         }
     }
 
     func confirmButton(_ c: ShareConfirmation) -> String {
         switch c {
-        case .remove(let r): r.isPending ? "Cancel Invitation" : "Remove"
-        case .stopSharing: "Stop Sharing"
-        case .leave: "Leave"
-        case .resetLink: "Reset Link"
+        case .remove(let r): r.isPending ? String(localized: "Cancel Invitation") : String(localized: "Remove")
+        case .stopSharing: String(localized: "Stop Sharing")
+        case .leave: String(localized: "Leave")
+        case .resetLink: String(localized: "Reset Link")
         }
     }
 
@@ -211,8 +211,8 @@ struct ShareForm: View {
         switch c {
         case .remove(let r): ShareConfirmation.removeMessage(r, subject: sheet.subject)
         case .stopSharing: sheet.stopSharingMessage(hasLink: (link ?? nil) != nil)
-        case .leave: "You can only come back if someone invites you again."
-        case .resetLink: "The current link stops working and a new one takes its place. People who already joined stay."
+        case .leave: String(localized: "You can only come back if someone invites you again.")
+        case .resetLink: String(localized: "The current link stops working and a new one takes its place. People who already joined stay.")
         }
     }
 
@@ -249,8 +249,8 @@ enum ShareConfirmation: Identifiable {
     }
 
     static func removeMessage(_ row: SharingSheet.Row, subject: SharingSheet.Subject) -> String {
-        if row.isPending { return "Their invitation goes away. You can invite them again." }
-        return "They lose access to \(subject == .folder ? "every list in the folder" : "the list"). What they added stays."
+        if row.isPending { return String(localized: "Their invitation goes away. You can invite them again.") }
+        return subject == .folder ? String(localized: "They lose access to every list in the folder. What they added stays.") : String(localized: "They lose access to the list. What they added stays.")
     }
 }
 
@@ -292,7 +292,7 @@ struct ShareContext {
     }
 
     static func linkProblem(_ error: Error) -> String {
-        if case SyncEngine.EngineError.offline = error { return "The link needs a connection to the server." }
+        if case SyncEngine.EngineError.offline = error { return String(localized: "The link needs a connection to the server.") }
         return Session.describe(error)
     }
 
@@ -550,7 +550,7 @@ struct InvitePeopleForm: View {
                     switch token {
                     case .agent(let id, _): try await ShareContext.addAgent(id, to: target, role: role, engine: engine)
                     case .email(let email), .person(let email, _):
-                        guard InviteTokens.looksLikeEmail(email) else { failed.append((token, "“\(email)” isn't an email address.")); continue }
+                        guard InviteTokens.looksLikeEmail(email) else { failed.append((token, String(localized: "“\(email)” isn't an email address."))); continue }
                         switch target {
                         case .list(let l): _ = try await engine.invite(email: email, toList: l, role: role)
                         case .folder(let f): _ = try await engine.inviteToFolder(email: email, folderID: f, role: role)

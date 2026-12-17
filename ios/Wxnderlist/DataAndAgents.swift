@@ -44,7 +44,7 @@ struct ImportSection: View {
             switch picked {
             case .success(let urls) where !urls.isEmpty: Task { await run(source, urls) }
             case .success: break
-            case .failure(let error): result = "That import didn't work: \(Session.describe(error))"
+            case .failure(let error): result = String(localized: "That import didn't work: \(Session.describe(error))")
             }
         }
     }
@@ -60,7 +60,7 @@ struct ImportSection: View {
         do {
             result = try await session.engine.importFiles(source, urls, server: server, token: session.account.token).summary
         } catch {
-            result = "That import didn't work: \(Session.describe(error))"
+            result = String(localized: "That import didn't work: \(Session.describe(error))")
         }
     }
 }
@@ -83,7 +83,7 @@ struct BackupSection: View {
             Text("A backup has everything, files included. Restore it on any Wxnderlist server (another one, or your own) with Import ▸ Wxnderlist backup.")
         }
         .fileExporter(isPresented: $saving, item: file, contentTypes: [BackupFile.contentType], defaultFilename: file?.url.lastPathComponent) { outcome in
-            if case .failure(let error) = outcome { session.showToast("Couldn't save the backup: \(Session.describe(error))") }
+            if case .failure(let error) = outcome { session.showToast(String(localized: "Couldn't save the backup: \(Session.describe(error))")) }
             done()
         } onCancellation: {
             done()
@@ -101,7 +101,7 @@ struct BackupSection: View {
             file = BackupFile(url: url)
             saving = true
         } catch {
-            session.showToast("Couldn't download a backup: \(Session.describe(error))")
+            session.showToast(String(localized: "Couldn't download a backup: \(Session.describe(error))"))
         }
     }
 
@@ -139,7 +139,7 @@ final class AgentsPaneModel {
     @discardableResult
     func make(_ name: String, folders: [String] = [], _ app: Session) async -> Agent? {
         let name = name.trimmingCharacters(in: .whitespaces)
-        guard !name.isEmpty else { session.failed(.add, "Give the agent a name."); return nil }
+        guard !name.isEmpty else { session.failed(.add, String(localized: "Give the agent a name.")); return nil }
         do {
             let agent = try await app.engine.createAgent(name: name, assistant: nil).agent
             for folder in folders { try await app.engine.inviteAgent(agent.id, toFolder: folder) }
@@ -148,7 +148,7 @@ final class AgentsPaneModel {
             lastAgentID = agent.id
             return agent
         } catch {
-            session.failed(.add, "Couldn't make it: \(Session.describe(error))")
+            session.failed(.add, String(localized: "Couldn't make it: \(Session.describe(error))"))
             return nil
         }
     }
@@ -158,7 +158,7 @@ final class AgentsPaneModel {
             if on { try await app.engine.inviteAgent(agent.id, toFolder: folderID) } else { try await app.engine.removeAgent(agent.id, fromFolder: folderID) }
             await app.coordinator.nudge()
             session.succeeded(.folder, agent.id)
-        } catch { session.failed(.folder, "Couldn't change that: \(Session.describe(error))", agent.id) }
+        } catch { session.failed(.folder, String(localized: "Couldn't change that: \(Session.describe(error))"), agent.id) }
     }
 
     func newToken(_ agent: Agent, _ app: Session) async {
@@ -166,14 +166,14 @@ final class AgentsPaneModel {
         do {
             session.madeToken(try await app.engine.agentToken(agent.id).token, agent.id)
             session.set(.setup, agent.id, open: true)
-        } catch { session.failed(.token, "Couldn't make a token: \(Session.describe(error))", agent.id) }
+        } catch { session.failed(.token, String(localized: "Couldn't make a token: \(Session.describe(error))"), agent.id) }
     }
 
     func signOut(_ agent: Agent, _ signInID: String, _ app: Session) async {
         do {
             try await app.engine.signOutAgent(agent.id, signIn: signInID)
             session.succeeded(.signIn, agent.id)
-        } catch { session.failed(.signIn, "Couldn't revoke it: \(Session.describe(error))", agent.id) }
+        } catch { session.failed(.signIn, String(localized: "Couldn't revoke it: \(Session.describe(error))"), agent.id) }
     }
 
     /// An app acting as you (or as an agent: `owner` is then the agent's id), disconnected.
@@ -183,14 +183,14 @@ final class AgentsPaneModel {
             session.cancel(owner)
             return true
         } catch {
-            session.failed(owner == connectionID ? .app : .signIn, "Couldn't disconnect it: \(Session.describe(error))", owner)
+            session.failed(owner == connectionID ? .app : .signIn, String(localized: "Couldn't disconnect it: \(Session.describe(error))"), owner)
             return false
         }
     }
 
     func readOnly(_ appID: String, _ app: Session) async {
         do { try await app.engine.removeMCPPermission(.write, from: appID); session.succeeded(.app, appID) }
-        catch { session.failed(.app, "Couldn't change it: \(Session.describe(error))", appID) }
+        catch { session.failed(.app, String(localized: "Couldn't change it: \(Session.describe(error))"), appID) }
     }
 
     func copyPrompt(_ text: String, _ said: String, _ agentID: String) {
@@ -205,7 +205,7 @@ final class AgentsPaneModel {
             session.removed(agent.id)
             return true
         } catch {
-            session.failed(.delete, "Couldn't delete it: \(Session.describe(error))", agent.id)
+            session.failed(.delete, String(localized: "Couldn't delete it: \(Session.describe(error))"), agent.id)
             return false
         }
     }
@@ -285,7 +285,7 @@ struct AgentsView: View {
             agents = try await session.engine.agents(server: session.account.server)
             connections = try? await session.engine.mcpConnections()
             error = nil
-        } catch { self.error = "Needs a connection to the server." }
+        } catch { self.error = String(localized: "Needs a connection to the server.") }
     }
 }
 
@@ -537,7 +537,7 @@ struct AgentView: View {
             }
             if let loadError { Text(loadError).foregroundStyle(.red) }
         }
-        .navigationTitle(agent?.name ?? "Agent")
+        .navigationTitle(agent?.name ?? String(localized: "Agent"))
         .navigationBarTitleDisplayMode(.inline)
         .task(id: session.version) { await load() }
         // `wx` signed in, an app connected: the server says so.
@@ -556,7 +556,7 @@ struct AgentView: View {
             agent = fetched
             connections = try? await session.engine.mcpConnections()
             loadError = nil
-        } catch { loadError = "Needs a connection to the server." }
+        } catch { loadError = String(localized: "Needs a connection to the server.") }
     }
 
     func rename(_ agent: Agent) {
@@ -564,7 +564,7 @@ struct AgentView: View {
         guard !n.isEmpty, n != agent.name else { name = agent.name; return }
         Task {
             do { try await session.engine.renameAgent(agent, to: n); await session.coordinator.nudge(); pane.session.succeeded(.name, agentID) }
-            catch { pane.session.failed(.name, "Couldn't rename it: \(Session.describe(error))", agentID); name = agent.name }
+            catch { pane.session.failed(.name, String(localized: "Couldn't rename it: \(Session.describe(error))"), agentID); name = agent.name }
             await load()
         }
     }
@@ -572,7 +572,7 @@ struct AgentView: View {
     func setColor(_ agent: Agent, _ color: AgentColor) {
         Task {
             do { try await session.engine.setAgentColor(agent.id, color); await session.coordinator.nudge(); pane.session.succeeded(.color, agentID) }
-            catch { pane.session.failed(.color, "Couldn't change it: \(Session.describe(error))", agentID) }
+            catch { pane.session.failed(.color, String(localized: "Couldn't change it: \(Session.describe(error))"), agentID) }
             await load()
         }
     }
@@ -580,7 +580,7 @@ struct AgentView: View {
     func setPickup(_ agent: Agent, _ from: Agent.PickupFrom) {
         Task {
             do { try await session.engine.setAgentPickup(agent.id, from: from); pane.session.succeeded(.pickup, agentID) }
-            catch { pane.session.failed(.pickup, "Couldn't change it: \(Session.describe(error))", agentID) }
+            catch { pane.session.failed(.pickup, String(localized: "Couldn't change it: \(Session.describe(error))"), agentID) }
             await load()
         }
     }

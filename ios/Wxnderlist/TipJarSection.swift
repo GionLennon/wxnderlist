@@ -51,8 +51,8 @@ struct TipJarSection: View {
         Task {
             defer { busy = false }
             switch try? await store.tip(tier) {
-            case .thanked?: message = "Thank you! That means a lot."
-            case .pending?: message = "Waiting for approval. Thank you!"
+            case .thanked?: message = String(localized: "Thank you! That means a lot.")
+            case .pending?: message = String(localized: "Waiting for approval. Thank you!")
             default: break
             }
         }

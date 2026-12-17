@@ -99,7 +99,7 @@ final class ShareModel {
             try SharedInbox.add(item)
             return true
         } catch {
-            self.error = "Couldn't save it. Open Wxnderlist once, then try again."
+            self.error = String(localized: "Couldn't save it. Open Wxnderlist once, then try again.")
             return false
         }
     }
@@ -134,7 +134,7 @@ struct ShareView: View {
                                 }
                             } label: {
                                 HStack(spacing: 4) {
-                                    Text(model.lists.first { $0.id == model.listID }?.title ?? "Inbox")
+                                    Text(model.lists.first { $0.id == model.listID }?.title ?? String(localized: "Inbox"))
                                     Image(systemName: "chevron.up.chevron.down").font(.caption)
                                 }
                             }

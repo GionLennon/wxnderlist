@@ -1,0 +1,56 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "NSCameraUsageDescription": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Um Fotos aufzunehmen und Dokumente zu scannen, die du zu deinen Listen hinzufügst."
+          }
+        }
+      }
+    },
+    "NSLocationAlwaysAndWhenInUseUsageDescription": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wxnderlist nutzt deinen Standort, um dich zu erinnern, wenn du an einem von dir gewählten Ort ankommst oder ihn verlässt, auch bei geschlossener App."
+          }
+        }
+      }
+    },
+    "NSLocationWhenInUseUsageDescription": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wxnderlist nutzt deinen Standort, um dich zu erinnern, wenn du an einem von dir gewählten Ort ankommst oder ihn verlässt."
+          }
+        }
+      }
+    },
+    "NSMicrophoneUsageDescription": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Um Aufgaben per Sprache zu tippen, wenn du das Mikrofon antippst."
+          }
+        }
+      }
+    },
+    "NSSpeechRecognitionUsageDescription": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Um das Gesprochene in Text zu verwandeln, wenn du das Mikrofon antippst. Das geschieht auf deinem iPhone."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

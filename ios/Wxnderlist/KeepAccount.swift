@@ -36,7 +36,7 @@ struct KeepAccountSection: View {
                 }
                 guard let credential = auth.credential as? ASAuthorizationAppleIDCredential,
                       let token = credential.identityToken.flatMap({ String(data: $0, encoding: .utf8) }) else {
-                    session.keepProblem = "Apple didn't send a sign-in token."
+                    session.keepProblem = String(localized: "Apple didn't send a sign-in token.")
                     return
                 }
                 let name = [credential.fullName?.givenName, credential.fullName?.familyName].compactMap { $0 }.joined(separator: " ")
@@ -60,7 +60,7 @@ struct KeepAccountPrompts: ViewModifier {
                 TextField("123456", text: $session.keepCode).keyboardType(.numberPad).textContentType(.oneTimeCode)
                 Button("Keep My Lists") { Task { await session.addEmail() } }
                 Button("Cancel", role: .cancel) {}
-            } message: { Text(session.keepMessage ?? "We sent a code to \(session.keepEmail).") }
+            } message: { Text(session.keepMessage ?? String(localized: "We sent a code to \(session.keepEmail).")) }
             .alert("That didn't work", isPresented: Binding(get: { session.keepProblem != nil }, set: { if !$0 { session.keepProblem = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: { Text(session.keepProblem ?? "") }
@@ -94,7 +94,7 @@ extension Session {
             saved.email = email
             try? saved.save()
             keepEmail = ""
-            showToast("Your lists are kept. Sign in anywhere with \(email).")
+            showToast(String(localized: "Your lists are kept. Sign in anywhere with \(email)."))
         } catch { keepProblem = Session.describe(error) }
     }
 }
@@ -105,5 +105,5 @@ extension Session {
 func appleSignInProblem(_ error: Error) -> String? {
     let ns = error as NSError
     if ns.domain == ASAuthorizationError.errorDomain, ns.code == ASAuthorizationError.canceled.rawValue { return nil }
-    return "Sign in with Apple didn't work: \(ns.localizedDescription) (\(ns.domain) \(ns.code))"
+    return String(localized: "Sign in with Apple didn't work: \(ns.localizedDescription) (\(ns.domain) \(ns.code))")
 }

@@ -182,7 +182,7 @@ struct DuePlanView: View {
             .padding(.trailing, 12)
             .frame(minHeight: Self.rowHeight)
             .accessibilityElement(children: .combine)
-            .accessibilityValue(reminder != nil ? value : "Off")
+            .accessibilityValue(reminder != nil ? value : String(localized: "Off"))
             if reminder != nil {
                 VStack(alignment: .leading, spacing: 0) {
                     let dayWords = When.shortDate(firesOn, today: today)
@@ -222,7 +222,7 @@ struct DuePlanView: View {
                             .id(Self.pickerID)
                     }
                     let zone = reminder.flatMap { When.zoneNote($0, here: .current) }
-                    let words = problem ?? (notificationsDenied ? "Notifications are off for Wxnderlist, so this reminder won't alert you." : nil)
+                    let words = problem ?? (notificationsDenied ? String(localized: "Notifications are off for Wxnderlist, so this reminder won't alert you.") : nil)
                     if zone != nil || words != nil {
                         VStack(alignment: .leading, spacing: 4) {
                             if let zone { Label(zone, systemImage: "globe").font(.footnote).foregroundStyle(swatch.fgSecondary) }
@@ -388,10 +388,10 @@ struct DuePlanView: View {
                 if custom { Label("Custom…", systemImage: "checkmark") } else { Text("Custom…") }
             }
         } label: {
-            menuValue(relativeOffset.map { When.offsetWords($0) } ?? "Custom", ink: custom ? swatch.buttons : swatch.fgPrimary, chevron: swatch.fgSecondary, swatch: swatch)
+            menuValue(relativeOffset.map { When.offsetWords($0) } ?? String(localized: "Custom"), ink: custom ? swatch.buttons : swatch.fgPrimary, chevron: swatch.fgSecondary, swatch: swatch)
         }
         .accessibilityLabel("Remind me on")
-        .accessibilityValue(relativeOffset.map { When.offsetWords($0) } ?? "Custom")
+        .accessibilityValue(relativeOffset.map { When.offsetWords($0) } ?? String(localized: "Custom"))
     }
 
     // MARK: Writes
@@ -452,7 +452,7 @@ struct DuePlanView: View {
 
     /// Never a reminder in the past without saying so.
     func refuse() {
-        problem = "That time has already passed. Pick a later one."
+        problem = String(localized: "That time has already passed. Pick a later one.")
         UINotificationFeedbackGenerator().notificationOccurred(.error)
     }
 

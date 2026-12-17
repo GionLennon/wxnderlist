@@ -276,7 +276,7 @@ struct SignInView: View {
                 #if DEBUG
                 // Only in development builds: a quick way to this Mac and staging.
                 if !server.showsField {
-                    Section(heading: "Development build") {
+                    Section(heading: String(localized: "Development build")) {
                         Picker("Server", selection: Binding(get: { app.signInServer.home }, set: { app.signInServer.home = $0 })) {
                             ForEach(ServerChoice.quick(development: true, thisMac: Self.thisMacReachable), id: \.self) { Text($0.title).tag($0) }
                         }
@@ -331,7 +331,7 @@ struct SignInView: View {
         } catch let error as ApiError {
             message = UserFacingError.words(for: error)
         } catch {
-            message = "Couldn't reach \(url.host() ?? server): \(error.localizedDescription)"
+            message = String(localized: "Couldn't reach \(url.host() ?? server): \(error.localizedDescription)")
         }
     }
 
@@ -342,19 +342,19 @@ struct SignInView: View {
         case .success(let auth):
             guard let credential = auth.credential as? ASAuthorizationAppleIDCredential,
                   let data = credential.identityToken, let token = String(data: data, encoding: .utf8) else {
-                return appleMessage = "Apple didn't send a sign-in token."
+                return appleMessage = String(localized: "Apple didn't send a sign-in token.")
             }
             let fullName = [credential.fullName?.givenName, credential.fullName?.familyName].compactMap { $0 }.joined(separator: " ")
             busy = true
-            appleMessage = "Signing in to \(url.host() ?? server)…"
+            appleMessage = String(localized: "Signing in to \(url.host() ?? server)…")
             defer { busy = false }
             let signedIn: SignedIn
             do {
                 signedIn = try await EmailAuth.appleSignIn(baseURL: url, identityToken: token, secret: appleAsk?.secret ?? "", name: fullName, device: "iPhone")
             } catch let error as ApiError {
-                return appleMessage = error.message ?? "Sign in with Apple didn't work. \(UserFacingError.words(for: error))"
+                return appleMessage = error.message ?? String(localized: "Sign in with Apple didn't work. \(UserFacingError.words(for: error))")
             } catch {
-                return appleMessage = "Couldn't reach \(url.host() ?? server): \(error.localizedDescription)"
+                return appleMessage = String(localized: "Couldn't reach \(url.host() ?? server): \(error.localizedDescription)")
             }
             do {
                 let session = signedIn.session
@@ -362,11 +362,11 @@ struct SignInView: View {
                                  askName: signedIn.newAccount ? signedIn.suggestedName : nil)
                 appleMessage = nil
             } catch {
-                appleMessage = "Signed in, but this iPhone couldn't keep the account: \(error.localizedDescription)"
+                appleMessage = String(localized: "Signed in, but this iPhone couldn't keep the account: \(error.localizedDescription)")
             }
         case .failure(let error):
             // Apple answers "cancelled" for more than a tap on Cancel, so say it rather than nothing.
-            appleMessage = appleSignInProblem(error) ?? "Sign in with Apple was cancelled (ASAuthorizationError 1001)."
+            appleMessage = appleSignInProblem(error) ?? String(localized: "Sign in with Apple was cancelled (ASAuthorizationError 1001).")
         }
     }
 
@@ -380,19 +380,19 @@ struct SignInView: View {
                 let started = try await EmailAuth.start(baseURL: url, email: email)
                 codeSent = true
                 code = started.devCode ?? ""
-                message = started.message ?? (started.devCode == nil ? "We emailed you a code." : "Development server: the code is filled in.")
+                message = started.message ?? (started.devCode == nil ? String(localized: "We emailed you a code.") : String(localized: "Development server: the code is filled in."))
             } else {
                 let signedIn = try await EmailAuth.verifyCode(baseURL: url, email: email, code: code, device: "iPhone")
                 try app.signedIn(Account(server: server, email: email, token: signedIn.session.token, userID: signedIn.session.userID),
                                  askName: signedIn.newAccount ? signedIn.suggestedName : nil)
             }
         } catch let error as ApiError where error.status == 401 {
-            message = error.body["error"]?.stringValue == "wrong_code" ? "That code isn't right." : "That code expired. Ask for a new one."
+            message = error.body["error"]?.stringValue == "wrong_code" ? String(localized: "That code isn't right.") : String(localized: "That code expired. Ask for a new one.")
         } catch let error as ApiError {
             message = UserFacingError.words(for: error)
         } catch {
             // Say why: "couldn't reach" hides the difference between no route, a refused connection and a blocked one.
-            message = "Couldn't reach \(url.host() ?? server): \(error.localizedDescription)"
+            message = String(localized: "Couldn't reach \(url.host() ?? server): \(error.localizedDescription)")
         }
     }
 }
@@ -410,7 +410,7 @@ enum Destination: Hashable {
 struct HomeView: View {
     @Environment(Session.self) var session
     /// The home screen's big title has scrolled away (the bar shows the name then).
-    var homeTitle: String { ((try? session.store.fetch(UserRecord.self, id: session.me)) ?? nil)?.name ?? "Lists" }
+    var homeTitle: String { ((try? session.store.fetch(UserRecord.self, id: session.me)) ?? nil)?.name ?? String(localized: "Lists") }
     @State private var renaming: (kind: String, id: String, title: String)?
     /// New List in Folder: which folder ("private" or "shared", its id, its sidebar item's id).
     @State private var newListIn: (kind: String, id: String, item: String)?
@@ -552,7 +552,7 @@ struct HomeView: View {
                 TextField("Name", text: $newListName)
                 Button("Create") {
                     guard let folder = newListIn else { return }
-                    let title = newListName.trimmingCharacters(in: .whitespaces).isEmpty ? "New List" : newListName
+                    let title = newListName.trimmingCharacters(in: .whitespaces).isEmpty ? String(localized: "New List") : newListName
                     newListName = ""
                     // The folder opens, so the new list shows.
                     if !openFolders.contains(folder.item) { toggleFolder(folder.item) }
@@ -568,7 +568,7 @@ struct HomeView: View {
                 TextField("Name", text: $newFolderName)
                 Button("Create") {
                     guard let parent = newFolderIn else { return }
-                    let title = newFolderName.trimmingCharacters(in: .whitespaces).isEmpty ? "New Folder" : newFolderName
+                    let title = newFolderName.trimmingCharacters(in: .whitespaces).isEmpty ? String(localized: "New Folder") : newFolderName
                     newFolderName = ""
                     // The folder opens, so the new one shows.
                     if !openFolders.contains(parent.item) { toggleFolder(parent.item) }
@@ -609,7 +609,7 @@ struct HomeView: View {
             Section {
                 let smart = (try? session.store.visibleSmartLists()) ?? []
                 if let inbox = session.inbox {
-                    NavigationLink(value: Destination.list(inbox.id)) { Row(symbol: "tray", title: "Inbox", count: session.openCount(inbox.id)) }.listRowBackground(session.swatch.bgRaised)
+                    NavigationLink(value: Destination.list(inbox.id)) { Row(symbol: "tray", title: String(localized: "Inbox"), count: session.openCount(inbox.id)) }.listRowBackground(session.swatch.bgRaised)
                         .cardEdges(first: true, last: smart.isEmpty)
                 }
                 ForEach(Array(smart.enumerated()), id: \.element.0) { i, entry in
@@ -637,7 +637,7 @@ struct HomeView: View {
                 let total = invites.count + folderInvites.count + rows.count
                 ForEach(Array(invites.enumerated()), id: \.element.id) { i, m in
                     NavigationLink(value: Destination.list(m.listID)) {
-                        Row(symbol: "list.bullet", title: session.list(m.listID)?.title ?? "A shared list", count: 0, isNew: true)
+                        Row(symbol: "list.bullet", title: session.list(m.listID)?.title ?? String(localized: "A shared list"), count: 0, isNew: true)
                     }
                     .homeRowCard(session.swatch.bgRaised, first: i == 0, last: i == total - 1)
                     .contextMenu {
@@ -650,7 +650,7 @@ struct HomeView: View {
                 // Shared folders too: opening one shows who asked, with Accept and Decline.
                 ForEach(Array(folderInvites.enumerated()), id: \.element.id) { i, m in
                     NavigationLink(value: Destination.folderInvitation(m.id)) {
-                        Row(symbol: "folder.badge.person.crop", title: ((try? session.store.fetch(SharedFolderRecord.self, id: m.sharedFolderID)) ?? nil)?.title ?? "A shared folder", count: 0, isNew: true)
+                        Row(symbol: "folder.badge.person.crop", title: ((try? session.store.fetch(SharedFolderRecord.self, id: m.sharedFolderID)) ?? nil)?.title ?? String(localized: "A shared folder"), count: 0, isNew: true)
                     }
                     .homeRowCard(session.swatch.bgRaised, first: invites.count + i == 0, last: invites.count + i == total - 1)
                     .contextMenu {
@@ -799,7 +799,7 @@ struct HomeView: View {
             else { (home, placement) = (.top, .bottom) }
         }
         guard canDrop(list, in: home) else {
-            session.showToast("Only the list's owner can move it into or out of a shared folder.")
+            session.showToast(String(localized: "Only the list's owner can move it into or out of a shared folder."))
             return
         }
         let id = list.id
@@ -878,13 +878,13 @@ struct HomeView: View {
                         if fm.role == "owner" {
                             Button("Rename") { newName = f.title; renaming = ("shared", f.id, f.title) }
                             Button("Delete Folder and Its Lists", role: .destructive) {
-                                confirming = .init(title: "Delete “\(f.title)” and every list in it?", message: "This deletes the lists for everyone in the folder.", button: "Delete") {
+                                confirming = .init(title: String(localized: "Delete “\(f.title)” and every list in it?"), message: String(localized: "This deletes the lists for everyone in the folder."), button: String(localized: "Delete")) {
                                     session.perform { try await $0.deleteSharedFolder(f.id) }
                                 }
                             }
                         } else {
                             Button("Leave Folder", role: .destructive) {
-                                confirming = .init(title: "Leave “\(f.title)”?", message: "You lose access to every list in it.", button: "Leave") {
+                                confirming = .init(title: String(localized: "Leave “\(f.title)”?"), message: String(localized: "You lose access to every list in it."), button: String(localized: "Leave")) {
                                     session.perform { try await $0.removeFolderMembership(fm.id) }
                                 }
                             }
@@ -915,7 +915,7 @@ struct HomeView: View {
         }
         if f.parentID == nil { Button("Share Folder") { Task { _ = try? await session.engine.sharePrivateFolder(f.id); await session.coordinator.nudge() } } }
         Button("Delete Folder", role: .destructive) {
-            confirming = .init(title: "Delete the folder “\(f.title)”?", message: "Its lists stay; they move back to the top of your sidebar. Folders inside it move up one level.", button: "Delete") {
+            confirming = .init(title: String(localized: "Delete the folder “\(f.title)”?"), message: String(localized: "Its lists stay; they move back to the top of your sidebar. Folders inside it move up one level."), button: String(localized: "Delete")) {
                 session.perform { try await $0.deletePrivateFolder(f.id) }
             }
         }
@@ -942,14 +942,14 @@ struct HomeView: View {
         switch leaving {
         case .delete?:
             Button("Delete List", systemImage: "trash", role: .destructive) {
-                confirming = .init(title: "Delete “\(l.displayName)”?", message: "Its to-dos are deleted for everyone on the list.", button: "Delete") {
+                confirming = .init(title: String(localized: "Delete “\(l.displayName)”?"), message: String(localized: "Its to-dos are deleted for everyone on the list."), button: String(localized: "Delete")) {
                     leaveIfOpen(l.id)
                     session.perform { try await $0.deleteList(l.id) }
                 }
             }
         case .leaveList(let id)?:
             Button("Leave List", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
-                confirming = .init(title: "Leave “\(l.displayName)”?", message: "You can only come back if someone invites you again.", button: "Leave") {
+                confirming = .init(title: String(localized: "Leave “\(l.displayName)”?"), message: String(localized: "You can only come back if someone invites you again."), button: String(localized: "Leave")) {
                     leaveIfOpen(l.id)
                     session.perform { try await $0.removeMembership(id) }
                 }
@@ -957,7 +957,7 @@ struct HomeView: View {
         case .leaveFolder(let id, _)?:
             // In someone's shared folder: the list comes through the folder, so leaving it leaves the folder.
             Button("Leave Folder", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
-                confirming = .init(title: "Leave the folder?", message: "“\(l.displayName)” is yours through the shared folder, so you leave the folder and lose access to every list in it.", button: "Leave") {
+                confirming = .init(title: String(localized: "Leave the folder?"), message: String(localized: "“\(l.displayName)” is yours through the shared folder, so you leave the folder and lose access to every list in it."), button: String(localized: "Leave")) {
                     leaveIfOpen(l.id)
                     session.perform { try await $0.removeFolderMembership(id) }
                 }
@@ -1426,7 +1426,7 @@ struct TasksView: View {
                 // A line break at the end adds what's there; pasted lines stay, to add as one page item.
                 // A pasted image (a screenshot) is added as a photo item in a list.
                 AddTextField(text: $newTask, focused: $adding,
-                             placeholder: dictation.listening ? "Listening…" : mixedList != nil ? "Add a to-do, page, link, or file" : "Add a to-do…", swatch: swatch,
+                             placeholder: dictation.listening ? String(localized: "Listening…") : mixedList != nil ? String(localized: "Add a to-do, page, link, or file") : String(localized: "Add a to-do…"), swatch: swatch,
                              pasteImages: mixedList.map { list in { images in
                                  for data in images {
                                      AddedFile.add(session, data: data, name: AddedFile.name("Photo", ext: "jpg"), type: "image/jpeg", to: list.id)
@@ -1647,7 +1647,7 @@ struct TasksView: View {
         Text("\(Text(text))\(owner.map { Text(" " + $0).foregroundStyle(session.swatch.fgSecondary.opacity(0.7)).fontWeight(.regular) } ?? Text(""))")
             .font(.caption.weight(.semibold)).textCase(.uppercase).kerning(1)
             .foregroundStyle(session.swatch.fgSecondary)
-            .accessibilityLabel(owner.map { "\(text), \($0)'s agent" } ?? text)
+            .accessibilityLabel(owner.map { String(localized: "\(text), \($0)'s agent") } ?? text)
     }
 
     var isList: Bool { if case .list = selection { true } else { false } }
@@ -1954,7 +1954,7 @@ struct TasksView: View {
     @ViewBuilder func chipView(_ chip: AddChoices.Chip) -> some View {
         let swatch = session.swatch
         let look: (title: String, symbol: String, set: Bool, label: String) = switch chip {
-        case .date(let s, let set): (s.label, set ? "checkmark" : "calendar", set, set ? "Remove the date \(s.label)" : "Set the date \(s.label)")
+        case .date(let s, let set): (s.label, set ? "checkmark" : "calendar", set, set ? String(localized: "Remove the date \(s.label)") : String(localized: "Set the date \(s.label)"))
         case .star(let on): (on ? String(localized: "Starred") : String(localized: "Star"), on ? "star.fill" : "plus", on, on ? "Don't star it" : "Star it")
         case .assign(let who): (who.map(personName) ?? String(localized: "Assign"), who != nil ? "person.crop.circle.fill" : "plus", who != nil, who.map { "Assigned to \(personName($0))" } ?? "Assign it")
         }
@@ -2270,7 +2270,7 @@ struct TaskRow: View {
                 // A person round; an agent its hexagon, the eyes showing its status (said once when it changes).
                 AvatarView(userID: assignee, size: 20, agentStatus: content.agent?.status, agentTask: task.id, agentLiveUntil: content.agent?.liveUntil)
                     .accessibilityElement()
-                    .accessibilityLabel(content.agent?.label ?? "Assigned to \(session.userName(assignee))")
+                    .accessibilityLabel(content.agent?.label ?? String(localized: "Assigned to \(session.userName(assignee))"))
                     .help(content.agent?.label ?? "")
                     .onChange(of: content.agent?.status) { _, now in
                         if now != nil, let words = content.agent?.label { UIAccessibility.post(notification: .announcement, argument: words) }
@@ -2299,7 +2299,7 @@ struct TaskRow: View {
                 .font(.caption2.weight(.bold))
                 .foregroundStyle(Color(red: 0.72, green: 0.38, blue: 0.16))
                 .frame(height: 22)  // no pill: indicators are text and icons only
-                .accessibilityLabel(here.map { "\($0) has it open" }.joined(separator: ", "))
+                .accessibilityLabel(here.map { String(localized: "\($0) has it open") }.joined(separator: ", "))
         case .subtasks:
             CountChipView(symbol: "checkmark.square", text: form == .full ? "\(content.subtasksDone)/\(content.subtasksTotal)" : "", color: swatch.fgSecondary)
                 .fixedSize()  // whole: the title wraps first
@@ -2414,7 +2414,7 @@ struct SettingsView: View {
                     }
                 }
                 Section(heading: "General") {
-                    toggle("smart_dates", "Read dates from new to-dos")
+                    toggle("smart_dates", String(localized: "Read dates from new to-dos"))
                     // The add field is at the top, so new to-dos go there unless you say otherwise.
                     Picker("New to-dos go", selection: binding("new_todo_position")) {
                         Text("At the top").tag("top")
@@ -2438,10 +2438,10 @@ struct SettingsView: View {
                 .onReceive(NotificationCenter.default.publisher(for: .pushDidChange)) { _ in Task { await refreshPush() } }
                 .onChange(of: settingsPhase) { _, phase in if phase == .active { Task { await refreshPush() } } }
                 Section {
-                    toggle("email_notifications", "Email me when I'm away")
-                    toggle("notify_reminders", "Reminders")
-                    toggle("notify_comments", "Comments and mentions")
-                    toggle("notify_activity", "Activity in shared lists")
+                    toggle("email_notifications", String(localized: "Email me when I'm away"))
+                    toggle("notify_reminders", String(localized: "Reminders"))
+                    toggle("notify_comments", String(localized: "Comments and mentions"))
+                    toggle("notify_activity", String(localized: "Activity in shared lists"))
                 } header: { Heading("Email notifications") } footer: { Text("Reminders, comments and activity choose what pushes and emails tell you. Emails go only when none of your devices is open.") }
                 Section {
                     Picker("Start the week on", selection: binding("start_week")) {
@@ -2486,7 +2486,7 @@ struct SettingsView: View {
                 } footer: {
                     Text("Facts about the app and syncing, for when something's wrong. No titles, notes or names.")
                 }
-                Section(session.isGuest ? "No email yet" : session.email) {
+                Section(session.isGuest ? String(localized: "No email yet") : session.email) {
                     // A guest can't get back in, so ask first.
                     Button("Sign Out", role: .destructive) { if session.isGuest { session.askToLeave = true } else { Task { await app.signOut() } } }
                 }
@@ -2564,7 +2564,7 @@ struct KindTileView: View {
         }
         .foregroundStyle(swatch.control)
         .frame(width: side, height: side)
-        .accessibilityLabel(task.kind == .file ? "\(fileType ?? "File") file" : task.kind.rawValue)
+        .accessibilityLabel(task.kind == .file ? fileType.map { String(localized: "\($0) file") } ?? String(localized: "File") : task.kind.rawValue)
         .task(id: file?.id) {
             // An image not here yet: fetch it once, then draw from the cache.
             if let file, local == nil, file.contentType.hasPrefix("image/"), (try? await FileCache.shared.file(file, engine: session.engine)) != nil { fetched += 1 }

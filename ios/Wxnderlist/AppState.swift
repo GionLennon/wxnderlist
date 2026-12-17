@@ -180,7 +180,7 @@ final class Session {
                     if let first = try? store.lists().first(where: { $0.sharedFolderID == id }) { path = [.list(first.id)] }
                 }
             } catch {
-                showToast("Couldn’t join: " + Session.describe(error))
+                showToast(String(localized: "Couldn’t join: ") + Session.describe(error))
             }
         }
     }
@@ -671,7 +671,7 @@ final class Session {
             await engine.describeLinks(of: added)
             if !added.isEmpty {
                 await coordinator.nudge()
-                showToast(added.count == 1 ? "Added “\(added[0].title)” from the share sheet" : "Added \(added.count) to-dos from the share sheet")
+                showToast(added.count == 1 ? String(localized: "Added “\(added[0].title)” from the share sheet") : String(localized: "Added \(added.count) to-dos from the share sheet"))
             }
         } catch {
             showToast(Self.describe(error))
@@ -694,7 +694,7 @@ final class Session {
     func deleteWithUndo(_ task: TaskRecord) {
         let id = task.id
         perform { try await $0.deleteTask(id) }
-        showToast("Deleted “\(task.title)”", undo: true)
+        showToast(String(localized: "Deleted “\(task.title)”"), undo: true)
     }
 
     func undoLastDelete() {
@@ -708,8 +708,8 @@ final class Session {
 
     func userName(_ id: String?) -> String {
         guard let id else { return "" }
-        if id == me { return "Me" }
-        return ((try? store.fetch(UserRecord.self, id: id)) ?? nil)?.name ?? "Someone"
+        if id == me { return String(localized: "Me") }
+        return ((try? store.fetch(UserRecord.self, id: id)) ?? nil)?.name ?? String(localized: "Someone")
     }
 
     /// A member's name as drawn (MemberName): an agent's with whose it is after it; "Someone" when unknown.
@@ -755,8 +755,8 @@ final class Session {
             if parsed.kind == .todo, await isShopping(listID), let found = try await engine.reuseInShopping(listID: listID, title: parsed.title) {
                 let task: TaskRecord
                 switch found {
-                case .reopened(let t): task = t; await showToast("“\(t.title)” is back on the list")
-                case .alreadyOpen(let t): task = t; await showToast("“\(t.title)” is already on the list")
+                case .reopened(let t): task = t; await showToast(String(localized: "“\(t.title)” is back on the list"))
+                case .alreadyOpen(let t): task = t; await showToast(String(localized: "“\(t.title)” is already on the list"))
                 }
                 if let place { try await engine.setPlaceReminder(task: task.id, latitude: place.latitude, longitude: place.longitude, radius: place.radius, name: place.name, trigger: place.trigger) }
                 return

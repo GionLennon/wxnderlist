@@ -29,10 +29,10 @@ nonisolated enum PlaceWatch {
         content.title = p.title
         content.subtitle = p.list
         switch (p.trigger, p.name) {
-        case (.arrive, let name?): content.body = "You're at \(name)"
-        case (.arrive, nil): content.body = "You've arrived"
-        case (.leave, let name?): content.body = "You've left \(name)"
-        case (.leave, nil): content.body = "You've left"
+        case (.arrive, let name?): content.body = String(localized: "You're at \(name)")
+        case (.arrive, nil): content.body = String(localized: "You've arrived")
+        case (.leave, let name?): content.body = String(localized: "You've left \(name)")
+        case (.leave, nil): content.body = String(localized: "You've left")
         }
         content.sound = .default
         content.userInfo = ["task_id": p.taskID]

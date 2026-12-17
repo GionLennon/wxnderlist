@@ -39,10 +39,10 @@ struct CommandBarView: View {
                 }
                 if sections.isEmpty { Text("No matching command").foregroundStyle(swatch.fgSecondary) }
             }
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: drill.map { CommandBar.drillTitle($0) + "…" } ?? "Search or type a command")
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: drill.map { CommandBar.drillTitle($0) + "…" } ?? String(localized: "Search or type a command"))
             .searchFocused($focused)
             .onSubmit(of: .search) { if let first = sections.first?.results.first { run(first) } }
-            .navigationTitle(drill.map(CommandBar.drillTitle) ?? "Commands")
+            .navigationTitle(drill.map(CommandBar.drillTitle) ?? String(localized: "Commands"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -63,8 +63,8 @@ struct CommandBarView: View {
         case .command(let c): (c.glyph, c.id.hasPrefix("go:") ? String(c.label.dropFirst(6)) : c.label, c.id.hasPrefix("drill:") ? "›" : c.hint)
         case .list(_, let title): ("≡", title, "")
         case .item(_, let title, let list, _, _): ("○", title, list)
-        case .showAll(let q): ("⌕", "Show all results for “\(q)”", "")
-        case .add(let q): ("+", "Add “\(q)” to \(session.commandContext.addTo.map(CommandBar.name) ?? "Inbox")", "")
+        case .showAll(let q): ("⌕", String(localized: "Show all results for “\(q)”"), "")
+        case .add(let q): ("+", String(localized: "Add “\(q)” to \(session.commandContext.addTo.map(CommandBar.name) ?? "Inbox")"), "")
         }
         HStack(spacing: 12) {
             Text(glyph).font(.caption.weight(.bold)).foregroundStyle(swatch.buttons)
@@ -169,7 +169,7 @@ extension Session {
         case "new-page":
             let listID: String? = { if case .list(let id)? = path.first { id } else { inbox?.id } }()
             guard let listID else { return }
-            perform { e in let n = try await e.createTask(listID: listID, title: "Untitled page"); try await e.setKind(n.id, .page) }
+            perform { e in let n = try await e.createTask(listID: listID, title: String(localized: "Untitled page")); try await e.setKind(n.id, .page) }
         case "sound":
             let on = appearance.soundOn
             perform { try await $0.setSetting("sounds", on ? "false" : "true") }

@@ -755,11 +755,11 @@ struct RelatedSection: View {
                         mark(item, swatch: swatch)
                             .measured(first ? "related-mark" : "related-mark-other")
                         VStack(alignment: .leading, spacing: 0) {
-                            Text(entry.isFrom ? "Linked from \(item.title)" : item.title)
+                            Text(entry.isFrom ? String(localized: "Linked from \(item.title)") : item.title)
                                 .font(DetailFont.font(D.relatedLabel)).foregroundStyle(swatch.fgPrimary).lineLimit(1)
                                 .measured(first ? "related-title" : "related-title-other")
                             if let listName {
-                                Text(entry.isFrom ? "in \(listName)" : listName)
+                                Text(entry.isFrom ? String(localized: "in \(listName)") : listName)
                                     .font(DetailFont.font(11, .regular, .caption1)).foregroundStyle(swatch.fgSecondary).lineLimit(1)
                             }
                         }

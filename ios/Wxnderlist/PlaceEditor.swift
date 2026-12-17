@@ -42,7 +42,7 @@ struct PlaceSearchSection: View {
         } header: { Text(header) }
           footer: { Text("It reminds you on every phone of yours that has this on (Settings). iOS watches 20 places at a time, the nearest to you.") }
         .onChange(of: here.found?.latitude) { _, _ in
-            if let c = here.found { picked(c, "My location"); here.found = nil }
+            if let c = here.found { picked(c, String(localized: "My location")); here.found = nil }
         }
     }
 
@@ -75,7 +75,7 @@ enum PlaceFormat {
 
     static func length(_ metres: Int) -> String { metres >= 1000 ? "\(Double(metres) / 1000) km".replacingOccurrences(of: ".0 ", with: " ") : "\(metres) m" }
 
-    static func name(_ item: MKMapItem) -> String { item.name ?? item.placemark.title ?? "Place" }
+    static func name(_ item: MKMapItem) -> String { item.name ?? item.placemark.title ?? String(localized: "Place") }
 
     static func address(_ item: MKMapItem) -> String? {
         let p = item.placemark
@@ -92,7 +92,7 @@ struct PlacePicker: View {
     var body: some View {
         NavigationStack {
             List {
-                PlaceSearchSection(header: "Remind me at a place") { c, name in
+                PlaceSearchSection(header: String(localized: "Remind me at a place")) { c, name in
                     onPick(PlaceChoice(latitude: c.latitude, longitude: c.longitude, name: name))
                     dismiss()
                 }
@@ -123,7 +123,7 @@ struct PlaceEditor: View {
                     Section {
                         let centre = CLLocationCoordinate2D(latitude: lat, longitude: lon)
                         Map(initialPosition: .region(MKCoordinateRegion(center: centre, latitudinalMeters: Double(radius) * 5, longitudinalMeters: Double(radius) * 5)), interactionModes: []) {
-                            Marker(place.placeName ?? "Place", coordinate: centre)
+                            Marker(place.placeName ?? String(localized: "Place"), coordinate: centre)
                             MapCircle(center: centre, radius: CLLocationDistance(radius)).foregroundStyle(swatch.control.opacity(0.25))
                         }
                         .id("\(lat),\(lon),\(radius)")
@@ -135,12 +135,12 @@ struct PlaceEditor: View {
                         Picker("Circle", selection: Binding(get: { radius }, set: { save(place, radius: $0) })) {
                             ForEach(PlaceFormat.radii + (PlaceFormat.radii.contains(radius) ? [] : [radius]), id: \.self) { Text(PlaceFormat.length($0)).tag($0) }
                         }
-                    } header: { Text(place.placeName ?? "Place") }
+                    } header: { Text(place.placeName ?? String(localized: "Place")) }
                     Section {
                         Button("Remove", role: .destructive) { session.perform { try await $0.clearPlaceReminder(task: taskID) }; dismiss() }
                     }
                 }
-                PlaceSearchSection(header: place == nil ? "Remind me at a place" : "Change the place") { c, name in
+                PlaceSearchSection(header: place == nil ? String(localized: "Remind me at a place") : String(localized: "Change the place")) { c, name in
                     choose(c, name: name, existing: place)
                 }
             }

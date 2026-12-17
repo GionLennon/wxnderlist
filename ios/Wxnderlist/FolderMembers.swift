@@ -20,9 +20,9 @@ struct SharedFolderMove: Identifiable {
             do {
                 let change = try await engine.accessChange(list: listID, toSharedFolder: folderID)
                 var lines: [String] = []
-                if !change.gains.isEmpty { lines.append("Gains access: " + change.gains.map(\.name).joined(separator: ", ")) }
-                if !change.loses.isEmpty { lines.append("Loses access: " + change.loses.map(\.name).joined(separator: ", ")) }
-                then(SharedFolderMove(listID: listID, folderID: folderID, message: lines.isEmpty ? "Nobody's access changes." : lines.joined(separator: "\n"), drop: drop))
+                if !change.gains.isEmpty { lines.append(String(localized: "Gains access: ") + change.gains.map(\.name).joined(separator: ", ")) }
+                if !change.loses.isEmpty { lines.append(String(localized: "Loses access: ") + change.loses.map(\.name).joined(separator: ", ")) }
+                then(SharedFolderMove(listID: listID, folderID: folderID, message: lines.isEmpty ? String(localized: "Nobody's access changes.") : lines.joined(separator: "\n"), drop: drop))
             } catch {
                 session.showToast(Session.describe(error))
             }
@@ -87,7 +87,7 @@ struct FolderInvitationView: View {
         let _ = session.version
         let swatch = session.swatch
         let m = ((try? session.store.myFolderMemberships()) ?? []).first { $0.id == membershipID }
-        let title = m.flatMap { ((try? session.store.fetch(SharedFolderRecord.self, id: $0.sharedFolderID)) ?? nil)?.title } ?? "A shared folder"
+        let title = m.flatMap { ((try? session.store.fetch(SharedFolderRecord.self, id: $0.sharedFolderID)) ?? nil)?.title } ?? String(localized: "A shared folder")
         VStack(spacing: 10) {
             if let m, !m.isAccepted {
                 Text("\(session.userName(m.invitedByID)) invited you to this shared folder.")

@@ -103,10 +103,10 @@ struct ToDosWidgetView: View {
 
     var shown: WidgetSnapshot.ListItems? { entry.snapshot.list(entry.listID) }
     var smart: Store.SmartList? { shown.flatMap { WidgetSnapshot.smartList($0.id) } }
-    var nothing: String { smart == .today ? "Nothing due today" : smart == .tomorrow ? "Nothing due tomorrow" : "Nothing to do" }
+    var nothing: String { smart == .today ? String(localized: "Nothing due today") : smart == .tomorrow ? String(localized: "Nothing due tomorrow") : String(localized: "Nothing to do") }
 
     var body: some View {
-        let title = shown?.title ?? "Wxnderlist", count = shown?.count ?? 0
+        let title = shown?.title ?? String(localized: "Wxnderlist"), count = shown?.count ?? 0
         Group {
             switch family {
             #if os(iOS)
@@ -123,12 +123,12 @@ struct ToDosWidgetView: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("\(title) · \(count)").font(.headline).lineLimit(1)
                     ForEach(Array((shown?.items ?? []).prefix(2)), id: \.id) { Text($0.title).font(.caption).lineLimit(1) }
-                    if shown?.items.isEmpty != false { Text(smart == .today ? "Nothing due" : nothing).font(.caption) }
+                    if shown?.items.isEmpty != false { Text(smart == .today ? String(localized: "Nothing due") : nothing).font(.caption) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .containerBackground(.clear, for: .widget)
             case .accessoryInline:
-                Text(count == 0 ? nothing : smart == .today ? "\(count) due today" : "\(title): \(count)")
+                Text(count == 0 ? nothing : smart == .today ? String(localized: "\(count) due today") : String(localized: "\(title): \(count)"))
                     .containerBackground(.clear, for: .widget)
             #endif
             default:
@@ -145,13 +145,13 @@ struct ToDosWidgetView: View {
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 if let emoji = shown?.emoji { Text(emoji).font(.headline) }
-                Text(shown?.title ?? "No lists yet").font(.headline).foregroundStyle(look.fgPrimary).lineLimit(1)
+                Text(shown?.title ?? String(localized: "No lists yet")).font(.headline).foregroundStyle(look.fgPrimary).lineLimit(1)
                 Spacer()
                 if let shown { Text("\(shown.count)").font(.headline).foregroundStyle(look.fgSecondary) }
             }
             if items.isEmpty {
                 Spacer()
-                Text(shown == nil ? "Open Wxnderlist to see your lists" : nothing).font(.subheadline).foregroundStyle(look.fgSecondary)
+                Text(shown == nil ? String(localized: "Open Wxnderlist to see your lists") : nothing).font(.subheadline).foregroundStyle(look.fgSecondary)
                 Spacer()
             } else {
                 ForEach(Array(items), id: \.id) { item in

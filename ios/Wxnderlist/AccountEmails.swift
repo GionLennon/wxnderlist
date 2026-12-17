@@ -124,7 +124,7 @@ struct LinkAppleView: View {
                         }
                         guard let credential = auth.credential as? ASAuthorizationAppleIDCredential,
                               let token = credential.identityToken.flatMap({ String(data: $0, encoding: .utf8) }) else {
-                            session.emailsMessage = "Apple didn't send a sign-in token."
+                            session.emailsMessage = String(localized: "Apple didn't send a sign-in token.")
                             return
                         }
                         let secret = appleAsk?.secret ?? ""
@@ -158,7 +158,7 @@ extension Session {
         guard !email.isEmpty else { return }
         do {
             newEmailDevLink = try await engine.addAccountEmail(email)
-            newEmailMessage = "We sent a link to \(email). Open it to add it to your account (it works for a day)."
+            newEmailMessage = String(localized: "We sent a link to \(email). Open it to add it to your account (it works for a day).")
             newEmail = ""
         } catch {
             newEmailDevLink = nil
@@ -169,7 +169,7 @@ extension Session {
     func removeAccountEmail(_ email: String) async {
         do {
             try await engine.removeAccountEmail(email)
-            emailsMessage = "\(email) is off your account."
+            emailsMessage = String(localized: "\(email) is off your account.")
             await reloadAccountEmails()
         } catch {
             emailsMessage = Session.describe(error)

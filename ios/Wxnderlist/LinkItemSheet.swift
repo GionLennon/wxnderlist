@@ -30,7 +30,7 @@ struct LinkItemSheet: View {
                         HStack(spacing: 12) {
                             Image(systemName: TaskRow.kindSymbol(pair.item.kind)).foregroundStyle(swatch.buttons).frame(width: 24)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(pair.item.title.isEmpty ? "Untitled" : pair.item.title).foregroundStyle(swatch.fgPrimary).lineLimit(2)
+                                Text(pair.item.title.isEmpty ? String(localized: "Untitled") : pair.item.title).foregroundStyle(swatch.fgPrimary).lineLimit(2)
                                 Text(session.list(pair.item.listID)?.displayName ?? "").font(.caption).foregroundStyle(swatch.fgSecondary)
                             }
                         }

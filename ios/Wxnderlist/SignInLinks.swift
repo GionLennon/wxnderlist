@@ -109,21 +109,21 @@ extension Session {
         switch step {
         case .looking(_, shown: false): return nil
         case .looking(let link, shown: true):
-            let a = alert("Opening the sign-in link…", link.serverName)
-            a.addAction(close("Cancel", .cancel))
+            let a = alert(String(localized: "Opening the sign-in link…"), link.serverName)
+            a.addAction(close(String(localized: "Cancel"), .cancel))
             return a
         case .asking(_, _, let q):
             let a = alert(q.title, q.message)
-            a.addAction(close(q.button == nil ? "OK" : "Cancel", .cancel))
+            a.addAction(close(q.button == nil ? "OK" : String(localized: "Cancel"), .cancel))
             if let button = q.button {
                 let go = UIAlertAction(title: button, style: q.destructive ? .destructive : .default) { _ in shown = nil; app.useSignInLink() }
                 a.addAction(go)
                 if !q.destructive { a.preferredAction = go }
             }
             return a
-        case .working(let link): return alert("Signing in…", link.serverName)
+        case .working(let link): return alert(String(localized: "Signing in…"), link.serverName)
         case .problem(let message):
-            let a = alert("Couldn’t sign in with that link", message)
+            let a = alert(String(localized: "Couldn’t sign in with that link"), message)
             a.addAction(close("OK", .cancel))
             return a
         }
@@ -183,7 +183,7 @@ struct AddDeviceSection: View {
             problem = nil
         } catch {
             made = nil
-            problem = (error as? ApiError)?.message ?? "Needs a connection to the server."
+            problem = (error as? ApiError)?.message ?? String(localized: "Needs a connection to the server.")
         }
     }
 }

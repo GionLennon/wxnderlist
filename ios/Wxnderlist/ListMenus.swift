@@ -25,7 +25,7 @@ struct ListTextButtons: View {
         let item = ListText(listID: list.id, store: session.store)
         Button {
             UIPasteboard.general.string = item.text
-            session.showToast("Copied “\(list.displayName)”")
+            session.showToast(String(localized: "Copied “\(list.displayName)”"))
         } label: { Label("Copy as Text", systemImage: "doc.on.doc") }
         ShareLink(item: item, preview: SharePreview(list.displayName)) {
             Label("Share as Text…", systemImage: "square.and.arrow.up")
@@ -68,14 +68,14 @@ struct ListLeaveAsk {
         switch ListLeaving.choice(me: session.me, list: l, listMemberships: members, folderMemberships: folderMembers) {
         case .delete?:
             let id = l.id
-            return .init(title: "Delete “\(l.displayName)”?", message: "Its to-dos are deleted for everyone on the list.", button: "Delete") { try await $0.deleteList(id) }
+            return .init(title: String(localized: "Delete “\(l.displayName)”?"), message: String(localized: "Its to-dos are deleted for everyone on the list."), button: String(localized: "Delete")) { try await $0.deleteList(id) }
         case .leaveList(let id)?:
-            return .init(title: "Leave “\(l.displayName)”?", message: "You can only come back if someone invites you again.", button: "Leave") { try await $0.removeMembership(id) }
+            return .init(title: String(localized: "Leave “\(l.displayName)”?"), message: String(localized: "You can only come back if someone invites you again."), button: String(localized: "Leave")) { try await $0.removeMembership(id) }
         case .leaveFolder(let id, let folderID)?:
             let folder = ((try? session.store.sidebar()) ?? []).compactMap { if case .sharedFolder(let f, _, _) = $0, f.id == folderID { f.title } else { nil } }.first ?? ""
-            return .init(title: "Leave the folder “\(folder)”?",
-                         message: "“\(l.displayName)” is yours through the shared folder, so you leave the folder and lose access to every list in it.",
-                         button: "Leave") { try await $0.removeFolderMembership(id) }
+            return .init(title: String(localized: "Leave the folder “\(folder)”?"),
+                         message: String(localized: "“\(l.displayName)” is yours through the shared folder, so you leave the folder and lose access to every list in it."),
+                         button: String(localized: "Leave")) { try await $0.removeFolderMembership(id) }
         case nil:
             return nil
         }

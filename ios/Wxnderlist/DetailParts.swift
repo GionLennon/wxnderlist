@@ -358,7 +358,7 @@ struct FileTile: View {
         TapOnly(file.name, enabled: file.state == "ready") {
             Task { preview = try? await FileCache.shared.file(file, engine: session.engine) }
         } label: {
-            DetailTile(height: height, name: "\(file.name) · \(ByteCountFormatter.string(fromByteCount: Int64(file.byteSize), countStyle: .file))\(file.state == "ready" ? "" : " (uploading)")", swatch: swatch) {
+            DetailTile(height: height, name: "\(file.name) · \(ByteCountFormatter.string(fromByteCount: Int64(file.byteSize), countStyle: .file))\(file.state == "ready" ? "" : String(localized: " (uploading)"))", swatch: swatch) {
                 if let thumbnail {
                     Image(uiImage: thumbnail).resizable().scaledToFill()
                         .frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
@@ -394,7 +394,7 @@ struct LinkTile: View {
     var body: some View {
         let swatch = session.swatch
         let image = loaded?.address == address ? loaded?.image : nil
-        TapOnly("Open \(URL(string: address)?.host ?? LinkRecord.shortAddress(address))") { if let url = URL(string: address) { openURL(url) } } label: {
+        TapOnly(String(localized: "Open \(URL(string: address)?.host ?? LinkRecord.shortAddress(address))")) { if let url = URL(string: address) { openURL(url) } } label: {
             DetailTile(height: height, name: name ?? meta, swatch: swatch) {
                 if let image {
                     Image(uiImage: image).resizable().scaledToFill()

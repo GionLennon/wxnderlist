@@ -1789,7 +1789,7 @@ final class PageTextView: UITextView, UIGestureRecognizerDelegate {
         x.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8)
         let stop = UIButton(configuration: x, primaryAction: UIAction { [weak self] _ in _ = self?.resignFirstResponder() })
         stop.tintColor = tintColor
-        stop.accessibilityLabel = "Stop writing"
+        stop.accessibilityLabel = String(localized: "Stop writing")
         stop.accessibilityIdentifier = "page-stop-writing"
         stop.translatesAutoresizingMaskIntoConstraints = false
         capsule.contentView.addSubview(stop)

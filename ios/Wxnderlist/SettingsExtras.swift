@@ -72,7 +72,7 @@ struct ExportSection: View {
             Text("Everything you can see, as a JSON file. Save it to Files or send it anywhere.")
         }
         .fileExporter(isPresented: $saving, item: file, contentTypes: [.json], defaultFilename: "Wxnderlist Export.json") { result in
-            if case .failure(let error) = result { session.showToast("Couldn't save the export: \(Session.describe(error))") }
+            if case .failure(let error) = result { session.showToast(String(localized: "Couldn't save the export: \(Session.describe(error))")) }
             file = nil
         } onCancellation: {
             file = nil
@@ -89,7 +89,7 @@ struct ExportSection: View {
             file = ExportFile(data: try encoder.encode(json))
             saving = true
         } catch {
-            session.showToast("Couldn't export: \(Session.describe(error))")
+            session.showToast(String(localized: "Couldn't export: \(Session.describe(error))"))
         }
     }
 }
@@ -133,7 +133,7 @@ struct RestoredServerPrompt: ViewModifier {
                         try session.store.export(to: url)
                         session.restoredExport = DatabaseFile(url: url)
                         exporting = restored
-                    } catch { session.showToast("Couldn't export: \(Session.describe(error))") }
+                    } catch { session.showToast(String(localized: "Couldn't export: \(Session.describe(error))")) }
                 }
                 Button(RestoredServer.signOutButton, role: .destructive) { Task { await app.signOut() } }
                 Button(RestoredServer.keepGoingButton, role: .cancel) {
@@ -146,7 +146,7 @@ struct RestoredServerPrompt: ViewModifier {
             }
             .fileExporter(isPresented: Binding(get: { session.restoredExport != nil }, set: { if !$0 { session.restoredExport = nil } }),
                           item: session.restoredExport, contentTypes: [DatabaseFile.contentType], defaultFilename: RestoredServer.fileName) { result in
-                if case .failure(let error) = result { session.showToast("Couldn't save the export: \(Session.describe(error))") }
+                if case .failure(let error) = result { session.showToast(String(localized: "Couldn't save the export: \(Session.describe(error))")) }
                 askAgain()
             } onCancellation: {
                 askAgain()

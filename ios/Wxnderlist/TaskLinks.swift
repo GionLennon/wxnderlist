@@ -18,7 +18,7 @@ extension Session {
     func copyLink(_ task: TaskRecord) {
         let link = TaskLink.url(for: task.id)
         Self.pasteboard.items = [[UTType.url.identifier: link, UTType.utf8PlainText.identifier: link.absoluteString]]
-        showToast("Copied a link to “\(task.title)”")
+        showToast(String(localized: "Copied a link to “\(task.title)”"))
     }
 
     /// A link handed to the app (onOpenURL, after AppState.open(url:) took the sign-in ones; the widget's rows, Copy Link's, the Add widget's, invites).
@@ -42,11 +42,11 @@ extension Session {
     /// Shows the to-do the link names; one this phone hasn't synced yet gets a sync first,
     /// and one that isn't in this account says so in the toast.
     func open(taskLink url: URL) {
-        guard let id = TaskLink.id(from: url.absoluteString) else { return showToast("That isn't a link to a to-do") }
+        guard let id = TaskLink.id(from: url.absoluteString) else { return showToast(String(localized: "That isn't a link to a to-do")) }
         if task(id) != nil { return open(taskID: id) }
         Task {
             await syncNow()
-            if task(id) != nil { open(taskID: id) } else { showToast("That to-do isn't in this account") }
+            if task(id) != nil { open(taskID: id) } else { showToast(String(localized: "That to-do isn't in this account")) }
         }
     }
 }

@@ -47,7 +47,7 @@ struct SecurityView: View {
             events = try await session.engine.securityEvents()
             error = nil
         } catch {
-            self.error = "Needs a connection to the server."
+            self.error = String(localized: "Needs a connection to the server.")
         }
     }
 
