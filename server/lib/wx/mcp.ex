@@ -895,7 +895,7 @@ defmodule Wx.MCP do
   defp save_reminder(user, id, at) do
     current =
       Repo.one(
-        from(r in Wx.Reminder, where: r.user_id == ^user.id and r.task_id == ^id and is_nil(r.deleted_at), limit: 1)
+        from(r in Wx.Reminder, where: r.user_id == ^user.id and r.task_id == ^id and r.mode != "place" and is_nil(r.deleted_at), limit: 1)
       )
 
     case {current, at} do
@@ -1103,7 +1103,7 @@ defmodule Wx.MCP do
       counts: child_counts(ids),
       statuses: Wx.AgentWork.statuses(tasks, today),
       reminders:
-        Repo.all(from r in Wx.Reminder, where: r.user_id == ^user.id and r.task_id in ^ids and is_nil(r.deleted_at), select: {r.task_id, r.remind_at})
+        Repo.all(from r in Wx.Reminder, where: r.user_id == ^user.id and r.task_id in ^ids and r.mode != "place" and is_nil(r.deleted_at), select: {r.task_id, r.remind_at})
         |> Map.new()
     }
   end

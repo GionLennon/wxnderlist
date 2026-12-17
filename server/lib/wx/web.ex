@@ -361,7 +361,7 @@ defmodule Wx.Web do
         subtasks: Wx.Subtask |> where([r], r.task_id == ^task_id and is_nil(r.deleted_at)) |> order_by([r], [r.position, r.id]) |> Repo.all(),
         linked: linked_items(user, task_id),
         links: Wx.Link |> where([r], r.task_id == ^task_id and is_nil(r.deleted_at)) |> order_by([r], [r.position, r.id]) |> Repo.all(),
-        reminder: Repo.one(from r in Wx.Reminder, where: r.task_id == ^task_id and r.user_id == ^user.id and is_nil(r.deleted_at)),
+        reminder: Repo.one(from r in Wx.Reminder, where: r.task_id == ^task_id and r.user_id == ^user.id and r.mode != "place" and is_nil(r.deleted_at)),
         members: Reads.memberships_for_list(user, task.list_id) |> Enum.filter(&(&1.status == "accepted"))
       }
       |> then(fn d ->
@@ -692,7 +692,7 @@ defmodule Wx.Web do
   defp reminder_task_ids(_user, []), do: MapSet.new()
 
   defp reminder_task_ids(%User{} = user, ids) do
-    from(r in Wx.Reminder, where: r.task_id in ^ids and r.user_id == ^user.id and is_nil(r.deleted_at), select: r.task_id)
+    from(r in Wx.Reminder, where: r.task_id in ^ids and r.user_id == ^user.id and r.mode != "place" and is_nil(r.deleted_at), select: r.task_id)
     |> Repo.all()
     |> MapSet.new()
   end

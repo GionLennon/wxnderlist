@@ -172,7 +172,12 @@ defmodule Wx.Api.Json do
       mode: r.mode,
       day_offset: r.day_offset,
       local_time: r.local_time && r.local_time |> Time.truncate(:second) |> Time.to_iso8601() |> String.slice(0, 5),
-      time_zone: r.time_zone
+      time_zone: r.time_zone,
+      latitude: r.latitude,
+      longitude: r.longitude,
+      radius: r.radius,
+      place_name: r.place_name,
+      place_trigger: r.place_trigger
     })
   end
 

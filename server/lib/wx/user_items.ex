@@ -69,13 +69,20 @@ defmodule Wx.Reminder do
   does the arithmetic; `Wx.UserItems` resolves a relative one against its
   to-do's due date on every write.
 
+  "place" fires at a place instead: arriving at or leaving a circle (`latitude`,
+  `longitude`, `radius` in metres, `place_trigger` "arrive" or "leave", and an optional
+  `place_name`). It has no `remind_at`: the phone watches the place and the server
+  schedules nothing. A to-do has at most one reminder by time and one by place, per
+  person; a repeat's next to-do gets the place again.
+
   Older clients write `remind_at` alone: that's an instant they chose, so it
   makes the reminder fixed. A write that names neither leaves the rule alone.
   """
   use Wx.Schema
   import Wx.Schema, only: [synced_fields: 0]
 
-  @modes ~w(fixed relative)
+  @modes ~w(fixed relative place)
+  @triggers ~w(arrive leave)
 
   schema "reminders" do
     field :user_id, :binary_id
@@ -85,10 +92,15 @@ defmodule Wx.Reminder do
     field :day_offset, :integer
     field :local_time, :time
     field :time_zone, :string
+    field :latitude, :float
+    field :longitude, :float
+    field :radius, :integer
+    field :place_name, :string
+    field :place_trigger, :string
     synced_fields()
   end
 
-  @rule ~w(remind_at mode day_offset local_time time_zone)a
+  @rule ~w(remind_at mode day_offset local_time time_zone latitude longitude radius place_name place_trigger)a
 
   def create_changeset(reminder, attrs) do
     reminder
@@ -96,6 +108,7 @@ defmodule Wx.Reminder do
     |> validate_required([:task_id])
     |> validate_rule(attrs)
     |> unique_constraint([:user_id, :task_id], name: :reminders_live_user_task_index)
+    |> unique_constraint([:user_id, :task_id], name: :reminders_live_user_task_place_index)
   end
 
   def changeset(reminder, attrs) do
@@ -113,6 +126,18 @@ defmodule Wx.Reminder do
     changeset = validate_inclusion(changeset, :mode, @modes)
 
     case get_field(changeset, :mode) do
+      "place" ->
+        changeset
+        |> put_change(:remind_at, nil)
+        |> put_change(:day_offset, nil)
+        |> put_change(:local_time, nil)
+        |> validate_required([:latitude, :longitude, :radius, :place_trigger])
+        |> validate_number(:latitude, greater_than_or_equal_to: -90, less_than_or_equal_to: 90)
+        |> validate_number(:longitude, greater_than_or_equal_to: -180, less_than_or_equal_to: 180)
+        |> validate_number(:radius, greater_than_or_equal_to: 50, less_than_or_equal_to: 5000)
+        |> validate_inclusion(:place_trigger, @triggers)
+        |> validate_length(:place_name, max: 120)
+
       "relative" ->
         changeset
         |> validate_required([:day_offset, :local_time, :time_zone])
@@ -125,6 +150,11 @@ defmodule Wx.Reminder do
         changeset
         |> put_change(:day_offset, nil)
         |> put_change(:local_time, nil)
+        |> put_change(:latitude, nil)
+        |> put_change(:longitude, nil)
+        |> put_change(:radius, nil)
+        |> put_change(:place_name, nil)
+        |> put_change(:place_trigger, nil)
         |> validate_required([:remind_at])
         |> validate_change(:time_zone, fn :time_zone, zone ->
           if is_nil(zone) or Wx.ReminderRule.known_zone?(zone), do: [], else: [time_zone: "is not a time zone this server knows"]
@@ -380,6 +410,8 @@ defmodule Wx.UserItems do
 
   # Reminders get a delivery job, in the same transaction as the write, for
   # the revision the write leaves (`Wx.Reminders.deliver/3`).
+  defp after_write(%Wx.Reminder{remind_at: nil}, _revision), do: :ok
+
   defp after_write(%Wx.Reminder{} = reminder, revision) do
     Wx.Reminders.schedule(reminder, revision)
     :ok

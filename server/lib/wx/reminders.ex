@@ -52,7 +52,7 @@ defmodule Wx.Reminders do
           # Every change bumps the revision, and a job only delivers its own revision: so each one
           # still to come is scheduled again, even when its time stays (the due date removed).
           row = Repo.get!(Reminder, r.id)
-          if DateTime.compare(row.remind_at, DateTime.utc_now()) == :gt, do: schedule(row, r.revision + 1)
+          if row.remind_at && DateTime.compare(row.remind_at, DateTime.utc_now()) == :gt, do: schedule(row, r.revision + 1)
 
           [r]
       end
@@ -163,7 +163,7 @@ defmodule Wx.Repeat do
       fallback = Wx.Web.time_zone(Repo.get!(Wx.User, r.user_id))
       attrs = Wx.ReminderRule.carry(r, next.due_date, next.recurrence_type, next.recurrence_interval, fallback)
       row = Repo.insert!(struct(Wx.Reminder, Map.merge(attrs, %{id: Wx.UUIDv7.generate(), user_id: r.user_id, task_id: next.id})))
-      if DateTime.compare(row.remind_at, now) == :gt, do: Wx.Reminders.schedule(row, row.revision)
+      if row.remind_at && DateTime.compare(row.remind_at, now) == :gt, do: Wx.Reminders.schedule(row, row.revision)
       row
     end
   end

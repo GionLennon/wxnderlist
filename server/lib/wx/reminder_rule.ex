@@ -60,6 +60,11 @@ defmodule Wx.ReminderRule do
       remind_at: resolve(next_due, r.day_offset, r.local_time, r.time_zone)}
   end
 
+  # A place reminder goes to the next to-do as it is (the server schedules nothing for it).
+  def carry(%Reminder{mode: "place"} = r, _next_due, _type, _interval, _fallback_zone) do
+    %{mode: "place", remind_at: nil, latitude: r.latitude, longitude: r.longitude, radius: r.radius, place_name: r.place_name, place_trigger: r.place_trigger}
+  end
+
   def carry(%Reminder{} = r, _next_due, type, interval, fallback_zone) do
     zone = if known_zone?(r.time_zone), do: r.time_zone, else: fallback_zone
     local = DateTime.shift_zone!(r.remind_at, zone)

@@ -506,7 +506,17 @@ defmodule Wx.Backup do
     now = DateTime.utc_now()
 
     acc =
-      Enum.reduce(data["reminders"], acc, fn r, acc ->
+      Enum.reduce(data["reminders"], acc, fn
+        %{"mode" => "place"} = r, acc ->
+          # A place has no time to have passed: it comes back as it was.
+          if task_here?.(r["task_id"]) do
+            params = Map.take(r, ~w(mode latitude longitude radius place_name place_trigger))
+            count.(acc, :reminders, r["id"], post.("reminders", Map.merge(%{"id" => id.(r["id"]), "task_id" => id.(r["task_id"])}, params)))
+          else
+            acc
+          end
+
+        r, acc ->
         with true <- task_here?.(r["task_id"]),
              {:ok, at, _} <- DateTime.from_iso8601(r["remind_at"] || ""),
              :gt <- DateTime.compare(at, now) do
