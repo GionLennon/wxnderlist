@@ -419,6 +419,14 @@ defmodule Wx.QuickAdd do
            %{s | time: {String.to_integer(h), String.to_integer(m)}}
          end),
          {nil, state} <- take_hour(state, "um\\s+(\\d{1,2})(?![\\d:.])") |> on(fn [h], s -> %{s | time: {String.to_integer(h), 0}} end),
+         # "12:34" is a time even on its own (a colon, hours under 24, minutes under 60), as is "17.30 Uhr";
+         # "17.30" and "1700" alone could be anything, so those wait for a day.
+         {nil, state} <- take_clock(state, "(\\d{1,2}):(\\d{2})(?:\\s*uhr)?") |> on(fn [h, m], s ->
+           %{s | time: {String.to_integer(h), String.to_integer(m)}}
+         end),
+         {nil, state} <- take_clock(state, "(\\d{1,2})\\.(\\d{2})\\s*uhr") |> on(fn [h, m], s ->
+           %{s | time: {String.to_integer(h), String.to_integer(m)}}
+         end),
          {nil, state} <- take_day_time(state, "(\\d{1,2})[:.](\\d{2})") |> on(fn [h, m], s ->
            %{s | time: {String.to_integer(h), String.to_integer(m)}}
          end),
