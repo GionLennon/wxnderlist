@@ -393,7 +393,12 @@ enum Snapshot {
                     for (i, row) in controller.tasks.rows.enumerated() {
                         guard case .task(let t) = row, t.title == arg,
                               let cell = table.view(atColumn: 0, row: i, makeIfNecessary: true) as? TaskCell else { continue }
+                        // One step, one ⌘Z, as for a click (no real events here to group it).
+                        let undo = controller.window?.undoManager
+                        undo?.groupsByEvent = false
+                        undo?.beginUndoGrouping()
                         cell.check.performClick(nil)
+                        undo?.endUndoGrouping()
                         break
                     }
                 case "run":

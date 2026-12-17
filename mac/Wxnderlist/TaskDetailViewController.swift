@@ -1011,7 +1011,7 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
     /// The same as the row's checkbox: tick (written after the pause), untick, or reopen.
     @objc func toggleCompleted(_ sender: Any?) {
         guard let task = task.flatMap({ model.task($0.id) }) else { return }
-        if model.tapComplete(task, pause: Motion.completionPause) == .complete { Sounds.play(.complete) }
+        if model.tapComplete(task, pause: Motion.completionPause, undo: view.window?.undoManager) == .complete { Sounds.play(.complete) }
         reload()
     }
 

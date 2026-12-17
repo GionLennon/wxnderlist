@@ -191,6 +191,19 @@ def complete_then_reopen():
     expect(stored(email, "reopen me").startswith("f|"), f"server: {stored(email, 'reopen me')!r}")
 
 
+def undo_a_checkbox_complete():
+    # Edit ▸ Undo after ticking a checkbox: open again, on the server too; in the pause, nothing
+    # written; Redo completes it again.
+    r, email = launch("undo-tick", "add:undo me; wait:1200; showCompleted; tap:undo me; wait:1500; undo; wait:1500")
+    expect(state(r["rows"].get("undo me")) == OPEN, f"undone, the row shows {r['rows'].get('undo me')}")
+    expect(stored(email, "undo me").startswith("f|"), f"undone, the server has {stored(email, 'undo me')!r}")
+    r, email = launch("undo-tick-paused", "add:quick undo; wait:1200; showCompleted; tap:quick undo; undo; wait:1500")
+    expect(state(r["rows"].get("quick undo")) == OPEN, f"undone in the pause, the row shows {r['rows'].get('quick undo')}")
+    r, email = launch("redo-tick", "add:redo me; wait:1200; showCompleted; tap:redo me; wait:1500; undo; wait:1500; redo; wait:1500")
+    expect(state(r["rows"].get("redo me")) == DONE, f"redone, the row shows {r['rows'].get('redo me')}")
+    expect(stored(email, "redo me").startswith("t|"), f"redone, the server has {stored(email, 'redo me')!r}")
+
+
 def complete_shows_done():
     r, email = launch("complete", "add:finish me; wait:1200; showCompleted; tap:finish me; wait:1500")
     row = r["rows"].get("finish me")
@@ -3050,7 +3063,7 @@ def check_use_another_server():
     expect("Try it without an account" in d, f"the typed server's answer isn't shown:\n{d}")
 
 
-SCENARIOS = [check_use_another_server, check_restored_server, check_add_a_device, check_sign_in_window, check_sign_in_window_follows_the_server, check_sign_in_link, check_invitation_is_a_list, check_a_closed_folder_stays_closed, check_scroller_at_the_window_edge, check_folder_invitation_in_the_window, check_leave_a_list_in_a_shared_folder, check_sort_lists_a_to_z, state_folder_closed_while_scrolled, state_todo_moved_away_while_scrolled, check_switch_to_an_empty_list, check_switching_lists_fades, check_new_list_starts_empty, complete_then_reopen, quitting_keeps_the_last_words, complete_shows_done, cancelled_tick_writes_nothing, keyboard_complete_then_reopen,
+SCENARIOS = [check_use_another_server, check_restored_server, check_add_a_device, check_sign_in_window, check_sign_in_window_follows_the_server, check_sign_in_link, check_invitation_is_a_list, check_a_closed_folder_stays_closed, check_scroller_at_the_window_edge, check_folder_invitation_in_the_window, check_leave_a_list_in_a_shared_folder, check_sort_lists_a_to_z, state_folder_closed_while_scrolled, state_todo_moved_away_while_scrolled, check_switch_to_an_empty_list, check_switching_lists_fades, check_new_list_starts_empty, complete_then_reopen, undo_a_checkbox_complete, quitting_keeps_the_last_words, complete_shows_done, cancelled_tick_writes_nothing, keyboard_complete_then_reopen,
              state_comment_here, state_comment_from_another_device, state_page_from_another_device, state_link_from_another_device,
              state_edits_from_another_device, state_complete_from_another_device, state_complete_from_another_device_while_typing, state_delete_open_todo_from_another_device,
              state_lists_from_another_device, check_emoji_list_icon, check_filter_pills_tags, check_filter_pills_scroll_sideways, check_group_pill, check_smart_list_pills, check_list_menu, check_group_by_person_and_agent, state_grouped_from_another_device, check_agents_smart_list, state_agents_from_another_device, check_drag_between_groups, check_group_by_agent_status_and_two_tags, state_two_tags_from_another_device, check_row_avatar_picture, check_row_avatar_picture_at_launch, check_narrow_sidebar_keeps_its_buttons, check_comment_mentions, check_add_field_link_card, state_smart_lists_from_another_device, state_tomorrow_comes_and_goes, check_add_in_today, check_tomorrow_smart_list, state_reminder_from_another_device,

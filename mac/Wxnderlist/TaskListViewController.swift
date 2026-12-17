@@ -2008,7 +2008,7 @@ final class TaskCell: NSTableCellView, ThemeDrawn {
     @objc func toggleCompleted() {
         guard let content else { return }
         let task = model.task(content.id) ?? content.task
-        if model.tapComplete(task, pause: Motion.completionPause) == .complete { Sounds.play(.complete) }
+        if model.tapComplete(task, pause: Motion.completionPause, undo: window?.undoManager) == .complete { Sounds.play(.complete) }
         // The pending notification can synchronously reconfigure or reuse this cell.
         // Never reapply the content captured before the tap.
         check.state = self.content?.state.checked == true ? .on : .off

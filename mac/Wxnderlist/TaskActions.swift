@@ -67,9 +67,8 @@ extension TaskListViewController: NSMenuItemValidation, NSMenuDelegate {
     }
 
     func setCompleted(_ ids: [String], _ done: Bool) {
-        undoManager?.registerUndo(withTarget: self) { $0.setCompleted(ids, !done) }
-        undoManager?.setActionName(done ? "Complete" : "Uncomplete")
         if done { model.beginCompleting(ids, pause: Motion.completionPause) } else { model.reopen(ids) }
+        model.registerCompletionUndo(ids, done: done, with: undoManager)
     }
 
     /// To-Do ▸ Show History.
