@@ -135,6 +135,28 @@ struct StoreTests {
         #expect(try store.fetch(TaskRecord.self, id: "t1") == nil)
     }
 
+    /// Invited, not yet accepted: the list is kept up to date, hidden, its comments and the
+    /// rest as well as its to-dos (one rule for both), so accepting shows it as it is.
+    @Test func anInvitedListKeepsItsCommentsUpToDate() async throws {
+        let engine = try engine()
+        let store = engine.store
+        try store.write { db in
+            try ListRecord(id: "l1", revision: 3, title: "Trip").insert(db)
+            try MembershipRecord(
+                id: "m1", revision: 4, userID: "me", listID: "l1", role: "editor", canInvite: false,
+                status: "pending", invitedByID: "ann", sidebarPosition: "a0", privateFolderID: nil
+            ).insert(db)
+        }
+        try await engine.applyLive([
+            ["type": "task", "id": "t1", "revision": 1, "list_id": "l1", "title": "Tent", "position": "a0", "starred": false, "completed": false],
+            ["type": "comment", "id": "c1", "revision": 1, "task_id": "t1", "list_id": "l1", "author_id": "ann", "text": "big one"],
+            ["type": "comment", "id": "c2", "revision": 1, "task_id": "t9", "list_id": "elsewhere", "author_id": "ann", "text": "not mine"],
+        ])
+        #expect(try store.fetch(TaskRecord.self, id: "t1") != nil)
+        #expect(try store.fetch(CommentRecord.self, id: "c1")?.text == "big one")
+        #expect(try store.fetch(CommentRecord.self, id: "c2") == nil)
+    }
+
     /// Set a due day, then clear it before the first write's broadcast arrives:
     /// the late broadcast (of the first write) must not bring the day back,
     /// though a to-do's stored revision doesn't move with write replies.

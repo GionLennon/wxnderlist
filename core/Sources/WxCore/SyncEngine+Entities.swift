@@ -61,15 +61,17 @@ extension SyncEngine {
         }
     }
 
-    /// Can I read this list's to-dos, as far as the local store knows?
+    /// Can I read this list's to-dos, as far as the local store knows? My membership of the list
+    /// (or of its shared folder), accepted or still an invitation: an invited member keeps the
+    /// list up to date, hidden, so accepting shows it as it is.
     static func canRead(_ db: Database, listID: String, me: String) throws -> Bool {
         try Bool.fetchOne(
             db,
             sql: """
                 SELECT EXISTS (
                   SELECT 1 FROM lists l
-                  LEFT JOIN list_memberships m ON m.list_id = l.id AND m.user_id = :me AND m.status = 'accepted'
-                  LEFT JOIN folder_memberships fm ON fm.shared_folder_id = l.shared_folder_id AND fm.user_id = :me AND fm.status = 'accepted'
+                  LEFT JOIN list_memberships m ON m.list_id = l.id AND m.user_id = :me
+                  LEFT JOIN folder_memberships fm ON fm.shared_folder_id = l.shared_folder_id AND fm.user_id = :me
                   WHERE l.id = :list AND ((l.shared_folder_id IS NULL AND m.id IS NOT NULL) OR fm.id IS NOT NULL))
                 """, arguments: ["me": me, "list": listID]) ?? false
     }

@@ -1267,26 +1267,17 @@ public actor SyncEngine {
                 db, sql: "SELECT EXISTS (SELECT 1 FROM folder_memberships WHERE shared_folder_id = ? AND user_id = ?)",
                 arguments: [folderID, me]) ?? false
         }
-        func listMembership(_ listID: String, acceptedOnly: Bool) throws -> Bool {
+        func listMembership(_ listID: String) throws -> Bool {
             try Bool.fetchOne(
-                db, sql: "SELECT EXISTS (SELECT 1 FROM list_memberships WHERE list_id = ? AND user_id = ? \(acceptedOnly ? "AND status = 'accepted'" : ""))",
+                db, sql: "SELECT EXISTS (SELECT 1 FROM list_memberships WHERE list_id = ? AND user_id = ?)",
                 arguments: [listID, me]) ?? false
-        }
-        /// Can I read this list's to-dos? `folderID` is the list's shared folder, if any.
-        /// Invited counts: a pending member keeps the list up to date, hidden.
-        func readable(_ listID: String, folderID: String?) throws -> Bool {
-            if let folderID { return try anyFolderMembership(folderID) }
-            return try listMembership(listID, acceptedOnly: false)
-        }
-        func localFolder(of listID: String) throws -> String? {
-            try String.fetchOne(db, sql: "SELECT shared_folder_id FROM lists WHERE id = ?", arguments: [listID])
         }
 
         switch type {
         case .task:
             let listID = object["list_id"]?.stringValue ?? ""
-            let listKnown = try ListRecord.fetchOne(db, key: listID) != nil
-            if keepRevision, try !listKnown || !readable(listID, folderID: localFolder(of: listID)) {
+            // (Not readable also when we don't have the list yet.)
+            if keepRevision, try !Self.canRead(db, listID: listID, me: me) {
                 // Moved somewhere we can't see, or a list we don't have yet: the walk sorts it out.
                 _ = try TaskRecord.deleteOne(db, key: id)
                 return
@@ -1295,7 +1286,7 @@ public actor SyncEngine {
         case .list:
             if keepRevision {
                 let folderID = object["shared_folder_id"]?.stringValue
-                let visible = try folderID.map(anyFolderMembership) ?? listMembership(id, acceptedOnly: false)
+                let visible = try folderID.map(anyFolderMembership) ?? listMembership(id)
                 if !visible {
                     // Moved out of our reach (into a folder we're not in, say).
                     if try ListRecord.fetchOne(db, key: id) != nil, try Store.pending(db, .list, id) == nil {
@@ -1307,7 +1298,7 @@ public actor SyncEngine {
             try save(ListRecord.self)
         case .listMembership:
             let listID = object["list_id"]?.stringValue ?? ""
-            if keepRevision, object["user_id"]?.stringValue != me, try !readable(listID, folderID: localFolder(of: listID)) { return }
+            if keepRevision, object["user_id"]?.stringValue != me, try !Self.canRead(db, listID: listID, me: me) { return }
             try save(MembershipRecord.self)
         case .privateFolder:
             if object["user_id"]?.stringValue != me { return }
