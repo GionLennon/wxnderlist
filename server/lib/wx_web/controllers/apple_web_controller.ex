@@ -30,7 +30,7 @@ defmodule WxWeb.AppleWebController do
 
     cond do
       not AppleAuth.web_on?() ->
-        conn |> put_status(404) |> text("This server doesn't offer Sign in with Apple.")
+        conn |> put_status(404) |> text(gettext("This server doesn't offer Sign in with Apple."))
 
       is_binary(challenge) ->
         if byte_size(challenge) in 43..128,
@@ -110,8 +110,8 @@ defmodule WxWeb.AppleWebController do
 
   @doc "Shown when Apple's sign-in doesn't finish."
   def message("cancelled"), do: nil
-  def message("no_email"), do: "Apple didn't share an email for this account. Sign in with your email once to link it."
-  def message(_), do: "Sign in with Apple didn't work. Try again."
+  def message("no_email"), do: gettext("Apple didn't share an email for this account. Sign in with your email once to link it.")
+  def message(_), do: gettext("Sign in with Apple didn't work. Try again.")
 
   # Back to the name the sign-in began on (its session cookie is there), if it's one of this
   # server's (`:hosts`); otherwise the endpoint's own.

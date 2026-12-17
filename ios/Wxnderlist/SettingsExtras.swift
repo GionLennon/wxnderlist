@@ -188,3 +188,17 @@ struct MailInSection: View {
         }
     }
 }
+
+/// The account's `language` setting (system, en or de) as the app's language. iOS reads
+/// `AppleLanguages` when the app starts, so a change shows the next time it opens. The widget
+/// and the share sheet are other processes: they keep the device's language.
+enum AppLanguage {
+    static func apply(_ choice: String) {
+        let defaults = UserDefaults.standard
+        if ["en", "de"].contains(choice) {
+            if defaults.stringArray(forKey: "AppleLanguages") != [choice] { defaults.set([choice], forKey: "AppleLanguages") }
+        } else if let domain = Bundle.main.bundleIdentifier, defaults.persistentDomain(forName: domain)?["AppleLanguages"] != nil {
+            defaults.removeObject(forKey: "AppleLanguages")
+        }
+    }
+}

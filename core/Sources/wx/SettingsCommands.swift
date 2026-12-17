@@ -26,6 +26,7 @@ struct SetSetting: AsyncParsableCommand {
             sounds  true | false  (the theme's completion sound, or off)
             smart_dates  true | false  (read dates from new to-dos)
             start_week  monday | sunday | saturday
+            language  system | en | de  (the language of the texts; system follows the device)
             new_todo_position  top | bottom
             badge  overdue_today | inbox | off
             email_notifications  true | false  (email me when I'm away)
@@ -43,7 +44,7 @@ struct SetSetting: AsyncParsableCommand {
     static let booleans: Set<String> = ["true", "false"]
     static let allowed: [String: Set<String>] = [
         "new_todo_position": ["top", "bottom"], "badge": ["overdue_today", "inbox", "off"],
-        "start_week": ["monday", "sunday", "saturday"],
+        "start_week": ["monday", "sunday", "saturday"], "language": ["system", "en", "de"],
         "smart_dates": booleans, "sounds": booleans, "email_notifications": booleans,
         "notify_reminders": booleans, "notify_comments": booleans, "notify_activity": booleans,
         "appearance": Set(Appearance.Mode.allCases.map(\.rawValue)),

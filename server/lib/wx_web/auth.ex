@@ -100,9 +100,10 @@ defmodule WxWeb.Auth do
       %Wx.User{} = user ->
         # Signed in on the web, not with an app's token (Wx.People).
         Wx.People.put_web_session()
+        WxWeb.Locale.put(WxWeb.Locale.resolve(user, session["browser_locale"]))
         # This LiveView's process makes its own requests (Wx.Web.api): rate limits count its network.
         if Phoenix.LiveView.connected?(socket), do: Wx.Rates.put_client_ip(live_client_ip(socket))
-        {:cont, Phoenix.Component.assign(socket, current_user: user, token: session["token"])}
+        {:cont, Phoenix.Component.assign(socket, current_user: user, token: session["token"], browser_locale: session["browser_locale"])}
       _ -> {:halt, Phoenix.LiveView.redirect(socket, to: "/sign_in")}
     end
   end
@@ -133,7 +134,7 @@ defmodule WxWeb.SessionController do
         render_form(conn, %{step: :code, email: Wx.SignIn.normalize(email), dev_code: Wx.SignIn.show_codes?() && code, sent: sent})
 
       {:error, :rate_limited} ->
-        render_form(conn, %{step: :email, error: "Too many codes for that address. Try again in an hour."})
+        render_form(conn, %{step: :email, error: gettext("Too many codes for that address. Try again in an hour.")})
 
       {:error, {:rate_limited, action, retry_after}} ->
         render_form(conn, %{step: :email, error: Wx.Rates.message(action, retry_after)})
@@ -143,15 +144,15 @@ defmodule WxWeb.SessionController do
     end
   end
 
-  def create(conn, _params), do: render_form(conn, %{step: :email, error: "Enter your email."})
+  def create(conn, _params), do: render_form(conn, %{step: :email, error: gettext("Enter your email.")})
 
   def verify(conn, %{"email" => email, "code" => code} = params) when is_binary(email) and is_binary(code) do
     # `name`: a form from before the name step moved after (an open tab across a deploy).
     case Wx.SignIn.finish(email, code, name: blank_to_nil(params["name"]), device: WxWeb.Browser.name(conn), ip: WxWeb.ClientIP.from_conn(conn)) do
       {:ok, %{token: token, new_account: new?, new_user: new_user?}} -> WxWeb.Auth.sign_in(conn, token, nil, new_account: new?, new_user: new_user?)
       {:error, {:rate_limited, action, wait}} -> render_form(conn, %{step: :code, email: email, error: Wx.Rates.message(action, wait)})
-      {:error, {:wrong_code, _}} -> render_form(conn, %{step: :code, email: email, error: "That code isn't right."})
-      {:error, :expired} -> render_form(conn, %{step: :email, error: "That code expired. Ask for a new one."})
+      {:error, {:wrong_code, _}} -> render_form(conn, %{step: :code, email: email, error: gettext("That code isn't right.")})
+      {:error, :expired} -> render_form(conn, %{step: :email, error: gettext("That code expired. Ask for a new one.")})
       {:error, :closed} -> render_form(conn, %{step: :email, error: Wx.SelfHosted.ask()})
     end
   end
@@ -175,18 +176,18 @@ defmodule WxWeb.SessionController do
         |> WxWeb.ConfirmPage.call([])
         |> WxWeb.ConfirmPage.render(
           id: "sign-in-link",
-          title: "Sign in to Wxnderlist",
-          text: "Sign in to #{host()} as #{who(email)}.",
+          title: gettext("Sign in to Wxnderlist"),
+          text: gettext("Sign in to %{host} as %{who}.", host: host(), who: who(email)),
           app: app,
           # The app's ticket lasts a few minutes: a page left open gets a new one.
           refresh: app && Wx.SignIn.ticket_seconds() - 60,
           action: "/sign_in/" <> link,
-          button: if(app, do: "Sign In in This Browser", else: "Sign In"),
+          button: if(app, do: gettext("Sign In in This Browser"), else: gettext("Sign In")),
           fields: if(is_binary(params["return_to"]), do: [{"return_to", params["return_to"]}], else: [])
         )
 
       {:error, :expired} ->
-        render_form(conn, %{step: :email, error: "That link has expired or was already used."})
+        render_form(conn, %{step: :email, error: gettext("That link has expired or was already used.")})
     end
   end
 
@@ -210,7 +211,7 @@ defmodule WxWeb.SessionController do
     case Wx.SignIn.finish_link(link, device: WxWeb.Browser.name(conn)) do
       {:ok, %{token: token, new_account: new?, new_user: new_user?}} -> WxWeb.Auth.sign_in(conn, token, params["return_to"], new_account: new?, new_user: new_user?)
       {:error, :closed} -> render_form(conn, %{step: :email, error: Wx.SelfHosted.ask()})
-      {:error, _} -> render_form(conn, %{step: :email, error: "That link has expired or was already used."})
+      {:error, _} -> render_form(conn, %{step: :email, error: gettext("That link has expired or was already used.")})
     end
   end
 
@@ -276,16 +277,16 @@ defmodule WxWeb.SessionHTML do
     <style><%= Phoenix.HTML.raw(Wx.Theme.stylesheet("html:has(#wx-signin), #wx-signin", Wx.Theme.default_name())) %></style>
     <main class="wx-signin wx-signin-themed" id="wx-signin">
       <div class="wx-signin-card">
-        <h1>Wxnderlist</h1>
+        <h1>{gettext("Wxnderlist")}</h1>
         <p :if={@step == :email} class="wx-tagline">{Wx.SignInText.text("tagline")}</p>
-        <p :if={@allowing}>Sign in to let wx sign in as one of your agents.</p>
-        <p :if={@connecting}>Sign in to connect <bdi>{@connecting.client_name}</bdi> to Wxnderlist.</p>
+        <p :if={@allowing}>{gettext("Sign in to let wx sign in as one of your agents.")}</p>
+        <p :if={@connecting}>{gettext("Sign in to connect")} <bdi>{@connecting.client_name}</bdi> {gettext("to Wxnderlist.")}</p>
         <p :if={@error} class="wx-error">{@error}</p>
         <form :if={@step == :email} action="/sign_in" method="post">
           <input type="hidden" name="_csrf_token" value={Phoenix.Controller.get_csrf_token()} />
-          <label>Email <input type="email" name="email" value={@email} required autofocus /></label>
+          <label>{gettext("Email")} <input type="email" name="email" value={@email} required autofocus /></label>
           <button type="submit">{Wx.SignInText.text("email_button")}</button>
-          <p :if={@error != Wx.SelfHosted.ask()} class="wx-hint">{if Wx.SelfHosted.on?(), do: "No account? " <> Wx.SelfHosted.ask(), else: Wx.SignInText.text("new_here")}</p>
+          <p :if={@error != Wx.SelfHosted.ask()} class="wx-hint">{if Wx.SelfHosted.on?(), do: gettext("No account? Ask whoever runs this server to add you."), else: Wx.SignInText.text("new_here")}</p>
         </form>
         <a :if={@step == :email and Wx.AppleAuth.web_on?()} id="apple-sign-in" class="wx-apple" href="/auth/apple">
           <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg>
@@ -296,18 +297,18 @@ defmodule WxWeb.SessionHTML do
           <input type="hidden" name="_csrf_token" value={Phoenix.Controller.get_csrf_token()} />
           <input type="hidden" name="email" value={@email} />
           <p :if={@sent and Wx.SelfHosted.on?()}>{Wx.SelfHosted.code_sent()}</p>
-          <p :if={@sent and not Wx.SelfHosted.on?()}>We emailed a code to <strong>{@email}</strong>.</p>
+          <p :if={@sent and not Wx.SelfHosted.on?()}>{gettext("We emailed a code to")} <strong>{@email}</strong>.</p>
           <p :if={!@sent} id="no-email">{Wx.SignIn.no_email_message()}</p>
-          <p :if={@dev_code} class="wx-hint">Development server: the code is {@dev_code}.</p>
-          <label>Code <input name="code" inputmode="numeric" autocomplete="one-time-code" value={@dev_code} required autofocus /></label>
+          <p :if={@dev_code} class="wx-hint">{gettext("Development server: the code is %{dev_code}.", dev_code: @dev_code)}</p>
+          <label>{gettext("Code")} <input name="code" inputmode="numeric" autocomplete="one-time-code" value={@dev_code} required autofocus /></label>
           <button type="submit">{Wx.SignInText.text("code_button")}</button>
         </form>
         <form :if={@step == :name} id="name-step" action="/welcome" method="post">
           <input type="hidden" name="_csrf_token" value={Phoenix.Controller.get_csrf_token()} />
-          <p>Welcome to Wxnderlist.</p>
-          <label>What should we call you? <input name="name" value={@name} placeholder="Your name" autocomplete="name" autofocus /></label>
-          <button type="submit">Continue</button>
-          <a id="skip-name" class="wx-hint wx-skip" href={@next}>Skip</a>
+          <p>{gettext("Welcome to Wxnderlist.")}</p>
+          <label>{gettext("What should we call you?")} <input name="name" value={@name} placeholder={gettext("Your name")} autocomplete="name" autofocus /></label>
+          <button type="submit">{gettext("Continue")}</button>
+          <a id="skip-name" class="wx-hint wx-skip" href={@next}>{gettext("Skip")}</a>
         </form>
       </div>
     </main>
@@ -329,7 +330,7 @@ defmodule WxWeb.JoinController do
   def show(conn, %{"token" => token}) do
     case conn.assigns.current_user do
       nil ->
-        conn |> put_session(:join_token, token) |> put_flash(:info, "Sign in to join.") |> redirect(to: "/sign_in")
+        conn |> put_session(:join_token, token) |> put_flash(:info, gettext("Sign in to join.")) |> redirect(to: "/sign_in")
 
       user ->
         # A wrong token counts too: guessing links is what this limits (docs/limits.md).
@@ -337,8 +338,8 @@ defmodule WxWeb.JoinController do
              {:ok, %{title: title, kind: kind}} <- Wx.InviteLinks.peek(token) do
           WxWeb.ConfirmPage.render(conn,
             id: "join",
-            title: "Join “#{title}”?",
-            text: "You'll join this #{kind} as #{user.name} (#{user.email}), and the people in it see that you did.",
+            title: gettext("Join “%{title}”?", title: title),
+            text: gettext("You'll join this %{kind} as %{name} (%{email}), and the people in it see that you did.", kind: kind, name: user.name, email: user.email),
             action: "/join/" <> token,
             button: "Join"
           )
@@ -346,7 +347,7 @@ defmodule WxWeb.JoinController do
         |> case do
           %Plug.Conn{} = conn -> conn
           {:error, {:rate_limited, action, wait}} -> conn |> put_flash(:error, Wx.Rates.message(action, wait)) |> redirect(to: "/app")
-          _ -> conn |> put_flash(:error, "That invite link doesn't work any more. Ask for a new one.") |> redirect(to: "/app")
+          _ -> conn |> put_flash(:error, gettext("That invite link doesn't work any more. Ask for a new one.")) |> redirect(to: "/app")
         end
     end
   end
@@ -354,7 +355,7 @@ defmodule WxWeb.JoinController do
   def join(conn, %{"token" => token}) do
     case conn.assigns.current_user do
       nil ->
-        conn |> put_session(:join_token, token) |> put_flash(:info, "Sign in to join.") |> redirect(to: "/sign_in")
+        conn |> put_session(:join_token, token) |> put_flash(:info, gettext("Sign in to join.")) |> redirect(to: "/sign_in")
 
       user ->
         with :ok <- Wx.Rates.check(:invite_link_join, person: user.id, network: WxWeb.ClientIP.from_conn(conn)) do
@@ -364,7 +365,7 @@ defmodule WxWeb.JoinController do
           {:error, {:rate_limited, action, wait}} -> conn |> put_flash(:error, Wx.Rates.message(action, wait)) |> redirect(to: "/app")
           {:ok, %{list_id: id}} -> redirect(conn, to: "/app/lists/#{id}")
           {:ok, %{shared_folder_id: id}} -> redirect(conn, to: first_list(id))
-          _ -> conn |> put_flash(:error, "That invite link doesn't work any more. Ask for a new one.") |> redirect(to: "/app")
+          _ -> conn |> put_flash(:error, gettext("That invite link doesn't work any more. Ask for a new one.")) |> redirect(to: "/app")
         end
     end
   end

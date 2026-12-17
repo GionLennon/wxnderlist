@@ -22,6 +22,7 @@ defmodule Wx.Setting do
   def default("activity_read_at"), do: ""
   def default("start_week"), do: "monday"
   def default("time_zone"), do: ""
+  def default("language"), do: "system"
   def default(_), do: "true"
 
   schema "settings" do

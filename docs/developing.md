@@ -190,6 +190,8 @@ The app checks run against a test server of their own: `bin/test-server start` s
 
 `bin/german-check` (after `make ios`) lists every text of the iPhone app, its widget and share sheet, and `WxCore` that has no German entry. Texts live in `ios/Wxnderlist/Localizable.xcstrings` (the app and `WxCore`), `ios/Widget/` and `ios/ShareExtension/`. `WxCore` writes `String(localized:)` against the main bundle, so the Mac app, `wx` and the tests, which have no German catalog, stay English; dates use `DisplayLocale`. Run the app in German with `xcrun simctl launch <device> <bundle id> -AppleLanguages "(de)" -AppleLocale de_CH`.
 
+The web's texts are in English in the code, as `gettext("…")` calls, and German is `server/priv/gettext/de/LC_MESSAGES/default.po`. After you change or add a text, run `mix gettext.extract --merge` in `server/` (it needs `cargo` on the PATH, for the Rust part), then give the new entries their German. `WxWeb.TranslationsTest` fails for an empty German text or one with other `%{placeholders}`. Words that come from a shared fixture (`sign_in_text.json`, `empty_states.json`) are listed in `WxWeb.FixtureTexts`, so the extraction finds them. In a module attribute use `gettext_noop` and translate where it's drawn. The page's language is set once per request or LiveView (`WxWeb.Locale`); tests, MCP, emails and the API stay English. Days and months: `WxWeb.DateText`.
+
 **Screens are drawn from state only.** Every client has checks for this ("live equals fresh"):
 - each scenario changes things while a screen is open, either on the device or from another device through the CLI or API;
 - then it compares the screen with a fresh launch on the same data;

@@ -12,18 +12,22 @@ defmodule Wx.CommandBar do
   `:recent_lists` (ids, newest first).
   """
 
+  use Gettext, backend: WxWeb.Gettext
+
+  defp translate(text), do: Gettext.gettext(WxWeb.Gettext, text)
+
   @places [
-    {"go:inbox", "Go to Inbox", "▥"},
-    {"go:today", "Go to Today", "◷"},
-    {"go:starred", "Go to Starred", "★"},
-    {"go:assigned", "Go to Assigned to me", "☺"},
-    {"go:tomorrow", "Go to Tomorrow", "◶"},
-    {"go:all", "Go to All", "▤"},
-    {"go:completed", "Go to Completed", "✓"}
+    {"go:inbox", gettext_noop("Go to Inbox"), "▥"},
+    {"go:today", gettext_noop("Go to Today"), "◷"},
+    {"go:starred", gettext_noop("Go to Starred"), "★"},
+    {"go:assigned", gettext_noop("Go to Assigned to me"), "☺"},
+    {"go:tomorrow", gettext_noop("Go to Tomorrow"), "◶"},
+    {"go:all", gettext_noop("Go to All"), "▤"},
+    {"go:completed", gettext_noop("Go to Completed"), "✓"}
   ]
 
-  @appearances [{"system", "System"}, {"light", "Light"}, {"dark", "Dark"}]
-  @fonts [{"theme", "The theme’s"}, {"rounded", "Rounded"}, {"serif", "Serif"}, {"mono", "Mono"}, {"grotesk", "Grotesk"}]
+  @appearances [{"system", gettext_noop("System")}, {"light", gettext_noop("Light")}, {"dark", gettext_noop("Dark")}]
+  @fonts [{"theme", gettext_noop("The theme’s")}, {"rounded", gettext_noop("Rounded")}, {"serif", gettext_noop("Serif")}, {"mono", gettext_noop("Mono")}, {"grotesk", gettext_noop("Grotesk")}]
 
   @item_commands ~w(complete star drill:due drill:move delete quicklook rename due-today due-tomorrow due-next-week due-pick due-none totodo link indent)
   @add_commands ~w(new-todo new-page add-link add-link-clipboard add-file new-list)
@@ -33,7 +37,7 @@ defmodule Wx.CommandBar do
   end
 
   @doc "A list's name in a command (\"Inbox\" for the Inbox)."
-  def name(%{is_inbox: true}), do: "Inbox"
+  def name(%{is_inbox: true}), do: gettext("Inbox")
   def name(list), do: list.title
 
   @doc "Where something new goes: the open list, else the Inbox."
@@ -58,19 +62,19 @@ defmodule Wx.CommandBar do
     host = c.clipboard && URI.parse(c.clipboard).host
 
     if host do
-      {"add-link-clipboard", "Add link from clipboard: " <> String.replace_prefix(host, "www.", ""), "↗", ""}
+      {"add-link-clipboard", gettext("Add link from clipboard: %{host}", host: String.replace_prefix(host, "www.", "")), "↗", ""}
     else
-      {"add-link", "Add link…", "↗", ""}
+      {"add-link", gettext("Add link…"), "↗", ""}
     end
   end
 
   defp due_commands(sel) do
     [
-      {"due-today", "Due today", "◷", ""},
-      {"due-tomorrow", "Due tomorrow", "◷", ""},
-      {"due-next-week", "Due next week", "◷", ""},
-      {"due-pick", "Pick a due date…", "◷", ""}
-    ] ++ if(Map.get(sel, :due_date), do: [{"due-none", "Remove the due date", "◷", ""}], else: [])
+      {"due-today", gettext("Due today"), "◷", ""},
+      {"due-tomorrow", gettext("Due tomorrow"), "◷", ""},
+      {"due-next-week", gettext("Due next week"), "◷", ""},
+      {"due-pick", gettext("Pick a due date…"), "◷", ""}
+    ] ++ if(Map.get(sel, :due_date), do: [{"due-none", gettext("Remove the due date"), "◷", ""}], else: [])
   end
 
   @doc "Every command for this context (all can be typed for), in WxCore's order."
@@ -84,21 +88,21 @@ defmodule Wx.CommandBar do
 
         Enum.filter(
           [
-            todo && {"complete", if(sel.completed, do: "Mark “#{sel.title}” not done", else: "Complete “#{sel.title}”"), "✓", "⌘↩"},
-            {"star", if(sel.starred, do: "Unstar", else: "Star"), "★", "S"},
-            {"drill:due", "Due…", "◷", ""},
-            {"drill:move", "Move to…", "→", ""},
-            {"delete", "Delete", "⌫", "⌫"},
-            {"rename", "Rename", "Aa", "↩"},
-            {"quicklook", "Quick Look", "◎", "Space"},
-            {"link", "Link to another item…", "∞", ""},
-            not todo && {"totodo", "Turn into to-do", "☐", ""},
-            todo && {"indent", "Make it a subtask of the item above", "⇥", "Tab"}
+            todo && {"complete", if(sel.completed, do: gettext("Mark “%{title}” not done", title: sel.title), else: gettext("Complete “%{title}”", title: sel.title)), "✓", "⌘↩"},
+            {"star", if(sel.starred, do: gettext("Unstar"), else: gettext("Star")), "★", "S"},
+            {"drill:due", gettext("Due…"), "◷", ""},
+            {"drill:move", gettext("Move to…"), "→", ""},
+            {"delete", gettext("Delete"), "⌫", "⌫"},
+            {"rename", gettext("Rename"), "Aa", "↩"},
+            {"quicklook", gettext("Quick Look"), "◎", "Space"},
+            {"link", gettext("Link to another item…"), "∞", ""},
+            not todo && {"totodo", gettext("Turn into to-do"), "☐", ""},
+            todo && {"indent", gettext("Make it a subtask of the item above"), "⇥", "Tab"}
           ],
           & &1
         ) ++
           due_commands(sel) ++
-          for(l <- c.lists, l.id != sel.list_id, do: {"move:" <> l.id, "Move to " <> name(l), "→", ""})
+          for(l <- c.lists, l.id != sel.list_id, do: {"move:" <> l.id, gettext("Move to %{list}", list: name(l)), "→", ""})
       else
         []
       end
@@ -106,20 +110,20 @@ defmodule Wx.CommandBar do
     skip = here_place(c)
 
     item ++
-      [{"new-todo", "New to-do", "+", ""}, {"new-page", "New page", "✎", ""}, link_command(c), {"add-file", "Add file…", "▭", ""}, {"new-list", "New list", "≡", ""}] ++
-      for({id, label, glyph} <- @places, id != skip, do: {id, label, glyph, ""}) ++
+      [{"new-todo", gettext("New to-do"), "+", ""}, {"new-page", gettext("New page"), "✎", ""}, link_command(c), {"add-file", gettext("Add file…"), "▭", ""}, {"new-list", gettext("New list"), "≡", ""}] ++
+      for({id, label, glyph} <- @places, id != skip, do: {id, translate(label), glyph, ""}) ++
       [
-        {"sidebar", if(c.sidebar_hidden, do: "Show sidebar", else: "Hide sidebar"), "▤", ""},
-        {"help", "Keyboard shortcuts", "?", "?"},
-        {"sound", if(c.sound_on, do: "Turn completion sound off", else: "Turn completion sound on"), "♪", ""},
-        {"drill:theme", "Theme…", "◐", ""}
+        {"sidebar", if(c.sidebar_hidden, do: gettext("Show sidebar"), else: gettext("Hide sidebar")), "▤", ""},
+        {"help", gettext("Keyboard shortcuts"), "?", "?"},
+        {"sound", if(c.sound_on, do: gettext("Turn completion sound off"), else: gettext("Turn completion sound on")), "♪", ""},
+        {"drill:theme", gettext("Theme…"), "◐", ""}
       ] ++
-      for(t <- c.themes, do: {"theme:" <> t, "Theme: " <> t, "◐", ""}) ++
+      for(t <- c.themes, do: {"theme:" <> t, gettext("Theme: %{name}", name: t), "◐", ""}) ++
       # Mode and font, as Settings ▸ Appearance offers them (the current one marked ✓).
-      [{"drill:appearance", "Appearance…", "◑", ""}] ++
-      for({v, l} <- @appearances, do: {"appearance:" <> v, "Appearance: " <> l, "◑", mark(c.appearance == v)}) ++
-      [{"drill:font", "Font…", "Aa", ""}] ++
-      for({v, l} <- @fonts, do: {"font:" <> v, "Font: " <> l, "Aa", mark(c.font == v)})
+      [{"drill:appearance", gettext("Appearance…"), "◑", ""}] ++
+      for({v, l} <- @appearances, do: {"appearance:" <> v, gettext("Appearance: %{name}", name: translate(l)), "◑", mark(c.appearance == v)}) ++
+      [{"drill:font", gettext("Font…"), "Aa", ""}] ++
+      for({v, l} <- @fonts, do: {"font:" <> v, gettext("Font: %{name}", name: translate(l)), "Aa", mark(c.font == v)})
   end
 
   @doc """
@@ -153,12 +157,12 @@ defmodule Wx.CommandBar do
   def web_commands(show_completed, share) do
     Enum.filter(
       [
-        {"new-folder", "New folder", "▭", ""},
-        {"completed", if(show_completed, do: "Hide completed to-dos", else: "Show completed to-dos"), "✓", ""},
-        share && {"share", "Share this list…", "☺", ""},
-        share && {"rename-list", "Rename this list", "Aa", ""},
-        {"activity", "Activity", "◔", ""},
-        {"settings", "Settings", "⚙", ""}
+        {"new-folder", gettext("New folder"), "▭", ""},
+        {"completed", if(show_completed, do: gettext("Hide completed to-dos"), else: gettext("Show completed to-dos")), "✓", ""},
+        share && {"share", gettext("Share this list…"), "☺", ""},
+        share && {"rename-list", gettext("Rename this list"), "Aa", ""},
+        {"activity", gettext("Activity"), "◔", ""},
+        {"settings", gettext("Settings"), "⚙", ""}
       ],
       & &1
     )
@@ -171,7 +175,7 @@ defmodule Wx.CommandBar do
         []
 
       sel ->
-        short = %{"due-today" => "Today", "due-tomorrow" => "Tomorrow", "due-next-week" => "Next week", "due-pick" => "Pick a date…", "due-none" => "No due date"}
+        short = %{"due-today" => gettext("Today"), "due-tomorrow" => gettext("Tomorrow"), "due-next-week" => gettext("Next week"), "due-pick" => gettext("Pick a date…"), "due-none" => gettext("No due date")}
         for {id, _, glyph, _} <- due_commands(sel), do: {id, short[id], glyph, ""}
     end
   end
@@ -186,18 +190,18 @@ defmodule Wx.CommandBar do
   end
 
   def drill("theme", c), do: for(t <- context(c).themes, do: {"theme:" <> t, t, "◐", ""})
-  def drill("appearance", c), do: for({v, l} <- @appearances, do: {"appearance:" <> v, l, "◑", mark(context(c).appearance == v)})
-  def drill("font", c), do: for({v, l} <- @fonts, do: {"font:" <> v, l, "Aa", mark(context(c).font == v)})
+  def drill("appearance", c), do: for({v, l} <- @appearances, do: {"appearance:" <> v, translate(l), "◑", mark(context(c).appearance == v)})
+  def drill("font", c), do: for({v, l} <- @fonts, do: {"font:" <> v, translate(l), "Aa", mark(context(c).font == v)})
   def drill("add-to", c), do: for(l <- context(c).lists, do: {"addto:" <> l.id, name(l), "≡", ""})
   def drill(_, _), do: []
 
   @doc "A drill-in's title."
-  def drill_title("due"), do: "Due"
-  def drill_title("move"), do: "Move to"
-  def drill_title("theme"), do: "Theme"
-  def drill_title("add-to"), do: "Add to"
-  def drill_title("appearance"), do: "Appearance"
-  def drill_title("font"), do: "Font"
+  def drill_title("due"), do: gettext("Due")
+  def drill_title("move"), do: gettext("Move to")
+  def drill_title("theme"), do: gettext("Theme")
+  def drill_title("add-to"), do: gettext("Add to")
+  def drill_title("appearance"), do: gettext("Appearance")
+  def drill_title("font"), do: gettext("Font")
   def drill_title(id), do: id
 
   @doc "Every command whose label holds all the words (case-insensitive), `limit` at most."
@@ -240,27 +244,27 @@ defmodule Wx.CommandBar do
 
     cond do
       id in @item_commands -> item_title(c.selected)
-      id in @add_commands -> "Add to " <> ((l = add_to(c)) && name(l) || "Inbox")
-      String.starts_with?(id, "go:") -> "Go to"
-      String.starts_with?(id, "move:") -> "Move to"
-      String.starts_with?(id, "theme:") or id == "drill:theme" -> "Themes"
-      Enum.any?(~w(appearance: font: drill:appearance drill:font), &String.starts_with?(id, &1)) -> "Appearance"
-      true -> "General"
+      id in @add_commands -> gettext("Add to %{list}", list: (l = add_to(c)) && name(l) || gettext("Inbox"))
+      String.starts_with?(id, "go:") -> gettext("Go to")
+      String.starts_with?(id, "move:") -> gettext("Move to")
+      String.starts_with?(id, "theme:") or id == "drill:theme" -> gettext("Themes")
+      Enum.any?(~w(appearance: font: drill:appearance drill:font), &String.starts_with?(id, &1)) -> gettext("Appearance")
+      true -> gettext("General")
     end
   end
 
-  def section({:list, _, _}, _c, typed), do: if(typed, do: "Lists", else: "Go to")
+  def section({:list, _, _}, _c, typed), do: if(typed, do: gettext("Lists"), else: gettext("Go to"))
   def section({:add, _}, _c, _typed), do: ""
-  def section(_, _c, _typed), do: "Items"
+  def section(_, _c, _typed), do: gettext("Items")
 
   defp mark(true), do: "✓"
   defp mark(false), do: ""
 
-  defp item_title(nil), do: "To-do"
+  defp item_title(nil), do: gettext("To-do")
 
   defp item_title(sel) do
     case String.trim(sel.title || "") do
-      "" -> %{"page" => "Page", "link" => "Link", "file" => "File"}[sel.kind] || "To-do"
+      "" -> %{"page" => gettext("Page"), "link" => gettext("Link"), "file" => gettext("File")}[sel.kind] || gettext("To-do")
       title -> title
     end
   end
@@ -282,7 +286,7 @@ defmodule Wx.CommandBar do
         end
       end)
 
-    if latest == [], do: grouped, else: [{"Recent", latest} | grouped]
+    if latest == [], do: grouped, else: [{gettext("Recent"), latest} | grouped]
   end
 
   @doc "A result's id, as the fixture writes it."

@@ -206,12 +206,12 @@ defmodule WxWeb.OAuthController do
     end
   end
 
-  defp problem(:name), do: "Give it a name of up to 96 characters."
-  defp problem(:agent), do: "That agent isn't one of yours any more. Sign in again to make a new one."
-  defp problem(:folders), do: "Folder access changed. Review the folders and try again."
-  defp problem(:replacement), do: "That connection is no longer available. Review your selection."
-  defp problem(:connections), do: "You have too many connected apps. Disconnect one in Settings ▸ Agents, then try again."
-  defp problem(:limit), do: "You've reached the agent limit. Delete one in Settings ▸ Agents, or sign in again as one you have."
+  defp problem(:name), do: gettext("Give it a name of up to 96 characters.")
+  defp problem(:agent), do: gettext("That agent isn't one of yours any more. Sign in again to make a new one.")
+  defp problem(:folders), do: gettext("Folder access changed. Review the folders and try again.")
+  defp problem(:replacement), do: gettext("That connection is no longer available. Review your selection.")
+  defp problem(:connections), do: gettext("You have too many connected apps. Disconnect one in Settings ▸ Agents, then try again.")
+  defp problem(:limit), do: gettext("You've reached the agent limit. Delete one in Settings ▸ Agents, or sign in again as one you have.")
 
   defp finish(conn, req, result) do
     params = Map.put(result, :iss, OAuth.issuer())

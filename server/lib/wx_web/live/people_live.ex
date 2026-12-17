@@ -69,7 +69,7 @@ defmodule WxWeb.PeopleLive do
   def handle_async(:server, {:ok, status}, socket), do: {:noreply, assign(socket, server: status)}
   def handle_async(:server, {:exit, _}, socket), do: {:noreply, socket}
   def handle_async(:test, {:ok, said}, socket), do: {:noreply, assign(socket, tested: said)}
-  def handle_async(:test, {:exit, _}, socket), do: {:noreply, assign(socket, tested: "That didn't work. Try again.")}
+  def handle_async(:test, {:exit, _}, socket), do: {:noreply, assign(socket, tested: gettext("That didn't work. Try again."))}
 
   @impl true
   def handle_info(:people_changed, socket), do: {:noreply, load(socket)}
@@ -132,7 +132,7 @@ defmodule WxWeb.PeopleLive do
         error -> failed(socket, error)
       end
     else
-      assign(socket, error: "That isn't #{to_type(person)}. Nobody was removed.")
+      assign(socket, error: gettext("That isn't %{who}. Nobody was removed.", who: to_type(person)))
     end
   end
 
@@ -142,7 +142,7 @@ defmodule WxWeb.PeopleLive do
   defp did(socket, words), do: socket |> assign(confirm: nil, error: nil, done: words) |> load()
   defp failed(socket, {:error, {:invalid, words}}), do: socket |> assign(confirm: nil, done: nil, error: words) |> load()
   defp failed(socket, {:error, :not_found}), do: load(socket)
-  defp failed(socket, _), do: socket |> assign(confirm: nil, done: nil, error: "That didn't work. Try again.") |> load()
+  defp failed(socket, _), do: socket |> assign(confirm: nil, done: nil, error: gettext("That didn't work. Try again.")) |> load()
 
   # ── Words ────────────────────────────────────────────────────────────────
 
@@ -154,65 +154,67 @@ defmodule WxWeb.PeopleLive do
 
   defp to_type(person), do: person.email || person.name
 
-  defp active(nil), do: "Not signed in"
-  defp active(at), do: if(DateTime.to_date(at) == Date.utc_today(), do: "Active today", else: "Active " <> Calendar.strftime(at, "%b %-d"))
+  defp active(nil), do: gettext("Not signed in")
+  defp active(at), do: if(DateTime.to_date(at) == Date.utc_today(), do: gettext("Active today"), else: gettext("Active %{day}", day: WxWeb.DateText.strftime(at, "%b %-d")))
 
-  defp size(0), do: "None"
-  defp size(bytes) when bytes < 1_000_000, do: "Less than 1 MB"
+  defp last_active(nil), do: gettext("Not signed in")
+  defp last_active(at), do: if(DateTime.to_date(at) == Date.utc_today(), do: gettext("Today"), else: WxWeb.DateText.strftime(at, "%b %-d"))
+
+  defp size(0), do: gettext("None")
+  defp size(bytes) when bytes < 1_000_000, do: gettext("Less than 1 MB")
   defp size(bytes), do: Wx.Backup.size_text(bytes)
 
-  defp under_name(person, me), do: [person.id == me.id && "You", person.admin && "Admin", active(person.last_active)] |> Enum.filter(& &1) |> Enum.join(" · ")
+  defp under_name(person, me), do: [person.id == me.id && gettext("You"), person.admin && gettext("Admin"), active(person.last_active)] |> Enum.filter(& &1) |> Enum.join(" · ")
 
   @impl true
   def render(assigns) do
     ~H"""
     <SettingsPage.page id="people-page" flash={@flash} nav={@nav} view={:people} section={@section} up={@selected not in [:index, :server] && to(:index, @q, @page)}>
-      <:action :if={@selected == :index}><.link patch={to(:new, @q, @page)} id="nav-add" class="wx-button wx-primary">Add Person</.link></:action>
+      <:action :if={@selected == :index}><.link patch={to(:new, @q, @page)} id="nav-add" class="wx-button wx-primary">{gettext("Add Person")}</.link></:action>
       <section id="people-detail">
         <%= cond do %>
           <% @selected == :new -> %>
             <.add new={@new} error={@error} />
           <% @selected == :index -> %>
-            <p :if={@total <= 1 and @q == ""} id="people-welcome">Add the people who'll use this server. Each gets a link from you that signs them in.</p>
+            <p :if={@total <= 1 and @q == ""} id="people-welcome">{gettext("Add the people who'll use this server. Each gets a link from you that signs them in.")}</p>
             <form phx-change="search" phx-submit="search" id="people-search" role="search">
-              <input type="search" name="q" value={@q} placeholder="Name or email" aria-label="Search people" autocomplete="off" phx-debounce="200" />
+              <input type="search" name="q" value={@q} placeholder={gettext("Name or email")} aria-label={gettext("Search people")} autocomplete="off" phx-debounce="200" />
             </form>
-            <h3 id="people-total">{if @q == "", do: counted(@total), else: "#{@total} found"}</h3>
+            <h3 id="people-total">{if @q == "", do: counted(@total), else: gettext("%{count} found", count: @total)}</h3>
             <.link :for={p <- @people} patch={to(p.id, @q, @page)} id={"person-" <> p.id} class="wx-agents-item">
               <WxWeb.AppLive.avatar user={p} size={28} />
               <span><bdi>{p.name}</bdi><small>{under_name(p, @current_user)}</small></span>
             </.link>
             <div :if={@pages > 1} class="wx-row wx-people-pages" id="people-pages">
-              <.link :if={@page > 1} patch={to(@selected, @q, @page - 1)} id="people-before" class="wx-button">← Before</.link>
-              <span class="wx-grow wx-quiet">Page {@page} of {@pages}</span>
-              <.link :if={@page < @pages} patch={to(@selected, @q, @page + 1)} id="people-after" class="wx-button">After →</.link>
+              <.link :if={@page > 1} patch={to(@selected, @q, @page - 1)} id="people-before" class="wx-button">{gettext("← Before")}</.link>
+              <span class="wx-grow wx-quiet">{gettext("Page %{page} of %{pages}", page: @page, pages: @pages)}</span>
+              <.link :if={@page < @pages} patch={to(@selected, @q, @page + 1)} id="people-after" class="wx-button">{gettext("After →")}</.link>
             </div>
           <% @selected == :server -> %>
             <.server server={@server} tested={@tested} email={@current_user.email} />
           <% @person -> %>
             <.person person={@person} me={@current_user} confirm={@confirm} link={@link} done={@done} error={@error} />
           <% true -> %>
-            <p id="person-gone">This person isn't on this server.</p>
+            <p id="person-gone">{gettext("This person isn't on this server.")}</p>
         <% end %>
       </section>
     </SettingsPage.page>
     """
   end
 
-  defp counted(1), do: "1 person"
-  defp counted(n), do: "#{n} people"
+  defp counted(n), do: ngettext("%{count} person", "%{count} people", n)
 
   defp add(assigns) do
     ~H"""
-    <h2 class="wx-agents-title">Add a person</h2>
+    <h2 class="wx-agents-title">{gettext("Add a person")}</h2>
     <form phx-submit="add" id="add-person" class="wx-people-form">
-      <label for="add-email">Email</label>
-      <input id="add-email" name="email" type="email" value={@new["email"]} required autocomplete="off" placeholder="ann@example.com" phx-mounted={JS.focus()} />
-      <label for="add-name">Name</label>
-      <input id="add-name" name="name" value={@new["name"]} maxlength="96" autocomplete="off" placeholder="They can change it" />
-      <p class="wx-quiet">They can use this server as a member. You get a link to send them, which signs them in.</p>
+      <label for="add-email">{gettext("Email")}</label>
+      <input id="add-email" name="email" type="email" value={@new["email"]} required autocomplete="off" placeholder={gettext("ann@example.com")} phx-mounted={JS.focus()} />
+      <label for="add-name">{gettext("Name")}</label>
+      <input id="add-name" name="name" value={@new["name"]} maxlength="96" autocomplete="off" placeholder={gettext("They can change it")} />
+      <p class="wx-quiet">{gettext("They can use this server as a member. You get a link to send them, which signs them in.")}</p>
       <p :if={@error} class="wx-error" role="alert" id="add-error">{@error}</p>
-      <button class="wx-primary">Add</button>
+      <button class="wx-primary">{gettext("Add")}</button>
     </form>
     """
   end
@@ -223,63 +225,63 @@ defmodule WxWeb.PeopleLive do
     ~H"""
     <div class="wx-row wx-agent-head" id={"person-head-" <> @person.id}>
       <WxWeb.AppLive.avatar user={@person} size={48} />
-      <div class="wx-grow wx-people-who"><h2 class="wx-agents-title"><bdi>{@person.name}</bdi></h2><span class="wx-quiet">{@person.email || "A guest, with no email"}</span></div>
+      <div class="wx-grow wx-people-who"><h2 class="wx-agents-title"><bdi>{@person.name}</bdi></h2><span class="wx-quiet">{@person.email || gettext("A guest, with no email")}</span></div>
     </div>
     <p :if={@done} class="wx-notice" role="status" id="person-done">{@done}</p>
     <p :if={@error} class="wx-error" role="alert" id="person-error">{@error}</p>
     <dl class="wx-people-facts" id="person-facts">
-      <div><dt>Role</dt><dd>{if @person.admin, do: "Admin", else: "Member"}</dd></div>
-      <div><dt>Last active</dt><dd>{active(@person.last_active) |> String.replace_prefix("Active ", "") |> String.capitalize()}</dd></div>
-      <div><dt>Devices</dt><dd>{@person.devices}</dd></div>
-      <div><dt>Files</dt><dd>{size(@person.bytes)}</dd></div>
+      <div><dt>{gettext("Role")}</dt><dd>{if @person.admin, do: gettext("Admin"), else: gettext("Member")}</dd></div>
+      <div><dt>{gettext("Last active")}</dt><dd>{last_active(@person.last_active)}</dd></div>
+      <div><dt>{gettext("Devices")}</dt><dd>{@person.devices}</dd></div>
+      <div><dt>{gettext("Files")}</dt><dd>{size(@person.bytes)}</dd></div>
     </dl>
 
     <div :if={@person.email} class="wx-people-part">
-      <h3>Sign-in link</h3>
+      <h3>{gettext("Sign-in link")}</h3>
       <div :if={@link} class="wx-created-url" id="person-link">
         <div class="wx-row">
-          <input readonly value={@link} id="person-link-value" class="wx-grow" aria-label="Sign-in link" onclick="this.select()" />
-          <button type="button" phx-click={JS.dispatch("wx:copy", to: "#person-link-value")}>Copy Link</button>
+          <input readonly value={@link} id="person-link-value" class="wx-grow" aria-label={gettext("Sign-in link")} onclick="this.select()" />
+          <button type="button" phx-click={JS.dispatch("wx:copy", to: "#person-link-value")}>{gettext("Copy Link")}</button>
         </div>
-        <p class="wx-hint">Shown only now. It can be used once and expires after two days. Whoever opens it is signed in as {@person.name}, so send it only to them.</p>
+        <p class="wx-hint">{gettext("Shown only now. It can be used once and expires after two days. Whoever opens it is signed in as %{name}, so send it only to them.", name: @person.name)}</p>
       </div>
-      <p :if={!@link} class="wx-quiet">{if @mine, do: "Signs you in on another device.", else: "Signs them in on a new device, or gets them back in."} You send it yourself.</p>
-      <div><button type="button" phx-click="link" id="make-link">{if @link, do: "Make Another Link", else: "Make a Sign-In Link"}</button></div>
+      <p :if={!@link} class="wx-quiet">{if @mine, do: gettext("Signs you in on another device. You send it yourself."), else: gettext("Signs them in on a new device, or gets them back in. You send it yourself.")}</p>
+      <div><button type="button" phx-click="link" id="make-link">{if @link, do: gettext("Make Another Link"), else: gettext("Make a Sign-In Link")}</button></div>
     </div>
 
     <div :if={@person.email} class="wx-people-part">
-      <h3>Role</h3>
-      <p class="wx-quiet">{if @person.admin, do: "An admin adds and removes people, and makes sign-in links.", else: "A member uses the server. Only admins see this page."}</p>
+      <h3>{gettext("Role")}</h3>
+      <p class="wx-quiet">{if @person.admin, do: gettext("An admin adds and removes people, and makes sign-in links."), else: gettext("A member uses the server. Only admins see this page.")}</p>
       <div :if={@confirm not in ~w(admin member)}>
-        <button :if={!@person.admin} type="button" phx-click="ask" phx-value-what="admin" id="make-admin">Make Admin…</button>
-        <button :if={@person.admin} type="button" phx-click="ask" phx-value-what="member" id="make-member">Make Member…</button>
+        <button :if={!@person.admin} type="button" phx-click="ask" phx-value-what="admin" id="make-admin">{gettext("Make Admin…")}</button>
+        <button :if={@person.admin} type="button" phx-click="ask" phx-value-what="member" id="make-member">{gettext("Make Member…")}</button>
       </div>
       <.question :if={@confirm == "admin"} id="confirm-admin" yes="Make Admin">
-        Make {@person.name} an admin? They can add and remove people, choose who's an admin, sign people out, and make a link that signs in as anyone here, you too.
+        {gettext("Make %{name} an admin? They can add and remove people, choose who's an admin, sign people out, and make a link that signs in as anyone here, you too.", name: @person.name)}
       </.question>
       <.question :if={@confirm == "member"} id="confirm-member" yes="Make Member">
-        {if @mine, do: "Stop being an admin? You won't see this page any more. Another admin can make you one again.", else: "Make #{@person.name} a member? They keep their account and can't manage people any more."}
+        {if @mine, do: gettext("Stop being an admin? You won't see this page any more. Another admin can make you one again."), else: gettext("Make %{name} a member? They keep their account and can't manage people any more.", name: @person.name)}
       </.question>
     </div>
 
-    <p :if={@mine} class="wx-quiet" id="person-mine">Your own devices are in <.link navigate={SettingsPage.path(:devices)} class="wx-link">Devices &amp; Security</.link>, and your account is in <.link navigate={SettingsPage.path(:account)} class="wx-link">Account</.link>.</p>
+    <p :if={@mine} class="wx-quiet" id="person-mine">{gettext("Your own devices are in")} <.link navigate={SettingsPage.path(:devices)} class="wx-link">{gettext("Devices & Security")}</.link>{gettext(", and your account is in")} <.link navigate={SettingsPage.path(:account)} class="wx-link">{gettext("Account")}</.link>.</p>
 
     <div :if={!@mine} class="wx-people-part">
-      <h3>Devices</h3>
-      <p class="wx-quiet">Signs out their devices, the assistants connected to their account, and their agents.</p>
-      <div :if={@confirm != "sign_out"}><button type="button" phx-click="ask" phx-value-what="sign_out" id="sign-out">Sign Out Everywhere…</button></div>
+      <h3>{gettext("Devices")}</h3>
+      <p class="wx-quiet">{gettext("Signs out their devices, the assistants connected to their account, and their agents.")}</p>
+      <div :if={@confirm != "sign_out"}><button type="button" phx-click="ask" phx-value-what="sign_out" id="sign-out">{gettext("Sign Out Everywhere…")}</button></div>
       <.question :if={@confirm == "sign_out"} id="confirm-sign-out" yes="Sign Out" class="wx-danger">
-        Sign {@person.name} out everywhere? Links and codes they haven't used stop working too, and so do their calendar and mail-in links. They need a new one to sign in again.
+        {gettext("Sign %{name} out everywhere? Links and codes they haven't used stop working too, and so do their calendar and mail-in links. They need a new one to sign in again.", name: @person.name)}
       </.question>
     </div>
 
     <div :if={!@mine} class="wx-people-part">
-      <button :if={@confirm != "remove"} type="button" phx-click="ask" phx-value-what="remove" class="wx-link-danger" id="remove">Remove…</button>
+      <button :if={@confirm != "remove"} type="button" phx-click="ask" phx-value-what="remove" class="wx-link-danger" id="remove">{gettext("Remove…")}</button>
       <form :if={@confirm == "remove"} phx-submit="confirm" id="confirm-remove" class="wx-people-remove">
-        <p><strong>Remove {@person.name}?</strong> Their account is deleted, with their own lists, to-dos and files. A list they share goes to whoever has been on it longest. This can't be undone.</p>
-        <label for="typed">To remove them, type <bdi>{to_type(@person)}</bdi></label>
+        <p><strong>{gettext("Remove %{name}?", name: @person.name)}</strong> {gettext("Their account is deleted, with their own lists, to-dos and files. A list they share goes to whoever has been on it longest. This can't be undone.")}</p>
+        <label for="typed">{gettext("To remove them, type")} <bdi>{to_type(@person)}</bdi></label>
         <input id="typed" name="typed" autocomplete="off" autocapitalize="off" spellcheck="false" required phx-mounted={JS.focus()} />
-        <div class="wx-row"><button type="button" phx-click="cancel">Cancel</button><button class="wx-danger">Remove</button></div>
+        <div class="wx-row"><button type="button" phx-click="cancel">{gettext("Cancel")}</button><button class="wx-danger">{gettext("Remove")}</button></div>
       </form>
     </div>
     """
@@ -296,7 +298,7 @@ defmodule WxWeb.PeopleLive do
     <div class="wx-people-question" id={@id} role="group">
       <p>{render_slot(@inner_block)}</p>
       <div class="wx-row">
-        <button type="button" phx-click="cancel" phx-mounted={JS.focus()}>Cancel</button>
+        <button type="button" phx-click="cancel" phx-mounted={JS.focus()}>{gettext("Cancel")}</button>
         <button type="button" phx-click="confirm" class={@class}>{@yes}</button>
       </div>
     </div>
@@ -305,30 +307,30 @@ defmodule WxWeb.PeopleLive do
 
   defp backup_due?(server), do: server != nil and elem(server.backup, 0) in [:never, :old]
 
-  defp last_backup({state, _}) when state in [:new, :never], do: "None yet"
-  defp last_backup({_, %{made_at: at, bytes: bytes}}), do: "#{Calendar.strftime(at, "%b %-d, %H:%M")} UTC, #{size(bytes)}"
+  defp last_backup({state, _}) when state in [:new, :never], do: gettext("None yet")
+  defp last_backup({_, %{made_at: at, bytes: bytes}}), do: "#{WxWeb.DateText.strftime(at, "%b %-d, %H:%M")} UTC, #{size(bytes)}"
 
   defp server(assigns) do
     ~H"""
-    <p :if={!@server} class="wx-quiet" id="server-looking">Looking…</p>
+    <p :if={!@server} class="wx-quiet" id="server-looking">{gettext("Looking…")}</p>
     <dl :if={@server} class="wx-people-facts" id="server-facts">
-      <div :if={@server.version}><dt>Version</dt><dd id="server-version">{@server.version}</dd></div>
-      <div><dt>Database</dt><dd id="server-database">{if @server.database, do: "Working · " <> @server.database, else: "Not answering"}</dd></div>
-      <div><dt>File storage</dt><dd id="server-storage">{if @server.storage, do: "Working", else: "Not answering"}</dd></div>
-      <div><dt>Email</dt><dd id="server-email">{if @server.email, do: "On", else: "Not set up"}</dd></div>
-      <div><dt>Push notifications</dt><dd id="server-push">{if @server.push, do: "On", else: "Not set up"}</dd></div>
-      <div><dt>Last backup</dt><dd id="server-backup">{last_backup(@server.backup)}</dd></div>
+      <div :if={@server.version}><dt>{gettext("Version")}</dt><dd id="server-version">{@server.version}</dd></div>
+      <div><dt>{gettext("Database")}</dt><dd id="server-database">{if @server.database, do: gettext("Working · %{database}", database: @server.database), else: gettext("Not answering")}</dd></div>
+      <div><dt>{gettext("File storage")}</dt><dd id="server-storage">{if @server.storage, do: gettext("Working"), else: gettext("Not answering")}</dd></div>
+      <div><dt>{gettext("Email")}</dt><dd id="server-email">{if @server.email, do: gettext("On"), else: gettext("Not set up")}</dd></div>
+      <div><dt>{gettext("Push notifications")}</dt><dd id="server-push">{if @server.push, do: gettext("On"), else: gettext("Not set up")}</dd></div>
+      <div><dt>{gettext("Last backup")}</dt><dd id="server-backup">{last_backup(@server.backup)}</dd></div>
     </dl>
     <p :if={@server && elem(@server.backup, 0) == :new} id="backup-hint">
-      To make a backup every night, run this on the server's machine: <code>bin/self-host backup --nightly</code>
+      {gettext("To make a backup every night, run this on the server's machine:")} <code>{gettext("bin/self-host backup --nightly")}</code>
     </p>
     <p :if={backup_due?(@server)} class="wx-people-warning" id="backup-warning">
-      {if elem(@server.backup, 0) == :never, do: "This server has no backup.", else: "The last backup is more than a week old."} To make one every night, run this on the server's machine: <code>bin/self-host backup --nightly</code>
+      {if elem(@server.backup, 0) == :never, do: gettext("This server has no backup. To make one every night, run this on the server's machine:"), else: gettext("The last backup is more than a week old. To make one every night, run this on the server's machine:")} <code>{gettext("bin/self-host backup --nightly")}</code>
     </p>
-    <div :if={@server && @server.email}><button type="button" phx-click="test_email" id="test-email">Send a Test Email</button> <span class="wx-quiet">to {@email}</span></div>
-    <div :if={@server && @server.push}><button type="button" phx-click="test_push" id="test-push">Send a Test Notification</button> <span class="wx-quiet">to your iPhone, iPad and Mac</span></div>
-    <p :if={@tested} class="wx-notice wx-people-said" role="status" id="tested">{if @tested == :sending, do: "Sending…", else: @tested}</p>
-    <p class="wx-quiet">Settings are changed on the machine it runs on: <a href="https://github.com/myobie/wxnderlist/blob/main/docs/self-hosting.md" target="_blank" rel="noopener" class="wx-link">Self-hosting</a>.</p>
+    <div :if={@server && @server.email}><button type="button" phx-click="test_email" id="test-email">{gettext("Send a Test Email")}</button> <span class="wx-quiet">to {@email}</span></div>
+    <div :if={@server && @server.push}><button type="button" phx-click="test_push" id="test-push">{gettext("Send a Test Notification")}</button> <span class="wx-quiet">{gettext("to your iPhone, iPad and Mac")}</span></div>
+    <p :if={@tested} class="wx-notice wx-people-said" role="status" id="tested">{if @tested == :sending, do: gettext("Sending…"), else: @tested}</p>
+    <p class="wx-quiet">{gettext("Settings are changed on the machine it runs on:")} <a href="https://github.com/myobie/wxnderlist/blob/main/docs/self-hosting.md" target="_blank" rel="noopener" class="wx-link">{gettext("Self-hosting")}</a>.</p>
     """
   end
 end

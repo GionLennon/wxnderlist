@@ -15,31 +15,31 @@ defmodule WxWeb.SettingsPage do
   @groups [
     {nil,
      [
-       {:account, :settings, "/account", "Account", "hero-user-circle"},
-       {:devices, :settings, "/devices", "Devices & Security", "hero-computer-desktop"},
-       {:notifications, :settings, "/notifications", "Notifications", "hero-bell"}
+       {:account, :settings, "/account", gettext_noop("Account"), "hero-user-circle"},
+       {:devices, :settings, "/devices", gettext_noop("Devices & Security"), "hero-computer-desktop"},
+       {:notifications, :settings, "/notifications", gettext_noop("Notifications"), "hero-bell"}
      ]},
-    {"Your lists",
+    {gettext_noop("Your lists"),
      [
-       {:general, :settings, "/general", "General", "hero-cog-6-tooth"},
-       {:smart_lists, :settings, "/smart-lists", "Smart Lists", "hero-list-bullet"},
-       {:appearance, :settings, "/appearance", "Appearance", "hero-paint-brush"}
+       {:general, :settings, "/general", gettext_noop("General"), "hero-cog-6-tooth"},
+       {:smart_lists, :settings, "/smart-lists", gettext_noop("Smart Lists"), "hero-list-bullet"},
+       {:appearance, :settings, "/appearance", gettext_noop("Appearance"), "hero-paint-brush"}
      ]},
-    {"Connections",
+    {gettext_noop("Connections"),
      [
-       {:agents, :agents, "/agents", "Agents", "hero-sparkles"},
-       {:calendar, :settings, "/calendar", "Calendar", "hero-calendar"},
-       {:import, :settings, "/import", "Import & Backup", "hero-arrow-down-tray"}
+       {:agents, :agents, "/agents", gettext_noop("Agents"), "hero-sparkles"},
+       {:calendar, :settings, "/calendar", gettext_noop("Calendar"), "hero-calendar"},
+       {:import, :settings, "/import", gettext_noop("Import & Backup"), "hero-arrow-down-tray"}
      ]},
-    {"More",
+    {gettext_noop("More"),
      [
-       {:blocked, :settings, "/blocked", "Blocked People", "hero-no-symbol"},
-       {:tip_jar, :settings, "/tip-jar", "Tip Jar", "hero-heart"}
+       {:blocked, :settings, "/blocked", gettext_noop("Blocked People"), "hero-no-symbol"},
+       {:tip_jar, :settings, "/tip-jar", gettext_noop("Tip Jar"), "hero-heart"}
      ]},
-    {"Admin",
+    {gettext_noop("Admin"),
      [
-       {:people, :people, "/people", "People", "hero-users"},
-       {:server, :people, "/people/server", "This Server", "hero-server"}
+       {:people, :people, "/people", gettext_noop("People"), "hero-users"},
+       {:server, :people, "/people/server", gettext_noop("This Server"), "hero-server"}
      ]}
   ]
 
@@ -49,7 +49,9 @@ defmodule WxWeb.SettingsPage do
   def routes, do: for({key, :settings, path, _} <- @sections, do: {key, path})
 
   def path(section), do: @sections |> List.keyfind(section, 0) |> elem(2)
-  def name(section), do: @sections |> List.keyfind(section, 0) |> elem(3)
+  def name(section), do: @sections |> List.keyfind(section, 0) |> elem(3) |> translate()
+
+  defp translate(text), do: Gettext.gettext(WxWeb.Gettext, text)
 
   @doc """
   The sections `user` (as the database has them now) has, for `page/1`: the tip jar only where it's
@@ -61,7 +63,7 @@ defmodule WxWeb.SettingsPage do
     backup = if admin, do: Wx.LastBackup.state()
 
     for {heading, sections} <- @groups, sections = Enum.filter(sections, &here?(&1, admin, jar)), sections != [] do
-      {heading, for({key, view, path, name, icon} <- sections, do: %{key: key, view: view, path: "/app/settings" <> path, name: name, icon: icon, note: note(key, backup)})}
+      {heading && translate(heading), for({key, view, path, name, icon} <- sections, do: %{key: key, view: view, path: "/app/settings" <> path, name: translate(name), icon: icon, note: note(key, backup)})}
     end
   end
 
@@ -71,8 +73,8 @@ defmodule WxWeb.SettingsPage do
   defp here?({:tip_jar, _, _, _, _}, _, jar), do: jar.enabled and jar.web != []
   defp here?(_, _, _), do: true
 
-  defp note(:server, :never), do: "No backup yet"
-  defp note(:server, :old), do: "The last backup is old"
+  defp note(:server, :never), do: gettext("No backup yet")
+  defp note(:server, :old), do: gettext("The last backup is old")
   defp note(_, _), do: nil
 
   attr :id, :string, required: true
@@ -89,11 +91,11 @@ defmodule WxWeb.SettingsPage do
     ~H"""
     <Layouts.flash_group flash={@flash} />
     <main class="wx-settings" id={@id} data-screen={@screen}>
-      <.link navigate="/app" class="wx-back-link" id="back-to-lists">← Back to your lists</.link>
-      <h1>Settings</h1>
+      <.link navigate="/app" class="wx-back-link" id="back-to-lists">{gettext("← Back to your lists")}</.link>
+      <h1>{gettext("Settings")}</h1>
       <div class="wx-sections">
-        <nav class="wx-sections-nav" aria-label="Settings">
-          <div :for={{heading, sections} <- @nav} class="wx-sections-group" role="group" aria-label={heading || "You"}>
+        <nav class="wx-sections-nav" aria-label={gettext("Settings")}>
+          <div :for={{heading, sections} <- @nav} class="wx-sections-group" role="group" aria-label={heading || gettext("You")}>
             <h2 :if={heading} aria-hidden="true">{heading}</h2>
             <.link :for={s <- sections} {if(s.view == @view, do: %{patch: s.path}, else: %{navigate: s.path})} id={"nav-" <> Atom.to_string(s.key)}
               class={["wx-section-link", s.key == @section && "wx-on"]} aria-current={s.key == @section && "page"}>
@@ -102,11 +104,11 @@ defmodule WxWeb.SettingsPage do
             </.link>
           </div>
           <%!-- Which commit this server runs (deploys pass it in; a local server has none). --%>
-          <p :if={Wx.Build.commit()} class="wx-hint" id="server-commit">Server version {Wx.Build.commit()}</p>
+          <p :if={Wx.Build.commit()} class="wx-hint" id="server-commit">{gettext("Server version %{commit}", commit: Wx.Build.commit())}</p>
         </nav>
         <div class="wx-section" id={"section-" <> Atom.to_string(@section)}>
           <.link :if={@up} patch={@up} class="wx-back-link" id="back-to-section">← {name(@section)}</.link>
-          <.link :if={!@up} navigate="/app/settings" class="wx-back-link wx-phone-back" id="back-to-settings">← Settings</.link>
+          <.link :if={!@up} navigate="/app/settings" class="wx-back-link wx-phone-back" id="back-to-settings">{gettext("← Settings")}</.link>
           <header :if={!@up}>
             <h2>{name(@section)}</h2>
             {render_slot(@action)}

@@ -14,21 +14,21 @@ defmodule WxWeb.EmailController do
     with {:ok, user_id, email} <- Wx.UserEmails.peek(token) do
       case conn.assigns.current_user do
         nil ->
-          conn |> put_session(:confirm_to, "/account/emails/" <> token) |> put_flash(:info, "Sign in to the account that asked to add #{email}.") |> redirect(to: "/sign_in")
+          conn |> put_session(:confirm_to, "/account/emails/" <> token) |> put_flash(:info, gettext("Sign in to the account that asked to add %{email}.", email: email)) |> redirect(to: "/sign_in")
 
         %{id: ^user_id} = user ->
           conn
           |> delete_session(:confirm_to)
           |> WxWeb.ConfirmPage.render(
             id: "confirm-email",
-            title: "Add #{email}?",
-            text: "It's added to your account (#{user.email}): then it signs you in too, and invitations sent to it find you.",
+            title: gettext("Add %{email}?", email: email),
+            text: gettext("It's added to your account (%{email}): then it signs you in too, and invitations sent to it find you.", email: user.email),
             action: "/account/emails/" <> token,
-            button: "Add #{email}"
+            button: gettext("Add %{email}", email: email)
           )
 
         _other ->
-          WxWeb.ConfirmPage.problem(conn, "This link is for another account. Sign in to the account that asked for it, then open the link again.")
+          WxWeb.ConfirmPage.problem(conn, gettext("This link is for another account. Sign in to the account that asked for it, then open the link again."))
       end
     else
       {:error, {:invalid, message}} -> WxWeb.ConfirmPage.problem(conn, message)

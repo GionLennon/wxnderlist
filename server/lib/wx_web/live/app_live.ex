@@ -53,7 +53,7 @@ defmodule WxWeb.AppLive do
 
     case Web.task_detail(socket.assigns.current_user, Wx.TaskLink.id(id)) do
       %{task: task} -> {:noreply, push_patch(socket, to: "/app/lists/#{task.list_id}?task=#{task.id}", replace: true)}
-      _ -> {:noreply, socket |> put_flash(:error, "That to-do isn't in your lists.") |> push_patch(to: "/app", replace: true)}
+      _ -> {:noreply, socket |> put_flash(:error, gettext("That to-do isn't in your lists.")) |> push_patch(to: "/app", replace: true)}
     end
   end
 
@@ -294,7 +294,7 @@ defmodule WxWeb.AppLive do
 
   # Search results group by list; elsewhere as Group by says (Starred, All and Assigned by list until something else is picked).
   defp groups(user, {:search, _}, open, _today, _grouping, _lists, _users, _offset),
-    do: for({l, ts} <- Web.grouped_by_list(user, open), do: {if(l.is_inbox, do: "Inbox", else: l.title), ts, "list:" <> l.id})
+    do: for({l, ts} <- Web.grouped_by_list(user, open), do: {if(l.is_inbox, do: gettext("Inbox"), else: l.title), ts, "list:" <> l.id})
 
   defp groups(_user, _view, open, today, grouping, lists, users, offset) do
     by_id = Map.new(open, &{&1.id, &1})
@@ -343,14 +343,14 @@ defmodule WxWeb.AppLive do
 
   defp title({:list, id}, lists) do
     case Enum.find(lists, &(&1.id == id)) do
-      %{is_inbox: true} -> "Inbox"
+      %{is_inbox: true} -> gettext("Inbox")
       %{title: t} -> t
-      nil -> "Not found"
+      nil -> gettext("Not found")
     end
   end
 
   defp title({:smart, kind}, _), do: Web.smart_title(kind)
-  defp title({:search, q}, _), do: "Search: #{q}"
+  defp title({:search, q}, _), do: gettext("Search: %{q}", q: q)
 
   # Live updates: coalesce bursts (a move touches many rows) into one reload.
   @impl true
@@ -367,7 +367,7 @@ defmodule WxWeb.AppLive do
     # A long list's link rows each bring one: coalesced into one reload, like live changes.
     {:noreply, queue_refresh(socket)}
   end
-  def handle_info({:wx_reminder, payload}, socket), do: {:noreply, put_flash(socket, :info, "Reminder: #{payload.title}")}
+  def handle_info({:wx_reminder, payload}, socket), do: {:noreply, put_flash(socket, :info, gettext("Reminder: %{title}", title: payload.title))}
   def handle_info(:refresh, socket), do: {:noreply, socket |> assign(refresh_queued: false) |> load()}
   # Someone opened or left the list, or opened another item.
   # Only who's here changes: the header's people and the rows' pills.
@@ -695,7 +695,7 @@ defmodule WxWeb.AppLive do
   def handle_event("drop_on_list", %{"id" => id, "list_id" => list_id}, socket) do
     ids = if MapSet.member?(socket.assigns.selected, id), do: MapSet.to_list(socket.assigns.selected), else: [id]
     for id <- ids, do: Web.update(socket.assigns.current_user, Wx.Task, "tasks", id, %{"list_id" => list_id})
-    {:noreply, socket |> assign(selected: MapSet.new()) |> put_flash(:info, "Moved #{length(ids)} to-do#{if length(ids) == 1, do: "", else: "s"}") |> load()}
+    {:noreply, socket |> assign(selected: MapSet.new()) |> put_flash(:info, ngettext("Moved %{count} to-do", "Moved %{count} to-dos", length(ids))) |> load()}
   end
 
   # Dragged to another section of a grouped list: each to-do changes so it belongs there (Wx.Grouping.change).
@@ -1320,7 +1320,7 @@ defmodule WxWeb.AppLive do
         error -> write(socket, error)
       end
     else
-      _ -> write(socket, {:error, "That's gone."})
+      _ -> write(socket, {:error, gettext("That's gone.")})
     end
   end
 
@@ -1532,7 +1532,7 @@ defmodule WxWeb.AppLive do
 
   def handle_event("new_list", %{"title" => title} = params, socket) do
     id = Web.new_id()
-    title = if String.trim(title) == "", do: "New List", else: String.trim(title)
+    title = if String.trim(title) == "", do: gettext("New List"), else: String.trim(title)
 
     # New List in Folder (a folder's own form): inside that private or shared folder.
     folder =
@@ -1590,7 +1590,7 @@ defmodule WxWeb.AppLive do
 
     case Wx.History.restore(user, id) do
       :ok -> handle_event("show_history", %{"kind" => socket.assigns.history.kind}, load(socket))
-      _ -> {:noreply, put_flash(socket, :error, "Couldn't restore that; it may have changed meanwhile.")}
+      _ -> {:noreply, put_flash(socket, :error, gettext("Couldn't restore that; it may have changed meanwhile."))}
     end
   end
 
@@ -1599,7 +1599,7 @@ defmodule WxWeb.AppLive do
 
     case Wx.History.restore_list(socket.assigns.current_user, current_list_id(socket), moment) do
       :ok -> handle_event("show_history", %{"kind" => "list"}, load(socket))
-      _ -> {:noreply, put_flash(socket, :error, "Some things couldn't be restored; try again.")}
+      _ -> {:noreply, put_flash(socket, :error, gettext("Some things couldn't be restored; try again."))}
     end
   end
 
@@ -1608,7 +1608,7 @@ defmodule WxWeb.AppLive do
 
     case Wx.Api.Router.call("POST", "lists/#{current_list_id(socket)}/duplicate", %{"id" => id}, socket.assigns.current_user) do
       {:ok, _} -> {:noreply, push_patch(socket, to: "/app/lists/#{id}")}
-      _ -> {:noreply, put_flash(socket, :error, "Couldn't duplicate the list.")}
+      _ -> {:noreply, put_flash(socket, :error, gettext("Couldn't duplicate the list."))}
     end
   end
 
@@ -1821,7 +1821,7 @@ defmodule WxWeb.AppLive do
 
       write(socket, Enum.find(removed ++ link, {:ok, nil}, &match?({:error, _}, &1)))
     else
-      write(socket, {:error, "Only the owner can stop sharing."})
+      write(socket, {:error, gettext("Only the owner can stop sharing.")})
     end
   end
 
@@ -2313,7 +2313,7 @@ defmodule WxWeb.AppLive do
 
     case Wx.Api.Router.request("POST", "files", params, socket.assigns.current_user) do
       {:ok, %{upload_url: url, object: file}} -> {:ok, %{uploader: "Storage", url: url, file_id: file.id}, socket}
-      {:error, _, body} -> {:error, %{reason: body[:message] || "That file couldn't be added."}, assign(socket, error: body[:message])}
+      {:error, _, body} -> {:error, %{reason: body[:message] || gettext("That file couldn't be added.")}, assign(socket, error: body[:message])}
     end
   end
 
@@ -2327,8 +2327,8 @@ defmodule WxWeb.AppLive do
          {:ok, %{upload_url: url, object: f}} <- Wx.Api.Router.request("POST", "files", file, user) do
       {:ok, %{uploader: "Storage", url: url, file_id: f.id}, socket}
     else
-      {:error, _, body} -> {:error, %{reason: body[:message] || "That file couldn't be added."}, assign(socket, error: body[:message])}
-      {:error, _} -> {:error, %{reason: "That file couldn't be added."}, socket}
+      {:error, _, body} -> {:error, %{reason: body[:message] || gettext("That file couldn't be added.")}, assign(socket, error: body[:message])}
+      {:error, _} -> {:error, %{reason: gettext("That file couldn't be added.")}, socket}
     end
   end
 
@@ -2419,7 +2419,7 @@ defmodule WxWeb.AppLive do
     commands = Wx.CommandBar.commands(context) ++ Wx.CommandBar.web_commands(assigns.show_completed, share)
     q = String.trim(assigns.cmd_query)
     searching = q != "" and not String.starts_with?(q, ">") and assigns.cmd_drill == nil
-    titles = Map.new(lists, &{&1.id, if(&1.is_inbox, do: "Inbox", else: &1.title)})
+    titles = Map.new(lists, &{&1.id, if(&1.is_inbox, do: gettext("Inbox"), else: &1.title)})
 
     hits =
       if searching do
@@ -2453,10 +2453,10 @@ defmodule WxWeb.AppLive do
   end
 
   defp cmd_parts({:command, {id, label, glyph, hint}}), do: {glyph, label, if(id == "new-todo", do: "N", else: hint)}
-  defp cmd_parts({:list, _id, title}), do: {"≡", title, "List"}
+  defp cmd_parts({:list, _id, title}), do: {"≡", title, gettext("List")}
   defp cmd_parts({:item, hit}), do: {"○", hit.title, hit.list_title}
-  defp cmd_parts({:show_all, q}), do: {"⌕", "Show all results for “#{q}”", ""}
-  defp cmd_parts({:add, q}), do: {"+", "Add “#{q}”", "⌥↩ other list"}
+  defp cmd_parts({:show_all, q}), do: {"⌕", gettext("Show all results for “%{q}”", q: q), ""}
+  defp cmd_parts({:add, q}), do: {"+", gettext("Add “%{q}”", q: q), "⌥↩ other list"}
 
   defp run_command(id, socket) do
     user = socket.assigns.current_user
@@ -2481,7 +2481,7 @@ defmodule WxWeb.AppLive do
       {"move:" <> list_id, %{}} -> handle_event("move_task", %{"list_id" => list_id}, socket)
       {"delete", %{id: t}} -> delete_tasks(socket, [t])
       {"new-page", _} ->
-        params = %{"id" => Web.new_id(), "list_id" => list_for_new(socket), "title" => "Untitled page", "kind" => "page"}
+        params = %{"id" => Web.new_id(), "list_id" => list_for_new(socket), "title" => gettext("Untitled page"), "kind" => "page"}
         write(socket, Web.api(user, "POST", "tasks", params))
       {"new-todo", _} -> {:noreply, push_event(socket, "focus", %{selector: "#add-form input[name=title]"})}
       {"new-list", _} -> {:noreply, push_event(socket, "focus", %{selector: "#new-list-form input"})}
@@ -2547,10 +2547,10 @@ defmodule WxWeb.AppLive do
   defp link_mark(_), do: nil
 
   defp link_label(%{title: t}) when is_binary(t) and t != "", do: t
-  defp link_label(%{url: "message:" <> _}), do: "Email"
+  defp link_label(%{url: "message:" <> _}), do: gettext("Email")
   defp link_label(%{url: url}), do: url |> String.replace(~r{^(https?://|mailto:)}i, "") |> String.replace_prefix("www.", "") |> String.trim_trailing("/")
 
-  defp link_place(%{url: "message:" <> _} = l), do: l.site_name || "Mail"
+  defp link_place(%{url: "message:" <> _} = l), do: l.site_name || gettext("Mail")
   defp link_place(%{url: url} = l), do: l.site_name || link_host(url)
 
   # The design's tinted tile: the file's type, ↗. A page has no tile: page_lines.
@@ -2696,7 +2696,7 @@ defmodule WxWeb.AppLive do
     cond do
       is_nil(at) -> write(socket, {:error, "A reminder before the due date needs a due date."})
       # Said in the popover, under the fields, until the next reminder change.
-      DateTime.compare(at, DateTime.utc_now()) == :lt -> {:noreply, assign(socket, when_problem: "That time has already passed. Pick a later one.")}
+      DateTime.compare(at, DateTime.utc_now()) == :lt -> {:noreply, assign(socket, when_problem: gettext("That time has already passed. Pick a later one."))}
       r = socket.assigns.detail.reminder -> socket |> assign(when_problem: nil) |> write(Web.update(user, Wx.Reminder, "reminders", r.id, params))
       true -> socket |> assign(when_problem: nil) |> write(Web.api(user, "POST", "reminders", Map.merge(params, %{"id" => Web.new_id(), "task_id" => socket.assigns.task_id})))
     end
@@ -2706,11 +2706,11 @@ defmodule WxWeb.AppLive do
 
   def due_label(%Date{} = d, today) do
     case Date.diff(d, today) do
-      0 -> "Today"
-      1 -> "Tomorrow"
-      -1 -> "Yesterday"
-      n when n > 1 and n < 7 -> Calendar.strftime(d, "%A")
-      _ -> Calendar.strftime(d, "%a %b %-d")
+      0 -> gettext("Today")
+      1 -> gettext("Tomorrow")
+      -1 -> gettext("Yesterday")
+      n when n > 1 and n < 7 -> WxWeb.DateText.strftime(d, "%A")
+      _ -> WxWeb.DateText.strftime(d, "%a %b %-d")
     end
   end
 
@@ -2721,7 +2721,7 @@ defmodule WxWeb.AppLive do
   def local_time(%DateTime{} = at, offset), do: DateTime.add(at, offset)
   def local_time(%NaiveDateTime{} = at, offset), do: NaiveDateTime.add(at, offset)
 
-  def name(users, id), do: (users[id] && users[id].name) || "Someone"
+  def name(users, id), do: (users[id] && users[id].name) || gettext("Someone")
 
   # Who a comment can @mention (auto-complete): the list's other members, as JSON.
   defp mention_names(detail, users, me) do
@@ -2775,11 +2775,11 @@ defmodule WxWeb.AppLive do
       suggestions: if(sheet.adding == :people, do: Web.invite_suggestions(user, target), else: [])}
   end
 
-  defp agent_name(users, id), do: (users[id] && users[id].name) || "Your agent"
+  defp agent_name(users, id), do: (users[id] && users[id].name) || gettext("Your agent")
 
   # Under To:, when an invitation didn't go out.
-  defp invite_problem(who, "That's gone."), do: "Nobody uses #{who} for Wxnderlist yet. Ask them to sign up first, or send them the invite link."
-  defp invite_problem(who, "They're already in it."), do: "#{who} is already on it."
+  defp invite_problem(who, "That's gone."), do: gettext("Nobody uses %{who} for Wxnderlist yet. Ask them to sign up first, or send them the invite link.", who: who)
+  defp invite_problem(who, "They're already in it."), do: gettext("%{who} is already on it.", who: who)
   defp invite_problem(who, message), do: "#{who}: #{message}"
 
   @doc "The list that's open (nil for smart lists and search)."
@@ -2810,8 +2810,8 @@ defmodule WxWeb.AppLive do
   end
 
   # The Sort choices, worded as on the iPhone (Extras.swift's list settings).
-  def sort_choices(true = _inbox), do: [{"Manual order", "shared"}, {"Alphabetically", "alpha"}, {"Newest first", "recent"}]
-  def sort_choices(false), do: [{"Shared order", "shared"}, {"Alphabetically", "alpha"}, {"Newest first", "recent"}, {"My own order", "manual"}]
+  def sort_choices(true = _inbox), do: [{gettext("Manual order"), "shared"}, {gettext("Alphabetically"), "alpha"}, {gettext("Newest first"), "recent"}]
+  def sort_choices(false), do: [{gettext("Shared order"), "shared"}, {gettext("Alphabetically"), "alpha"}, {gettext("Newest first"), "recent"}, {gettext("My own order"), "manual"}]
 
   # The Inbox has no "my own order" to show: it shows as its manual (shared) order.
   def shown_sort("manual", true), do: "shared"
@@ -2820,8 +2820,7 @@ defmodule WxWeb.AppLive do
   defp inbox?(%{view: {:list, id}, lists: lists}), do: match?(%{is_inbox: true}, lists[id])
   defp inbox?(_), do: false
 
-  @repeats [{"Never", ""}, {"Daily", "day:1"}, {"Weekly", "week:1"}, {"Every 2 weeks", "week:2"}, {"Monthly", "month:1"}, {"Yearly", "year:1"}]
-  def repeats, do: @repeats
+  def repeats, do: [{gettext("Never"), ""}, {gettext("Daily"), "day:1"}, {gettext("Weekly"), "week:1"}, {gettext("Every 2 weeks"), "week:2"}, {gettext("Monthly"), "month:1"}, {gettext("Yearly"), "year:1"}]
   def repeat_value(%{recurrence_type: nil}), do: ""
   def repeat_value(t), do: "#{t.recurrence_type}:#{t.recurrence_interval || 1}"
 
@@ -2841,14 +2840,14 @@ defmodule WxWeb.AppLive do
           <.avatar user={@users[@current_user.id]} size={30} />
           <span class="wx-grow wx-me-name">{@current_user.name}</span>
           <%!-- Offline: an icon, not a toast (the words are its tooltip); it goes when the connection is back. --%>
-          <span id="wx-offline" class="wx-side-icon wx-offline" role="status" title="Offline: changes wait until the connection is back" aria-label="Offline" hidden
+          <span id="wx-offline" class="wx-side-icon wx-offline" role="status" title={gettext("Offline: changes wait until the connection is back")} aria-label={gettext("Offline")} hidden
             phx-disconnected={JS.remove_attribute("hidden")} phx-connected={JS.set_attribute({"hidden", ""})}><.icon name="hero-signal-slash" /></span>
-          <button class={["wx-bell", "wx-side-icon", @unread_activity > 0 && "wx-unread"]} phx-click="open_activity" title="Activity" aria-label={"Activity" <> if(@unread_activity > 0, do: ", #{@unread_activity} new", else: "")}>
+          <button class={["wx-bell", "wx-side-icon", @unread_activity > 0 && "wx-unread"]} phx-click="open_activity" title={gettext("Activity")} aria-label={gettext("Activity") <> if(@unread_activity > 0, do: ", " <> gettext("%{count} new", count: @unread_activity), else: "")}>
             <.icon name="hero-bell" /><span :if={@unread_activity > 0} class="wx-bell-count">{@unread_activity}</span>
           </button>
-          <.link navigate="/app/settings" class="wx-side-icon" title="Settings" aria-label="Settings"><.icon name="hero-cog-6-tooth" /></.link>
+          <.link navigate="/app/settings" class="wx-side-icon" title={gettext("Settings")} aria-label={gettext("Settings")}><.icon name="hero-cog-6-tooth" /></.link>
         </div>
-        <.nav_list :if={@sidebar.inbox} list={elem(@sidebar.inbox, 0)} count={elem(@sidebar.inbox, 1)} title="Inbox" view={@view} icon="hero-inbox" />
+        <.nav_list :if={@sidebar.inbox} list={elem(@sidebar.inbox, 0)} count={elem(@sidebar.inbox, 1)} title={gettext("Inbox")} view={@view} icon="hero-inbox" />
         <%!-- Drop to-dos on Starred to star them, on Today or Tomorrow to make them due that day, on Assigned to me to take them. --%>
         <.link :for={{kind, n} <- @smart} patch={"/app/smart/#{kind}"} id={"smart-#{kind}"} data-smart={kind in ~w(assigned starred today tomorrow) && kind}
                class={["wx-nav", @view == {:smart, kind} && "wx-active"]}>
@@ -2856,18 +2855,18 @@ defmodule WxWeb.AppLive do
         </.link>
         <div class="wx-divider"></div>
         <%!-- LISTS over your lists and folders, as on the Mac and iPhone. --%>
-        <div :if={@sidebar.items != [] or @sidebar.invitations != []} class="wx-side-heading" id="lists-heading">Lists</div>
+        <div :if={@sidebar.items != [] or @sidebar.invitations != []} class="wx-side-heading" id="lists-heading">{gettext("Lists")}</div>
         <%!-- Invitations you haven't answered: lists with a dot; opening one asks Accept or Decline. --%>
         <%= for {kind, m, title} <- @sidebar.invitations do %>
           <.link :if={kind == :list} patch={"/app/lists/#{m.list_id}"} id={"nav-#{m.list_id}"}
                  class={["wx-nav", @view == {:list, m.list_id} && "wx-active"]}>
-            <.icon name="hero-list-bullet" class="wx-nav-icon" /><span class="wx-grow">{title}</span><span class="wx-new-dot" aria-label="New invitation"></span>
+            <.icon name="hero-list-bullet" class="wx-nav-icon" /><span class="wx-grow">{title}</span><span class="wx-new-dot" aria-label={gettext("New invitation")}></span>
           </.link>
           <div :if={kind == :folder} class="wx-invite">
-            <div><strong>{name(@users, m.invited_by_id)}</strong> invited you to the folder “{title}”</div>
-            <button phx-click="accept" phx-value-kind="folder" phx-value-id={m.id}>Accept</button>
-            <button phx-click="decline" phx-value-kind="folder" phx-value-id={m.id} class="wx-quiet">Decline</button>
-            <button phx-click="open_report" phx-value-kind="folder_invitation" phx-value-id={m.id} class="wx-quiet" id={"report-invite-#{m.id}"}>Report…</button>
+            <div><strong>{name(@users, m.invited_by_id)}</strong> {gettext("invited you to the folder “%{title}”", title: title)}</div>
+            <button phx-click="accept" phx-value-kind="folder" phx-value-id={m.id}>{gettext("Accept")}</button>
+            <button phx-click="decline" phx-value-kind="folder" phx-value-id={m.id} class="wx-quiet">{gettext("Decline")}</button>
+            <button phx-click="open_report" phx-value-kind="folder_invitation" phx-value-id={m.id} class="wx-quiet" id={"report-invite-#{m.id}"}>{gettext("Report…")}</button>
           </div>
         <% end %>
         <%= for item <- @sidebar.items do %>
@@ -2881,30 +2880,30 @@ defmodule WxWeb.AppLive do
         <%!-- The foot, as on the Mac: + New List (a list or a folder), ⌘K and ?. --%>
         <div class="wx-side-foot">
           <details class="wx-new-menu" id="new-menu" phx-mounted={JS.ignore_attributes(["open"])}>
-            <summary class="wx-new-button"><.icon name="hero-plus" /> New List</summary>
+            <summary class="wx-new-button"><.icon name="hero-plus" /> {gettext("New List")}</summary>
             <div class="wx-new-pop">
               <form phx-submit={JS.push("new_list") |> JS.remove_attribute("open", to: "#new-menu")} id="new-list-form" phx-hook="ResetOnSubmit">
-                <input name="title" placeholder="List name" required autocomplete="off" aria-label="New list name" />
+                <input name="title" placeholder={gettext("List name")} required autocomplete="off" aria-label={gettext("New list name")} />
               </form>
               <form phx-submit={JS.push("new_folder") |> JS.remove_attribute("open", to: "#new-menu")} id="new-folder-form" phx-hook="ResetOnSubmit" class="wx-new-folder">
-                <input name="title" placeholder="Or a folder name" required autocomplete="off" aria-label="New folder name" />
-                <label class="wx-quiet"><input type="checkbox" name="shared" value="true" /> Shared with its members</label>
+                <input name="title" placeholder={gettext("Or a folder name")} required autocomplete="off" aria-label={gettext("New folder name")} />
+                <label class="wx-quiet"><input type="checkbox" name="shared" value="true" /> {gettext("Shared with its members")}</label>
               </form>
-              <button type="button" class="wx-quiet wx-sort-lists" phx-click={JS.push("sort_lists") |> JS.remove_attribute("open", to: "#new-menu")}>Sort lists A–Z</button>
+              <button type="button" class="wx-quiet wx-sort-lists" phx-click={JS.push("sort_lists") |> JS.remove_attribute("open", to: "#new-menu")}>{gettext("Sort lists A–Z")}</button>
             </div>
           </details>
-          <button class="wx-key-button" phx-click={JS.push("key", value: %{key: "command_bar"})} title="Search and commands" aria-label="Search and commands"><span class="wx-wide-only"><.mod_key />K</span><span class="wx-phone-only"><.icon name="hero-magnifying-glass" /> Search</span></button>
-          <button class="wx-key-button wx-wide-only" phx-click="toggle_help" title="Keyboard shortcuts" aria-label="Keyboard shortcuts">?</button>
+          <button class="wx-key-button" phx-click={JS.push("key", value: %{key: "command_bar"})} title={gettext("Search and commands")} aria-label={gettext("Search and commands")}><span class="wx-wide-only"><.mod_key />K</span><span class="wx-phone-only"><.icon name="hero-magnifying-glass" /> {gettext("Search")}</span></button>
+          <button class="wx-key-button wx-wide-only" phx-click="toggle_help" title={gettext("Keyboard shortcuts")} aria-label={gettext("Keyboard shortcuts")}>?</button>
         </div>
       </nav>
 
       <div :if={@cmd_open} class="wx-scrim" phx-click="close_command_bar"></div>
-      <section :if={@cmd_open} class="wx-command-bar" role="dialog" aria-label="Command bar">
+      <section :if={@cmd_open} class="wx-command-bar" role="dialog" aria-label={gettext("Command bar")}>
         <form phx-change="cmd_query" phx-submit="cmd_run" id="cmd-form">
-          <input name="q" value={@cmd_query} placeholder="Search or type a command…" autocomplete="off" aria-label="Search and commands" id="cmd-field" phx-hook="CommandField" phx-keydown="cmd_key" phx-mounted={Phoenix.LiveView.JS.focus()} />
-          <button type="button" class="wx-cmd-close wx-phone-only" phx-click="close_command_bar">Cancel</button>
+          <input name="q" value={@cmd_query} placeholder={gettext("Search or type a command…")} autocomplete="off" aria-label={gettext("Search and commands")} id="cmd-field" phx-hook="CommandField" phx-keydown="cmd_key" phx-mounted={Phoenix.LiveView.JS.focus()} />
+          <button type="button" class="wx-cmd-close wx-phone-only" phx-click="close_command_bar">{gettext("Cancel")}</button>
         </form>
-        <div role="listbox" aria-label="Commands">
+        <div role="listbox" aria-label={gettext("Commands")}>
           <%!-- Titled sections (Wx.CommandBar.sections); the index runs on across them, as ↑↓ does. --%>
           <div :for={{title, rows, first} <- cmd_numbered(@cmd_sections)} role="group" aria-label={title != "" && title}>
             <h3 :if={title != ""} class="wx-cmd-section">{title}</h3>
@@ -2913,77 +2912,77 @@ defmodule WxWeb.AppLive do
               <span class="wx-cmd-glyph">{glyph}</span><span class="wx-grow">{label}</span><span class="wx-quiet">{hint}</span>
             </button>
           </div>
-          <p :if={@commands == []} class="wx-quiet">Nothing matches</p>
+          <p :if={@commands == []} class="wx-quiet">{gettext("Nothing matches")}</p>
         </div>
-        <footer class="wx-quiet"><span><kbd>↑</kbd><kbd>↓</kbd> choose</span><span><kbd>↩</kbd> open</span><span><kbd>Esc</kbd> close</span><span class="wx-grow"></span><span>Type &gt; for commands only</span></footer>
+        <footer class="wx-quiet"><span><kbd>↑</kbd><kbd>↓</kbd> {gettext("choose")}</span><span><kbd>↩</kbd> {gettext("open")}</span><span><kbd>{gettext("Esc")}</kbd> {gettext("close")}</span><span class="wx-grow"></span><span>{gettext("Type > for commands only")}</span></footer>
       </section>
       <main class="wx-main" phx-drop-target={@mixed && @uploads.item_file.ref}>
         <header class="wx-header">
           <%!-- On a phone: back to the lists. --%>
-          <.back to="/app" id="back-to-lists">Lists</.back>
+          <.back to="/app" id="back-to-lists">{gettext("Lists")}</.back>
           <%!-- Click the name to edit it in place: Return or clicking away saves, Esc cancels. --%>
           <%!-- Smart lists have a title too: no list is being renamed there (nil is no list's id). --%>
           <h1 :if={is_nil(@renaming) or @renaming != current_list_id_from(@view)} id="list-title"
               phx-click={can_rename?(assigns) && "start_rename_list"} class={can_rename?(assigns) && "wx-renamable"}
-              title={can_rename?(assigns) && "Rename"}>{@title}</h1>
+              title={can_rename?(assigns) && gettext("Rename")}>{@title}</h1>
           <form :if={@renaming && @renaming == current_list_id_from(@view)} phx-submit="rename_list" class="wx-rename" id="rename-list">
             <input name="title" value={@title} autofocus phx-mounted={JS.focus()} phx-blur="rename_list_blur"
-                   phx-keydown="cancel_rename" phx-key="Escape" aria-label="List name" />
+                   phx-keydown="cancel_rename" phx-key="Escape" aria-label={gettext("List name")} />
           </form>
           <div :if={!@invitation} class="wx-header-actions">
-            <div :if={@header_people != []} class="wx-present" aria-label="People on this list">
+            <div :if={@header_people != []} class="wx-present" aria-label={gettext("People on this list")}>
               <span :for={p <- @header_people} class={"wx-here" <> if(p.state, do: " wx-#{p.state}", else: "")}
                     title={case p.state do
-                      :active -> "#{member_of(@users, p.user_id).plain} is here"
-                      :idle -> "#{member_of(@users, p.user_id).plain} is here (idle)"
+                      :active -> gettext("%{name} is here", name: member_of(@users, p.user_id).plain)
+                      :idle -> gettext("%{name} is here (idle)", name: member_of(@users, p.user_id).plain)
                       nil -> member_of(@users, p.user_id).plain
                     end}>
                 <.avatar user={@users[p.user_id]} size={30} />
               </span>
             </div>
             <span id="idle-watch" phx-hook="Idle" hidden></span>
-            <button :if={can_share?(assigns)} phx-click="open_sharing" class="wx-share">Share</button>
+            <button :if={can_share?(assigns)} phx-click="open_sharing" class="wx-share">{gettext("Share")}</button>
             <%!-- A list in a shared folder is shared with the folder's members. --%>
-            <button :if={@open_list && @open_list.shared_folder_id} phx-click="open_folder_sharing" phx-value-id={@open_list.shared_folder_id} class="wx-share">Share</button>
+            <button :if={@open_list && @open_list.shared_folder_id} phx-click="open_folder_sharing" phx-value-id={@open_list.shared_folder_id} class="wx-share">{gettext("Share")}</button>
             <details class="wx-more" id={"list-more-#{@epoch}"}>
-              <summary aria-label="List options" title="List options">⋯</summary>
+              <summary aria-label={gettext("List options")} title={gettext("List options")}>⋯</summary>
               <div class="wx-menu">
-            <button :if={can_share?(assigns)} phx-click="start_rename_list" class="wx-quiet">Rename</button>
+            <button :if={can_share?(assigns)} phx-click="start_rename_list" class="wx-quiet">{gettext("Rename")}</button>
             <form :if={can_share?(assigns)} phx-change="place_list" class="wx-inline" id={"place-list-#{@epoch}"}>
               <select name="folder">
-                <option value="">No folder</option>
+                <option value="">{gettext("No folder")}</option>
                 <option :for={{id, label, inside} <- private_folder_choices(@sidebar)} value={id} selected={Enum.any?(inside, fn {l, _} -> {:list, l.id} == @view end)}>{label}</option>
               </select>
             </form>
             <button :if={@open_list && not @open_list.is_inbox} phx-click="toggle_shopping" id="toggle-shopping" class="wx-quiet" aria-pressed={to_string(@open_list.shopping)}>
-              {if @open_list.shopping, do: "Shopping list ✓", else: "Shopping list"}
+              {if @open_list.shopping, do: gettext("Shopping list ✓"), else: gettext("Shopping list")}
             </button>
             <%!-- How I see this list (the apps' Sort): the Inbox isn't shared, so it has no "my own order". --%>
             <form :if={@mixed} phx-change="set_sort" class="wx-inline" id={"list-sort-#{@epoch}"}>
-              <label for="list-sort" class="wx-quiet">Sort</label>
+              <label for="list-sort" class="wx-quiet">{gettext("Sort")}</label>
               <select name="sort" id="list-sort">
                 <option :for={{label, value} <- sort_choices(inbox?(assigns))} value={value} selected={value == shown_sort(@sort, inbox?(assigns))}>{label}</option>
               </select>
             </form>
-            <button :if={@list_text} id="copy-list-text" type="button" class="wx-quiet" data-copy={@list_text} phx-click={JS.dispatch("wx:copy")}>Copy List as Text</button>
-            <button phx-click="show_history" phx-value-kind="list" class="wx-quiet">History</button>
-            <button phx-click="duplicate_list" class="wx-quiet">Duplicate</button>
+            <button :if={@list_text} id="copy-list-text" type="button" class="wx-quiet" data-copy={@list_text} phx-click={JS.dispatch("wx:copy")}>{gettext("Copy List as Text")}</button>
+            <button phx-click="show_history" phx-value-kind="list" class="wx-quiet">{gettext("History")}</button>
+            <button phx-click="duplicate_list" class="wx-quiet">{gettext("Duplicate")}</button>
             <form :if={@open_list && can_move_to_shared?(@sidebar, @open_list)} phx-change="propose_move" class="wx-inline" id={"move-shared-#{@epoch}"}>
-              <select name="folder" aria-label="Move to Shared Folder">
+              <select name="folder" aria-label={gettext("Move to Shared Folder")}>
                 <%!-- Shows the move being confirmed, and nothing chosen once it's done or cancelled. --%>
-                <option value="keep" selected={is_nil(@moving)}>Move to Shared Folder…</option>
+                <option value="keep" selected={is_nil(@moving)}>{gettext("Move to Shared Folder…")}</option>
                 <option :for={{:shared_folder, f, _} <- @sidebar.items} :if={f.id != @open_list.shared_folder_id} value={f.id} selected={@moving && @moving.folder_id == f.id}>{f.title}</option>
-                <option :if={@open_list.shared_folder_id} value="" selected={@moving && is_nil(@moving.folder_id)}>Out of the Shared Folder</option>
+                <option :if={@open_list.shared_folder_id} value="" selected={@moving && is_nil(@moving.folder_id)}>{gettext("Out of the Shared Folder")}</option>
               </select>
             </form>
             <%!-- Owners delete a list for everyone; anyone else leaves it. --%>
-            <button :if={@open_list && not @open_list.is_inbox && owns_list?(@sidebar, @open_list)} phx-click="delete_list" data-confirm="Delete this list and its to-dos for everyone on it?" class="wx-quiet">Delete</button>
+            <button :if={@open_list && not @open_list.is_inbox && owns_list?(@sidebar, @open_list)} phx-click="delete_list" data-confirm={gettext("Delete this list and its to-dos for everyone on it?")} class="wx-quiet">{gettext("Delete")}</button>
             <button :if={@open_list && not @open_list.is_inbox && not owns_list?(@sidebar, @open_list) && @sidebar.mine[@open_list.id]} phx-click="leave_list" id="leave-list"
-                    data-confirm={"Leave “#{@open_list.title}”? You can only come back if someone invites you again."} class="wx-quiet">Leave List</button>
+                    data-confirm={gettext("Leave “%{title}”? You can only come back if someone invites you again.", title: @open_list.title)} class="wx-quiet">{gettext("Leave List")}</button>
             <%!-- A list in someone's shared folder comes through the folder (no membership of your own on it): leaving it leaves the folder. --%>
             <button :if={@open_list && not @open_list.is_inbox && not owns_list?(@sidebar, @open_list) && is_nil(@sidebar.mine[@open_list.id]) && @open_list.shared_folder_id && @sidebar.my_folders[@open_list.shared_folder_id]}
                     phx-click="leave_folder" phx-value-id={@open_list.shared_folder_id} id="leave-list-folder"
-                    data-confirm={"“#{@open_list.title}” is yours through a shared folder. Leave the folder? You lose access to every list in it."} class="wx-quiet">Leave Folder</button>
+                    data-confirm={gettext("“%{title}” is yours through a shared folder. Leave the folder? You lose access to every list in it.", title: @open_list.title)} class="wx-quiet">{gettext("Leave Folder")}</button>
               </div>
             </details>
           </div>
@@ -2991,28 +2990,28 @@ defmodule WxWeb.AppLive do
         <p :if={@error} class="wx-error" phx-click="dismiss_error">{@error}</p>
         <%!-- A shopping list that has the name already: a ticked one came back, or an open one is pointed at. --%>
         <p :if={@shop_notice} class="wx-shop-notice" id="shop-notice" role="status">
-          <span :if={@shop_notice.kind == :back}>“{@shop_notice.title}” is back on the list.</span>
-          <span :if={@shop_notice.kind == :open}>“{@shop_notice.title}” is already on the list.</span>
-          <button :if={@shop_notice.kind == :open} type="button" phx-click="add_anyway" id="shop-add-anyway">Add anyway</button>
-          <button type="button" phx-click="dismiss_shop_notice" class="wx-quiet" aria-label="Dismiss">✕</button>
+          <span :if={@shop_notice.kind == :back}>{gettext("“%{title}” is back on the list.", title: @shop_notice.title)}</span>
+          <span :if={@shop_notice.kind == :open}>{gettext("“%{title}” is already on the list.", title: @shop_notice.title)}</span>
+          <button :if={@shop_notice.kind == :open} type="button" phx-click="add_anyway" id="shop-add-anyway">{gettext("Add anyway")}</button>
+          <button type="button" phx-click="dismiss_shop_notice" class="wx-quiet" aria-label={gettext("Dismiss")}>✕</button>
         </p>
         <div :if={@invitation} class="wx-invitation" id="invitation">
-          <p class="wx-invitation-ask">{name(@users, elem(@invitation, 0).invited_by_id)} invited you to this list.</p>
-          <p class="wx-quiet">You'd join as {elem(@invitation, 0).role}.</p>
+          <p class="wx-invitation-ask">{gettext("%{name} invited you to this list.", name: name(@users, elem(@invitation, 0).invited_by_id))}</p>
+          <p class="wx-quiet">{gettext("You'd join as %{invitation}.", invitation: elem(@invitation, 0).role)}</p>
           <div>
-            <button phx-click="decline" phx-value-kind="list" phx-value-id={elem(@invitation, 0).id} class="wx-quiet">Decline</button>
-            <button phx-click="accept" phx-value-kind="list" phx-value-id={elem(@invitation, 0).id}>Accept</button>
+            <button phx-click="decline" phx-value-kind="list" phx-value-id={elem(@invitation, 0).id} class="wx-quiet">{gettext("Decline")}</button>
+            <button phx-click="accept" phx-value-kind="list" phx-value-id={elem(@invitation, 0).id}>{gettext("Accept")}</button>
           </div>
-          <button phx-click="open_report" phx-value-kind="list_invitation" phx-value-id={elem(@invitation, 0).id} class="wx-quiet" id="report-invitation">Report or block…</button>
+          <button phx-click="open_report" phx-value-kind="list_invitation" phx-value-id={elem(@invitation, 0).id} class="wx-quiet" id="report-invitation">{gettext("Report or block…")}</button>
         </div>
         <%!-- As on the Mac and iPhone: the + opens a menu (a photo or a file); so does "/" typed first. --%>
         <div :if={!@invitation and not match?({:search, _}, @view)} class="wx-add-wrap" id="add-wrap" phx-hook="AddMenu">
           <form phx-submit="add" phx-change="add_typing" class="wx-add" id="add-form" phx-hook="ResetOnSubmit">
-            <button :if={@mixed} type="button" class="wx-add-menu-button" title="Add a page, photo or file" aria-label="Add a page, photo or file" aria-haspopup="menu" aria-expanded="false">
+            <button :if={@mixed} type="button" class="wx-add-menu-button" title={gettext("Add a page, photo or file")} aria-label={gettext("Add a page, photo or file")} aria-haspopup="menu" aria-expanded="false">
               <.icon name="hero-plus" class="wx-add-plus" />
             </button>
             <.icon :if={!@mixed} name="hero-plus" class="wx-add-plus" />
-            <input name="title" placeholder={if @mixed, do: "Add a to-do, page, link, or file", else: "Add a to-do…"} autocomplete="off" aria-label="Add a to-do" list={@open_list && @open_list.shopping && "shopping-catalogue"} />
+            <input name="title" placeholder={if @mixed, do: gettext("Add a to-do, page, link, or file"), else: gettext("Add a to-do…")} autocomplete="off" aria-label={gettext("Add a to-do")} list={@open_list && @open_list.shopping && "shopping-catalogue"} />
             <datalist :if={@open_list && @open_list.shopping} id="shopping-catalogue">
               <option :for={title <- Wx.Reuse.catalogue(@open_list.id)} value={title} />
             </datalist>
@@ -3023,30 +3022,30 @@ defmodule WxWeb.AppLive do
                Chosen, each is set until the to-do is added. The menu closes with any redraw
                (choosing redraws), as its open isn't kept. --%>
           <div :if={@add_typed || @add_accepted} class="wx-add-dates">
-            <button :if={@add_suggestion} type="button" class="wx-add-suggestion wx-add-taken" id="add-suggestion" phx-click="accept_suggestion" title="Set when you press Enter. Click to set it now.">
+            <button :if={@add_suggestion} type="button" class="wx-add-suggestion wx-add-taken" id="add-suggestion" phx-click="accept_suggestion" title={gettext("Set when you press Enter. Click to set it now.")}>
               <.icon name="hero-calendar" /> {elem(@add_suggestion, 0)}
             </button>
             <span :if={@add_accepted} class="wx-add-accepted" id="add-accepted">
               <.icon name="hero-calendar" /> {elem(@add_accepted, 0)}
-              <button type="button" phx-click="drop_suggestion" aria-label="Remove the date" title="Remove the date"><.icon name="hero-x-mark" /></button>
+              <button type="button" phx-click="drop_suggestion" aria-label={gettext("Remove the date")} title={gettext("Remove the date")}><.icon name="hero-x-mark" /></button>
             </span>
             <button :if={@add_starred} type="button" id="add-starred" class="wx-add-suggestion wx-add-on" phx-click="toggle_add_star"
-                    aria-pressed="true" title="Unstar">
-              <.icon name="hero-star-solid" /> Starred
+                    aria-pressed="true" title={gettext("Unstar")}>
+              <.icon name="hero-star-solid" /> {gettext("Starred")}
             </button>
             <.add_assign :if={@add_assignee && match?({:list, _}, @view)} current_user={@current_user} users={@users} view={@view} add_assignee={@add_assignee} />
             <details class="wx-add-more" id="add-more">
-              <summary class="wx-add-suggestion" aria-label="More choices" title="A date, star or who it's for"><.icon name="hero-ellipsis-horizontal" /></summary>
+              <summary class="wx-add-suggestion" aria-label={gettext("More choices")} title={gettext("A date, star or who it's for")}><.icon name="hero-ellipsis-horizontal" /></summary>
               <div class="wx-add-more-menu" role="menu">
                 <button :for={{{label, _}, i} <- Enum.with_index(@add_dates)} type="button" role="menuitem" id={"add-date-#{i}"}
                         phx-click="accept_date" phx-value-day={i}>
                   <.icon name="hero-calendar" /> {label}
                 </button>
                 <button :if={@add_accepted} type="button" role="menuitem" id="add-date-remove" phx-click="drop_suggestion">
-                  <.icon name="hero-x-mark" /> Remove Date ({elem(@add_accepted, 0)})
+                  <.icon name="hero-x-mark" /> {gettext("Remove Date (%{add_accepted})", add_accepted: elem(@add_accepted, 0))}
                 </button>
                 <button type="button" role="menuitem" id="add-star" phx-click="toggle_add_star" aria-pressed={to_string(@add_starred)}>
-                  <.icon name={if @add_starred, do: "hero-star-solid", else: "hero-star"} /> {if @add_starred, do: "Unstar", else: "Star"}
+                  <.icon name={if @add_starred, do: "hero-star-solid", else: "hero-star"} /> {if @add_starred, do: gettext("Unstar"), else: gettext("Star")}
                 </button>
                 <.add_assign :if={is_nil(@add_assignee) && match?({:list, _}, @view)} current_user={@current_user} users={@users} view={@view} add_assignee={@add_assignee} />
               </div>
@@ -3057,15 +3056,15 @@ defmodule WxWeb.AppLive do
           </form>
           <%!-- Opened and closed in the browser (AddMenu), so a redraw leaves it as it is. --%>
           <div :if={@mixed} class="wx-add-menu" id="add-menu" role="menu" hidden phx-update="ignore">
-            <button type="button" role="menuitem" data-page><.icon name="hero-document-text" /> Page</button>
-            <button type="button" role="menuitem" data-accept="image/*"><.icon name="hero-photo" /> Photo</button>
-            <button type="button" role="menuitem" data-accept="image/*" data-capture="environment" class="wx-touch-only"><.icon name="hero-camera" /> Take Photo</button>
-            <button type="button" role="menuitem" data-accept=""><.icon name="hero-folder" /> Choose File</button>
+            <button type="button" role="menuitem" data-page><.icon name="hero-document-text" /> {gettext("Page")}</button>
+            <button type="button" role="menuitem" data-accept="image/*"><.icon name="hero-photo" /> {gettext("Photo")}</button>
+            <button type="button" role="menuitem" data-accept="image/*" data-capture="environment" class="wx-touch-only"><.icon name="hero-camera" /> {gettext("Take Photo")}</button>
+            <button type="button" role="menuitem" data-accept=""><.icon name="hero-folder" /> {gettext("Choose File")}</button>
           </div>
         </div>
-        <div :if={@pills != [] or @group_choices != [] or @agents_view} class="wx-pills" role="group" aria-label="Filter items">
+        <div :if={@pills != [] or @group_choices != [] or @agents_view} class="wx-pills" role="group" aria-label={gettext("Filter items")}>
           <%!-- The Agents smart list: my agents' to-dos, or every agent's on lists I share. --%>
-          <button :for={{scope, label} <- [{"mine", "My agents"}, {"everyone", "Everyone's"}]} :if={@agents_view} type="button" id={"agents-#{scope}"}
+          <button :for={{scope, label} <- [{"mine", gettext("My agents")}, {"everyone", gettext("Everyone's")}]} :if={@agents_view} type="button" id={"agents-#{scope}"}
             class={["wx-pill", @agents_scope == scope && "wx-on"]} phx-click="agents_scope" phx-value-scope={scope} aria-pressed={to_string(@agents_scope == scope)}>{label}</button>
           <%= for {{id, label, count}, i} <- Enum.with_index(@pills) do %>
             <%!-- In a list with tags and kinds, All is a split button: its words pick All, its ▾ opens a menu (show the tags or the kinds). --%>
@@ -3074,9 +3073,9 @@ defmodule WxWeb.AppLive do
                 {label} <span>{count}</span>
               </button>
               <details class="wx-pill-menu" id="filter-all-menu" phx-mounted={JS.ignore_attributes(["open"])}>
-                <summary aria-label="Show tags or types"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 3.5 5 7l3.5-3.5" /></svg></summary>
+                <summary aria-label={gettext("Show tags or types")}><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 3.5 5 7l3.5-3.5" /></svg></summary>
                 <div class="wx-menu" role="menu">
-                  <button :for={{mid, mlabel} <- [{"all", "All tags"}, {"types", "All types"}]} type="button" role="menuitemradio"
+                  <button :for={{mid, mlabel} <- [{"all", gettext("All tags")}, {"types", gettext("All types")}]} type="button" role="menuitemradio"
                     aria-checked={to_string(id == mid)} phx-click={JS.push("filter", value: %{id: mid}) |> JS.remove_attribute("open", to: "#filter-all-menu")}>{mlabel}</button>
                 </div>
               </details>
@@ -3087,7 +3086,7 @@ defmodule WxWeb.AppLive do
           <% end %>
           <%!-- Group by, pinned at the right end: its menu picks what the rows are grouped by (Wx.Grouping). --%>
           <details :if={@group_choices != []} class={["wx-pill", "wx-pill-group", @group_by != "none" && "wx-on"]} id="group-by" phx-mounted={JS.ignore_attributes(["open"])}>
-            <summary aria-label={if @group_by == "none", do: "Group by", else: "Grouped by #{String.downcase(Wx.Grouping.label(@group_by))}"}>
+            <summary aria-label={if @group_by == "none", do: gettext("Group by"), else: gettext("Grouped by: %{label}", label: Wx.Grouping.label(@group_by))}>
               {Wx.Grouping.pill(@group_by)} <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 3.5 5 7l3.5-3.5" /></svg>
             </summary>
             <div class="wx-menu" role="menu">
@@ -3098,14 +3097,14 @@ defmodule WxWeb.AppLive do
         </div>
 
         <div :if={MapSet.size(@selected) > 1} class="wx-bulk">
-          <span>{MapSet.size(@selected)} selected</span>
-          <button phx-click="bulk" phx-value-action="complete">Complete</button>
-          <button phx-click="bulk" phx-value-action="star">Star</button>
-          <button phx-click="bulk" phx-value-action="today">Due today</button>
+          <span>{gettext("%{size} selected", size: MapSet.size(@selected))}</span>
+          <button phx-click="bulk" phx-value-action="complete">{gettext("Complete")}</button>
+          <button phx-click="bulk" phx-value-action="star">{gettext("Star")}</button>
+          <button phx-click="bulk" phx-value-action="today">{gettext("Due today")}</button>
           <form phx-change="bulk_move" class="wx-inline">
-            <select name="list_id"><option value="">Move to…</option><option :for={{id, l} <- Enum.sort_by(@lists, fn {_, l} -> {not l.is_inbox, l.title} end)} value={id}>{if l.is_inbox, do: "Inbox", else: l.title}</option></select>
+            <select name="list_id"><option value="">{gettext("Move to…")}</option><option :for={{id, l} <- Enum.sort_by(@lists, fn {_, l} -> {not l.is_inbox, l.title} end)} value={id}>{if l.is_inbox, do: gettext("Inbox"), else: l.title}</option></select>
           </form>
-          <button phx-click="bulk" phx-value-action="delete">Delete</button>
+          <button phx-click="bulk" phx-value-action="delete">{gettext("Delete")}</button>
           <button phx-click="clear_selection" class="wx-quiet">✕</button>
         </div>
 
@@ -3120,19 +3119,19 @@ defmodule WxWeb.AppLive do
               </ul>
             </section>
             <%!-- Grouped and empty: the Inbox's or smart list's line (Wx.EmptyState) when nothing is completed either, as ungrouped. --%>
-            <p :if={@groups == []} class="wx-empty" id="empty-state">{(@done == [] && empty_text(@view, @lists)) || "Nothing here."}</p>
+            <p :if={@groups == []} class="wx-empty" id="empty-state">{(@done == [] && empty_text(@view, @lists)) || gettext("Nothing here.")}</p>
           <% else %>
             <ul class="wx-tasks">
               <li :for={t <- @open} id={"t-#{t.id}"} data-id={t.id} draggable="true" class={["wx-task", @task_id == t.id && "wx-selected", MapSet.member?(@selected, t.id) && "wx-multi"]}>
                 <.task_row task={t} lists={@lists} view={@view} meta={@row_meta[t.id]} today={@today} epoch={@epoch} file_type={@file_types[t.id]} mark={@link_marks[t.id]} here={Enum.filter(@present, &(&1.open == t.id))} names={names(@users)} users={@users} />
               </li>
-              <li :if={@open == [] and @done == [] and match?({:search, _}, @view)} class="wx-empty">Nothing found.</li>
+              <li :if={@open == [] and @done == [] and match?({:search, _}, @view)} class="wx-empty">{gettext("Nothing found.")}</li>
               <%!-- An empty Inbox or smart list says what shows up there (Wx.EmptyState, the same words as the apps). --%>
               <li :if={@open == [] and @done == [] and !@invitation and empty_text(@view, @lists)} class="wx-empty" id="empty-state">{empty_text(@view, @lists)}</li>
             </ul>
           <% end %>
           <button :if={@done != [] and @view != {:smart, "completed"}} class="wx-show-completed" phx-click="toggle_completed_list">
-            {if @show_completed, do: "Hide completed", else: "Show completed"}
+            {if @show_completed, do: gettext("Hide completed"), else: gettext("Show completed")}
           </button>
           <ul :if={@show_completed or @view == {:smart, "completed"}} class="wx-tasks">
             <li :for={t <- @done} id={"t-#{t.id}"} data-id={t.id} class={["wx-task wx-done", @task_id == t.id && "wx-selected", MapSet.member?(@selected, t.id) && "wx-multi"]}>
@@ -3144,12 +3143,12 @@ defmodule WxWeb.AppLive do
         <%!-- ⌘⌫ asks here, in place (no browser dialog): Delete has the focus, so Return deletes and Esc doesn't. --%>
         <div :if={@confirm_delete} class="wx-toast wx-confirm" id="confirm-delete" role="alertdialog" aria-labelledby="confirm-delete-ask">
           <span id="confirm-delete-ask">{delete_question(@confirm_delete, @open ++ @done)}</span>
-          <button phx-click="cancel_delete" id="confirm-delete-no" class="wx-quiet">Cancel</button>
-          <button phx-click="confirm_delete" id="confirm-delete-yes" class="wx-danger" phx-mounted={JS.focus()}>Delete</button>
+          <button phx-click="cancel_delete" id="confirm-delete-no" class="wx-quiet">{gettext("Cancel")}</button>
+          <button phx-click="confirm_delete" id="confirm-delete-yes" class="wx-danger" phx-mounted={JS.focus()}>{gettext("Delete")}</button>
         </div>
         <div :if={@undo_ids != []} class="wx-toast">
-          Deleted {length(@undo_ids)} to-do{if length(@undo_ids) == 1, do: "", else: "s"}
-          <button phx-click="undo">Undo</button>
+          {ngettext("Deleted %{count} to-do", "Deleted %{count} to-dos", length(@undo_ids))}
+          <button phx-click="undo">{gettext("Undo")}</button>
           <button phx-click="dismiss_undo" class="wx-quiet">✕</button>
         </div>
       </main>
@@ -3167,7 +3166,7 @@ defmodule WxWeb.AppLive do
         <%!-- The star: a ribbon hanging from the card's top edge when starred (it unfurls as it becomes starred), else a plain star. --%>
         <button type="button" id="detail-star" class={["wx-detail-star", @detail.task.starred && "wx-on"]} data-task={@detail.task.id}
                 phx-click="toggle_star" phx-value-id={@detail.task.id}
-                aria-pressed={to_string(@detail.task.starred)} aria-label="Star" title={if @detail.task.starred, do: "Unstar", else: "Star"}>
+                aria-pressed={to_string(@detail.task.starred)} aria-label={gettext("Star")} title={if @detail.task.starred, do: gettext("Unstar"), else: gettext("Star")}>
           <svg :if={@detail.task.starred} class="wx-ribbon" viewBox="0 0 26 51" aria-hidden="true">
             <path class="wx-ribbon-cloth" d="M0 1.6Q0 0 1.6 0L24.4 0Q26 0 26 1.6L26 49.2Q26 51 24.4 50.4L13 46.1L1.6 50.4Q0 51 0 49.2Z" />
             <path class="wx-ribbon-star" d="M13 21.2L14.85 25.02L19 25.62L15.97 28.51L16.69 32.67L13 30.69L9.31 32.67L10.03 28.51L7 25.62L11.15 25.02Z" />
@@ -3179,10 +3178,10 @@ defmodule WxWeb.AppLive do
         <div class="wx-detail-sticky">
           <%!-- Only a to-do has a checkbox; a page's, link's or file's title and When/Who take its room (wx-item). --%>
           <div class={["wx-detail-head", @detail.task.kind != "todo" && "wx-item"]}>
-            <input :if={@detail.task.kind == "todo"} type="checkbox" checked={@detail.task.completed} phx-click="toggle_complete" phx-value-id={@detail.task.id} aria-label="Done" />
+            <input :if={@detail.task.kind == "todo"} type="checkbox" checked={@detail.task.completed} phx-click="toggle_complete" phx-value-id={@detail.task.id} aria-label={gettext("Done")} />
             <form phx-submit="rename_task" class="wx-title-form">
               <textarea name="title" id="detail-title" class="wx-title-input" rows="1" phx-hook="TitleField" phx-focus="begin_title" phx-blur="rename_task_blur"
-                        placeholder="Title" aria-label="Title">{"\n" <> (@detail.task.title || "")}</textarea>
+                        placeholder={gettext("Title")} aria-label={gettext("Title")}>{"\n" <> (@detail.task.title || "")}</textarea>
             </form>
           </div>
           <%!-- When and Who, under the title where its text starts; each opens its popover. --%>
@@ -3190,7 +3189,7 @@ defmodule WxWeb.AppLive do
             <details class={["wx-chip wx-chip-when", (@detail.task.due_date || @detail.reminder) && "wx-chip-set", overdue?(@detail.task, @today) && "wx-chip-warn"]} id="when-chip" phx-mounted={JS.ignore_attributes(["open"])}>
               <summary>
                 <svg class="wx-chip-icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="2.25" y="3.25" width="11.5" height="10.5" rx="2.25" /><path d="M2.25 6.75h11.5M5.5 1.75v3M10.5 1.75v3" /></svg>
-                <span>{when_label(@detail, @today, @time_zone) || "When"}</span><span :if={@detail.task.recurrence_type} class="wx-chip-repeat" aria-label="repeats">↻</span>
+                <span>{when_label(@detail, @today, @time_zone) || gettext("When")}</span><span :if={@detail.task.recurrence_type} class="wx-chip-repeat" aria-label={gettext("repeats")}>↻</span>
               </summary>
               <div class="wx-chip-menu wx-when-menu" id="when-menu" phx-mounted={JS.ignore_attributes(["style", "popover"])}>
                 <.when_controls task={@detail.task} reminder={@detail.reminder} today={@today} zone={@time_zone} start_week={@start_week}
@@ -3201,7 +3200,7 @@ defmodule WxWeb.AppLive do
             <details :if={@detail[:place]} class="wx-chip wx-chip-where wx-chip-set" id="where-chip" phx-mounted={JS.ignore_attributes(["open"])}>
               <summary>
                 <svg class="wx-chip-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 14.25s4.5-4.2 4.5-7.6a4.5 4.5 0 0 0-9 0c0 3.4 4.5 7.6 4.5 7.6Z" /><circle cx="8" cy="6.5" r="1.6" /></svg>
-                <span>{@detail.place.place_name || "Place"}</span>
+                <span>{@detail.place.place_name || gettext("Place")}</span>
               </summary>
               <div class="wx-chip-menu wx-who-menu" id="where-menu" phx-mounted={JS.ignore_attributes(["popover"])}>
                 <.place_control place={@detail.place} />
@@ -3233,14 +3232,14 @@ defmodule WxWeb.AppLive do
         <p :if={@link_preview && @link_preview.title && @link_preview.title != @detail.task.title} class="wx-link-title">{@link_preview.title}</p>
         <p :if={@link_preview && @link_preview[:description]} class="wx-link-title">{@link_preview[:description]}</p>
         <p :if={@detail.task.kind == "link" and @detail.task.url} class="wx-prop-link">
-          <a href={safe_url(@detail.task.url)} target="_blank" rel="noopener noreferrer">Open {link_host(@detail.task.url)}</a>
+          <a href={safe_url(@detail.task.url)} target="_blank" rel="noopener noreferrer">{gettext("Open %{link_host}", link_host: link_host(@detail.task.url))}</a>
         </p>
         <%!-- A file item's file, above its page (the page doesn't draw it again). --%>
         <div :if={own_file(@detail)} class="wx-own-file" id="own-file">
           <.own_file_view file={own_file(@detail)} />
         </div>
 
-        <ul :if={@detail.linked != []} class="wx-related" aria-label="Related items">
+        <ul :if={@detail.linked != []} class="wx-related" aria-label={gettext("Related items")}>
           <li :for={entry <- @detail.linked} id={"related-#{entry.link.id}"}>
             <.related_item entry={entry} />
           </li>
@@ -3268,22 +3267,22 @@ defmodule WxWeb.AppLive do
         </div>
 
         <%!-- The comments: newest last; right-click one for Copy Text (and, for yours, Edit and Delete). --%>
-        <section :if={@detail.comments != []} class="wx-comments" id="detail-comments" aria-label="Comments">
+        <section :if={@detail.comments != []} class="wx-comments" id="detail-comments" aria-label={gettext("Comments")}>
           <div :for={c <- @detail.comments} class="wx-comment" id={"comment-#{c.id}"} phx-hook="PageBlock" tabindex="0">
             <.avatar user={@users[c.author_id]} size={20} />
             <div class="wx-comment-body">
               <p class="wx-comment-text"><.comment_text text={c.text} /></p>
-              <p class="wx-comment-meta"><.member m={member_of(@users, c.author_id)} /> · {comment_when(c, @today, @tz_offset)}{if c.edited_at, do: " · edited"}</p>
+              <p class="wx-comment-meta"><.member m={member_of(@users, c.author_id)} /> · {comment_when(c, @today, @tz_offset)}{if c.edited_at, do: " · " <> gettext("edited")}</p>
               <details :if={c.author_id == @current_user.id} class="wx-comment-edit" id={"comment-edit-#{c.id}"} phx-mounted={JS.ignore_attributes(["open"])}>
-                <summary>Edit</summary>
-                <form phx-submit="edit_comment"><input type="hidden" name="comment_id" value={c.id} /><input name="text" value={c.text} aria-label="Comment" /><button>Save</button></form>
+                <summary>{gettext("Edit")}</summary>
+                <form phx-submit="edit_comment"><input type="hidden" name="comment_id" value={c.id} /><input name="text" value={c.text} aria-label={gettext("Comment")} /><button>{gettext("Save")}</button></form>
               </details>
             </div>
             <.page_menu dom={"comment-#{c.id}"}>
-              <button type="button" data-copy={c.text} phx-click={JS.dispatch("wx:copy")}>Copy Text</button>
-              <button :if={c.author_id == @current_user.id} type="button" phx-click={JS.set_attribute({"open", ""}, to: "#comment-edit-#{c.id}") |> JS.focus(to: "#comment-edit-#{c.id} input[name=text]")}>Edit…</button>
-              <button :if={c.author_id == @current_user.id} type="button" phx-click="delete_comment" phx-value-id={c.id} class="wx-menu-danger">Delete Comment</button>
-              <button :if={c.author_id != @current_user.id} type="button" phx-click="open_report" phx-value-kind="comment" phx-value-id={c.id}>Report Comment…</button>
+              <button type="button" data-copy={c.text} phx-click={JS.dispatch("wx:copy")}>{gettext("Copy Text")}</button>
+              <button :if={c.author_id == @current_user.id} type="button" phx-click={JS.set_attribute({"open", ""}, to: "#comment-edit-#{c.id}") |> JS.focus(to: "#comment-edit-#{c.id} input[name=text]")}>{gettext("Edit…")}</button>
+              <button :if={c.author_id == @current_user.id} type="button" phx-click="delete_comment" phx-value-id={c.id} class="wx-menu-danger">{gettext("Delete Comment")}</button>
+              <button :if={c.author_id != @current_user.id} type="button" phx-click="open_report" phx-value-kind="comment" phx-value-id={c.id}>{gettext("Report Comment…")}</button>
             </.page_menu>
           </div>
         </section>
@@ -3292,21 +3291,21 @@ defmodule WxWeb.AppLive do
         <%!-- As the Mac's bar: while a comment is being written, + shrinks away and ⋯ is an × that leaves the box (what's typed stays). CSS draws it from focus; the CommentBar hook makes the × work. --%>
         <footer class="wx-card-foot" id="comment-bar" phx-hook="CommentBar">
           <% last = List.last(@detail.comments) %>
-          <button :if={last} type="button" class="wx-latest-comment" id="latest-comment" aria-label="Show the comments">
+          <button :if={last} type="button" class="wx-latest-comment" id="latest-comment" aria-label={gettext("Show the comments")}>
             <.avatar user={@users[last.author_id]} size={24} />
             <span class="wx-latest-body"><span class="wx-latest-text">{Wx.CommentText.plain(last.text)}</span><span class="wx-latest-who"><.member m={member_of(@users, last.author_id)} /></span></span>
-            <span :if={length(@detail.comments) > 1} class="wx-latest-count" aria-label={"#{length(@detail.comments)} comments"}>{length(@detail.comments)}</span>
+            <span :if={length(@detail.comments) > 1} class="wx-latest-count" aria-label={ngettext("%{count} comment", "%{count} comments", length(@detail.comments))}>{length(@detail.comments)}</span>
           </button>
           <details class="wx-plus" id={"detail-plus-#{@epoch}"} phx-mounted={JS.ignore_attributes(["open"])}>
-            <summary class="wx-ctl" aria-label="Add" title="Add"><.icon name="hero-plus" /></summary>
+            <summary class="wx-ctl" aria-label={gettext("Add")} title={gettext("Add")}><.icon name="hero-plus" /></summary>
             <div class="wx-menu wx-plus-menu">
               <form phx-change="validate_upload" class="wx-upload" id="file-upload">
-                <label class="wx-menu-row"><.icon name="hero-paper-clip" /> Attach files<.live_file_input upload={@uploads.file} class="wx-file-input" /></label>
+                <label class="wx-menu-row"><.icon name="hero-paper-clip" /> {gettext("Attach files")}<.live_file_input upload={@uploads.file} class="wx-file-input" /></label>
               </form>
               <form :if={@lists[@detail.task.list_id] && @link_candidates} phx-change="link_item" class="wx-menu-row wx-link-item" id={"link-item-#{@detail.task.id}-#{@epoch}"}>
-                <label for="detail-link-item"><.icon name="hero-arrows-right-left" /> Link an item</label>
+                <label for="detail-link-item"><.icon name="hero-arrows-right-left" /> {gettext("Link an item")}</label>
                 <select name="other" id="detail-link-item">
-                  <option value="">Link an item…</option>
+                  <option value="">{gettext("Link an item…")}</option>
                   <option :for={{t, nil} <- @link_candidates.items} :if={t.title} value={t.id}>{t.title}</option>
                   <optgroup :for={{list, items} <- other_list_groups(@link_candidates.items)} label={list.title}>
                     <option :for={t <- items} :if={t.title} value={t.id}>{t.title} · {list.title}</option>
@@ -3314,41 +3313,41 @@ defmodule WxWeb.AppLive do
                 </select>
               </form>
               <p :if={@lists[@detail.task.list_id] && @link_candidates && not @link_candidates.private} class="wx-menu-note wx-link-others" id="link-other-lists">
-                <button :if={not @link_candidates.everywhere} type="button" class="wx-quiet" phx-click="link_other_lists">Other lists</button>
-                People in this list who can't see the other list will see that there's a link, not what it's to.
+                <button :if={not @link_candidates.everywhere} type="button" class="wx-quiet" phx-click="link_other_lists">{gettext("Other lists")}</button>
+                {gettext("People in this list who can't see the other list will see that there's a link, not what it's to.")}
               </p>
               <form phx-submit="add_link" class="wx-menu-row wx-add-link" id={"add-link-#{@detail.task.id}"} phx-hook="ResetOnSubmit">
                 <.icon name="hero-link" />
-                <input name="url" placeholder="Add a link" autocomplete="off" aria-label="Add a link" />
+                <input name="url" placeholder={gettext("Add a link")} autocomplete="off" aria-label={gettext("Add a link")} />
               </form>
             </div>
           </details>
           <form phx-submit="comment" id="comment-form" phx-hook="CommentForm" class="wx-comment-form wx-grow">
-            <textarea name="text" id="comment-text" rows="1" placeholder="Add a comment…" autocomplete="off" required phx-hook="GrowingField" class="wx-growing" aria-label="Comment" data-mentions={mention_names(@detail, @users, @current_user)} data-mention-owners={mention_owners(@detail, @users, @current_user)}
+            <textarea name="text" id="comment-text" rows="1" placeholder={gettext("Add a comment…")} autocomplete="off" required phx-hook="GrowingField" class="wx-growing" aria-label={gettext("Comment")} data-mentions={mention_names(@detail, @users, @current_user)} data-mention-owners={mention_owners(@detail, @users, @current_user)}
                       aria-autocomplete="list" aria-controls="comment-mentions" phx-mounted={JS.ignore_attributes(["aria-activedescendant"])}></textarea>
-            <button class="wx-send" title="Send (or press Return)">Send</button>
-            <ul id="comment-mentions" class="wx-mentions" role="listbox" aria-label="Mention" phx-update="ignore" hidden></ul>
+            <button class="wx-send" title={gettext("Send (or press Return)")}>{gettext("Send")}</button>
+            <ul id="comment-mentions" class="wx-mentions" role="listbox" aria-label={gettext("Mention")} phx-update="ignore" hidden></ul>
           </form>
           <details class="wx-more wx-up" id={"detail-more-#{@epoch}"}>
-            <summary class="wx-ctl" aria-label="More" title="More">
+            <summary class="wx-ctl" aria-label={gettext("More")} title={gettext("More")}>
               <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="4.5" cy="10" r="1.5" /><circle cx="10" cy="10" r="1.5" /><circle cx="15.5" cy="10" r="1.5" /></svg>
             </summary>
             <div class="wx-menu">
-              <span class="wx-menu-note">Created by {name(@users, @detail.task.created_by_id)}</span>
-              <span :if={@detail.task.completed and @detail.task.completed_by_id} class="wx-menu-note" id="completed-by">Completed by {name(@users, @detail.task.completed_by_id)}</span>
-              <a :if={own_file(@detail)} href={"/files/#{own_file(@detail).id}"} target="_blank" role="menuitem">Open</a>
-              <button :if={@detail.task.kind != "todo"} phx-click="turn_into_todo" phx-value-id={@detail.task.id} class="wx-turn">Turn into to-do</button>
+              <span class="wx-menu-note">{gettext("Created by %{name}", name: name(@users, @detail.task.created_by_id))}</span>
+              <span :if={@detail.task.completed and @detail.task.completed_by_id} class="wx-menu-note" id="completed-by">{gettext("Completed by %{name}", name: name(@users, @detail.task.completed_by_id))}</span>
+              <a :if={own_file(@detail)} href={"/files/#{own_file(@detail).id}"} target="_blank" role="menuitem">{gettext("Open")}</a>
+              <button :if={@detail.task.kind != "todo"} phx-click="turn_into_todo" phx-value-id={@detail.task.id} class="wx-turn">{gettext("Turn into to-do")}</button>
               <form phx-change="move_task" class="wx-menu-row wx-move">
-                <label for="detail-list"><.icon name="hero-list-bullet" /> List</label>
-                <select name="list_id" id="detail-list"><option :for={{id, l} <- Enum.sort_by(@lists, fn {_, l} -> {not l.is_inbox, l.title} end)} value={id} selected={id == @detail.task.list_id}>{if l.is_inbox, do: "Inbox", else: l.title}</option></select>
+                <label for="detail-list"><.icon name="hero-list-bullet" /> {gettext("List")}</label>
+                <select name="list_id" id="detail-list"><option :for={{id, l} <- Enum.sort_by(@lists, fn {_, l} -> {not l.is_inbox, l.title} end)} value={id} selected={id == @detail.task.list_id}>{if l.is_inbox, do: gettext("Inbox"), else: l.title}</option></select>
               </form>
-              <button type="button" id="copy-task-link" data-copy={@origin <> Wx.TaskLink.web_path(@detail.task.id)} data-copied="Link copied" phx-click={JS.dispatch("wx:copy")}>Copy Link</button>
-              <button phx-click="show_history" phx-value-kind="task">History</button>
-              <button phx-click="close" class="wx-wide-only">Close <kbd>Esc</kbd></button>
-              <button phx-click="delete_task" class="wx-menu-danger">Delete</button>
+              <button type="button" id="copy-task-link" data-copy={@origin <> Wx.TaskLink.web_path(@detail.task.id)} data-copied="Link copied" phx-click={JS.dispatch("wx:copy")}>{gettext("Copy Link")}</button>
+              <button phx-click="show_history" phx-value-kind="task">{gettext("History")}</button>
+              <button phx-click="close" class="wx-wide-only">{gettext("Close")} <kbd>{gettext("Esc")}</kbd></button>
+              <button phx-click="delete_task" class="wx-menu-danger">{gettext("Delete")}</button>
             </div>
           </details>
-          <button type="button" class="wx-ctl wx-comment-close" aria-label="Stop writing" title="Stop writing (Esc)"><.icon name="hero-x-mark" /></button>
+          <button type="button" class="wx-ctl wx-comment-close" aria-label={gettext("Stop writing")} title={gettext("Stop writing (Esc)")}><.icon name="hero-x-mark" /></button>
         </footer>
         </div>
       </aside>
@@ -3360,78 +3359,78 @@ defmodule WxWeb.AppLive do
       <.dialog :if={@share_folder} id={"folder-sharing-#{@epoch}"} title={@share_folder.sheet.title} on_close="close_folder_sharing" class="wx-share-sheet">
         <.share_sheet share={@share_folder} title={@sharing_folder.title} users={@users} current_user={@current_user} />
       </.dialog>
-      <.dialog :if={@reporting} id="report" title="Report or block" on_close="close_report" class="wx-share-sheet">
+      <.dialog :if={@reporting} id="report" title={gettext("Report or block")} on_close="close_report" class="wx-share-sheet">
         <WxWeb.Reporting.report_form reporting={@reporting} />
       </.dialog>
       <% inviting = if(@inviting == "folder", do: @share_folder, else: @share_list) %>
-      <.dialog :if={@inviting && inviting} id={"invite-people-#{@epoch}"} title="Invite people" on_close="close_invite" class="wx-share-sheet">
+      <.dialog :if={@inviting && inviting} id={"invite-people-#{@epoch}"} title={gettext("Invite people")} on_close="close_invite" class="wx-share-sheet">
         <p class="wx-share-subject">{if @inviting == "folder", do: @sharing_folder.title, else: @title}</p>
         <form id="invite-people" phx-submit="invite_people" class="wx-share-form">
           <div class="wx-share-group">
             <label class="wx-share-row">
-              <span class="wx-quiet">To:</span>
-              <input name="emails" type="email" multiple list="invite-suggestions" placeholder="Name or email address" autocomplete="off" aria-label="To" class="wx-grow" phx-mounted={JS.focus()} />
+              <span class="wx-quiet">{gettext("To:")}</span>
+              <input name="emails" type="email" multiple list="invite-suggestions" placeholder={gettext("Name or email address")} autocomplete="off" aria-label={gettext("To")} class="wx-grow" phx-mounted={JS.focus()} />
             </label>
             <label class="wx-share-row">
-              <span class="wx-grow">They can</span>
-              <select name="role" aria-label="They can"><option :for={r <- inviting.sheet.grantable} value={r} selected={r == "editor"}>{Wx.SharingSheet.verb(r)}</option></select>
+              <span class="wx-grow">{gettext("They can")}</span>
+              <select name="role" aria-label={gettext("They can")}><option :for={r <- inviting.sheet.grantable} value={r} selected={r == "editor"}>{Wx.SharingSheet.verb(r)}</option></select>
             </label>
           </div>
           <datalist id="invite-suggestions"><option :for={s <- inviting.suggestions} value={s.user.email}>{s.user.name}</option></datalist>
           <ul :if={@invite_problems != []} class="wx-share-problems" id="invite-problems"><li :for={p <- @invite_problems}>{p}</li></ul>
-          <p :for={email <- @invite_not_here} class="wx-share-problems"><.link href={"/app/settings/people/new?" <> URI.encode_query(email: email)} class="wx-link">Add {email} to this server…</.link></p>
+          <p :for={email <- @invite_not_here} class="wx-share-problems"><.link href={"/app/settings/people/new?" <> URI.encode_query(email: email)} class="wx-link">{gettext("Add %{email} to this server…", email: email)}</.link></p>
           <%= if inviting.agents_to_add != [] or inviting.suggestions != [] do %>
-            <h3 class="wx-share-heading">Suggested</h3>
+            <h3 class="wx-share-heading">{gettext("Suggested")}</h3>
             <div class="wx-share-group" id="invite-suggested">
               <label :for={a <- inviting.agents_to_add} class="wx-share-row">
                 <.avatar user={a} size={26} />
-                <span class="wx-grow">{a.name} <span class="wx-quiet">Your agent</span></span>
-                <input type="checkbox" name="agents[]" value={a.id} aria-label={"Add #{a.name}"} />
+                <span class="wx-grow">{a.name} <span class="wx-quiet">{gettext("Your agent")}</span></span>
+                <input type="checkbox" name="agents[]" value={a.id} aria-label={gettext("Add %{name}", name: a.name)} />
               </label>
               <label :for={s <- inviting.suggestions} class="wx-share-row">
                 <.avatar user={s.user} size={26} />
                 <span class="wx-grow">{s.user.name} <span class="wx-quiet">{s.context}</span></span>
-                <input type="checkbox" name="people[]" value={s.user.email} aria-label={"Add #{s.user.name}"} />
+                <input type="checkbox" name="people[]" value={s.user.email} aria-label={gettext("Add %{name}", name: s.user.name)} />
               </label>
             </div>
           <% end %>
           <footer class="wx-share-foot">
             <span class="wx-grow"></span>
-            <button type="button" class="wx-quiet" phx-click="close_invite">Cancel</button>
-            <button type="submit" id="invite-send">Invite</button>
+            <button type="button" class="wx-quiet" phx-click="close_invite">{gettext("Cancel")}</button>
+            <button type="submit" id="invite-send">{gettext("Invite")}</button>
           </footer>
         </form>
       </.dialog>
 
-      <.dialog :if={@move_change} id="move-list" title="Move the list?" on_close="cancel_move">
-        <p :if={@move_change.gains == [] and @move_change.loses == []}>Nobody's access changes.</p>
-        <p :if={@move_change.gains != []}>Gains access: {Enum.join(@move_change.gains, ", ")}</p>
-        <p :if={@move_change.loses != []}>Loses access: {Enum.join(@move_change.loses, ", ")}</p>
+      <.dialog :if={@move_change} id="move-list" title={gettext("Move the list?")} on_close="cancel_move">
+        <p :if={@move_change.gains == [] and @move_change.loses == []}>{gettext("Nobody's access changes.")}</p>
+        <p :if={@move_change.gains != []}>{gettext("Gains access: %{names}", names: Enum.join(@move_change.gains, ", "))}</p>
+        <p :if={@move_change.loses != []}>{gettext("Loses access: %{names}", names: Enum.join(@move_change.loses, ", "))}</p>
         <div class="wx-row">
-          <button phx-click="cancel_move" class="wx-quiet">Cancel</button>
-          <button phx-click="move_list" id="confirm-move">Move</button>
+          <button phx-click="cancel_move" class="wx-quiet">{gettext("Cancel")}</button>
+          <button phx-click="move_list" id="confirm-move">{gettext("Move")}</button>
         </div>
       </.dialog>
 
       <.history_modal :if={@history} history={@history} users={@users} expanded={@activity_expanded} />
 
-      <.dialog :if={@activity_open} id="activity" title="Activity" on_close="close_activity" class="wx-activity">
-        <p :if={@activity.invitations == [] and @activity.days == []} class="wx-quiet wx-activity-empty">Nothing new.</p>
+      <.dialog :if={@activity_open} id="activity" title={gettext("Activity")} on_close="close_activity" class="wx-activity">
+        <p :if={@activity.invitations == [] and @activity.days == []} class="wx-quiet wx-activity-empty">{gettext("Nothing new.")}</p>
         <%!-- Invitations wait above everything until they're answered. --%>
-        <div :for={i <- @activity.invitations} class="wx-act-invite" title={"#{member_of(@users, i.actor_id).plain} invited you to #{i.list_title}"}>
+        <div :for={i <- @activity.invitations} class="wx-act-invite" title={gettext("%{name} invited you to %{list}", name: member_of(@users, i.actor_id).plain, list: i.list_title)}>
           <.avatar user={@users[i.actor_id]} users={@users} size={24} />
-          <span class="wx-act-sentence"><span class="wx-act-who"><.member m={member_of(@users, i.actor_id)} /></span> <span class="wx-act-verb">invited you to</span> <span class="wx-act-place">{i.list_title}</span></span>
-          <button type="button" class="wx-act-join" phx-click="accept" phx-value-kind={i.invite} phx-value-id={i.membership_id}>Join</button>
+          <span class="wx-act-sentence"><span class="wx-act-who"><.member m={member_of(@users, i.actor_id)} /></span> <span class="wx-act-verb">{gettext("invited you to")}</span> <span class="wx-act-place">{i.list_title}</span></span>
+          <button type="button" class="wx-act-join" phx-click="accept" phx-value-kind={i.invite} phx-value-id={i.membership_id}>{gettext("Join")}</button>
         </div>
         <.feed_days days={@activity.days} users={@users} expanded={@activity_expanded} />
         <%!-- The board's title bar has only the ×: closing marks everything read; these two wait at the end. --%>
         <p class="wx-act-foot">
-          <button type="button" phx-click="mark_activity_read">Mark All as Read</button>
-          <.link navigate="/app/settings/notifications">Notification Settings…</.link>
+          <button type="button" phx-click="mark_activity_read">{gettext("Mark All as Read")}</button>
+          <.link navigate="/app/settings/notifications">{gettext("Notification Settings…")}</.link>
         </p>
       </.dialog>
 
-      <.dialog :if={@help_open} id="shortcuts" title="Keyboard shortcuts" on_close="close_help">
+      <.dialog :if={@help_open} id="shortcuts" title={gettext("Keyboard shortcuts")} on_close="close_help">
         <table class="wx-shortcuts">
           <tr :for={{keys, what} <- shortcuts()}><td><kbd>{keys}</kbd></td><td>{what}</td></tr>
         </table>
@@ -3551,17 +3550,17 @@ defmodule WxWeb.AppLive do
       <div class="wx-when-head">
         <.when_icon name="calendar-days" class="wx-when-head-icon" />
         <h2 id="when-heading" class={["wx-when-title", is_nil(@task.due_date) && "wx-when-title-empty"]}>{@heading}</h2>
-        <button :if={@anything} type="button" class="wx-when-clear" phx-click="when_clear_all">Clear All</button>
-        <button type="button" class="wx-when-close" aria-label="Close" phx-click={JS.remove_attribute("open", to: "#when-chip") |> JS.focus(to: "#when-chip summary")}>
+        <button :if={@anything} type="button" class="wx-when-clear" phx-click="when_clear_all">{gettext("Clear All")}</button>
+        <button type="button" class="wx-when-close" aria-label={gettext("Close")} phx-click={JS.remove_attribute("open", to: "#when-chip") |> JS.focus(to: "#when-chip summary")}>
           <.when_icon name="x" />
         </button>
       </div>
 
       <section class="wx-when-card">
         <div class="wx-when-month">
-          <h3 id="when-month-title" aria-live="polite">{Calendar.strftime(@month, "%B %Y")}</h3>
-          <button type="button" class="wx-when-step" aria-label="Previous month" phx-click="when_month" phx-value-step="-1"><.when_icon name="chevron-left" /></button>
-          <button type="button" class="wx-when-step" aria-label="Next month" phx-click="when_month" phx-value-step="1"><.when_icon name="chevron-right" /></button>
+          <h3 id="when-month-title" aria-live="polite">{WxWeb.DateText.strftime(@month, "%B %Y")}</h3>
+          <button type="button" class="wx-when-step" aria-label={gettext("Previous month")} phx-click="when_month" phx-value-step="-1"><.when_icon name="chevron-left" /></button>
+          <button type="button" class="wx-when-step" aria-label={gettext("Next month")} phx-click="when_month" phx-value-step="1"><.when_icon name="chevron-right" /></button>
         </div>
         <div class="wx-when-grid" id="when-grid" role="grid" aria-labelledby="when-month-title" phx-hook="WhenGrid" data-month={Date.to_iso8601(@month)}>
           <div class="wx-when-weekdays" role="row">
@@ -3582,23 +3581,23 @@ defmodule WxWeb.AppLive do
       <section class="wx-when-card">
         <div class="wx-when-row" id="when-remind">
           <.when_icon name="bell" class="wx-when-row-icon" />
-          <span class="wx-when-row-label" id="when-remind-label">Remind Me</span>
+          <span class="wx-when-row-label" id="when-remind-label">{gettext("Remind Me")}</span>
           <button type="button" role="switch" class="wx-when-switch" id="when-remind-switch" aria-checked={to_string(!is_nil(@rule))}
                   aria-labelledby="when-remind-label" aria-describedby={@rule && "when-remind-summary"} phx-click="when_remind_switch"></button>
           <span :if={@rule} class="wx-when-hidden" id="when-remind-summary">{@remind_label}</span>
         </div>
-        <div :if={@rule} class="wx-when-remind" id="when-remind-menu" role="group" aria-label="Remind Me">
+        <div :if={@rule} class="wx-when-remind" id="when-remind-menu" role="group" aria-label={gettext("Remind Me")}>
           <div class="wx-when-line">
             <.when_offsets :if={@task.due_date} offsets={@offsets} custom={@rule.mode == "fixed"} />
-            <span :if={is_nil(@task.due_date)} class="wx-when-line-label">Date</span>
+            <span :if={is_nil(@task.due_date)} class="wx-when-line-label">{gettext("Date")}</span>
             <span :if={@task.due_date && @rule.mode == "relative"} class="wx-when-line-value" id="when-remind-day">{@remind_day}</span>
             <.when_day :if={is_nil(@task.due_date) or @rule.mode == "fixed"} day={@fixed_day} time={@time} today={@today} label={@remind_day}
                        custom={!is_nil(@task.due_date)} />
           </div>
           <div class="wx-when-line">
-            <label class="wx-when-line-label" for="when-clock-input">Time</label>
+            <label class="wx-when-line-label" for="when-clock-input">{gettext("Time")}</label>
             <form class="wx-when-clock" id="when-clock" phx-change="when_time">
-              <input type="time" id="when-clock-input" name="time" value={@time} required aria-label="Reminder time" />
+              <input type="time" id="when-clock-input" name="time" value={@time} required aria-label={gettext("Reminder time")} />
             </form>
           </div>
           <p :if={@zone_note} class="wx-when-note"><.when_icon name="globe" />{@zone_note}</p>
@@ -3609,7 +3608,7 @@ defmodule WxWeb.AppLive do
       <section class="wx-when-card">
         <form class="wx-when-row" id="when-repeat" phx-change="set_repeat">
           <.when_icon name="repeat-2" class="wx-when-row-icon" />
-          <label class="wx-when-row-label" for="when-repeat-select">Repeat</label>
+          <label class="wx-when-row-label" for="when-repeat-select">{gettext("Repeat")}</label>
           <span class="wx-when-menu-value wx-when-repeat">
             <select id="when-repeat-select" name="repeat">
               <option :for={{label, value} <- @repeat_choices} value={value} selected={@repeat == value}>{label}</option>
@@ -3630,9 +3629,9 @@ defmodule WxWeb.AppLive do
   defp when_offsets(assigns) do
     ~H"""
     <form class="wx-when-menu-value wx-when-offset" id="when-offset" phx-change="when_offset">
-      <select name="offset" aria-label="Remind me on">
+      <select name="offset" aria-label={gettext("Remind me on")}>
         <option :for={o <- @offsets} value={o.offset} selected={o.on} disabled={o.off && !o.on} title={o.date}>{o.label}</option>
-        <option value="custom" selected={@custom}>Custom…</option>
+        <option value="custom" selected={@custom}>{gettext("Custom…")}</option>
       </select>
       <.when_icon name="chevrons-up-down" class="wx-when-updown" />
     </form>
@@ -3662,7 +3661,7 @@ defmodule WxWeb.AppLive do
     <form class={["wx-when-datebutton", @custom && "wx-when-custom"]} id="when-fixed" phx-change="when_fixed">
       <span aria-hidden="true">{@label}</span>
       <.when_icon name="calendar-days" />
-      <input type="date" name="date" value={@day} min={Date.to_iso8601(@today)} required aria-label="Reminder date" />
+      <input type="date" name="date" value={@day} min={Date.to_iso8601(@today)} required aria-label={gettext("Reminder date")} />
       <input type="hidden" name="time" value={@time} />
     </form>
     """
@@ -3702,12 +3701,11 @@ defmodule WxWeb.AppLive do
     if Enum.any?(choices, &(elem(&1, 1) == current)), do: choices, else: choices ++ [{Wx.When.repeat_label(task.recurrence_type, task.recurrence_interval), current}]
   end
 
-  @weekday_names ~w(Monday Tuesday Wednesday Thursday Friday Saturday Sunday)
-  defp weekday_name(n), do: Enum.at(@weekday_names, n - 1)
+  defp weekday_name(n), do: WxWeb.DateText.weekday(n)
 
   # A day's spoken words: "Monday, December 14, 2026", with today and due.
   defp day_words(d, today, due) do
-    [Calendar.strftime(d, "%A, %B %-d, %Y"), d == today && "today", d == due && "due"] |> Enum.filter(& &1) |> Enum.join(", ")
+    [WxWeb.DateText.strftime(d, "%A, %B %-d, %Y"), d == today && "today", d == due && "due"] |> Enum.filter(& &1) |> Enum.join(", ")
   end
 
   defp when_local(r, zone) do
@@ -3740,14 +3738,14 @@ defmodule WxWeb.AppLive do
 
   def assign_control(assigns) do
     ~H"""
-    <div class="wx-assign" role="group" aria-label="Assign to">
+    <div class="wx-assign" role="group" aria-label={gettext("Assign to")}>
       <button :for={{id, agent_name} <- @assignable} type="button" class={["wx-assign-row", id == @task.assignee_id && "wx-on"]}
               phx-click="assign" phx-value-assignee={if id == @task.assignee_id, do: "", else: id} aria-pressed={to_string(id == @task.assignee_id)}>
         <.avatar user={@users[id] || @own_agents[id]} users={@users} size={24} />
         <span class="wx-grow"><.member m={member_of(@users, id, agent_name, @current_user)} /></span>
         <svg :if={id == @task.assignee_id} class="wx-assign-check" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.9 2.9 6.1-6.6" /></svg>
       </button>
-      <p :if={length(@assignable) < 2} class="wx-menu-note">Share the list to assign others</p>
+      <p :if={length(@assignable) < 2} class="wx-menu-note">{gettext("Share the list to assign others")}</p>
     </div>
     """
   end
@@ -3755,9 +3753,9 @@ defmodule WxWeb.AppLive do
   @doc "My reminder at a place: where, when it fires, the circle; the phone watches it. A link opens the map elsewhere, only when it's clicked."
   def place_control(assigns) do
     ~H"""
-    <div class="wx-assign" role="group" aria-label="Reminder at a place">
-      <p class="wx-menu-note">{@place.place_name || "Place"} · {Float.round(@place.latitude, 4)}, {Float.round(@place.longitude, 4)}</p>
-      <button :for={{value, label} <- [{"arrive", "When I arrive"}, {"leave", "When I leave"}]} type="button"
+    <div class="wx-assign" role="group" aria-label={gettext("Reminder at a place")}>
+      <p class="wx-menu-note">{@place.place_name || gettext("Place")} · {Float.round(@place.latitude, 4)}, {Float.round(@place.longitude, 4)}</p>
+      <button :for={{value, label} <- [{"arrive", gettext("When I arrive")}, {"leave", gettext("When I leave")}]} type="button"
               class={["wx-assign-row", value == @place.place_trigger && "wx-on"]} phx-click="place_set" phx-value-place_trigger={value}
               aria-pressed={to_string(value == @place.place_trigger)}>
         <span class="wx-grow">{label}</span>
@@ -3765,15 +3763,15 @@ defmodule WxWeb.AppLive do
       </button>
       <button :for={m <- Enum.uniq([100, 150, 250, 500, 1000, 2000, @place.radius]) |> Enum.sort()} type="button"
               class={["wx-assign-row", m == @place.radius && "wx-on"]} phx-click="place_set" phx-value-radius={m} aria-pressed={to_string(m == @place.radius)}>
-        <span class="wx-grow">Within {if m >= 1000, do: "#{m / 1000 |> Float.round(1) |> to_string() |> String.replace_suffix(".0", "")} km", else: "#{m} m"}</span>
+        <span class="wx-grow">{gettext("Within %{distance}", distance: if(m >= 1000, do: "#{m / 1000 |> Float.round(1) |> to_string() |> String.replace_suffix(".0", "")} km", else: "#{m} m"))}</span>
         <svg :if={m == @place.radius} class="wx-assign-check" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.9 2.9 6.1-6.6" /></svg>
       </button>
       <a class="wx-assign-row" target="_blank" rel="noopener noreferrer"
          href={"https://www.openstreetmap.org/?mlat=#{@place.latitude}&mlon=#{@place.longitude}#map=16/#{@place.latitude}/#{@place.longitude}"}>
-        <span class="wx-grow">Show on a map</span>
+        <span class="wx-grow">{gettext("Show on a map")}</span>
       </a>
-      <button type="button" class="wx-assign-row" phx-click="place_remove"><span class="wx-grow">Remove</span></button>
-      <p class="wx-menu-note">Your phone watches it. Set a place in the iPhone app.</p>
+      <button type="button" class="wx-assign-row" phx-click="place_remove"><span class="wx-grow">{gettext("Remove")}</span></button>
+      <p class="wx-menu-note">{gettext("Your phone watches it. Set a place in the iPhone app.")}</p>
     </div>
     """
   end
@@ -3785,8 +3783,8 @@ defmodule WxWeb.AppLive do
 
     cond do
       date == today -> Calendar.strftime(local, "%H:%M")
-      date.year == today.year -> Calendar.strftime(local, "%b %-d")
-      true -> Calendar.strftime(local, "%b %-d, %Y")
+      date.year == today.year -> WxWeb.DateText.strftime(local, "%b %-d")
+      true -> WxWeb.DateText.strftime(local, "%b %-d, %Y")
     end
   end
 
@@ -3802,8 +3800,8 @@ defmodule WxWeb.AppLive do
     ~H"""
     <form id="add-assign" phx-change="add_assign" class={["wx-add-suggestion", "wx-add-assign", @add_assignee && "wx-add-on"]}>
       <.icon name="hero-user-circle" />
-      <select name="assignee" aria-label="Assign it to">
-        <option value="" selected={is_nil(@add_assignee)}>{if @add_assignee, do: "No one", else: "Assign To…"}</option>
+      <select name="assignee" aria-label={gettext("Assign it to")}>
+        <option value="" selected={is_nil(@add_assignee)}>{if @add_assignee, do: gettext("No one"), else: gettext("Assign To…")}</option>
         <option :for={{id, name} <- add_people(@current_user, @users, @view)} value={id} selected={id == @add_assignee}>{name}</option>
       </select>
     </form>
@@ -3811,7 +3809,7 @@ defmodule WxWeb.AppLive do
   end
 
   @doc "The Who chip's words: Who, Me, or their name."
-  def who_label(nil, _me, _users), do: "Who"
+  def who_label(nil, _me, _users), do: gettext("Who")
   def who_label(id, %{id: id}, _users), do: "Me"
   def who_label(id, _me, users), do: name(users, id)
 
@@ -3834,8 +3832,8 @@ defmodule WxWeb.AppLive do
       </ol>
       <textarea id={"page-text-#{@id}"} class="wx-page-text" phx-hook="PageText" data-block={@id} data-end={@at_end && "1"} data-style={@style} rows="1"
                 data-prev-dom={@prev && @prev.dom} data-prev-kind={@prev && @prev.kind} data-prev-id={@prev && @prev.id}
-                aria-label={if @at_end, do: "Write after everything", else: "Page"}
-                placeholder={if @placeholder, do: "Write something here", else: ""}>{"\n" <> @text}</textarea>
+                aria-label={if @at_end, do: gettext("Write after everything"), else: gettext("Page")}
+                placeholder={if @placeholder, do: gettext("Write something here"), else: ""}>{"\n" <> @text}</textarea>
     </div>
     """
   end
@@ -3849,10 +3847,10 @@ defmodule WxWeb.AppLive do
     ~H"""
     <div class="wx-page-block wx-page-divider" id={"page-divider-#{@block}"} phx-hook="PageBlock" role="separator">
       <hr />
-      <button class="wx-quiet wx-page-x" phx-click="page_delete" phx-value-kind="divider" phx-value-id={@block} aria-label="Remove the divider" title="Remove">✕</button>
+      <button class="wx-quiet wx-page-x" phx-click="page_delete" phx-value-kind="divider" phx-value-id={@block} aria-label={gettext("Remove the divider")} title={gettext("Remove")}>✕</button>
       <.page_menu dom={"page-divider-#{@block}"}>
-        <button type="button" phx-click={write_above("divider", @block)}>Write Above</button>
-        <button type="button" phx-click="page_delete" phx-value-kind="divider" phx-value-id={@block}>Delete</button>
+        <button type="button" phx-click={write_above("divider", @block)}>{gettext("Write Above")}</button>
+        <button type="button" phx-click="page_delete" phx-value-kind="divider" phx-value-id={@block}>{gettext("Delete")}</button>
       </.page_menu>
     </div>
     """
@@ -3864,11 +3862,11 @@ defmodule WxWeb.AppLive do
   def own_file_view(assigns) do
     ~H"""
     <a :if={String.starts_with?(@file.content_type || "", "image/") and @file.state == "ready"} href={"/files/#{@file.id}"} target="_blank" class="wx-preview wx-own-file-picture"><img src={"/files/#{@file.id}"} alt={@file.name} loading="lazy" /></a>
-    <a :if={not (String.starts_with?(@file.content_type || "", "image/") and @file.state == "ready")} href={"/files/#{@file.id}"} target="_blank" class="wx-preview wx-preview-file" aria-label={"Open #{@file.name}"}>
+    <a :if={not (String.starts_with?(@file.content_type || "", "image/") and @file.state == "ready")} href={"/files/#{@file.id}"} target="_blank" class="wx-preview wx-preview-file" aria-label={gettext("Open %{name}", name: @file.name)}>
       <span class="wx-doc" aria-hidden="true"><span class="wx-doc-type">{file_type_label(@file)}</span></span>
     </a>
     <p class="wx-preview-meta">
-      <a href={"/files/#{@file.id}"} target="_blank">{@file.name}</a> · {div((@file.byte_size || 0) + 1023, 1024)} KB{if @file.state != "ready", do: " · uploading"}
+      <a href={"/files/#{@file.id}"} target="_blank">{@file.name}</a> · {div((@file.byte_size || 0) + 1023, 1024)} KB{if @file.state != "ready", do: " · " <> gettext("uploading")}
     </p>
     """
   end
@@ -3917,7 +3915,7 @@ defmodule WxWeb.AppLive do
   # Its actions on a right-click, and from a ⋯ where there's no mouse (assets/js/page.js opens it).
   def page_menu(assigns) do
     ~H"""
-    <button type="button" class="wx-page-more" aria-label="Options" aria-haspopup="menu">⋯</button>
+    <button type="button" class="wx-page-more" aria-label={gettext("Options")} aria-haspopup="menu">⋯</button>
     <div class="wx-menu wx-page-menu" id={"#{@dom}-menu"} role="menu" hidden phx-mounted={JS.ignore_attributes(["hidden", "style", "popover"])}>
       {render_slot(@inner_block)}
     </div>
@@ -3933,20 +3931,20 @@ defmodule WxWeb.AppLive do
   def page_block(%{kind: "subtask"} = assigns) do
     ~H"""
     <div class={["wx-page-block wx-subtask", @row.completed && "wx-done"]} id={"page-sub-#{@row.id}"} phx-hook="PageBlock" data-row={@row.id}>
-      <input type="checkbox" checked={@row.completed} phx-click="toggle_subtask" phx-value-id={@row.id} aria-label={"Toggle #{@row.title}"} />
+      <input type="checkbox" checked={@row.completed} phx-click="toggle_subtask" phx-value-id={@row.id} aria-label={gettext("Toggle %{title}", title: @row.title)} />
       <form phx-submit="rename_subtask" class="wx-grow" id={"page-sub-form-#{@row.id}-#{@row.revision}"}>
         <input type="hidden" name="subtask_id" value={@row.id} />
-        <input name="title" id={"page-sub-title-#{@row.id}"} value={@row.title} aria-label="Subtask" data-page-sub="1" data-id={@row.id}
+        <input name="title" id={"page-sub-title-#{@row.id}"} value={@row.title} aria-label={gettext("Subtask")} data-page-sub="1" data-id={@row.id}
                phx-focus="begin_subtask" phx-blur="rename_subtask_blur" phx-value-id={@row.id} />
       </form>
-      <button class="wx-quiet wx-sub-action" phx-click="promote_subtask" phx-value-id={@row.id} title="Make a To-Do" aria-label={"Make #{@row.title} a to-do"}>↖</button>
-      <button class="wx-quiet wx-sub-action wx-page-x" phx-click="delete_subtask" phx-value-id={@row.id} title="Remove" aria-label={"Remove #{@row.title}"}>✕</button>
+      <button class="wx-quiet wx-sub-action" phx-click="promote_subtask" phx-value-id={@row.id} title={gettext("Make a To-Do")} aria-label={gettext("Make %{title} a to-do", title: @row.title)}>↖</button>
+      <button class="wx-quiet wx-sub-action wx-page-x" phx-click="delete_subtask" phx-value-id={@row.id} title={gettext("Remove")} aria-label={gettext("Remove %{title}", title: @row.title)}>✕</button>
       <.page_menu dom={"page-sub-#{@row.id}"}>
-        <button type="button" phx-click="toggle_subtask" phx-value-id={@row.id}>{if @row.completed, do: "Mark as Not Done", else: "Complete"}</button>
-        <button type="button" phx-click={JS.focus(to: "#page-sub-title-#{@row.id}")}>Rename</button>
-        <button type="button" phx-click="promote_subtask" phx-value-id={@row.id}>Make a To-Do</button>
-        <button type="button" phx-click={write_above("subtask", @row.id)}>Write Above</button>
-        <button type="button" phx-click="page_delete" phx-value-kind="subtask" phx-value-id={@row.id}>Delete</button>
+        <button type="button" phx-click="toggle_subtask" phx-value-id={@row.id}>{if @row.completed, do: gettext("Mark as Not Done"), else: gettext("Complete")}</button>
+        <button type="button" phx-click={JS.focus(to: "#page-sub-title-#{@row.id}")}>{gettext("Rename")}</button>
+        <button type="button" phx-click="promote_subtask" phx-value-id={@row.id}>{gettext("Make a To-Do")}</button>
+        <button type="button" phx-click={write_above("subtask", @row.id)}>{gettext("Write Above")}</button>
+        <button type="button" phx-click="page_delete" phx-value-kind="subtask" phx-value-id={@row.id}>{gettext("Delete")}</button>
       </.page_menu>
     </div>
     """
@@ -3958,12 +3956,12 @@ defmodule WxWeb.AppLive do
       <a :if={String.starts_with?(@row.content_type || "", "image/") and @row.state == "ready"} href={"/files/#{@row.id}"} target="_blank"><img class="wx-thumb" src={"/files/#{@row.id}"} alt={@row.name} loading="lazy" /></a>
       <span :if={not (String.starts_with?(@row.content_type || "", "image/") and @row.state == "ready")} class="wx-kind" aria-hidden="true"><.icon name="hero-document" class="wx-line-icon" /></span>
       <a href={"/files/#{@row.id}"} target="_blank" class="wx-grow">{@row.name}</a>
-      <span class="wx-quiet">{div((@row.byte_size || 0) + 1023, 1024)} KB{if @row.state != "ready", do: " · uploading"}</span>
-      <button class="wx-quiet wx-page-x" phx-click="remove_file" phx-value-id={@row.id} data-confirm={"Remove “#{@row.name}”?"} aria-label={"Remove #{@row.name}"}>✕</button>
+      <span class="wx-quiet">{div((@row.byte_size || 0) + 1023, 1024)} KB{if @row.state != "ready", do: " · " <> gettext("uploading")}</span>
+      <button class="wx-quiet wx-page-x" phx-click="remove_file" phx-value-id={@row.id} data-confirm={gettext("Remove “%{name}”?", name: @row.name)} aria-label={gettext("Remove %{name}", name: @row.name)}>✕</button>
       <.page_menu dom={"page-file-#{@row.id}"}>
-        <a href={"/files/#{@row.id}"} target="_blank" role="menuitem">Open</a>
-        <button type="button" phx-click={write_above("file", @row.id)}>Write Above</button>
-        <button type="button" phx-click="page_delete" phx-value-kind="file" phx-value-id={@row.id}>Delete</button>
+        <a href={"/files/#{@row.id}"} target="_blank" role="menuitem">{gettext("Open")}</a>
+        <button type="button" phx-click={write_above("file", @row.id)}>{gettext("Write Above")}</button>
+        <button type="button" phx-click="page_delete" phx-value-kind="file" phx-value-id={@row.id}>{gettext("Delete")}</button>
       </.page_menu>
     </div>
     """
@@ -3977,23 +3975,23 @@ defmodule WxWeb.AppLive do
       <span :if={@row.title} class="wx-quiet">{link_place(@row)}</span>
       <%!-- As the Mac's right-click: copy the address, rename. --%>
       <details class="wx-more wx-link-more" id={"link-more-#{@row.id}-#{@row.revision}"}>
-        <summary aria-label={"More for #{link_label(@row)}"} title="More">⋯</summary>
+        <summary aria-label={gettext("More for %{link_label}", link_label: link_label(@row))} title={gettext("More")}>⋯</summary>
         <div class="wx-menu">
-          <button type="button" id={"copy-link-#{@row.id}"} data-copy={@row.url} phx-click={JS.dispatch("wx:copy")}>Copy Address</button>
+          <button type="button" id={"copy-link-#{@row.id}"} data-copy={@row.url} phx-click={JS.dispatch("wx:copy")}>{gettext("Copy Address")}</button>
           <form phx-submit="rename_link" id={"rename-link-#{@row.id}-#{@row.revision}"}>
             <input type="hidden" name="link_id" value={@row.id} /><input type="hidden" name="base" value={@row.title || ""} />
-            <input name="title" value={@row.title || ""} placeholder={link_label(@row)} aria-label="Link name" autocomplete="off" />
-            <button>Rename</button>
+            <input name="title" value={@row.title || ""} placeholder={link_label(@row)} aria-label={gettext("Link name")} autocomplete="off" />
+            <button>{gettext("Rename")}</button>
           </form>
         </div>
       </details>
-      <button class="wx-quiet wx-page-x" phx-click="remove_link" phx-value-id={@row.id} aria-label={"Remove #{link_label(@row)}"}>✕</button>
+      <button class="wx-quiet wx-page-x" phx-click="remove_link" phx-value-id={@row.id} aria-label={gettext("Remove %{link_label}", link_label: link_label(@row))}>✕</button>
       <.page_menu dom={"page-link-#{@row.id}"}>
-        <a href={@row.url} target="_blank" rel="noopener noreferrer" role="menuitem">Open</a>
-        <button type="button" data-copy={@row.url} phx-click={JS.dispatch("wx:copy")}>Copy Address</button>
-        <button type="button" phx-click={JS.set_attribute({"open", ""}, to: "#link-more-#{@row.id}-#{@row.revision}")}>Rename…</button>
-        <button type="button" phx-click={write_above("link", @row.id)}>Write Above</button>
-        <button type="button" phx-click="page_delete" phx-value-kind="link" phx-value-id={@row.id}>Delete</button>
+        <a href={@row.url} target="_blank" rel="noopener noreferrer" role="menuitem">{gettext("Open")}</a>
+        <button type="button" data-copy={@row.url} phx-click={JS.dispatch("wx:copy")}>{gettext("Copy Address")}</button>
+        <button type="button" phx-click={JS.set_attribute({"open", ""}, to: "#link-more-#{@row.id}-#{@row.revision}")}>{gettext("Rename…")}</button>
+        <button type="button" phx-click={write_above("link", @row.id)}>{gettext("Write Above")}</button>
+        <button type="button" phx-click="page_delete" phx-value-kind="link" phx-value-id={@row.id}>{gettext("Delete")}</button>
       </.page_menu>
     </div>
     """
@@ -4007,8 +4005,8 @@ defmodule WxWeb.AppLive do
   # line can go back: Restore (that change) and, in a list's, List to here.
   def history_modal(assigns) do
     ~H'''
-    <.dialog id="history" title={if @history.kind == "list", do: "List history", else: "To-do history"} on_close="close_history" class="wx-activity wx-history">
-      <p :if={@history.entries == []} class="wx-quiet wx-activity-empty">Nothing yet.</p>
+    <.dialog id="history" title={if @history.kind == "list", do: gettext("List history"), else: gettext("To-do history")} on_close="close_history" class="wx-activity wx-history">
+      <p :if={@history.entries == []} class="wx-quiet wx-activity-empty">{gettext("Nothing yet.")}</p>
       <.feed_days days={@history.feed.days} users={@users} expanded={@expanded} history={@history.kind} />
     </.dialog>
     '''
@@ -4046,7 +4044,7 @@ defmodule WxWeb.AppLive do
           <div class="wx-act-bubble"><span class="wx-act-elbow"></span><span class="wx-act-text" title={hd(e.lines).text}>{hd(e.lines).text}</span></div>
           <div :if={@history} class="wx-act-comment-actions"><.history_actions line={hd(e.lines)} history={@history} /></div>
           <span :if={e.comments > 0} class="wx-act-link">
-            <.icon name="hero-chat-bubble-oval-left" class="wx-act-link-icon" />{if e.comments == 1, do: "1 comment", else: "#{e.comments} comments"}<.icon name="hero-chevron-right" class="wx-act-link-icon" />
+            <.icon name="hero-chat-bubble-oval-left" class="wx-act-link-icon" />{ngettext("%{count} comment", "%{count} comments", e.comments)}<.icon name="hero-chevron-right" class="wx-act-link-icon" />
           </span>
         </div>
         <div :if={e.kind in [:created, :completed, :assigned, :deleted, :changed]} class="wx-act-cards">
@@ -4059,9 +4057,9 @@ defmodule WxWeb.AppLive do
           </span>
           <button :if={e.more > 0} type="button" class="wx-act-link wx-act-more" phx-click="toggle_activity_more" phx-value-id={activity_event_id(e)}>
             <%= if MapSet.member?(@expanded, activity_event_id(e)) do %>
-              <.icon name="hero-chevron-up" class="wx-act-link-icon" />Show less
+              <.icon name="hero-chevron-up" class="wx-act-link-icon" />{gettext("Show less")}
             <% else %>
-              <.icon name="hero-chevron-down" class="wx-act-link-icon" />Show {e.more} more
+              <.icon name="hero-chevron-down" class="wx-act-link-icon" />{gettext("Show %{more} more", more: e.more)}
             <% end %>
           </button>
         </div>
@@ -4077,9 +4075,9 @@ defmodule WxWeb.AppLive do
   def history_actions(assigns) do
     ~H'''
     <span class="wx-act-actions">
-      <button :if={@line[:restorable]} type="button" phx-click="restore_entry" phx-value-id={@line.history_id} title="Put it back the way it was after this change">Restore</button>
+      <button :if={@line[:restorable]} type="button" phx-click="restore_entry" phx-value-id={@line.history_id} title={gettext("Put it back the way it was after this change")}>{gettext("Restore")}</button>
       <button :if={@history == "list" and @line[:latest] == false} type="button" phx-click="restore_list_to" phx-value-at={DateTime.to_iso8601(@line.at)}
-        data-confirm="Restore the whole list to this moment? To-dos added since are deleted, deleted ones come back, changes are undone.">List to here</button>
+        data-confirm={gettext("Restore the whole list to this moment? To-dos added since are deleted, deleted ones come back, changes are undone.")}>{gettext("List to here")}</button>
     </span>
     '''
   end
@@ -4103,7 +4101,7 @@ defmodule WxWeb.AppLive do
       <header class="wx-dialog-head">
         <h2 id={"#{@id}-title"}>{@title}</h2>
         {render_slot(@menu)}
-        <button type="button" class="wx-dialog-close" phx-click={@on_close} aria-label="Close" title="Close (Esc)">×</button>
+        <button type="button" class="wx-dialog-close" phx-click={@on_close} aria-label={gettext("Close")} title={gettext("Close (Esc)")}>×</button>
       </header>
       {render_slot(@inner_block)}
     </dialog>
@@ -4146,36 +4144,36 @@ defmodule WxWeb.AppLive do
 
     ~H"""
     <details class="wx-more wx-folder-more" id={@menu} phx-mounted={JS.ignore_attributes(["open"])}>
-      <summary aria-label={"Options for #{@folder.title}"} title="Folder options" aria-haspopup="true">⋯</summary>
-      <div class="wx-menu" role="group" aria-label={"#{@folder.title} options"}>
+      <summary aria-label={gettext("Options for %{title}", title: @folder.title)} title={gettext("Folder options")} aria-haspopup="true">⋯</summary>
+      <div class="wx-menu" role="group" aria-label={gettext("%{title} options", title: @folder.title)}>
         <form phx-submit="rename_folder" class="wx-menu-form" id={"rename-folder-#{@folder.id}"}>
           <input type="hidden" name="folder_id" value={@folder.id} /><input type="hidden" name="kind" value={@kind_value} />
-          <input name="title" value={@folder.title} aria-label="Folder name" required autocomplete="off" />
-          <button>Rename</button>
+          <input name="title" value={@folder.title} aria-label={gettext("Folder name")} required autocomplete="off" />
+          <button>{gettext("Rename")}</button>
         </form>
         <form phx-submit="new_list" class="wx-menu-form" id={"new-list-in-#{@folder.id}"} phx-hook="ResetOnSubmit">
           <input type="hidden" name="folder_id" value={@folder.id} /><input type="hidden" name="kind" value={@kind_value} />
-          <input name="title" placeholder="New list in this folder" autocomplete="off" aria-label={"New list in #{@folder.title}"} required />
-          <button>Add</button>
+          <input name="title" placeholder={gettext("New list in this folder")} autocomplete="off" aria-label={gettext("New list in %{title}", title: @folder.title)} required />
+          <button>{gettext("Add")}</button>
         </form>
         <form :if={@kind == :private_folder} phx-submit="new_folder" class="wx-menu-form" id={"new-folder-in-#{@folder.id}"} phx-hook="ResetOnSubmit">
           <input type="hidden" name="parent_id" value={@folder.id} />
-          <input name="title" placeholder="New folder in this folder" autocomplete="off" aria-label={"New folder in #{@folder.title}"} required />
-          <button>Add</button>
+          <input name="title" placeholder={gettext("New folder in this folder")} autocomplete="off" aria-label={gettext("New folder in %{title}", title: @folder.title)} required />
+          <button>{gettext("Add")}</button>
         </form>
         <form :if={@kind == :private_folder and @sidebar} phx-change="move_folder" class="wx-menu-form" id={"move-folder-#{@folder.id}"}>
           <input type="hidden" name="folder_id" value={@folder.id} />
-          <select name="parent" aria-label={"Move #{@folder.title} into"}>
-            <option value="" selected={is_nil(@folder.parent_id)}>Move to: top level</option>
-            <option :for={{id, title} <- folder_targets(@sidebar, @folder.id)} value={id} selected={@folder.parent_id == id}>Move to: {title}</option>
+          <select name="parent" aria-label={gettext("Move %{title} into", title: @folder.title)}>
+            <option value="" selected={is_nil(@folder.parent_id)}>{gettext("Move to: top level")}</option>
+            <option :for={{id, title} <- folder_targets(@sidebar, @folder.id)} value={id} selected={@folder.parent_id == id}>{gettext("Move to: %{title}", title: title)}</option>
           </select>
         </form>
         <button :if={@kind == :private_folder} type="button" phx-click="share_folder" phx-value-id={@folder.id}
-                data-confirm={"Share “#{@folder.title}”? It becomes a shared folder: people you invite can open every list in it. This can't be undone."}>Share Folder…</button>
-        <button :if={@kind == :shared_folder} type="button" phx-click="open_folder_sharing" phx-value-id={@folder.id}>Share…</button>
-        <button :if={@kind == :private_folder} type="button" phx-click="delete_folder" phx-value-id={@folder.id} phx-value-kind="private" data-confirm="Delete the folder? Its lists stay." class="wx-menu-danger">Delete Folder…</button>
-        <button :if={@kind == :shared_folder and @owns} type="button" phx-click="delete_folder" phx-value-id={@folder.id} phx-value-kind="shared" data-confirm="Delete this folder and every list in it, for everyone?" class="wx-menu-danger">Delete Folder…</button>
-        <button :if={@kind == :shared_folder and not @owns} type="button" phx-click="leave_folder" phx-value-id={@folder.id} data-confirm={"Leave “#{@folder.title}”? You lose access to every list in it."} class="wx-menu-danger">Leave Folder…</button>
+                data-confirm={gettext("Share “%{title}”? It becomes a shared folder: people you invite can open every list in it. This can't be undone.", title: @folder.title)}>{gettext("Share Folder…")}</button>
+        <button :if={@kind == :shared_folder} type="button" phx-click="open_folder_sharing" phx-value-id={@folder.id}>{gettext("Share…")}</button>
+        <button :if={@kind == :private_folder} type="button" phx-click="delete_folder" phx-value-id={@folder.id} phx-value-kind="private" data-confirm={gettext("Delete the folder? Its lists stay.")} class="wx-menu-danger">{gettext("Delete Folder…")}</button>
+        <button :if={@kind == :shared_folder and @owns} type="button" phx-click="delete_folder" phx-value-id={@folder.id} phx-value-kind="shared" data-confirm={gettext("Delete this folder and every list in it, for everyone?")} class="wx-menu-danger">{gettext("Delete Folder…")}</button>
+        <button :if={@kind == :shared_folder and not @owns} type="button" phx-click="leave_folder" phx-value-id={@folder.id} data-confirm={gettext("Leave “%{title}”? You lose access to every list in it.", title: @folder.title)} class="wx-menu-danger">{gettext("Leave Folder…")}</button>
       </div>
     </details>
     """
@@ -4184,17 +4182,17 @@ defmodule WxWeb.AppLive do
   # "Delete “Book flights”?", or "Delete 3 to-dos?".
   def delete_question([id], tasks) do
     case Enum.find(tasks, &(&1.id == id)) do
-      %{title: title} when is_binary(title) and title != "" -> "Delete “#{title}”?"
-      _ -> "Delete this to-do?"
+      %{title: title} when is_binary(title) and title != "" -> gettext("Delete “%{title}”?", title: title)
+      _ -> gettext("Delete this to-do?")
     end
   end
 
-  def delete_question(ids, _tasks), do: "Delete #{length(ids)} to-dos?"
+  def delete_question(ids, _tasks), do: gettext("Delete %{count} to-dos?", count: length(ids))
 
   def shortcuts do
     [
-      {"⌘K (Ctrl+K)", "Search and commands"}, {"n", "New to-do"}, {"/", "Search"}, {"j / ↓", "Next to-do"}, {"k / ↑", "Previous to-do"}, {"x", "Complete"}, {"s", "Star"},
-      {"e", "Edit the title"}, {"⌘⌫ (Ctrl+Backspace)", "Delete (asks first, then Undo)"}, {"⌘-click", "Select several"}, {"⇧-click", "Select a range"}, {"Esc", "Close"}, {"?", "This list"}
+      {"⌘K (Ctrl+K)", gettext("Search and commands")}, {"n", gettext("New to-do")}, {"/", gettext("Search")}, {"j / ↓", gettext("Next to-do")}, {"k / ↑", gettext("Previous to-do")}, {"x", gettext("Complete")}, {"s", gettext("Star")},
+      {"e", gettext("Edit the title")}, {"⌘⌫ (Ctrl+Backspace)", gettext("Delete (asks first, then Undo)")}, {"⌘-click", gettext("Select several")}, {"⇧-click", gettext("Select a range")}, {"Esc", gettext("Close")}, {"?", gettext("This list")}
     ]
   end
 
@@ -4202,9 +4200,9 @@ defmodule WxWeb.AppLive do
   def activity_event_id(%{items: [first | _]}), do: "#{first.kind}:#{first.task_id || first.list_id}:#{DateTime.to_unix(first.at, :millisecond)}"
 
   # An activity day's header: Today, Yesterday, or the date.
-  def activity_day(%{label: :today}), do: "Today"
-  def activity_day(%{label: :yesterday}), do: "Yesterday"
-  def activity_day(%{date: date}), do: Calendar.strftime(date, "%A, %B %-d")
+  def activity_day(%{label: :today}), do: gettext("Today")
+  def activity_day(%{label: :yesterday}), do: gettext("Yesterday")
+  def activity_day(%{date: date}), do: WxWeb.DateText.strftime(date, "%A, %B %-d")
 
   # An event's sentence: a to-do's (comments, mentions) opens the to-do, a list's opens the list.
   defp activity_open_event(%{task_id: id}) when is_binary(id), do: "open_from_activity"
@@ -4220,7 +4218,7 @@ defmodule WxWeb.AppLive do
     ~H"""
     <.related_mark kind={@entry.item.kind} />
     <span class="wx-grow wx-related-label wx-linked-from">
-      Linked from <.link patch={"/app/lists/#{@entry.item.list_id}?task=#{@entry.item.id}"}>{item_name(@entry.item)}</.link>
+      {gettext("Linked from")} <.link patch={"/app/lists/#{@entry.item.list_id}?task=#{@entry.item.id}"}>{item_name(@entry.item)}</.link>
       in {list_name(@entry.list)}
     </span>
     """
@@ -4232,15 +4230,15 @@ defmodule WxWeb.AppLive do
     <a :if={!@entry.list} href="#" phx-click="select" phx-value-id={@entry.item.id} class="wx-related-label">{item_name(@entry.item)}</a>
     <.link :if={@entry.list} patch={"/app/lists/#{@entry.item.list_id}?task=#{@entry.item.id}"} class="wx-related-label">{item_name(@entry.item)}</.link>
     <span :if={@entry.list} class="wx-quiet wx-linked-list">{list_name(@entry.list)}</span>
-    <.unlink_button id={@entry.link.id} label={"Unlink #{item_name(@entry.item)}"} />
+    <.unlink_button id={@entry.link.id} label={gettext("Unlink %{item_name}", item_name: item_name(@entry.item))} />
     """
   end
 
   def related_item(assigns) do
     ~H"""
     <.related_mark kind="link" />
-    <span class="wx-grow wx-quiet wx-related-label wx-linked-unavailable">{if @entry.state == :gone, do: "An item that's no longer available", else: "An item in a list you can't see"}</span>
-    <.unlink_button id={@entry.link.id} label="Unlink" />
+    <span class="wx-grow wx-quiet wx-related-label wx-linked-unavailable">{if @entry.state == :gone, do: gettext("An item that's no longer available"), else: gettext("An item in a list you can't see")}</span>
+    <.unlink_button id={@entry.link.id} label={gettext("Unlink")} />
     """
   end
 
@@ -4280,7 +4278,7 @@ defmodule WxWeb.AppLive do
   # Unlink: the link icon, which breaks (in the danger colour) under the pointer.
   def unlink_button(assigns) do
     ~H"""
-    <button type="button" class="wx-unlink" phx-click="unlink" phx-value-id={@id} aria-label={@label} title="Unlink">
+    <button type="button" class="wx-unlink" phx-click="unlink" phx-value-id={@id} aria-label={@label} title={gettext("Unlink")}>
       <svg class="wx-unlink-whole" viewBox="0 0 20 20" aria-hidden="true"><path d="M8.6 11.4a3 3 0 0 0 4.2 0l2.5-2.5a3 3 0 0 0-4.2-4.2l-.9.9M11.4 8.6a3 3 0 0 0-4.2 0l-2.5 2.5a3 3 0 0 0 4.2 4.2l.9-.9" /></svg>
       <svg class="wx-unlink-broken" viewBox="0 0 20 20" aria-hidden="true"><path d="M11.3 5.6l.6-.6a3 3 0 0 1 4.2 4.2l-1.4 1.4M8.7 14.4l-.6.6a3 3 0 0 1-4.2-4.2l1.4-1.4M7 3.5v2M3.5 7h2M13 16.5v-2M16.5 13h-2" /></svg>
     </button>
@@ -4288,7 +4286,7 @@ defmodule WxWeb.AppLive do
   end
 
   defp item_name(%{title: title}) when is_binary(title) and title != "", do: title
-  defp item_name(_item), do: "Untitled"
+  defp item_name(_item), do: gettext("Untitled")
   defp list_name(%{title: title}), do: title
   defp list_name(_), do: ""
 
@@ -4310,7 +4308,7 @@ defmodule WxWeb.AppLive do
            draggable={@group && "true"} data-sidebar-kind={@group && "list"} data-sidebar-id={@group && @list.id} data-sidebar-group={@group}
            style={@depth > 0 && "--d: #{@depth}"}
            class={["wx-nav", @indent && "wx-indent", @view == {:list, @list.id} && "wx-active"]}>
-      <span :if={@emoji} class="wx-nav-icon wx-nav-emoji" aria-hidden="true">{@emoji}</span><.icon :if={!@emoji} name={@icon} class="wx-nav-icon" /><span class="wx-grow">{@title}</span><span :if={@shared} title="Shared" aria-label="Shared"><.icon name="hero-users" class="wx-nav-icon wx-shared-mark" /></span><span class="wx-count">{count(@count)}</span>
+      <span :if={@emoji} class="wx-nav-icon wx-nav-emoji" aria-hidden="true">{@emoji}</span><.icon :if={!@emoji} name={@icon} class="wx-nav-icon" /><span class="wx-grow">{@title}</span><span :if={@shared} title={gettext("Shared")} aria-label={gettext("Shared")}><.icon name="hero-users" class="wx-nav-icon wx-shared-mark" /></span><span class="wx-count">{count(@count)}</span>
     </.link>
     """
   end
@@ -4365,64 +4363,64 @@ defmodule WxWeb.AppLive do
       <li :for={row <- @share.sheet.rows} class="wx-share-row" id={@row_id <> row.id}>
         <.avatar user={@users[row.user_id]} size={26} />
         <span class="wx-grow wx-share-name">{row.name} <span class="wx-quiet">{row.detail}</span></span>
-        <span :if={row.is_me} class="wx-quiet">You</span>
+        <span :if={row.is_me} class="wx-quiet">{gettext("You")}</span>
         <details :if={row.roles != [] or row.removable or not row.is_me} class="wx-more wx-share-more">
-          <summary aria-label={"Options for #{row.name}"} title="Options">⋯</summary>
+          <summary aria-label={gettext("Options for %{name}", name: row.name)} title={gettext("Options")}>⋯</summary>
           <div class="wx-menu" role="menu">
             <button :for={r <- row.roles} type="button" role="menuitemradio" aria-checked={to_string(r == row.role)}
                     phx-click={@set_role} phx-value-membership={row.id} phx-value-role={r}>
               <span class="wx-check">{if r == row.role, do: "✓"}</span>{Wx.SharingSheet.menu_title(r)}
             </button>
             <button :if={row.removable} type="button" role="menuitem" class="wx-menu-danger" phx-click={@remove} phx-value-id={row.id}
-                    data-confirm={if row.is_pending, do: "Cancel the invitation to #{row.name}? You can invite them again.",
-                                  else: "Remove #{row.name} from “#{@title}”? They lose access to #{@noun}. What they added stays."}>
-              {if row.is_pending, do: "Cancel invitation…", else: "Remove #{row.name |> String.split(" ") |> List.first()}…"}
+                    data-confirm={if row.is_pending, do: gettext("Cancel the invitation to %{name}? You can invite them again.", name: row.name),
+                                  else: gettext("Remove %{name} from “%{title}”? They lose access to %{noun}. What they added stays.", name: row.name, title: @title, noun: @noun)}>
+              {if row.is_pending, do: gettext("Cancel invitation…"), else: gettext("Remove %{name}…", name: row.name |> String.split(" ") |> List.first())}
             </button>
-            <button :if={not row.is_me} type="button" role="menuitem" phx-click="open_report" phx-value-kind="person" phx-value-id={row.user_id}>Report or block…</button>
+            <button :if={not row.is_me} type="button" role="menuitem" phx-click="open_report" phx-value-kind="person" phx-value-id={row.user_id}>{gettext("Report or block…")}</button>
           </div>
         </details>
       </li>
       <li :if={@share.sheet.adding == :people} class="wx-share-row">
         <button type="button" class="wx-share-add" id={"invite-people-#{@kind}"} phx-click="open_invite" phx-value-kind={@kind}>
-          <span class="wx-share-plus" aria-hidden="true">+</span>Invite people
+          <span class="wx-share-plus" aria-hidden="true">+</span>{gettext("Invite people")}
         </button>
       </li>
       <li :if={@share.sheet.adding == :agents} class="wx-share-row">
         <form phx-submit="invite_agent" class="wx-share-add-agent wx-grow">
           <span class="wx-share-plus" aria-hidden="true">+</span>
-          <select name="agent_id" aria-label="Agent" class="wx-grow"><option :for={a <- @share.agents_to_add} value={a.id}>{a.name}</option></select>
+          <select name="agent_id" aria-label={gettext("Agent")} class="wx-grow"><option :for={a <- @share.agents_to_add} value={a.id}>{a.name}</option></select>
           <input type="hidden" name="role" value="editor" /><input type="hidden" name="kind" value={@kind} />
-          <button>Add agent</button>
+          <button>{gettext("Add agent")}</button>
         </form>
       </li>
     </ul>
     <p :if={@share.sheet.note} class="wx-share-note">{@share.sheet.note}</p>
 
     <%= if @share.sheet.manages_link and @share.link != :none do %>
-      <h3 class="wx-share-heading">Link</h3>
-      <div class="wx-share-group wx-invite-link" aria-label={"Invite link for this #{@kind}"}>
+      <h3 class="wx-share-heading">{gettext("Link")}</h3>
+      <div class="wx-share-group wx-invite-link" aria-label={gettext("Invite link for this %{kind}", kind: @kind)}>
         <form class="wx-share-row" phx-change="who_can_join">
           <input type="hidden" name="key" value={@share.key} /><input type="hidden" name="target" value={@share.id} />
           <input type="hidden" name="link" value={@share.link && @share.link.id} />
-          <label class="wx-grow" for={"who-#{@share.id}"}>Who can join</label>
+          <label class="wx-grow" for={"who-#{@share.id}"}>{gettext("Who can join")}</label>
           <select name="anyone" id={"who-#{@share.id}"}>
-            <option value="false" selected={is_nil(@share.link)}>People you invite</option>
-            <option value="true" selected={is_map(@share.link)}>Anyone with the link</option>
+            <option value="false" selected={is_nil(@share.link)}>{gettext("People you invite")}</option>
+            <option value="true" selected={is_map(@share.link)}>{gettext("Anyone with the link")}</option>
           </select>
         </form>
         <%= if @share.link do %>
           <form class="wx-share-row" phx-change="link_role">
             <input type="hidden" name="link" value={@share.link.id} />
-            <label class="wx-grow" for={"joins-#{@share.id}"}>People who join can</label>
+            <label class="wx-grow" for={"joins-#{@share.id}"}>{gettext("People who join can")}</label>
             <select name="role" id={"joins-#{@share.id}"}>
               <option :for={r <- Wx.SharingSheet.link_roles() ++ if(@share.link.role in Wx.SharingSheet.link_roles(), do: [], else: [@share.link.role])} value={r} selected={r == @share.link.role}>{Wx.SharingSheet.verb(r)}</option>
             </select>
           </form>
           <div class="wx-share-row">
-            <input id={"link-url-#{@share.id}"} value={@share.link.url} readonly aria-label="Invite link" class="wx-grow" />
-            <button type="button" id={"copy-link-#{@share.id}"} data-copied="Copied" phx-click={JS.dispatch("wx:copy", to: "#link-url-#{@share.id}")}>Copy link</button>
+            <input id={"link-url-#{@share.id}"} value={@share.link.url} readonly aria-label={gettext("Invite link")} class="wx-grow" />
+            <button type="button" id={"copy-link-#{@share.id}"} data-copied={gettext("Copied")} phx-click={JS.dispatch("wx:copy", to: "#link-url-#{@share.id}")}>{gettext("Copy link")}</button>
             <button type="button" class="wx-quiet" phx-click="make_link" phx-value-key={@share.key} phx-value-id={@share.id} phx-value-role={@share.link.role}
-                    data-confirm="Reset the invite link? The current link stops working and a new one takes its place. People who already joined stay.">Reset link…</button>
+                    data-confirm={gettext("Reset the invite link? The current link stops working and a new one takes its place. People who already joined stay.")}>{gettext("Reset link…")}</button>
           </div>
         <% end %>
       </div>
@@ -4432,14 +4430,14 @@ defmodule WxWeb.AppLive do
       <%= case @share.sheet.ending do %>
         <% :stop_sharing -> %>
           <button type="button" class="wx-share-danger" id={@stop_id} phx-click="stop_sharing" phx-value-kind={@kind}
-                  data-confirm={"Stop sharing “#{@title}”? " <> Wx.SharingSheet.stop_sharing_message(@share.sheet, is_map(@share.link))}>Stop sharing…</button>
+                  data-confirm={gettext("Stop sharing “%{title}”? ", title: @title) <> Wx.SharingSheet.stop_sharing_message(@share.sheet, is_map(@share.link))}>{gettext("Stop sharing…")}</button>
         <% {:leave, id} -> %>
           <button type="button" class="wx-share-danger" id={"share-leave-#{@kind}"} phx-click="leave_sharing" phx-value-kind={@kind} phx-value-id={id}
-                  data-confirm={"Leave “#{@title}”? You can only come back if someone invites you again."}>{if @kind == "folder", do: "Leave folder…", else: "Leave list…"}</button>
+                  data-confirm={gettext("Leave “%{title}”? You can only come back if someone invites you again.", title: @title)}>{if @kind == "folder", do: gettext("Leave folder…"), else: gettext("Leave list…")}</button>
         <% nil -> %>
       <% end %>
       <span class="wx-grow"></span>
-      <button type="button" phx-click={if @kind == "folder", do: "close_folder_sharing", else: "close_sharing"} id={"done-#{@kind}"}>Done</button>
+      <button type="button" phx-click={if @kind == "folder", do: "close_folder_sharing", else: "close_sharing"} id={"done-#{@kind}"}>{gettext("Done")}</button>
     </footer>
     '''
   end
@@ -4511,10 +4509,10 @@ defmodule WxWeb.AppLive do
     ~H"""
     <input :if={@task.kind == "todo"} type="checkbox" id={"done-#{@key || @task.id}-#{@epoch}"} checked={@task.completed} phx-click="toggle_complete" phx-value-id={@task.id} aria-label={@task.title} />
     <span :if={@task.kind != "todo" and is_nil(@mark)} class={["wx-kind", "wx-kind-#{@task.kind}", @web_link && "wx-kind-mark"]} title={@task.kind} aria-label={@task.kind}><.page_lines :if={@task.kind == "page"} />{if @task.kind != "page", do: tile_mark(@task.kind, @file_type)}</span>
-    <span :if={@mark} class={["wx-kind", "wx-kind-link", "wx-kind-mark", "wx-kind-#{elem(@mark, 0)}"]} title="link" aria-label="link"><img src={elem(@mark, 1)} alt="" referrerpolicy="no-referrer" loading="lazy" decoding="async" /></span>
+    <span :if={@mark} class={["wx-kind", "wx-kind-link", "wx-kind-mark", "wx-kind-#{elem(@mark, 0)}"]} title={gettext("link")} aria-label={gettext("link")}><img src={elem(@mark, 1)} alt="" referrerpolicy="no-referrer" loading="lazy" decoding="async" /></span>
     <span class="wx-task-title"><.tagged text={@task.title} linked={not @task.completed} /></span>
     <span class="wx-meta">
-      <span :if={not @grouped and not match?({:list, _}, @view) and @lists[@task.list_id]}>{if @lists[@task.list_id].is_inbox, do: "Inbox", else: @lists[@task.list_id].title}</span>
+      <span :if={not @grouped and not match?({:list, _}, @view) and @lists[@task.list_id]}>{if @lists[@task.list_id].is_inbox, do: gettext("Inbox"), else: @lists[@task.list_id].title}</span>
       <span :if={@detail}>{@detail}</span>
     </span>
     <%!-- The right side, as on the apps (fixtures/row_indicators.json): the rest, then the date, the assignee next to the star,
@@ -4522,20 +4520,20 @@ defmodule WxWeb.AppLive do
          container queries on the row's width in app.css. --%>
     <span class="wx-row-meta">
       <span :for={p <- @here} class="wx-here-pill" title={"#{@names[p.user_id]} has it open"} aria-label={"#{@names[p.user_id]} has it open"}><span class="wx-n">{String.first(@names[p.user_id] || "?")}</span> <b>···</b></span>
-      <span :if={@total > 0} class="wx-sub-chip" title="Subtasks" aria-label={"#{@done} of #{@total} subtasks done"}><span class="wx-sub-icon" aria-hidden="true">☑</span><span class="wx-n">{@done}/{@total}</span></span>
-      <span :if={@links > 0} class="wx-count" title="Links" aria-label={"#{@links} link#{if @links != 1, do: "s"}"}><.icon name="hero-link" class="wx-line-icon" /><span class="wx-n">{@links}</span></span>
+      <span :if={@total > 0} class="wx-sub-chip" title={gettext("Subtasks")} aria-label={"#{@done} of #{@total} subtasks done"}><span class="wx-sub-icon" aria-hidden="true">☑</span><span class="wx-n">{@done}/{@total}</span></span>
+      <span :if={@links > 0} class="wx-count" title={gettext("Links")} aria-label={"#{@links} link#{if @links != 1, do: "s"}"}><.icon name="hero-link" class="wx-line-icon" /><span class="wx-n">{@links}</span></span>
       <%!-- New comments (someone else's, since you last opened it): a filled bubble and a bold count, as in the apps. --%>
-      <span :if={@comments > 0} class={["wx-count", @unread > 0 && "wx-unread"]} title="Comments"
+      <span :if={@comments > 0} class={["wx-count", @unread > 0 && "wx-unread"]} title={gettext("Comments")}
             aria-label={"#{@comments} comment#{if @comments != 1, do: "s"}#{if @unread > 0, do: ", #{@unread} new"}"}><.icon name={if @unread > 0, do: "hero-chat-bubble-left-solid", else: "hero-chat-bubble-left"} class="wx-line-icon" /><span class="wx-n">{@comments}</span></span>
       <%!-- The due label, then a bell (my reminder) and a repeat icon in its colour (WxCore TaskRowContent.dateMarks).
            The bell shows without a due date too; nothing repeats without one. --%>
       <span :if={not @task.completed and (@task.due_date || @reminder)} class={["wx-date", @task.due_date && overdue?(@task, @today) && "wx-overdue"]}
-            aria-label={Enum.join([@task.due_date && due_label(@task.due_date, @today), @reminder && "reminder", @task.due_date && @task.recurrence_type && "repeats"] |> Enum.filter(& &1), ", ")}><span :if={@task.due_date}>{due_label(@task.due_date, @today)}</span><.icon
+            aria-label={Enum.join([@task.due_date && due_label(@task.due_date, @today), @reminder && gettext("reminder"), @task.due_date && @task.recurrence_type && gettext("repeats")] |> Enum.filter(& &1), ", ")}><span :if={@task.due_date}>{due_label(@task.due_date, @today)}</span><.icon
             :if={@reminder} name="hero-bell" class="wx-date-mark" /><.icon :if={@task.due_date && @task.recurrence_type} name="hero-arrow-path-rounded-square" class="wx-date-mark" /></span>
       <span :if={@assignee} class="wx-row-assignee"><.avatar user={@assignee} users={@users} size={20} status={@agent} live_until={@agent_live_until} task={@task.id} id={"agent-#{@key || @task.id}"} /></span>
     </span>
     <button class={["wx-star", @task.starred && "wx-on"]} phx-click="toggle_star" phx-value-id={@task.id}
-            aria-pressed={to_string(@task.starred)} aria-label={"Star #{@task.title}"}>
+            aria-pressed={to_string(@task.starred)} aria-label={gettext("Star %{title}", title: @task.title)}>
       <svg :if={@task.starred} class="wx-ribbon" viewBox="0 0 24 39" aria-hidden="true">
         <path class="wx-ribbon-cloth" d="M0 1C0 0 .5 0 1 0L23 0C23.5 0 24 0 24 1L24 37C24 38.3333 23.3833 38.7433 22.15 38.23L12 34 1.85 38.23C.616667 38.7433 0 38.3333 0 37Z" />
         <path class="wx-ribbon-star" d="M12 14.2L13.85 18.02 18 18.61 14.97 21.51 15.69 25.66 12 23.69 8.31 25.66 9.03 21.51 6 18.61 10.15 18.02Z" />

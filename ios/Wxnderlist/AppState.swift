@@ -350,6 +350,7 @@ final class Session {
                     self.status = status
                     if case .idle = status {
                         self.adoptTimeZone()
+                        AppLanguage.apply((try? self.store.setting("language")) ?? "system")
                         DispatchQueue.main.asyncAfter(deadline: .now() + SyncIndicator.minimumShown) { [weak self] in self?.syncTick += 1 }
                     }
                 }

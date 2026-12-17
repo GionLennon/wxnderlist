@@ -50,6 +50,7 @@ defmodule Wx.MCP.Settings do
                 {"badge",
                  "The app icon's badge on Mac and iPhone: overdue_today (how many are due today or overdue), inbox (open to-dos in their Inbox) or off."},
                 {"start_week", "The first day of the week in calendars: monday, sunday or saturday."},
+                {"language", "The language of the texts in the apps and the web: system (follows each device), en or de."},
                 {"email_notifications",
                  "Email them when they're away (no app open and no device that takes push notifications): true or false. The switch for email only."},
                 {"notify_reminders", "Tell them about reminders (email): true or false."},

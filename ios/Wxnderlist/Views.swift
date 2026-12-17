@@ -2413,7 +2413,7 @@ struct SettingsView: View {
                         Text("Off").tag("off")
                     }
                 }
-                Section(heading: "General") {
+                Section {
                     toggle("smart_dates", String(localized: "Read dates from new to-dos"))
                     // The add field is at the top, so new to-dos go there unless you say otherwise.
                     Picker("New to-dos go", selection: binding("new_todo_position")) {
@@ -2423,11 +2423,20 @@ struct SettingsView: View {
                     NavigationLink { ThemePickerView() } label: {
                         LabeledContent("Theme", value: session.appearance.theme.name)
                     }
+                    // The account's choice, on all devices: system follows each device's language. iOS reads it when the app opens.
+                    Picker("Language", selection: Binding(get: { (try? session.store.setting("language")) ?? "system" }, set: { value in
+                        AppLanguage.apply(value)
+                        session.perform { try await $0.setSetting("language", value) }
+                    })) {
+                        Text("System").tag("system")
+                        Text(verbatim: "English").tag("en")
+                        Text(verbatim: "Deutsch").tag("de")
+                    }
                     // This device: Safari's "Add to Wxnderlist" button keeps a snapshot of the page.
                     Toggle("Keep a snapshot of pages captured from Safari", isOn: Binding(get: { SharedInbox.snapshotsOn }, set: { SharedInbox.snapshotsOn = $0; session.version += 1 }))
                     // This device: reminders at a place. The places themselves are the account's.
                     Toggle("Remind me at places on this device", isOn: Binding(get: { PlaceWatch.on }, set: { PlaceWatch.on = $0; Notifications.shared.reconcile(); session.version += 1 }))
-                }
+                } header: { Heading("General") } footer: { Text("The language changes when the app opens again.") }
                 Section {
                     LabeledContent("Push notifications", value: Notifications.words(push.status))
                     if let action = push.action {

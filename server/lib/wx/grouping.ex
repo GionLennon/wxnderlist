@@ -21,13 +21,28 @@ defmodule Wx.Grouping do
   page's for as long as it's open, per list and smart list (session state, like the filter pills).
   """
 
-  @labels %{"none" => "None", "list" => "List", "tag" => "Tag", "date" => "Date", "added" => "Date added", "person" => "Person", "agent" => "Agent", "status" => "Agent status", "aisle" => "Aisle"}
+  use Gettext, backend: WxWeb.Gettext
 
-  def label(by), do: Map.fetch!(@labels, by)
+  def label("none"), do: gettext("None")
+  def label("list"), do: gettext("List")
+  def label("tag"), do: gettext("Tag")
+  def label("date"), do: gettext("Date")
+  def label("added"), do: gettext("Date added")
+  def label("person"), do: gettext("Person")
+  def label("agent"), do: gettext("Agent")
+  def label("status"), do: gettext("Agent status")
+  def label("aisle"), do: gettext("Aisle")
 
   @doc "The pill: \"Group by\" when nothing's grouped, else what it groups by (\"By date\")."
-  def pill("none"), do: "Group by"
-  def pill(by), do: "By " <> String.downcase(label(by))
+  def pill("none"), do: gettext("Group by")
+  def pill("list"), do: gettext("By list")
+  def pill("tag"), do: gettext("By tag")
+  def pill("date"), do: gettext("By date")
+  def pill("added"), do: gettext("By date added")
+  def pill("person"), do: gettext("By person")
+  def pill("agent"), do: gettext("By agent")
+  def pill("status"), do: gettext("By agent status")
+  def pill("aisle"), do: gettext("By aisle")
 
   @doc "What a view offers: a list (nil) or a smart list's kind."
   def choices(nil), do: ~w(none tag date added person agent status)
@@ -77,7 +92,7 @@ defmodule Wx.Grouping do
   # By tag, a section for each tag it has (once each); everything else, one.
   defp keys(item, "tag", _, _) do
     case item.title |> Wx.Web.hashtags() |> Enum.uniq() do
-      [] -> [{"tag", "No tag", ["1"]}]
+      [] -> [{"tag", gettext("No tag"), ["1"]}]
       tags -> for tag <- tags, do: {"tag:" <> tag, "#" <> tag, ["0", tag]}
     end
   end
@@ -95,11 +110,11 @@ defmodule Wx.Grouping do
 
   defp key(item, "date", today, tomorrow) do
     case item.due && to_string(item.due) do
-      nil -> {"date:none", "No date", ["4"]}
-      due when due < today -> {"date:overdue", "Overdue", ["0"]}
-      ^today -> {"date:today", "Today", ["1"]}
-      ^tomorrow -> {"date:tomorrow", "Tomorrow", ["2"]}
-      _ -> {"date:later", "Later", ["3"]}
+      nil -> {"date:none", gettext("No date"), ["4"]}
+      due when due < today -> {"date:overdue", gettext("Overdue"), ["0"]}
+      ^today -> {"date:today", gettext("Today"), ["1"]}
+      ^tomorrow -> {"date:tomorrow", gettext("Tomorrow"), ["2"]}
+      _ -> {"date:later", gettext("Later"), ["3"]}
     end
   end
 
@@ -109,25 +124,25 @@ defmodule Wx.Grouping do
   # days (8 to 30), a month of this year, an earlier year.
   defp key(item, "added", today, _) do
     case Map.get(item, :added) && to_string(item.added) do
-      nil -> {"added:none", "No date", ["6"]}
+      nil -> {"added:none", gettext("No date"), ["6"]}
       day -> added(Date.from_iso8601!(day), Date.from_iso8601!(today))
     end
   end
 
-  defp key(%{assignee: nil}, "person", _, _), do: {"person", "Unassigned", ["1"]}
+  defp key(%{assignee: nil}, "person", _, _), do: {"person", gettext("Unassigned"), ["1"]}
   defp key(item, "person", _, _), do: {"person:" <> item.assignee, item.assignee_name || "", ["0", String.downcase(item.assignee_name || ""), item.assignee]}
 
   defp key(%{agent: true, assignee: who} = item, "agent", _, _) when is_binary(who),
     do: {"agent:" <> who, item.assignee_name || "", ["0", String.downcase(item.assignee_name || ""), who]}
 
-  defp key(_item, "agent", _, _), do: {"agent", "No agent", ["1"]}
+  defp key(_item, "agent", _, _), do: {"agent", gettext("No agent"), ["1"]}
 
   defp key(item, "status", _, _) do
     case Map.get(item, :status) do
-      "working" -> {"status:working", "Working", ["0"]}
-      "queued" -> {"status:queued", "Queued", ["1"]}
-      "quiet" -> {"status:quiet", "Quiet", ["2"]}
-      _ -> {"status", "No agent", ["3"]}
+      "working" -> {"status:working", gettext("Working"), ["0"]}
+      "queued" -> {"status:queued", gettext("Queued"), ["1"]}
+      "quiet" -> {"status:quiet", gettext("Quiet"), ["2"]}
+      _ -> {"status", gettext("No agent"), ["3"]}
     end
   end
 
@@ -135,8 +150,8 @@ defmodule Wx.Grouping do
     ago = Date.diff(today, day)
 
     cond do
-      ago <= 0 -> {"added:today", "Today", ["0"]}
-      ago == 1 -> {"added:yesterday", "Yesterday", ["1"]}
+      ago <= 0 -> {"added:today", gettext("Today"), ["0"]}
+      ago == 1 -> {"added:yesterday", gettext("Yesterday"), ["1"]}
       ago <= 7 -> {"added:7", "Previous 7 days", ["2"]}
       ago <= 30 -> {"added:30", "Previous 30 days", ["3"]}
       day.year == today.year -> {"added:" <> String.slice(Date.to_iso8601(day), 0, 7), Enum.at(@months, day.month - 1), ["4", pad(12 - day.month, 2)]}
@@ -215,7 +230,7 @@ defmodule Wx.Grouping do
       {r, list} = Map.get(rank, t.list_id, {99_999_999, nil})
       who = t.assignee_id && users[t.assignee_id]
 
-      %{id: t.id, title: t.title, list: t.list_id, list_title: list && if(list.is_inbox, do: "Inbox", else: list.title), list_rank: r,
+      %{id: t.id, title: t.title, list: t.list_id, list_title: list && if(list.is_inbox, do: gettext("Inbox"), else: list.title), list_rank: r,
         due: t.due_date, aisle: Map.get(t, :aisle), added: added_day(t, offset), assignee: t.assignee_id, assignee_name: who && name(who, users), agent: who != nil and who.kind == "agent", status: sections[t.id]}
     end)
   end

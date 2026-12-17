@@ -316,7 +316,7 @@ extension Store {
         // No app badge unless you ask for one (or use the widget).
         "badge": "off", "activity_read_at": "", "email_notifications": "true",
         "notify_reminders": "true", "notify_comments": "true", "notify_activity": "true",
-        "start_week": "monday",
+        "start_week": "monday", "language": "system",
         // Unknown until an app writes the device's zone (`SyncEngine.adoptTimeZone`).
         "time_zone": "",
     ]

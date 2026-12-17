@@ -9,5 +9,8 @@ defmodule Wx.SignInText do
   @texts @fixture_path |> File.read!() |> Jason.decode!() |> Map.fetch!("texts")
 
   @doc "A text by its key in the fixture (`\"email_button\"`, `\"tagline\"`…)."
-  def text(key), do: Map.fetch!(@texts, key)
+  def text(key), do: Gettext.gettext(WxWeb.Gettext, Map.fetch!(@texts, key))
+
+  @doc "Every text, for the web's translations."
+  def all, do: Map.values(@texts)
 end

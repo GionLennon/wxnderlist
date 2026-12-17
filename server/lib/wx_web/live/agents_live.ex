@@ -18,7 +18,7 @@ defmodule WxWeb.AgentsLive do
     {:ok,
      socket
      |> assign(shown: %{}, confirm: nil, errors: %{}, kind: nil, origin: WxWeb.Endpoint.url(), epoch: 0)
-     |> assign(page_title: "Agents · Settings")
+     |> assign(page_title: gettext("Agents · Settings"))
      |> load()}
   end
 
@@ -89,7 +89,7 @@ defmodule WxWeb.AgentsLive do
         {:noreply, error(socket, :add, message)}
 
       _ ->
-        {:noreply, error(socket, :add, "Couldn't make it. Try again.")}
+        {:noreply, error(socket, :add, gettext("Couldn't make it. Try again."))}
     end
   end
 
@@ -98,7 +98,7 @@ defmodule WxWeb.AgentsLive do
   def handle_event("app_write", %{"app" => id, "write" => "no"}, socket) do
     case OAuth.remove_permission(socket.assigns.current_user, id, "wx:write") do
       :ok -> {:noreply, socket |> error({:app, id}, nil) |> load()}
-      _ -> {:noreply, socket |> error({:app, id}, "Couldn't change it. Try again.") |> load()}
+      _ -> {:noreply, socket |> error({:app, id}, gettext("Couldn't change it. Try again.")) |> load()}
     end
   end
 
@@ -126,7 +126,7 @@ defmodule WxWeb.AgentsLive do
       {:noreply, socket |> error({id, :name}, nil) |> load()}
     else
       {:error, _, %{message: m}} -> {:noreply, socket |> error({id, :name}, m) |> redraw()}
-      _ -> {:noreply, socket |> error({id, :name}, "Couldn't rename it. Try again.") |> redraw()}
+      _ -> {:noreply, socket |> error({id, :name}, gettext("Couldn't rename it. Try again.")) |> redraw()}
     end
   end
 
@@ -134,7 +134,7 @@ defmodule WxWeb.AgentsLive do
     socket =
       case Wx.Agents.update(socket.assigns.current_user, id, %{"pickup_from" => from}) do
         {:ok, _} -> error(socket, {id, :pickup}, nil)
-        _ -> socket |> error({id, :pickup}, "Couldn't change it. Try again.") |> redraw()
+        _ -> socket |> error({id, :pickup}, gettext("Couldn't change it. Try again.")) |> redraw()
       end
 
     {:noreply, load(socket)}
@@ -144,7 +144,7 @@ defmodule WxWeb.AgentsLive do
     socket =
       case Wx.Agents.update(socket.assigns.current_user, id, %{"agent_color" => color}) do
         {:ok, _} -> error(socket, {id, :color}, nil)
-        _ -> socket |> error({id, :color}, "Couldn't change it. Try again.") |> redraw()
+        _ -> socket |> error({id, :color}, gettext("Couldn't change it. Try again.")) |> redraw()
       end
 
     {:noreply, load(socket)}
@@ -161,7 +161,7 @@ defmodule WxWeb.AgentsLive do
         Wx.Api.Broadcast.user_changed(user.id)
         error(socket, {id, :folder}, nil)
       else
-        _ -> error(socket, {id, :folder}, "Couldn't change that. Try again.")
+        _ -> error(socket, {id, :folder}, gettext("Couldn't change that. Try again."))
       end
 
     {:noreply, socket |> redraw() |> load()}
@@ -174,14 +174,14 @@ defmodule WxWeb.AgentsLive do
   def handle_event("agent_token", %{"id" => id}, socket) do
     case Wx.Agents.token(socket.assigns.current_user, id, socket.assigns.origin) do
       {:ok, %{token: token}} -> {:noreply, socket |> shown(id, :token, token) |> error({id, :token}, nil)}
-      _ -> {:noreply, error(socket, {id, :token}, "Couldn't make a token. Try again.")}
+      _ -> {:noreply, error(socket, {id, :token}, gettext("Couldn't make a token. Try again."))}
     end
   end
 
   def handle_event("agent_sign_out", %{"id" => id, "sign-in" => sign_in}, socket) do
     case Wx.Agents.sign_out(socket.assigns.current_user, id, sign_in) do
       :ok -> {:noreply, socket |> error({id, :sign_in}, nil) |> load()}
-      _ -> {:noreply, socket |> error({id, :sign_in}, "Couldn't sign it out. Try again.") |> load()}
+      _ -> {:noreply, socket |> error({id, :sign_in}, gettext("Couldn't sign it out. Try again.")) |> load()}
     end
   end
 
@@ -196,7 +196,7 @@ defmodule WxWeb.AgentsLive do
     else
       case Wx.Agents.delete(socket.assigns.current_user, id) do
         :ok -> {:noreply, socket |> assign(confirm: nil, shown: Map.delete(socket.assigns.shown, id)) |> load() |> push_patch(to: "/app/settings/agents")}
-        _ -> {:noreply, socket |> assign(confirm: nil) |> error({id, :delete}, "Couldn't delete it. Try again.")}
+        _ -> {:noreply, socket |> assign(confirm: nil) |> error({id, :delete}, gettext("Couldn't delete it. Try again."))}
       end
     end
   end
@@ -222,15 +222,15 @@ defmodule WxWeb.AgentsLive do
   defp used(nil), do: "not used yet"
 
   defp used(at) do
-    if DateTime.to_date(at) == Date.utc_today(), do: "used " <> Calendar.strftime(at, "%H:%M"), else: "used " <> Calendar.strftime(at, "%b %-d")
+    if DateTime.to_date(at) == Date.utc_today(), do: "used " <> WxWeb.DateText.strftime(at, "%H:%M"), else: "used " <> Calendar.strftime(at, "%b %-d")
   end
 
   # Under an agent's name: where it works.
   defp where_line(agent, places) do
     case places[agent.id] do
-      %{folders: f, lists: l} when f != [] or l != [] -> "In " <> Enum.map_join(f ++ l, ", ", & &1.title)
-      %{hidden: n} when n > 0 -> "In #{n} lists"
-      _ -> "No lists yet"
+      %{folders: f, lists: l} when f != [] or l != [] -> gettext("In ") <> Enum.map_join(f ++ l, ", ", & &1.title)
+      %{hidden: n} when n > 0 -> gettext("In %{n} lists", n: n)
+      _ -> gettext("No lists yet")
     end
   end
 
@@ -241,22 +241,22 @@ defmodule WxWeb.AgentsLive do
   def render(assigns) do
     ~H"""
     <SettingsPage.page id={"agents-page-#{@epoch}"} flash={@flash} nav={@nav} view={:agents} section={:agents} up={@selected != :index && SettingsPage.path(:agents)}>
-      <:action><.link patch="/app/settings/agents/new" id="nav-add" class="wx-button wx-primary">Add Agent</.link></:action>
+      <:action><.link patch="/app/settings/agents/new" id="nav-add" class="wx-button wx-primary">{gettext("Add Agent")}</.link></:action>
       <%= case @selected do %>
         <% :index -> %>
           <section id="agents-list">
-            <h3>Acting as you</h3>
-            <p class="wx-quiet">Apps signed in as you, like Claude or ChatGPT.</p>
-            <p :if={@apps == []} id="no-apps">Nothing acts as you.</p>
+            <h3>{gettext("Acting as you")}</h3>
+            <p class="wx-quiet">{gettext("Apps signed in as you, like Claude or ChatGPT.")}</p>
+            <p :if={@apps == []} id="no-apps">{gettext("Nothing acts as you.")}</p>
             <.link :for={c <- @apps} patch={"/app/settings/agents/apps/#{c.id}"} id={"nav-app-" <> c.id} class="wx-agents-item">
               <span class="wx-agent-icon wx-app-icon">{String.first(c.name) |> String.upcase()}</span>
               <span><bdi>{c.name}</bdi><small>{used(c.last_used_at)}</small></span>
             </.link>
           </section>
           <section>
-            <h3>Agents</h3>
-            <p class="wx-quiet">Members with their own name. People can mention them and send them work.</p>
-            <p :if={@agents == []} id="no-agents">No agents yet.</p>
+            <h3>{gettext("Agents")}</h3>
+            <p class="wx-quiet">{gettext("Members with their own name. People can mention them and send them work.")}</p>
+            <p :if={@agents == []} id="no-agents">{gettext("No agents yet.")}</p>
             <.link :for={a <- @agents} patch={"/app/settings/agents/#{a.id}"} id={"nav-agent-" <> a.id} class="wx-agents-item">
               <WxWeb.AppLive.avatar user={a} size={28} />
               <span><bdi>{a.name}</bdi><small>{where_line(a, @places)}</small></span>
@@ -280,31 +280,31 @@ defmodule WxWeb.AgentsLive do
   defp add(assigns) do
     ~H"""
     <div id="add-agent">
-      <h2 class="wx-agents-title">Add an agent</h2>
+      <h2 class="wx-agents-title">{gettext("Add an agent")}</h2>
       <div class="wx-choice-cards">
         <button type="button" phx-click="add_kind" phx-value-kind="self" id="add-self" class={["wx-choice-card", @kind == "self" && "wx-on"]} aria-pressed={to_string(@kind == "self")}>
-          <strong>Acts as you</strong>
-          <small>It sees what you see. What it sends is from you, and says “via” its name.</small>
+          <strong>{gettext("Acts as you")}</strong>
+          <small>{gettext("It sees what you see. What it sends is from you, and says “via” its name.")}</small>
         </button>
         <button type="button" phx-click="add_kind" phx-value-kind="agent" id="add-agent-kind" class={["wx-choice-card", @kind == "agent" && "wx-on"]} aria-pressed={to_string(@kind == "agent")}>
-          <strong>An agent</strong>
-          <small>A member with its own name. People can mention it and send it work.</small>
+          <strong>{gettext("An agent")}</strong>
+          <small>{gettext("A member with its own name. People can mention it and send it work.")}</small>
         </button>
       </div>
       <div :if={@kind == "self"} id="add-self-steps">
-        <p>Add Wxnderlist to the app with this address, and choose “As me” when it asks.</p>
+        <p>{gettext("Add Wxnderlist to the app with this address, and choose “As me” when it asks.")}</p>
         <div class="wx-row">
           <input readonly value={OAuth.resource()} id="mcp-url" class="wx-grow" onclick="this.select()" />
-          <button type="button" phx-click={JS.dispatch("wx:copy", to: "#mcp-url")}>Copy Address</button>
+          <button type="button" phx-click={JS.dispatch("wx:copy", to: "#mcp-url")}>{gettext("Copy Address")}</button>
         </div>
-        <p><a href="https://claude.ai/plugins" target="_blank" rel="noopener" id="open-claude">Open Claude’s Connectors</a> <span class="wx-quiet">Add, then Add custom connector, and paste the address.</span></p>
-        <p><a href="https://chatgpt.com/plugins" target="_blank" rel="noopener" id="open-chatgpt">Open ChatGPT’s Plugins</a> <span class="wx-quiet">Add, then Add custom MCP server.</span></p>
+        <p><a href="https://claude.ai/plugins" target="_blank" rel="noopener" id="open-claude">{gettext("Open Claude’s Connectors")}</a> <span class="wx-quiet">{gettext("Add, then Add custom connector, and paste the address.")}</span></p>
+        <p><a href="https://chatgpt.com/plugins" target="_blank" rel="noopener" id="open-chatgpt">{gettext("Open ChatGPT’s Plugins")}</a> <span class="wx-quiet">{gettext("Add, then Add custom MCP server.")}</span></p>
       </div>
       <form :if={@kind == "agent"} phx-submit="make_agent" id="add-agent-form">
-        <input name="name" maxlength="96" required autofocus placeholder="Name (like Claude)" aria-label="Name" class="wx-agent-new-name" />
+        <input name="name" maxlength="96" required autofocus placeholder={gettext("Name (like Claude)")} aria-label={gettext("Name")} class="wx-agent-new-name" />
         <label :for={f <- @folders} class="wx-check"><input type="checkbox" name="folders[]" value={f.id} /> {f.title}</label>
         <p :if={@errors[:add]} class="wx-error" id="agent-add-error">{@errors[:add]}</p>
-        <button class="wx-primary">Make Agent</button>
+        <button class="wx-primary">{gettext("Make Agent")}</button>
       </form>
     </div>
     """
@@ -316,17 +316,17 @@ defmodule WxWeb.AgentsLive do
       <div class="wx-row">
         <span class="wx-agent-icon wx-app-icon wx-big">{String.first(@app.name) |> String.upcase()}</span>
         <span class="wx-grow"><strong><bdi>{@app.name}</bdi></strong><br /><span class="wx-quiet">{used(@app.last_used_at)}</span></span>
-        <button :if={@confirm != {:disconnect, @app.id}} phx-click="disconnect" phx-value-id={@app.id} class="wx-link-danger" id={"disconnect-" <> @app.id}>Disconnect</button>
+        <button :if={@confirm != {:disconnect, @app.id}} phx-click="disconnect" phx-value-id={@app.id} class="wx-link-danger" id={"disconnect-" <> @app.id}>{gettext("Disconnect")}</button>
       </div>
       <div :if={@confirm == {:disconnect, @app.id}} class="wx-row wx-confirm" id={"confirm-disconnect-" <> @app.id}>
-        <span class="wx-grow">Disconnect {@app.name}? It stops working until you connect it again.</span>
-        <button phx-click="cancel">Cancel</button>
-        <button phx-click="disconnect" phx-value-id={@app.id} phx-value-confirmed="true" class="wx-danger">Disconnect</button>
+        <span class="wx-grow">{gettext("Disconnect %{name}? It stops working until you connect it again.", name: @app.name)}</span>
+        <button phx-click="cancel">{gettext("Cancel")}</button>
+        <button phx-click="disconnect" phx-value-id={@app.id} phx-value-confirmed="true" class="wx-danger">{gettext("Disconnect")}</button>
       </div>
       <form phx-change="app_write" id={"app-write-" <> @app.id} class="wx-segmented">
         <input type="hidden" name="app" value={@app.id} />
-        <label><input type="radio" name="write" value="no" checked={"wx:write" not in @app.scopes} /> <span>Read only</span></label>
-        <label title={"wx:write" not in @app.scopes && "Connect it again from the app to let it write"}><input type="radio" name="write" value="yes" checked={"wx:write" in @app.scopes} disabled={"wx:write" not in @app.scopes} /> <span>Read and write</span></label>
+        <label><input type="radio" name="write" value="no" checked={"wx:write" not in @app.scopes} /> <span>{gettext("Read only")}</span></label>
+        <label title={"wx:write" not in @app.scopes && gettext("Connect it again from the app to let it write")}><input type="radio" name="write" value="yes" checked={"wx:write" in @app.scopes} disabled={"wx:write" not in @app.scopes} /> <span>{gettext("Read and write")}</span></label>
       </form>
       <p :if={@errors[{:app, @app.id}]} class="wx-error">{@errors[{:app, @app.id}]}</p>
     </div>
@@ -341,13 +341,13 @@ defmodule WxWeb.AgentsLive do
         <div class="wx-grow">
           <form phx-submit="rename_agent">
             <input type="hidden" name="agent" value={@agent.id} />
-            <input name="name" value={@agent.name} aria-label="Name" maxlength="96" class="wx-agent-name" onblur="this.form.requestSubmit()" />
+            <input name="name" value={@agent.name} aria-label={gettext("Name")} maxlength="96" class="wx-agent-name" onblur="this.form.requestSubmit()" />
           </form>
           <form phx-change="agent_pickup">
             <input type="hidden" name="agent" value={@agent.id} />
-            <select name="pickup_from" id={"pickup-" <> @agent.id} aria-label="Takes work from">
-              <option value="owner" selected={@agent.pickup_from != "anyone"}>Takes work from you</option>
-              <option value="anyone" selected={@agent.pickup_from == "anyone"}>Takes work from anyone in its lists</option>
+            <select name="pickup_from" id={"pickup-" <> @agent.id} aria-label={gettext("Takes work from")}>
+              <option value="owner" selected={@agent.pickup_from != "anyone"}>{gettext("Takes work from you")}</option>
+              <option value="anyone" selected={@agent.pickup_from == "anyone"}>{gettext("Takes work from anyone in its lists")}</option>
             </select>
           </form>
         </div>
@@ -356,8 +356,8 @@ defmodule WxWeb.AgentsLive do
       <p :if={@errors[{@agent.id, :pickup}]} class="wx-error">{@errors[{@agent.id, :pickup}]}</p>
 
       <%!-- Its colour: everyone sharing a list with it sees its hexagon in it (Wx.AgentColors). The chosen one has eyes. --%>
-      <h3>Colour</h3>
-      <form phx-change="agent_color" class="wx-agent-colors" id={"agent-colors-" <> @agent.id} role="radiogroup" aria-label="Colour">
+      <h3>{gettext("Colour")}</h3>
+      <form phx-change="agent_color" class="wx-agent-colors" id={"agent-colors-" <> @agent.id} role="radiogroup" aria-label={gettext("Colour")}>
         <input type="hidden" name="agent" value={@agent.id} />
         <label :for={c <- Wx.AgentColors.order()} class="wx-agent-swatch" title={Wx.AgentColors.name(c)} id={"agent-color-#{@agent.id}-#{c}"}>
           <input type="radio" name="agent_color" value={c} checked={Wx.AgentColors.of(@agent) == c} aria-label={Wx.AgentColors.name(c)} />
@@ -367,51 +367,51 @@ defmodule WxWeb.AgentsLive do
       </form>
       <p :if={@errors[{@agent.id, :color}]} class="wx-error">{@errors[{@agent.id, :color}]}</p>
 
-      <h3>Folders</h3>
-      <p :if={@folders == []} class="wx-quiet" id={"agent-nowhere-" <> @agent.id}>No lists yet. Share a list with it, or add it to a shared folder.</p>
+      <h3>{gettext("Folders")}</h3>
+      <p :if={@folders == []} class="wx-quiet" id={"agent-nowhere-" <> @agent.id}>{gettext("No lists yet. Share a list with it, or add it to a shared folder.")}</p>
       <label :for={f <- @folders} class="wx-check" id={"agent-folder-#{@agent.id}-#{f.id}"}>
         <input type="checkbox" checked={in_folder?(@agent, @places, f.id)} phx-click="agent_folder" phx-value-agent={@agent.id} phx-value-folder={f.id}
           phx-value-on={to_string(!in_folder?(@agent, @places, f.id))} /> <bdi>{f.title}</bdi>
       </label>
       <% lists = lists_only(@agent, @places) %>
-      <p :if={lists != []} class="wx-quiet" id={"agent-lists-" <> @agent.id}>Also on {Enum.map_join(lists, ", ", & &1.title)}.</p>
+      <p :if={lists != []} class="wx-quiet" id={"agent-lists-" <> @agent.id}>{gettext("Also on %{lists}.", lists: Enum.map_join(lists, ", ", & &1.title))}</p>
       <p :if={@errors[{@agent.id, :folder}]} class="wx-error">{@errors[{@agent.id, :folder}]}</p>
 
-      <h3>Connected</h3>
-      <p :if={@agent.sign_ins == [] and @connections == []} class="wx-quiet" id={"agent-no-sign-ins-" <> @agent.id}>Nothing yet.</p>
+      <h3>{gettext("Connected")}</h3>
+      <p :if={@agent.sign_ins == [] and @connections == []} class="wx-quiet" id={"agent-no-sign-ins-" <> @agent.id}>{gettext("Nothing yet.")}</p>
       <div :for={d <- @agent.sign_ins} class="wx-row wx-agent-connected" id={"agent-sign-in-" <> d.id}>
         <span class="wx-grow"><bdi>{d.name}</bdi> <span class="wx-quiet">{used(d.last_used_at)}</span></span>
-        <button phx-click="agent_sign_out" phx-value-id={@agent.id} phx-value-sign-in={d.id} class="wx-link-danger">Revoke</button>
+        <button phx-click="agent_sign_out" phx-value-id={@agent.id} phx-value-sign-in={d.id} class="wx-link-danger">{gettext("Revoke")}</button>
       </div>
       <div :for={c <- @connections} class="wx-row wx-agent-connected" id={"agent-connection-" <> c.id}>
         <span class="wx-grow"><bdi>{c.name}</bdi> <span class="wx-quiet">{used(c.last_used_at)}</span></span>
-        <button phx-click="agent_disconnect" phx-value-id={@agent.id} phx-value-connection={c.id} class="wx-link-danger">Disconnect</button>
+        <button phx-click="agent_disconnect" phx-value-id={@agent.id} phx-value-connection={c.id} class="wx-link-danger">{gettext("Disconnect")}</button>
       </div>
       <p :if={@errors[{@agent.id, :sign_in}]} class="wx-error">{@errors[{@agent.id, :sign_in}]}</p>
 
       <details open={@shown[:setup] == true or @shown[:token] != nil} id={"agent-setup-" <> @agent.id}>
-        <summary onclick="event.preventDefault()" phx-click="toggle" phx-value-id={@agent.id} phx-value-what="setup">Setup prompt</summary>
-        <p class="wx-quiet">Paste this into the agent (Claude Code, or any agent that can run commands). It sets itself up with wx, and asks you to allow it in your browser. A chat that can't run commands adds the MCP address instead.</p>
+        <summary onclick="event.preventDefault()" phx-click="toggle" phx-value-id={@agent.id} phx-value-what="setup">{gettext("Setup prompt")}</summary>
+        <p class="wx-quiet">{gettext("Paste this into the agent (Claude Code, or any agent that can run commands). It sets itself up with wx, and asks you to allow it in your browser. A chat that can't run commands adds the MCP address instead.")}</p>
         <div class="wx-row">
           <textarea readonly rows="8" id={"agent-watch-prompt-" <> @agent.id} class="wx-grow" onclick="this.select()">{@agent.prompts.watch}</textarea>
-          <button type="button" phx-click={JS.dispatch("wx:copy", to: "#agent-watch-prompt-" <> @agent.id)}>Copy</button>
+          <button type="button" phx-click={JS.dispatch("wx:copy", to: "#agent-watch-prompt-" <> @agent.id)}>{gettext("Copy")}</button>
         </div>
         <div :if={@shown[:token]} class="wx-created-url" id={"agent-token-" <> @agent.id}>
           <div class="wx-row">
             <input readonly value={@shown.token} id={"agent-token-value-" <> @agent.id} class="wx-grow" onclick="this.select()" />
-            <button type="button" phx-click={JS.dispatch("wx:copy", to: "#agent-token-value-" <> @agent.id)}>Copy</button>
+            <button type="button" phx-click={JS.dispatch("wx:copy", to: "#agent-token-value-" <> @agent.id)}>{gettext("Copy")}</button>
           </div>
-          <p class="wx-hint">Shown only now: it goes when you leave this page. Anyone with it can act as {@agent.name} in its lists.</p>
+          <p class="wx-hint">{gettext("Shown only now: it goes when you leave this page. Anyone with it can act as %{name} in its lists.", name: @agent.name)}</p>
         </div>
-        <button :if={!@shown[:token]} phx-click="agent_token" phx-value-id={@agent.id} id={"agent-new-token-" <> @agent.id} class="wx-link">It can't sign in? Make a token instead</button>
+        <button :if={!@shown[:token]} phx-click="agent_token" phx-value-id={@agent.id} id={"agent-new-token-" <> @agent.id} class="wx-link">{gettext("It can't sign in? Make a token instead")}</button>
         <p :if={@errors[{@agent.id, :token}]} class="wx-error">{@errors[{@agent.id, :token}]}</p>
       </details>
 
-      <button :if={@confirm != {:delete, @agent.id}} phx-click="delete_agent" phx-value-id={@agent.id} class="wx-link-danger" id={"agent-delete-" <> @agent.id}>Delete Agent…</button>
+      <button :if={@confirm != {:delete, @agent.id}} phx-click="delete_agent" phx-value-id={@agent.id} class="wx-link-danger" id={"agent-delete-" <> @agent.id}>{gettext("Delete Agent…")}</button>
       <div :if={@confirm == {:delete, @agent.id}} class="wx-row wx-confirm" id={"agent-confirm-delete-" <> @agent.id}>
-        <span class="wx-grow">Delete {@agent.name}? It leaves every list it's on, and whatever is signed in as it stops working. Its comments stay.</span>
-        <button phx-click="cancel">Cancel</button>
-        <button phx-click="delete_agent" phx-value-id={@agent.id} phx-value-confirmed="true" class="wx-danger">Delete Agent</button>
+        <span class="wx-grow">{gettext("Delete %{name}? It leaves every list it's on, and whatever is signed in as it stops working. Its comments stay.", name: @agent.name)}</span>
+        <button phx-click="cancel">{gettext("Cancel")}</button>
+        <button phx-click="delete_agent" phx-value-id={@agent.id} phx-value-confirmed="true" class="wx-danger">{gettext("Delete Agent")}</button>
       </div>
       <p :if={@errors[{@agent.id, :delete}]} class="wx-error">{@errors[{@agent.id, :delete}]}</p>
     </div>

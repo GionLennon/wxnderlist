@@ -9,6 +9,7 @@ defmodule WxWeb.Reporting do
   """
 
   use Phoenix.Component
+  use Gettext, backend: WxWeb.Gettext
   import Phoenix.LiveView, only: [push_patch: 2]
   alias Phoenix.LiveView.JS
   alias Wx.{Repo, User}
@@ -88,33 +89,33 @@ defmodule WxWeb.Reporting do
   def report_form(assigns) do
     ~H'''
     <div :if={@reporting.sent} id="report-sent" class="wx-share-form">
-      <p>Thanks for telling us. We'll look at it soon.</p>
-      <p :if={@reporting.blocked} class="wx-quiet">{@reporting.name} is blocked: their invitations won't reach you. Settings lists who you've blocked.</p>
-      <footer class="wx-share-foot"><span class="wx-grow"></span><button type="button" phx-click="close_report">Done</button></footer>
+      <p>{gettext("Thanks for telling us. We'll look at it soon.")}</p>
+      <p :if={@reporting.blocked} class="wx-quiet">{gettext("%{name} is blocked: their invitations won't reach you. Settings lists who you've blocked.", name: @reporting.name)}</p>
+      <footer class="wx-share-foot"><span class="wx-grow"></span><button type="button" phx-click="close_report">{gettext("Done")}</button></footer>
     </div>
     <form :if={!@reporting.sent} id="report-form" phx-submit="send_report" class="wx-share-form">
       <p>{intro(@reporting)}</p>
-      <p class="wx-quiet">We'll see who you are, who you're reporting, {what(@reporting)} and your note. They won't know you reported them.</p>
-      <textarea name="note" id="report-note" rows="3" maxlength={Wx.Limits.get(:report_note_length)} placeholder="What happened? (optional)" aria-label="Note" phx-mounted={JS.focus()}></textarea>
+      <p class="wx-quiet">{gettext("We'll see who you are, who you're reporting, %{what} and your note. They won't know you reported them.", what: what(@reporting))}</p>
+      <textarea name="note" id="report-note" rows="3" maxlength={Wx.Limits.get(:report_note_length)} placeholder={gettext("What happened? (optional)")} aria-label={gettext("Note")} phx-mounted={JS.focus()}></textarea>
       <label :if={!@reporting.blocked} class="wx-share-row">
         <input type="checkbox" name="block" value="true" id="report-block" checked={@reporting.what == "invitation"} />
-        <span class="wx-grow">Also block {@reporting.name}</span>
+        <span class="wx-grow">{gettext("Also block %{name}", name: @reporting.name)}</span>
       </label>
-      <p :if={@reporting.blocked} class="wx-quiet">You've blocked {@reporting.name}.</p>
+      <p :if={@reporting.blocked} class="wx-quiet">{gettext("You've blocked %{name}.", name: @reporting.name)}</p>
       <footer class="wx-share-foot">
         <button :if={!@reporting.blocked} type="button" class="wx-quiet" id="report-block-only" phx-click="block_person"
-                data-confirm={"Block #{@reporting.name}? Their invitations won't reach you, and any waiting are declined. They aren't told. You can unblock them in Settings."}>Block without reporting</button>
+                data-confirm={gettext("Block %{name}? Their invitations won't reach you, and any waiting are declined. They aren't told. You can unblock them in Settings.", name: @reporting.name)}>{gettext("Block without reporting")}</button>
         <span class="wx-grow"></span>
-        <button type="button" class="wx-quiet" phx-click="close_report">Cancel</button>
-        <button type="submit" id="report-send">Report</button>
+        <button type="button" class="wx-quiet" phx-click="close_report">{gettext("Cancel")}</button>
+        <button type="submit" id="report-send">{gettext("Report")}</button>
       </footer>
     </form>
     '''
   end
 
-  defp intro(%{what: "invitation", name: name}), do: "Report this invitation from #{name} to the people who run Wxnderlist?"
-  defp intro(%{what: "comment", name: name}), do: "Report this comment by #{name} to the people who run Wxnderlist?"
-  defp intro(%{what: "person", name: name}), do: "Report #{name} to the people who run Wxnderlist?"
+  defp intro(%{what: "invitation", name: name}), do: gettext("Report this invitation from %{name} to the people who run Wxnderlist?", name: name)
+  defp intro(%{what: "comment", name: name}), do: gettext("Report this comment by %{name} to the people who run Wxnderlist?", name: name)
+  defp intro(%{what: "person", name: name}), do: gettext("Report %{name} to the people who run Wxnderlist?", name: name)
 
   defp what(%{what: "invitation"}), do: "the list or folder's name"
   defp what(%{what: "comment"}), do: "the comment"

@@ -10,6 +10,8 @@ defmodule Wx.Security do
     be revoked from Settings.
   """
 
+  use Gettext, backend: WxWeb.Gettext
+
   import Ecto.Query
   alias Wx.{ApiToken, Repo, User}
 
@@ -116,7 +118,7 @@ defmodule Wx.Security do
     |> where([t], t.user_id == ^id and coalesce(t.last_used_at, t.created_at) > ^cutoff)
     |> order_by([t], desc: coalesce(t.last_used_at, t.created_at))
     |> Repo.all()
-    |> Enum.map(&%{id: &1.id, name: &1.name || "Unnamed device", created_at: &1.created_at, last_used_at: &1.last_used_at})
+    |> Enum.map(&%{id: &1.id, name: &1.name || gettext("Unnamed device"), created_at: &1.created_at, last_used_at: &1.last_used_at})
   end
 
   @doc "The id of the device signed in with this token, as `devices/1` has it, or nil."

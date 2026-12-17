@@ -63,6 +63,8 @@ defmodule Wx.MixProject do
       # Prometheus metrics (Wx.Metrics), served only when METRICS_PORT is set.
       {:telemetry_metrics_prometheus_core, "~> 1.2"},
       {:jason, "~> 1.2"},
+      # German texts on the web (WxWeb.Gettext).
+      {:gettext, "~> 1.0"},
       {:dns_cluster, "~> 0.2.0"},
       {:bandit, "~> 1.5"},
       {:ex_aws, "~> 2.5"},

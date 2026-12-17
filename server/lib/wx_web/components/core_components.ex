@@ -1,4 +1,5 @@
 defmodule WxWeb.CoreComponents do
+  use Gettext, backend: WxWeb.Gettext
   @moduledoc "Messages (flash) and icons (Heroicons), drawn the same on every page."
   use Phoenix.Component
 
@@ -51,7 +52,7 @@ defmodule WxWeb.CoreComponents do
           <p>{msg}</p>
         </div>
         <div class="flex-1" />
-        <button type="button" class="group self-start cursor-pointer" aria-label="close">
+        <button type="button" class="group self-start cursor-pointer" aria-label={gettext("close")}>
           <.icon name="hero-x-mark" class="size-5 opacity-40 group-hover:opacity-70" />
         </button>
       </div>

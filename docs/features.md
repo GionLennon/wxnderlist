@@ -39,6 +39,7 @@ What Wxnderlist does, and where: on the Mac, the iPhone and iPad, and the web. "
 | Feature | Where | Notes |
 |---|---|---|
 | The add field | Mac · iPhone · web | "Add a to-do, page, link, or file", at the top of every list. A setting adds to the top or bottom. Its + menu (or typing `/` first) has Page and files: Photo Library, Take Photo, Scan Document and Choose File on the iPhone; Choose File and Import from iPhone on the Mac; Photo, Take Photo (phones) and Choose File on the web. A mic types by voice: Apple's speech recognition on the iPhone, the system's dictation on the Mac. |
+| Language | iPhone · web | Settings ▸ General ▸ Language: System, English or Deutsch. System follows the device (the web: the browser's languages). It is an account setting, so it holds on all your devices, and `wx set language` and MCP change it too. The iPhone shows a change when the app opens again; the widget and the share sheet follow the device. The web is in English or German; the Mac app is in English. |
 | Smart dates | Mac · iPhone · web | "call mom tomorrow at 5pm" offers "Tomorrow at 5 PM" to tap (Tab on the Mac). Tapped, it sets the due date, reminder and repeat, and the words leave the title. On the web, Enter takes the offered date without a tap. A … menu beside the field has Today, Tomorrow, Star and Assign To. Siri, the CLI, MCP and mail-in read dates on their own. Can be turned off in Settings. |
 | Hashtags | Mac · iPhone · web | `#tags` in titles become links that search for the tag. |
 | Star | Mac · iPhone · web | The one priority flag. |

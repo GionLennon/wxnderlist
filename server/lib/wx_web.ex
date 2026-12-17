@@ -40,6 +40,7 @@ defmodule WxWeb do
     quote do
       use Phoenix.Controller, formats: [:html, :json]
 
+      use Gettext, backend: WxWeb.Gettext
       import Plug.Conn
 
       unquote(verified_routes())
@@ -79,6 +80,7 @@ defmodule WxWeb do
     quote do
       # HTML escaping functionality
       import Phoenix.HTML
+      use Gettext, backend: WxWeb.Gettext
       # Core UI components
       import WxWeb.CoreComponents
 

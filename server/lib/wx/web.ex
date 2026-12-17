@@ -7,6 +7,8 @@ defmodule Wx.Web do
   revision, so it never conflicts with itself (see architecture.md).
   """
 
+  use Gettext, backend: WxWeb.Gettext
+
   import Ecto.Query
   alias Wx.{Repo, User}
   alias Wx.Sync.Reads
@@ -157,7 +159,13 @@ defmodule Wx.Web do
 
   def smart_lists, do: @smart
 
-  def smart_title("assigned"), do: "Assigned to me"
+  def smart_title("assigned"), do: gettext("Assigned to me")
+  def smart_title("starred"), do: gettext("Starred")
+  def smart_title("today"), do: gettext("Today")
+  def smart_title("tomorrow"), do: gettext("Tomorrow")
+  def smart_title("agents"), do: gettext("Agents")
+  def smart_title("all"), do: gettext("All")
+  def smart_title("completed"), do: gettext("Completed")
   def smart_title(kind), do: String.capitalize(kind)
 
   @doc "To-dos in a list (in the user's sort) or a smart list. Completed ones last, newest first."

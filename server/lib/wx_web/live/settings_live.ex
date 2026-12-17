@@ -103,7 +103,13 @@ defmodule WxWeb.SettingsLive do
 
     # A failed write: redraw the controls (a new epoch) so a clicked value doesn't stick.
     socket = if match?({:error, _}, result), do: assign(socket, epoch: socket.assigns.epoch + 1), else: socket
-    {:noreply, socket |> assign(message: elem_message(result)) |> load()}
+    # A new language: the page opens again in it (a page's fixed words are drawn once, so they'd stay as they were).
+    if key == "language" and not match?({:error, _}, result) do
+      WxWeb.Locale.put(WxWeb.Locale.resolve_choice(value, socket.assigns[:browser_locale]))
+      {:noreply, push_navigate(socket, to: WxWeb.SettingsPage.path(:general))}
+    else
+      {:noreply, socket |> assign(message: elem_message(result)) |> load()}
+    end
   end
 
   def handle_event("rename", %{"name" => name}, socket) do
@@ -119,7 +125,7 @@ defmodule WxWeb.SettingsLive do
 
     result =
       case Enum.find(socket.assigns.blocks, &(&1.id == id)) do
-        nil -> {:error, "That's gone."}
+        nil -> {:error, gettext("That's gone.")}
         block -> Web.api(user, "DELETE", "blocks/#{id}", %{"revision" => block.revision})
       end
 
@@ -154,7 +160,7 @@ defmodule WxWeb.SettingsLive do
     result =
       cond do
         files == [] ->
-          {:error, 422, %{message: "Choose the exported file first."}}
+          {:error, 422, %{message: gettext("Choose the exported file first.")}}
 
         source == "wxnderlist" ->
           case Enum.find_value(files, & &1["restored"]) do
@@ -166,12 +172,12 @@ defmodule WxWeb.SettingsLive do
           end
 
         Enum.any?(files, & &1["too_large"]) ->
-          {:error, 413, %{message: "Imports can be up to #{div(@max_import, 1_000_000)} MB."}}
+          {:error, 413, %{message: gettext("Imports can be up to %{mb} MB.", mb: div(@max_import, 1_000_000))}}
 
         source == "wunderlist" ->
           case Jason.decode(hd(files)["content"]) do
             {:ok, backup} -> Wx.Api.Router.call("POST", "import/wunderlist", backup, user)
-            _ -> {:error, 422, %{message: "That isn't a JSON file."}}
+            _ -> {:error, 422, %{message: gettext("That isn't a JSON file.")}}
           end
 
         true ->
@@ -180,12 +186,12 @@ defmodule WxWeb.SettingsLive do
 
     message =
       case result do
-        {:ok, %{restored: r}} -> "Restored #{r[:lists] || 0} lists, #{r[:tasks] || 0} to-dos, #{r[:notes] || 0} notes, #{r[:comments] || 0} comments and #{r[:files] || 0} files.#{r[:note] && " " <> r[:note]}"
+        {:ok, %{restored: r}} -> gettext("Restored %{lists} lists, %{tasks} to-dos, %{notes} notes, %{comments} comments and %{files} files.", lists: r[:lists] || 0, tasks: r[:tasks] || 0, notes: r[:notes] || 0, comments: r[:comments] || 0, files: r[:files] || 0) <> (r[:note] && " " <> r[:note] || "")
         {:ok, %{lists: l, tasks: t} = r} ->
-          "Imported #{l} list#{if l == 1, do: "", else: "s"} and #{t} to-do#{if t == 1, do: "", else: "s"}." <>
-            if((r[:skipped] || 0) > 0, do: " #{r.skipped} couldn't be added (there may be too many).", else: "")
+          gettext("Imported %{lists} and %{tasks}.", lists: ngettext("%{count} list", "%{count} lists", l), tasks: ngettext("%{count} to-do", "%{count} to-dos", t)) <>
+            if((r[:skipped] || 0) > 0, do: " " <> gettext("%{count} couldn't be added (there may be too many).", count: r.skipped), else: "")
         {:error, _, %{message: m}} -> m
-        _ -> "That import didn't work."
+        _ -> gettext("That import didn't work.")
       end
 
     {:noreply, assign(socket, message: message)}
@@ -207,13 +213,13 @@ defmodule WxWeb.SettingsLive do
 
     case Wx.Api.Router.call("POST", "users/#{user.id}/emails", %{"email" => email}, user) do
       {:ok, %{email: address, link: link}} ->
-        {:noreply, assign(socket, email_note: "We sent a link to #{address}. Open it to add it to your account (it works for a day).", email_link: link)}
+        {:noreply, assign(socket, email_note: gettext("We sent a link to %{address}. Open it to add it to your account (it works for a day).", address: address), email_link: link)}
 
       {:error, _, %{message: message}} ->
         {:noreply, assign(socket, email_note: message, email_link: nil)}
 
       {:error, _, _} ->
-        {:noreply, assign(socket, email_note: "Couldn't add that email. Try again.", email_link: nil)}
+        {:noreply, assign(socket, email_note: gettext("Couldn't add that email. Try again."), email_link: nil)}
     end
   end
 
@@ -223,7 +229,7 @@ defmodule WxWeb.SettingsLive do
     case Wx.Api.Router.call("DELETE", "users/#{user.id}/emails", %{"email" => email}, user) do
       {:ok, _} -> {:noreply, socket |> assign(email_note: "#{email} is off your account.", email_link: nil) |> load()}
       {:error, _, %{message: message}} -> {:noreply, assign(socket, email_note: message, email_link: nil)}
-      {:error, _, _} -> {:noreply, assign(socket, email_note: "Couldn't remove that email. Try again.", email_link: nil)}
+      {:error, _, _} -> {:noreply, assign(socket, email_note: gettext("Couldn't remove that email. Try again."), email_link: nil)}
     end
   end
 
@@ -250,7 +256,7 @@ defmodule WxWeb.SettingsLive do
         {:noreply, assign(socket, confirm_delete: :sent, delete_problem: nil, delete_dev_code: dev && code)}
 
       {:error, :rate_limited} ->
-        {:noreply, assign(socket, delete_problem: "Too many codes. Try again in an hour.")}
+        {:noreply, assign(socket, delete_problem: gettext("Too many codes. Try again in an hour."))}
 
       {:error, {:invalid, message}} ->
         {:noreply, assign(socket, delete_problem: message)}
@@ -260,9 +266,9 @@ defmodule WxWeb.SettingsLive do
   def handle_event("delete_account", %{"code" => code}, socket) do
     case Wx.AccountDeletion.finish(socket.assigns.user, code) do
       :ok -> {:noreply, redirect(socket, to: "/sign_in")}
-      {:error, {:wrong_code, left}} -> {:noreply, assign(socket, delete_problem: "That code isn't right (#{left} tries left).")}
-      {:error, :expired} -> {:noreply, assign(socket, confirm_delete: nil, delete_problem: "That code has expired. Ask for a new one.")}
-      {:error, _} -> {:noreply, assign(socket, delete_problem: "Couldn't delete the account. Try again.")}
+      {:error, {:wrong_code, left}} -> {:noreply, assign(socket, delete_problem: gettext("That code isn't right (%{left} tries left).", left: left))}
+      {:error, :expired} -> {:noreply, assign(socket, confirm_delete: nil, delete_problem: gettext("That code has expired. Ask for a new one."))}
+      {:error, _} -> {:noreply, assign(socket, delete_problem: gettext("Couldn't delete the account. Try again."))}
     end
   end
 
@@ -276,7 +282,7 @@ defmodule WxWeb.SettingsLive do
   defp presign(entry, socket) do
     case Wx.Api.Router.request("POST", "users/#{socket.assigns.user.id}/avatar", %{"content_type" => entry.client_type, "byte_size" => entry.client_size}, socket.assigns.current_user) do
       {:ok, %{upload_url: url, key: key}} -> {:ok, %{uploader: "Storage", url: url, key: key}, socket}
-      {:error, _, body} -> {:error, %{reason: body[:message] || "That file couldn't be added."}, assign(socket, message: body[:message])}
+      {:error, _, body} -> {:error, %{reason: body[:message] || gettext("That file couldn't be added.")}, assign(socket, message: body[:message])}
     end
   end
 
@@ -285,7 +291,7 @@ defmodule WxWeb.SettingsLive do
       key = consume_uploaded_entry(socket, entry, fn %{key: key} -> {:ok, key} end)
       user = Wx.Repo.get!(Wx.User, socket.assigns.user.id)
       result = Web.api(user, "PUT", "users/#{user.id}", %{"revision" => user.revision, "avatar_key" => key})
-      {:noreply, socket |> assign(message: elem_message(result, "Picture updated.")) |> load()}
+      {:noreply, socket |> assign(message: elem_message(result, gettext("Picture updated."))) |> load()}
     else
       {:noreply, socket}
     end
@@ -295,7 +301,7 @@ defmodule WxWeb.SettingsLive do
   def render(assigns) do
     ~H"""
     <SettingsPage.page id={"settings-#{@epoch}"} flash={@flash} nav={@nav} view={:settings} section={@section} screen={@screen}>
-      <:action :if={@section == :devices and !@device}><button type="button" phx-click="add_device" class="wx-primary" id="add-device">Add a Device</button></:action>
+      <:action :if={@section == :devices and !@device}><button type="button" phx-click="add_device" class="wx-primary" id="add-device">{gettext("Add a Device")}</button></:action>
       <p :if={@message} class="wx-notice" role="status" id="settings-message">{@message}</p>
       {section(@section, assigns)}
     </SettingsPage.page>
@@ -307,50 +313,50 @@ defmodule WxWeb.SettingsLive do
   defp section(:account, assigns) do
     ~H"""
     <section id="profile">
-      <h3>Profile</h3>
+      <h3>{gettext("Profile")}</h3>
       <form phx-change="validate_picture" id="picture-form" class="wx-row">
         <WxWeb.AppLive.avatar user={@user} size={56} />
-        <label class="wx-button">Change Picture… <.live_file_input upload={@uploads.picture} class="wx-hidden-input" /></label>
+        <label class="wx-button">{gettext("Change Picture…")} <.live_file_input upload={@uploads.picture} class="wx-hidden-input" /></label>
       </form>
       <form phx-submit="rename" class="wx-row" id="name-form">
-        <label for="profile-name">Name</label>
+        <label for="profile-name">{gettext("Name")}</label>
         <input id="profile-name" name="name" value={@user.name} autocomplete="name" />
-        <button class="wx-primary">Save Name</button>
+        <button class="wx-primary">{gettext("Save Name")}</button>
       </form>
     </section>
 
     <section :if={@emails != []} id="emails">
-      <h3>Emails</h3>
-      <p class="wx-quiet">Sign in and get invitations with any of them. We write to the main one.</p>
+      <h3>{gettext("Emails")}</h3>
+      <p class="wx-quiet">{gettext("Sign in and get invitations with any of them. We write to the main one.")}</p>
       <div :for={e <- @emails} class="wx-setting">
-        <span class="wx-setting-words"><bdi>{e.email}</bdi><small :if={e.main}>Main</small></span>
-        <button :if={length(@emails) > 1} type="button" phx-click="remove_email" phx-value-email={e.email} aria-label={"Remove #{e.email}"}>Remove</button>
+        <span class="wx-setting-words"><bdi>{e.email}</bdi><small :if={e.main}>{gettext("Main")}</small></span>
+        <button :if={length(@emails) > 1} type="button" phx-click="remove_email" phx-value-email={e.email} aria-label={gettext("Remove %{email}", email: e.email)}>{gettext("Remove")}</button>
       </div>
       <form :if={length(@emails) < @email_max} phx-submit="add_email" class="wx-row">
-        <input name="email" type="email" placeholder="another@example.com" aria-label="Another email" autocomplete="email" required class="wx-grow" />
-        <button>Add Email</button>
+        <input name="email" type="email" placeholder={gettext("another@example.com")} aria-label={gettext("Another email")} autocomplete="email" required class="wx-grow" />
+        <button>{gettext("Add Email")}</button>
       </form>
       <p :if={@email_note} role="status" id="email-note">{@email_note}</p>
-      <p :if={@email_link}>This server doesn't send email: <a href={@email_link} class="wx-link">open the link here</a>.</p>
+      <p :if={@email_link}>{gettext("This server doesn't send email:")} <a href={@email_link} class="wx-link">{gettext("open the link here")}</a>.</p>
     </section>
 
     <section id="sign-out">
-      <SettingsPage.setting label="Sign out" hint="On this browser only.">
-        <.link href="/sign_out" method="delete" class="wx-button">Sign Out</.link>
+      <SettingsPage.setting label={gettext("Sign out")} hint={gettext("On this browser only.")}>
+        <.link href="/sign_out" method="delete" class="wx-button">{gettext("Sign Out")}</.link>
       </SettingsPage.setting>
     </section>
 
     <section id="delete">
-      <h3>Delete account</h3>
-      <p>Your lists, to-dos and files are deleted. A list you share goes to whoever has been on it longest. This can't be undone.</p>
-      <p class="wx-quiet">To keep a copy, <.link patch={SettingsPage.path(:import)} class="wx-link">download a backup</.link> first. We email you a code, so nobody else can do this.</p>
-      <div :if={@confirm_delete != :sent}><button type="button" phx-click="send_delete_code" class="wx-link-danger" id="send-delete-code">Delete Account…</button></div>
+      <h3>{gettext("Delete account")}</h3>
+      <p>{gettext("Your lists, to-dos and files are deleted. A list you share goes to whoever has been on it longest. This can't be undone.")}</p>
+      <p class="wx-quiet">{gettext("To keep a copy,")} <.link patch={SettingsPage.path(:import)} class="wx-link">{gettext("download a backup")}</.link> {gettext("first. We email you a code, so nobody else can do this.")}</p>
+      <div :if={@confirm_delete != :sent}><button type="button" phx-click="send_delete_code" class="wx-link-danger" id="send-delete-code">{gettext("Delete Account…")}</button></div>
       <form :if={@confirm_delete == :sent} phx-submit="delete_account" class="wx-row" id="delete-account">
-        <label for="delete-code">Code sent to {@user.email}</label>
+        <label for="delete-code">{gettext("Code sent to %{email}", email: @user.email)}</label>
         <input id="delete-code" name="code" inputmode="numeric" autocomplete="one-time-code" value={@delete_dev_code} required phx-mounted={JS.focus()} />
-        <button class="wx-danger">Delete Account</button>
+        <button class="wx-danger">{gettext("Delete Account")}</button>
       </form>
-      <p :if={@delete_dev_code} class="wx-quiet">This server doesn't email codes. Yours is {@delete_dev_code}.</p>
+      <p :if={@delete_dev_code} class="wx-quiet">{gettext("This server doesn't email codes. Yours is %{delete_dev_code}.", delete_dev_code: @delete_dev_code)}</p>
       <p :if={@delete_problem} class="wx-error" role="alert">{@delete_problem}</p>
     </section>
     """
@@ -360,34 +366,34 @@ defmodule WxWeb.SettingsLive do
     ~H"""
     <p :if={@device_problem} class="wx-error" role="alert" id="add-device-problem">{@device_problem}</p>
     <section :if={@device} id="device-link">
-      <h3>Add a device</h3>
-      <p>Scan this with your phone's camera.</p>
+      <h3>{gettext("Add a device")}</h3>
+      <p>{gettext("Scan this with your phone's camera.")}</p>
       <%!-- Made by Wx.QRCode from our own link: safe unescaped. --%>
-      <div class="wx-qr" role="img" aria-label="QR code of the sign-in link">{Phoenix.HTML.raw(@device.qr)}</div>
-      <label for="device-link-value">Or open this link on the other device</label>
+      <div class="wx-qr" role="img" aria-label={gettext("QR code of the sign-in link")}>{Phoenix.HTML.raw(@device.qr)}</div>
+      <label for="device-link-value">{gettext("Or open this link on the other device")}</label>
       <div class="wx-row">
         <input id="device-link-value" readonly value={@device.link} class="wx-grow" onclick="this.select()" />
-        <button type="button" phx-click={JS.dispatch("wx:copy", to: "#device-link-value")}>Copy Link</button>
+        <button type="button" phx-click={JS.dispatch("wx:copy", to: "#device-link-value")}>{gettext("Copy Link")}</button>
       </div>
-      <p>Or sign in there with {@user.email} and the code <strong id="device-code-value">{@device.code}</strong></p>
-      <p class="wx-quiet">It signs in as you, so don't send it to anyone. It works once, for 15 minutes.</p>
-      <div><button type="button" phx-click="add_device" id="add-device">Make a New Link</button></div>
+      <p>{gettext("Or sign in there with %{email} and the code", email: @user.email)} <strong id="device-code-value">{@device.code}</strong></p>
+      <p class="wx-quiet">{gettext("It signs in as you, so don't send it to anyone. It works once, for 15 minutes.")}</p>
+      <div><button type="button" phx-click="add_device" id="add-device">{gettext("Make a New Link")}</button></div>
     </section>
 
     <section id="devices">
-      <h3>Signed in</h3>
-      <p class="wx-quiet">Sign out any you don't know. One you don't use for 90 days is signed out.</p>
+      <h3>{gettext("Signed in")}</h3>
+      <p class="wx-quiet">{gettext("Sign out any you don't know. One you don't use for 90 days is signed out.")}</p>
       <div :for={d <- Enum.sort_by(@devices, &(&1.id != @device_id))} class="wx-setting" id={"device-" <> d.id}>
-        <span class="wx-setting-words"><bdi>{d.name}</bdi><small><strong :if={d.id == @device_id} class="wx-here" id="this-device">This browser</strong> {used(d)}</small></span>
-        <button phx-click="revoke_device" phx-value-id={d.id} aria-label={"Sign out #{d.name}"}
-          data-confirm={if d.id == @device_id, do: "Sign out of this browser?", else: "Sign out #{d.name}? It stops syncing right away."}>Sign Out</button>
+        <span class="wx-setting-words"><bdi>{d.name}</bdi><small><strong :if={d.id == @device_id} class="wx-here" id="this-device">{gettext("This browser")}</strong> {used(d)}</small></span>
+        <button phx-click="revoke_device" phx-value-id={d.id} aria-label={gettext("Sign out %{name}", name: d.name)}
+          data-confirm={if d.id == @device_id, do: gettext("Sign out of this browser?"), else: gettext("Sign out %{name}? It stops syncing right away.", name: d.name)}>{gettext("Sign Out")}</button>
       </div>
     </section>
 
     <section id="activity">
-      <h3>Recent activity</h3>
-      <div :for={e <- @events} class="wx-row"><span class="wx-quiet wx-when">{Calendar.strftime(e.created_at, "%b %-d %H:%M")}</span><span class="wx-grow">{Wx.Security.describe(e)}</span></div>
-      <p :if={@events == []} class="wx-quiet">Nothing yet.</p>
+      <h3>{gettext("Recent activity")}</h3>
+      <div :for={e <- @events} class="wx-row"><span class="wx-quiet wx-when">{WxWeb.DateText.strftime(e.created_at, "%b %-d %H:%M")}</span><span class="wx-grow">{Wx.Security.describe(e)}</span></div>
+      <p :if={@events == []} class="wx-quiet">{gettext("Nothing yet.")}</p>
     </section>
     """
   end
@@ -395,8 +401,8 @@ defmodule WxWeb.SettingsLive do
   defp section(:smart_lists, assigns) do
     ~H"""
     <section>
-      <p class="wx-quiet">Which ones show beside your lists.</p>
-      <.choice :for={kind <- smart()} key={"smart_list.#{kind}"} label={Web.smart_title(kind)} options={[{"Show", "show"}, {"When not empty", "auto"}, {"Hide", "hide"}]} settings={@settings} />
+      <p class="wx-quiet">{gettext("Which ones show beside your lists.")}</p>
+      <.choice :for={kind <- smart()} key={"smart_list.#{kind}"} label={Web.smart_title(kind)} options={[{gettext("Show"), "show"}, {gettext("When not empty"), "auto"}, {gettext("Hide"), "hide"}]} settings={@settings} />
     </section>
     """
   end
@@ -404,14 +410,14 @@ defmodule WxWeb.SettingsLive do
   defp section(:notifications, assigns) do
     ~H"""
     <section>
-      <.switch key="email_notifications" label="Email me when I'm away" hint="When none of your devices is open." settings={@settings} />
+      <.switch key="email_notifications" label={gettext("Email me when I'm away")} hint={gettext("When none of your devices is open.")} settings={@settings} />
     </section>
     <section>
-      <h3>Tell me about</h3>
-      <p class="wx-quiet">In emails, and in notifications on your iPhone, iPad and Mac.</p>
-      <.switch key="notify_reminders" label="Reminders" settings={@settings} />
-      <.switch key="notify_comments" label="Comments and mentions" settings={@settings} />
-      <.switch key="notify_activity" label="Activity in shared lists" settings={@settings} />
+      <h3>{gettext("Tell me about")}</h3>
+      <p class="wx-quiet">{gettext("In emails, and in notifications on your iPhone, iPad and Mac.")}</p>
+      <.switch key="notify_reminders" label={gettext("Reminders")} settings={@settings} />
+      <.switch key="notify_comments" label={gettext("Comments and mentions")} settings={@settings} />
+      <.switch key="notify_activity" label={gettext("Activity in shared lists")} settings={@settings} />
     </section>
     """
   end
@@ -419,10 +425,11 @@ defmodule WxWeb.SettingsLive do
   defp section(:general, assigns) do
     ~H"""
     <section>
-      <.choice key="new_todo_position" label="New to-dos go" options={[{"At the top", "top"}, {"At the bottom", "bottom"}]} settings={@settings} />
-      <.switch key="smart_dates" label="Read dates from new to-dos" hint="“Call Ben tomorrow” is due tomorrow." settings={@settings} />
-      <.choice key="start_week" label="Start the week on" options={[{"Monday", "monday"}, {"Sunday", "sunday"}, {"Saturday", "saturday"}]} settings={@settings} />
-      <.choice key="badge" label="App badge" hint="The number on the app's icon, on your iPhone, iPad and Mac." options={[{"Overdue and today", "overdue_today"}, {"Inbox", "inbox"}, {"Off", "off"}]} settings={@settings} />
+      <.choice key="new_todo_position" label={gettext("New to-dos go")} options={[{gettext("At the top"), "top"}, {gettext("At the bottom"), "bottom"}]} settings={@settings} />
+      <.switch key="smart_dates" label={gettext("Read dates from new to-dos")} hint={gettext("“Call Ben tomorrow” is due tomorrow.")} settings={@settings} />
+      <.choice key="language" label={gettext("Language")} hint={gettext("The language of the texts, on all your devices.")} options={[{gettext("System"), "system"}, {"English", "en"}, {"Deutsch", "de"}]} settings={@settings} />
+      <.choice key="start_week" label={gettext("Start the week on")} options={[{gettext("Monday"), "monday"}, {gettext("Sunday"), "sunday"}, {gettext("Saturday"), "saturday"}]} settings={@settings} />
+      <.choice key="badge" label={gettext("App badge")} hint={gettext("The number on the app's icon, on your iPhone, iPad and Mac.")} options={[{gettext("Overdue and today"), "overdue_today"}, {gettext("Inbox"), "inbox"}, {gettext("Off"), "off"}]} settings={@settings} />
     </section>
     """
   end
@@ -430,10 +437,10 @@ defmodule WxWeb.SettingsLive do
   defp section(:appearance, assigns) do
     ~H"""
     <section>
-      <.choice key="appearance" label="Appearance" options={[{"System", "system"}, {"Light", "light"}, {"Dark", "dark"}]} settings={@settings} />
-      <.choice key="theme" label="Theme" hint="Only you see it, on all your devices." options={Enum.map(Wx.Theme.names(), &{&1, &1})} settings={@settings} />
-      <.choice key="font" label="Font" options={[{"The theme's", "theme"}, {"Rounded", "rounded"}, {"Serif", "serif"}, {"Mono", "mono"}, {"Grotesk", "grotesk"}]} settings={@settings} />
-      <.switch key="sounds" label="Sounds" settings={@settings} />
+      <.choice key="appearance" label={gettext("Appearance")} options={[{gettext("System"), "system"}, {gettext("Light"), "light"}, {gettext("Dark"), "dark"}]} settings={@settings} />
+      <.choice key="theme" label={gettext("Theme")} hint={gettext("Only you see it, on all your devices.")} options={Enum.map(Wx.Theme.names(), &{&1, &1})} settings={@settings} />
+      <.choice key="font" label={gettext("Font")} options={[{gettext("The theme's"), "theme"}, {gettext("Rounded"), "rounded"}, {gettext("Serif"), "serif"}, {gettext("Mono"), "mono"}, {gettext("Grotesk"), "grotesk"}]} settings={@settings} />
+      <.switch key="sounds" label={gettext("Sounds")} settings={@settings} />
     </section>
     """
   end
@@ -441,20 +448,20 @@ defmodule WxWeb.SettingsLive do
   defp section(:calendar, assigns) do
     ~H"""
     <section id="calendar">
-      <p>See to-dos with due dates in Calendar, Google Calendar or Outlook.</p>
+      <p>{gettext("See to-dos with due dates in Calendar, Google Calendar or Outlook.")}</p>
       <div :if={@calendar_url} class="wx-created-url">
-        <label for="calendar-url">Your calendar link</label>
+        <label for="calendar-url">{gettext("Your calendar link")}</label>
         <div class="wx-row">
           <input id="calendar-url" readonly value={@calendar_url} class="wx-grow" onclick="this.select()" />
-          <button type="button" phx-click={JS.dispatch("wx:copy", to: "#calendar-url")}>Copy Link</button>
-          <a href={String.replace_prefix(@calendar_url, URI.parse(@calendar_url).scheme <> "://", "webcal://")} class="wx-button wx-primary">Subscribe</a>
+          <button type="button" phx-click={JS.dispatch("wx:copy", to: "#calendar-url")}>{gettext("Copy Link")}</button>
+          <a href={String.replace_prefix(@calendar_url, URI.parse(@calendar_url).scheme <> "://", "webcal://")} class="wx-button wx-primary">{gettext("Subscribe")}</a>
         </div>
-        <p>Shown only now. Anyone with the link can see those to-dos.</p>
+        <p>{gettext("Shown only now. Anyone with the link can see those to-dos.")}</p>
       </div>
-      <div :if={!@has_calendar}><button type="button" phx-click="calendar_url" class="wx-primary" id="calendar-make">Make a Calendar Link</button></div>
-      <SettingsPage.setting :if={@has_calendar} label="Your calendar link is on" hint="A new link turns the old one off." id="calendar-on">
-        <button type="button" phx-click="calendar_url" id="calendar-make">Make a New Link</button>
-        <button type="button" phx-click="calendar_off" class="wx-link-danger" id="calendar-off">Turn Off</button>
+      <div :if={!@has_calendar}><button type="button" phx-click="calendar_url" class="wx-primary" id="calendar-make">{gettext("Make a Calendar Link")}</button></div>
+      <SettingsPage.setting :if={@has_calendar} label={gettext("Your calendar link is on")} hint={gettext("A new link turns the old one off.")} id="calendar-on">
+        <button type="button" phx-click="calendar_url" id="calendar-make">{gettext("Make a New Link")}</button>
+        <button type="button" phx-click="calendar_off" class="wx-link-danger" id="calendar-off">{gettext("Turn Off")}</button>
       </SettingsPage.setting>
     </section>
     """
@@ -463,26 +470,26 @@ defmodule WxWeb.SettingsLive do
   defp section(:import, assigns) do
     ~H"""
     <section id="import">
-      <h3>Import</h3>
-      <p class="wx-quiet">Bring in lists from another app, or a backup. Importing twice makes two copies. For Apple Reminders, use the Mac app.</p>
+      <h3>{gettext("Import")}</h3>
+      <p class="wx-quiet">{gettext("Bring in lists from another app, or a backup. Importing twice makes two copies. For Apple Reminders, use the Mac app.")}</p>
       <form phx-submit="import" phx-change="validate_import" id="import-form" class="wx-import">
-        <label for="import-source">From</label>
+        <label for="import-source">{gettext("From")}</label>
         <select name="source" id="import-source">
-          <option :for={{v, l} <- [{"wxnderlist", "Wxnderlist backup (.wxbackup)"}, {"todoist", "Todoist (CSV, one per project)"}, {"ticktick", "TickTick backup (CSV)"}, {"things", "Things (JSON)"}, {"wunderlist", "Wunderlist backup (JSON)"}]} value={v} selected={v == @import_source}>{l}</option>
+          <option :for={{v, l} <- [{"wxnderlist", gettext("Wxnderlist backup (.wxbackup)")}, {"todoist", gettext("Todoist (CSV, one per project)")}, {"ticktick", gettext("TickTick backup (CSV)")}, {"things", gettext("Things (JSON)")}, {"wunderlist", gettext("Wunderlist backup (JSON)")}]} value={v} selected={v == @import_source}>{l}</option>
         </select>
-        <label for={@uploads.wunderlist.ref}>File</label>
+        <label for={@uploads.wunderlist.ref}>{gettext("File")}</label>
         <.live_file_input upload={@uploads.wunderlist} />
-        <button class="wx-primary">Import</button>
+        <button class="wx-primary">{gettext("Import")}</button>
       </form>
     </section>
 
     <section id="backup">
-      <h3>Backup</h3>
-      <SettingsPage.setting label="Everything, files included" hint="Import it on any Wxnderlist server. Lists others shared with you become yours there.">
-        <a href="/export.wxbackup" class="wx-button">Download a Backup</a>
+      <h3>{gettext("Backup")}</h3>
+      <SettingsPage.setting label={gettext("Everything, files included")} hint={gettext("Import it on any Wxnderlist server. Lists others shared with you become yours there.")}>
+        <a href="/export.wxbackup" class="wx-button">{gettext("Download a Backup")}</a>
       </SettingsPage.setting>
-      <SettingsPage.setting label="A JSON file" hint="For another program to read. It can't be imported here.">
-        <a href="/export.json" class="wx-button">Export</a>
+      <SettingsPage.setting label={gettext("A JSON file")} hint={gettext("For another program to read. It can't be imported here.")}>
+        <a href="/export.json" class="wx-button">{gettext("Export")}</a>
       </SettingsPage.setting>
     </section>
     """
@@ -491,11 +498,11 @@ defmodule WxWeb.SettingsLive do
   defp section(:blocked, assigns) do
     ~H"""
     <section id="blocked">
-      <p class="wx-quiet">People you block can't invite you to lists or shared folders. They aren't told.</p>
-      <p :if={@blocks == []} id="blocked-none">You haven't blocked anyone.</p>
+      <p class="wx-quiet">{gettext("People you block can't invite you to lists or shared folders. They aren't told.")}</p>
+      <p :if={@blocks == []} id="blocked-none">{gettext("You haven't blocked anyone.")}</p>
       <div :for={b <- @blocks} class="wx-setting" id={"block-#{b.id}"}>
-        <span class="wx-setting-words"><bdi>{b.blocked_name || "Someone you blocked"}</bdi><small :if={b.blocked_email}>{b.blocked_email}</small></span>
-        <button type="button" phx-click="unblock" phx-value-id={b.id} id={"unblock-#{b.id}"} aria-label={"Unblock #{b.blocked_name}"}>Unblock</button>
+        <span class="wx-setting-words"><bdi>{b.blocked_name || gettext("Someone you blocked")}</bdi><small :if={b.blocked_email}>{b.blocked_email}</small></span>
+        <button type="button" phx-click="unblock" phx-value-id={b.id} id={"unblock-#{b.id}"} aria-label={gettext("Unblock %{blocked_name}", blocked_name: b.blocked_name)}>{gettext("Unblock")}</button>
       </div>
     </section>
     """
@@ -504,21 +511,21 @@ defmodule WxWeb.SettingsLive do
   defp section(:tip_jar, assigns) do
     ~H"""
     <section id="tip-jar">
-      <p :if={@thanks} class="wx-thanks" role="status">Thank you! That means a lot.</p>
-      <p>Wxnderlist is free, with no ads. If it helps you, you can leave a tip. It unlocks nothing: everything stays free for everyone.</p>
+      <p :if={@thanks} class="wx-thanks" role="status">{gettext("Thank you! That means a lot.")}</p>
+      <p>{gettext("Wxnderlist is free, with no ads. If it helps you, you can leave a tip. It unlocks nothing: everything stays free for everyone.")}</p>
       <p class="wx-row wx-tips">
         <a :for={t <- @tip_jar.web} href={t.url} target="_blank" rel="noopener" class="wx-button">{t.symbol} {t.label} · ${t.usd}</a>
       </p>
-      <p class="wx-quiet">You pay on Stripe's page; we never see your card.</p>
+      <p class="wx-quiet">{gettext("You pay on Stripe's page; we never see your card.")}</p>
     </section>
     """
   end
 
   defp smart, do: @smart
 
-  defp used(%{last_used_at: nil, created_at: at}), do: "Signed in " <> day(at)
-  defp used(%{last_used_at: at}), do: "Last used " <> day(at)
-  defp day(at), do: if(DateTime.to_date(at) == Date.utc_today(), do: "today", else: Calendar.strftime(at, "%b %-d"))
+  defp used(%{last_used_at: nil, created_at: at}), do: gettext("Signed in ") <> day(at)
+  defp used(%{last_used_at: at}), do: gettext("Last used ") <> day(at)
+  defp day(at), do: if(DateTime.to_date(at) == Date.utc_today(), do: gettext("today"), else: WxWeb.DateText.strftime(at, "%b %-d"))
 
   attr :key, :string, required: true
   attr :label, :string, required: true

@@ -52,7 +52,7 @@ defmodule WxWeb.ConfirmPage do
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
         <meta :if={@refresh} http-equiv="refresh" content={@refresh} />
-        <title>Wxnderlist</title>
+        <title>{gettext("Wxnderlist")}</title>
         <link phx-track-static rel="stylesheet" href={~p"/assets/css/app.css"} />
       </head>
       <body>
@@ -77,10 +77,10 @@ defmodule WxWeb.ConfirmPage do
             <p :if={@info} class="wx-hint">{@info}</p>
             <p :if={@text}>{@text}</p>
             <p :if={@problem} role="alert" class="wx-error">{@problem}</p>
-            <a :if={@app} id="open-app" href={@app} class="wx-open-app">Open in the Wxnderlist App</a>
+            <a :if={@app} id="open-app" href={@app} class="wx-open-app">{gettext("Open in the Wxnderlist App")}</a>
             <button :if={@button} type="submit" class={@app && "wx-in-browser"}>{@button}</button>
-            <p :if={@app} id="get-app" class="wx-hint">Nothing happens? Get or update the app for <a href="https://wxnderlist.app/beta">iPhone and iPad</a> or <a href="https://wxnderlist.app/mac">Mac</a>, then come back to this page.</p>
-            <p :if={!@app}><a href="/app">Open Wxnderlist</a></p>
+            <p :if={@app} id="get-app" class="wx-hint">{gettext("Nothing happens? Get or update the app for")} <a href="https://wxnderlist.app/beta">{gettext("iPhone and iPad")}</a> {gettext("or")} <a href="https://wxnderlist.app/mac">{gettext("Mac")}</a>{gettext(", then come back to this page.")}</p>
+            <p :if={!@app}><a href="/app">{gettext("Open Wxnderlist")}</a></p>
           </form>
         </main>
       </body>
