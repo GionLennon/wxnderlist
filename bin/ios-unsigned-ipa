@@ -1,0 +1,41 @@
+#!/bin/bash
+# Builds the iPhone app with no signature and packs it as an .ipa: no profile, no team, no device,
+# and no server address in it (a build setting WX_SERVER_URL is left out). For something that signs it
+# itself (a signing service or app). Output: ios/.build/Wxnderlist-unsigned.ipa. Usage:
+#
+#   bin/ios-unsigned-ipa
+#
+# The device build for your own phone is a different thing (docs: the vault's "Wxnderlist selbst hosten").
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+out="$root/ios/.build/Wxnderlist-unsigned.ipa"
+derived="$root/ios/.build/unsigned"
+mkdir -p "$root/.build/logs"
+log="$root/.build/logs/ios-unsigned-build.log"
+
+(cd "$root/ios" && xcodegen generate > /dev/null)
+# Xcode drops the Mac app's own packages from the Swift package's lock file; put it back, even when the build fails.
+resolved_backup="$root/.build/ios-Package.resolved"
+cp "$root/core/Package.resolved" "$resolved_backup"
+status=0
+(cd "$root/ios" && xcodebuild -project WxnderlistiOS.xcodeproj -scheme Wxnderlist -configuration Release \
+  -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$derived" \
+  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > "$log" 2>&1) || status=$?
+cp "$resolved_backup" "$root/core/Package.resolved"
+(cd "$root/ios" && xcodegen generate > /dev/null)
+if [ $status -ne 0 ]; then grep -E "error:" "$log" | sort -u; echo "Build failed; see $log" >&2; exit 1; fi
+
+app="$derived/Build/Products/Release-iphoneos/Wxnderlist.app"
+[ -d "$app" ] || { echo "No app at $app" >&2; exit 1; }
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+mkdir "$tmp/Payload"
+cp -R "$app" "$tmp/Payload/"
+rm -f "$out"
+(cd "$tmp" && zip -qry "$out" Payload)
+
+# What it should be: no profile, no signature.
+profiles=$(find "$app" -name embedded.mobileprovision | wc -l | tr -d ' ')
+if codesign -dv "$app" > /dev/null 2>&1; then signed=yes; else signed=no; fi
+echo "$out ($(du -h "$out" | cut -f1)); profiles in it: $profiles; signed: $signed"
+[ "$profiles" = 0 ] && [ "$signed" = no ] || { echo "It carries a profile or a signature" >&2; exit 1; }
