@@ -1372,27 +1372,29 @@ def check_new_page_and_row_menu():
 
 
 def check_add_offers_dates():
-    # A date typed is offered to click, not taken: added as typed, "tomorrow" stays in the title.
-    # Clicked, its words leave the field and it's set; added, the to-do is due tomorrow. Only what
-    # applies is a chip (a date typed; the star and who it's for once chosen): the rest is in the
-    # … menu (Today, Tomorrow, Star, Assign To).
+    # A date typed is taken when the to-do is added, as Reminders does: its chip shows it set, and
+    # added, its words leave the title and the to-do is due. Clicked, the chip turns it off (the
+    # words stay, nothing is due); the … menu takes it back. Only what applies is a chip (a date
+    # typed; the star and who it's for once chosen): the rest is in the … menu (Today, Tomorrow,
+    # Star, Assign To).
     import datetime
     today = datetime.date.today().isoformat()
     tomorrow = (datetime.date.today() + datetime.timedelta(days=1)).isoformat()
-    r, _ = launch("date-offered", "addText:buy milk tomorrow; wait:300")
-    expect(r["add_chips"] == ["Tomorrow"] and r["add_field"] == "buy milk tomorrow", f"the date offered: {r['add_chips']} {r['add_field']!r}")
-    expect(r["add_menu"] == ["Tomorrow", "Today", "Star", "Assign To"], f"the … menu: {r['add_menu']}")
-    r, email = launch("date-not-clicked", "addText:buy milk tomorrow; submitAdd; wait:1500")
-    expect(mine(email, "string_agg(t.title || ':' || coalesce(t.due_date::text, 'none'), ',')") == "buy milk tomorrow:none",
-           "added without clicking the date: not as typed and undated")
-    expect(r["add_chips"] == [] and r["add_menu"] == [], f"the chips stayed once added: {r['add_chips']} {r['add_menu']}")
-    r, email = launch("date-clicked", "addText:buy milk tomorrow *; clickDate; wait:300")
-    expect(r["add_chips"] == ["✓Tomorrow"] and r["add_field"] == "buy milk *", f"the date clicked: {r['add_chips']} {r['add_field']!r}")
-    r, email = launch("date-added", "addText:buy milk tomorrow *; clickDate; submitAdd; wait:1500")
+    r, _ = launch("date-taken", "addText:buy milk tomorrow; wait:300")
+    expect(r["add_chips"] == ["✓Tomorrow"] and r["add_field"] == "buy milk tomorrow", f"the date in the words: {r['add_chips']} {r['add_field']!r}")
+    expect(r["add_menu"] == ["Remove Date (Tomorrow)", "Star", "Assign To"], f"the … menu: {r['add_menu']}")
+    r, email = launch("date-taken-added", "addText:buy milk tomorrow *; submitAdd; wait:1500")
     expect(mine(email, "string_agg(t.title || ':' || coalesce(t.due_date::text, 'none') || ':' || t.starred, ',')") == f"buy milk:{tomorrow}:true",
-           "added with the date clicked: not titled, dated and starred")
-    r, email = launch("date-removed", "addText:buy milk tomorrow; clickDate; clickDate; submitAdd; wait:1500")
-    expect(mine(email, "string_agg(t.title || ':' || coalesce(t.due_date::text, 'none'), ',')") == "buy milk:none", "a removed date was still set")
+           "added with the date in the words: not titled, dated and starred")
+    expect(r["add_chips"] == [] and r["add_menu"] == [], f"the chips stayed once added: {r['add_chips']} {r['add_menu']}")
+    r, email = launch("date-turned-off", "addText:buy milk tomorrow; clickDate; wait:300")
+    expect(r["add_chips"] == [] and r["add_field"] == "buy milk tomorrow", f"the date clicked off: {r['add_chips']} {r['add_field']!r}")
+    expect(r["add_menu"] == ["Tomorrow", "Today", "Star", "Assign To"], f"the … menu with the date off: {r['add_menu']}")
+    r, email = launch("date-turned-off-added", "addText:buy milk tomorrow; clickDate; submitAdd; wait:1500")
+    expect(mine(email, "string_agg(t.title || ':' || coalesce(t.due_date::text, 'none'), ',')") == "buy milk tomorrow:none", "a date clicked off was still taken")
+    r, email = launch("date-taken-back", "addText:buy milk tomorrow *; clickDate; addMenu:Tomorrow; submitAdd; wait:1500")
+    expect(mine(email, "string_agg(t.title || ':' || coalesce(t.due_date::text, 'none') || ':' || t.starred, ',')") == f"buy milk:{tomorrow}:true",
+           "taken back from the menu: not titled, dated and starred")
     r, email = launch("today-and-star", "addText:buy milk; wait:300")
     expect(r["add_chips"] == [] and r["add_menu"] == ["Today", "Tomorrow", "Star", "Assign To"],
            f"with no date typed: chips {r['add_chips']}, menu {r['add_menu']}")
@@ -1404,13 +1406,10 @@ def check_add_offers_dates():
            "added with Today and Star chosen: not dated today and starred")
     r, email = launch("assign-chosen", "addText:buy milk; assignNew:Me; wait:300")
     expect(r["add_chips"] == ["✓Me"], f"the chips don't show who was chosen: {r['add_chips']}")
-    # Offered (it won't happen unless clicked) and chosen (it will) look apart, in a light and a
-    # dark theme: offered dashed and unfilled, chosen filled with words that stand out from the
-    # fill.
+    # Set chips (they'll happen) are filled with words that stand out from the fill, in a light
+    # and a dark theme.
     for theme in [theme_actions("Classic/light"), theme_actions("Everforest/dark")]:
-        r, _ = launch("chip-offered" + ("-dark" if "dark" in theme else ""), theme + "addText:buy milk tomorrow; wait:300")
-        expect([(c["dashed"], c["filled"]) for c in r["add_chip_looks"]] == [(True, False)], f"an offered chip: {r['add_chip_looks']}")
-        r, _ = launch("chip-chosen" + ("-dark" if "dark" in theme else ""), theme + "addText:buy milk tomorrow *; clickDate; wait:300")
+        r, _ = launch("chip-chosen" + ("-dark" if "dark" in theme else ""), theme + "addText:buy milk tomorrow *; addMenu:Star; wait:300")
         looks = r["add_chip_looks"]
         expect(looks and all(c["filled"] and not c["dashed"] and c["contrast"] >= 4.5 for c in looks), f"chosen chips {theme or 'light'}: {looks}")
     r, email = launch("assign-saved", "addText:buy milk; assignNew:Me; submitAdd; wait:1500")

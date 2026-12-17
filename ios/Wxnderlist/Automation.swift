@@ -144,9 +144,10 @@ enum Automation {
                 // The code prompt's Delete Account button; no code means the one a dev server sent back.
                 await session.deleteAccount(code: arg.isEmpty ? (session.deletionCodeSent?.devCode ?? "") : arg)
             case "add", "add-dated":
-                // As typed in the add field: "add-dated" with the date it offers tapped.
-                let offered = verb == "add-dated" ? QuickAdd.suggestion(for: arg) : nil
-                let text = offered?.quick.title ?? arg, dates = QuickAdd.Dates.tapped(offered?.quick)
+                // "add": the words as they are; "add-dated": as Return in the add field adds them,
+                // taking the date in the words (AddChoices.submit).
+                let submit = verb == "add-dated" ? AddChoices().submit(arg, smartDates: true) : (arg, nil)
+                let text = submit.text, dates = QuickAdd.Dates.tapped(submit.dates)
                 if currentList == nil, let kind = currentSmart { session.addTask(text, to: nil, smart: kind, dates: dates) } else { session.addTask(text, to: currentList, dates: dates) }
             case "complete":
                 if let t = task(named: target, session) { try? await engine.completeTask(t.id, true) }

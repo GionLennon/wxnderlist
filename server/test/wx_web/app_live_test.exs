@@ -168,15 +168,11 @@ defmodule WxWeb.AppLiveTest do
     {:ok, view, html} = live(sign_in(conn, ann), "/app")
     assert html =~ "Inbox"
 
-    # A date typed is offered to tap (as Reminders does); tapped, its words leave the field.
+    # A date typed is taken when it's added (as Reminders does): its chip shows it set, and its words leave the title.
     view |> form("#add-form", %{"title" => "call mom tomorrow at 5pm #family *"}) |> render_change()
-    assert view |> element("#add-suggestion") |> render() =~ "Tomorrow at 5 PM"
-    view |> element("#add-suggestion") |> render_click()
-    assert_push_event(view, "add_text", %{text: "call mom #family *"})
+    assert view |> element("#add-suggestion.wx-add-on") |> render() =~ "Tomorrow at 5 PM"
+    view |> form("#add-form", %{"title" => "call mom tomorrow at 5pm #family *"}) |> render_submit()
     refute has_element?(view, "#add-suggestion")
-    assert view |> element("#add-accepted") |> render() =~ "Tomorrow at 5 PM"
-    view |> form("#add-form", %{"title" => "call mom #family *"}) |> render_submit()
-    refute has_element?(view, "#add-accepted")
     task = Repo.get_by!(Wx.Task, title: "call mom #family")
     assert task.starred
     assert task.due_date == Date.add(Date.utc_today(), 1)
@@ -191,20 +187,26 @@ defmodule WxWeb.AppLiveTest do
     refute starred =~ "call mom"  # completed to-dos leave smart lists
   end
 
-  test "a date not tapped stays in the title (no due date); a dropped one too", %{conn: conn} do
+  test "a date tapped off stays in the title (no due date); the menu takes it back", %{conn: conn} do
     ann = user!("ann")
     {:ok, view, _} = live(sign_in(conn, ann), "/app")
     view |> form("#add-form", %{"title" => "buy milk tomorrow"}) |> render_change()
-    assert has_element?(view, "#add-suggestion")
+    view |> element("#add-suggestion") |> render_click()
+    refute has_element?(view, "#add-suggestion")
+    # Typing on doesn't bring it back.
+    view |> form("#add-form", %{"title" => "buy milk tomorrow"}) |> render_change()
+    refute has_element?(view, "#add-suggestion")
     view |> form("#add-form", %{"title" => "buy milk tomorrow"}) |> render_submit()
     assert %{due_date: nil} = Repo.get_by!(Wx.Task, title: "buy milk tomorrow")
 
-    view |> form("#add-form", %{"title" => "walk dog friday"}) |> render_change()
+    view |> form("#add-form", %{"title" => "walk dog tomorrow"}) |> render_change()
     view |> element("#add-suggestion") |> render_click()
-    view |> element("#add-accepted button") |> render_click()
-    refute has_element?(view, "#add-accepted")
+    assert view |> element("#add-date-0") |> render() =~ "Tomorrow"
+    view |> element("#add-date-0") |> render_click()
+    assert_push_event(view, "add_text", %{text: "walk dog"})
+    assert view |> element("#add-accepted") |> render() =~ "Tomorrow"
     view |> form("#add-form", %{"title" => "walk dog"}) |> render_submit()
-    assert %{due_date: nil} = Repo.get_by!(Wx.Task, title: "walk dog")
+    assert Repo.get_by!(Wx.Task, title: "walk dog").due_date == Date.add(Date.utc_today(), 1)
 
     # Smart dates off: nothing is offered.
     {:ok, _} = Wx.Api.Router.call("POST", "settings", %{"id" => Wx.UUIDv7.generate(), "key" => "smart_dates", "value" => "false"}, ann)
@@ -237,11 +239,11 @@ defmodule WxWeb.AppLiveTest do
     assert {task.due_date, task.starred, task.assignee_id} == {Date.utc_today(), true, ann.id}
     refute has_element?(view, "#add-starred") or has_element?(view, "#add-more")
 
-    # A date typed: a chip, and no second Tomorrow in the menu.
+    # A date typed: a set chip, and the menu offers to take it off (no Today or Tomorrow).
     view |> form("#add-form", %{"title" => "call tomorrow"}) |> render_change()
-    assert has_element?(view, "#add-suggestion")
-    assert view |> element("#add-date-0") |> render() =~ "Today"
-    refute has_element?(view, "#add-date-1")
+    assert has_element?(view, "#add-suggestion.wx-add-on")
+    assert view |> element("#add-date-remove") |> render() =~ "Remove Date (Tomorrow)"
+    refute has_element?(view, "#add-date-0")
 
     # Dropped, Today and Tomorrow are offered again; Star chosen twice is off.
     view |> form("#add-form", %{"title" => "walk dog"}) |> render_change()

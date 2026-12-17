@@ -37,7 +37,7 @@ defmodule WxWeb.AppLive do
      # Report or block (WxWeb.Reporting): what's being reported, nil when the dialog is closed.
      |> assign(reporting: nil)
      # The add field's date to tap ({label, quick}) and the one tapped (it's what the add uses).
-     |> assign(add_suggestion: nil, add_accepted: nil, add_dates: [], add_typed: false, add_starred: false, add_assignee: nil)
+     |> assign(add_suggestion: nil, add_accepted: nil, add_declined: nil, add_dates: [], add_typed: false, add_starred: false, add_assignee: nil)
      |> assign(selected: MapSet.new(), last_clicked: nil, undo_ids: [], undo_completed: [], confirm_delete: nil, activity_open: false, activity_expanded: MapSet.new(), help_open: false, history: nil)
      # Settings: what its address shows (SettingsPage.at/2; nil when it's closed), its sections,
      # and how often this page has read everything again, which is when Settings does too.
@@ -453,7 +453,7 @@ defmodule WxWeb.AppLive do
   end
 
   # The add field's chips forgotten (added, or emptied).
-  defp clear_add(socket), do: assign(socket, add_suggestion: nil, add_accepted: nil, add_dates: [], add_typed: false, add_starred: false, add_assignee: nil)
+  defp clear_add(socket), do: assign(socket, add_suggestion: nil, add_accepted: nil, add_declined: nil, add_dates: [], add_typed: false, add_starred: false, add_assignee: nil)
 
   # Who Assign offers for a new to-do in this list: you, then the list's people, as `{id, name}`.
   defp add_people(user, users, {:list, list_id}) do
@@ -463,10 +463,31 @@ defmodule WxWeb.AppLive do
 
   defp add_people(_user, _users, _view), do: []
 
-  # How the add field reads dates: only the suggestion tapped (nil: none).
-  # ⌘K's quick add reads them from the words (there's no suggestion to tap).
-  defp tapped(%{assigns: %{cmd_reading: true}}), do: :read
-  defp tapped(socket), do: {:tapped, socket.assigns.add_accepted && elem(socket.assigns.add_accepted, 1)}
+  # How the add field reads dates (WxCore's AddChoices.submit): the date tapped, else the one in
+  # the words unless it was turned off (its words leave the title then). ⌘K's quick add reads
+  # them from the words. Returns the text to add and how to read it.
+  defp submitting(%{assigns: %{cmd_reading: true}}, text), do: {text, :read}
+  defp submitting(%{assigns: %{add_accepted: {_, quick}}}, text), do: {text, {:tapped, quick}}
+
+  defp submitting(socket, text) do
+    case found_date(socket, text) do
+      {_label, quick} -> {quick.title, {:tapped, quick}}
+      nil -> {text, {:tapped, nil}}
+    end
+  end
+
+  # The date in a to-do's words that adding takes (smart dates on, not turned off), or nil.
+  defp found_date(socket, text) do
+    now = DateTime.utc_now()
+    todo = Wx.MixedAdd.parse(text, now, socket.assigns.tz_offset, {:tapped, nil}).kind == "todo"
+
+    with true <- todo and Web.setting(socket.assigns.current_user, "smart_dates", "true") != "false",
+         {label, _} = found when label != socket.assigns.add_declined <- Wx.QuickAdd.suggestion(String.trim(text), now, socket.assigns.tz_offset) do
+      found
+    else
+      _ -> nil
+    end
+  end
 
   # ── Events ───────────────────────────────────────────────────────────────
 
@@ -485,7 +506,8 @@ defmodule WxWeb.AppLive do
         {:noreply, socket}
 
       text ->
-        m = Wx.MixedAdd.parse(text, DateTime.utc_now(), socket.assigns.tz_offset, tapped(socket))
+        {text, reading} = submitting(socket, text)
+        m = Wx.MixedAdd.parse(text, DateTime.utc_now(), socket.assigns.tz_offset, reading)
         q = m.quick || %Wx.QuickAdd{}
         chosen = {socket.assigns.add_starred, socket.assigns.add_assignee}
         socket = clear_add(socket)
@@ -532,36 +554,45 @@ defmodule WxWeb.AppLive do
     todo = Wx.MixedAdd.parse(text, now, socket.assigns.tz_offset, {:tapped, nil}).kind == "todo"
     socket = if typed, do: socket, else: clear_add(socket)
     accepted = socket.assigns.add_accepted
-
-    suggestion =
-      if is_nil(accepted) and todo and Web.setting(user, "smart_dates", "true") != "false",
-        do: Wx.QuickAdd.suggestion(String.trim(text), now, socket.assigns.tz_offset)
+    smart = todo and Web.setting(user, "smart_dates", "true") != "false"
+    # The date in the words: taken (a set chip) unless it was turned off; then the menu offers it.
+    in_words = if is_nil(accepted) and smart, do: Wx.QuickAdd.suggestion(String.trim(text), now, socket.assigns.tz_offset)
+    {suggestion, off} = if in_words && elem(in_words, 0) == socket.assigns.add_declined, do: {nil, in_words}, else: {in_words, nil}
 
     dates =
-      if typed and todo and is_nil(accepted),
-        do: Wx.QuickAdd.quick_dates(String.trim(text), now, socket.assigns.tz_offset) |> Enum.reject(fn {label, _} -> suggestion && label == elem(suggestion, 0) end),
+      if typed and todo and is_nil(accepted) and is_nil(suggestion),
+        do: List.wrap(off) ++ (Wx.QuickAdd.quick_dates(String.trim(text), now, socket.assigns.tz_offset) |> Enum.reject(fn {label, _} -> off && label == elem(off, 0) end)),
         else: []
 
     {:noreply, assign(socket, add_suggestion: suggestion, add_accepted: accepted, add_dates: dates, add_typed: typed and todo)}
   end
 
-  # Tapped: the date's words leave the field (the browser's ResetOnSubmit puts the rest back)
-  # and it shows as a pill until it's added or dropped.
-  def handle_event("accept_suggestion", _params, socket) do
+  # The date in the words, tapped: turned off (adding won't take it; its words stay). The …
+  # menu offers it again, with Today and Tomorrow.
+  def handle_event("decline_suggestion", _params, socket) do
     case socket.assigns.add_suggestion do
       nil ->
         {:noreply, socket}
 
-      {_label, quick} = suggestion ->
-        {:noreply, socket |> assign(add_suggestion: nil, add_dates: [], add_accepted: suggestion) |> push_event("add_text", %{text: quick.title})}
+      {label, quick} = suggestion ->
+        dates = [suggestion | Enum.reject(Wx.QuickAdd.quick_dates(quick.title, DateTime.utc_now(), socket.assigns.tz_offset), &(elem(&1, 0) == label))]
+        {:noreply, assign(socket, add_suggestion: nil, add_declined: label, add_dates: dates)}
     end
   end
 
-  # Today or Tomorrow tapped (no date typed): set, the words as they are.
+  # From the menu: Today or Tomorrow (the words as they are), or the date in the words taken
+  # back after turning it off (its words leave the field; the browser's ResetOnSubmit puts the
+  # rest back). Set as a pill until it's added or dropped.
   def handle_event("accept_date", %{"day" => day}, socket) do
     case Enum.at(socket.assigns.add_dates, String.to_integer(day)) do
-      nil -> {:noreply, socket}
-      date -> {:noreply, assign(socket, add_dates: [], add_accepted: date)}
+      nil ->
+        {:noreply, socket}
+
+      {label, quick} = date when label == socket.assigns.add_declined ->
+        {:noreply, socket |> assign(add_dates: [], add_accepted: date, add_declined: nil) |> push_event("add_text", %{text: quick.title})}
+
+      date ->
+        {:noreply, assign(socket, add_dates: [], add_accepted: date)}
     end
   end
 
@@ -2966,14 +2997,15 @@ defmodule WxWeb.AppLive do
             <.icon :if={!@mixed} name="hero-plus" class="wx-add-plus" />
             <input name="title" placeholder={if @mixed, do: "Add a to-do, page, link, or file", else: "Add a to-do…"} autocomplete="off" aria-label="Add a to-do" />
           </form>
-          <%!-- Chips to tap (as Reminders' quick bar): only what applies (a date typed is offered,
-               not taken; the date, star and who once chosen), then a … menu with every choice
+          <%!-- Chips to tap (as Reminders' quick bar): only what applies (a date typed, taken
+               unless it's tapped off; the date, star and who once chosen), then a … menu with every choice
                (Today, Tomorrow, Star, Assign). The field was too cramped with them all as chips.
                Chosen, each is set until the to-do is added. The menu closes with any redraw
                (choosing redraws), as its open isn't kept. --%>
           <div :if={@add_typed || @add_accepted} class="wx-add-dates">
-            <button :if={@add_suggestion} type="button" class="wx-add-suggestion" id="add-suggestion" phx-click="accept_suggestion" title="Set this date">
-              <.icon name="hero-plus" /> {elem(@add_suggestion, 0)}
+            <button :if={@add_suggestion} type="button" class="wx-add-suggestion wx-add-on" id="add-suggestion" phx-click="decline_suggestion"
+                    aria-pressed="true" title="Don't use this date">
+              <.icon name="hero-calendar" /> {elem(@add_suggestion, 0)}
             </button>
             <span :if={@add_accepted} class="wx-add-accepted" id="add-accepted">
               <.icon name="hero-calendar" /> {elem(@add_accepted, 0)}
@@ -2993,6 +3025,9 @@ defmodule WxWeb.AppLive do
                 </button>
                 <button :if={@add_accepted} type="button" role="menuitem" id="add-date-remove" phx-click="drop_suggestion">
                   <.icon name="hero-x-mark" /> Remove Date ({elem(@add_accepted, 0)})
+                </button>
+                <button :if={@add_suggestion} type="button" role="menuitem" id="add-date-remove" phx-click="decline_suggestion">
+                  <.icon name="hero-x-mark" /> Remove Date ({elem(@add_suggestion, 0)})
                 </button>
                 <button type="button" role="menuitem" id="add-star" phx-click="toggle_add_star" aria-pressed={to_string(@add_starred)}>
                   <.icon name={if @add_starred, do: "hero-star-solid", else: "hero-star"} /> {if @add_starred, do: "Unstar", else: "Star"}

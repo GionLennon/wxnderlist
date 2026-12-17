@@ -1815,7 +1815,9 @@ struct TasksView: View {
         let text = newTask.trimmingCharacters(in: .whitespaces)
         guard !text.isEmpty else { return }
         let choices = addChoices
-        let dates = QuickAdd.Dates.tapped(choices.date?.quick)
+        // The date tapped, or the one in the words unless it was turned off (AddChoices.submit).
+        let submit = choices.submit(text, smartDates: (try? session.store.setting("smart_dates")) != "false")
+        let dates = QuickAdd.Dates.tapped(submit.dates)
         addChoices = AddChoices()
         newTask = ""
         // A tag pill picked: the new item gets the tag, so it stays in view.
@@ -1823,8 +1825,8 @@ struct TasksView: View {
         let filter = ItemFilter.filters(smart: smartKind)
             ? ItemFilter.applied(session.itemFilters[selection.filterKey] ?? .all, for: shown.open + shown.done, store: session.store) : nil
         switch selection {
-        case .list(let id): session.addTask(text, to: id, dates: dates, starred: choices.starred, assigneeID: choices.assigneeID, filter: filter)
-        case .smart(let kind): session.addTask(text, to: nil, smart: kind, dates: dates, starred: choices.starred, filter: filter)
+        case .list(let id): session.addTask(submit.text, to: id, dates: dates, starred: choices.starred, assigneeID: choices.assigneeID, filter: filter)
+        case .smart(let kind): session.addTask(submit.text, to: nil, smart: kind, dates: dates, starred: choices.starred, filter: filter)
         }
         adding = keepTyping
     }
@@ -1902,7 +1904,7 @@ struct TasksView: View {
     @ViewBuilder func chipView(_ chip: AddChoices.Chip) -> some View {
         let swatch = session.swatch
         let look: (title: String, symbol: String, set: Bool, label: String) = switch chip {
-        case .date(let s, let set): (s.label, set ? "checkmark" : "plus", set, set ? "Remove the date \(s.label)" : "Set the date \(s.label)")
+        case .date(let s, let set): (s.label, set ? "checkmark" : "plus", set, set ? (addChoices.date == nil ? "Don't use the date \(s.label)" : "Remove the date \(s.label)") : "Set the date \(s.label)")
         case .star(let on): (on ? String(localized: "Starred") : String(localized: "Star"), on ? "star.fill" : "plus", on, on ? "Don't star it" : "Star it")
         case .assign(let who): (who.map(personName) ?? String(localized: "Assign"), who != nil ? "person.crop.circle.fill" : "plus", who != nil, who.map { "Assigned to \(personName($0))" } ?? "Assign it")
         }

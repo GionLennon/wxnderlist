@@ -1098,7 +1098,9 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
         let choices = addChoices
         addChoices = AddChoices()
         addField.stringValue = ""
-        model.addTask(text, dates: .tapped(choices.date?.quick), starred: choices.starred, assigneeID: choices.assigneeID)
+        // The date tapped, or the one in the words unless it was turned off (AddChoices.submit).
+        let (title, dates) = choices.submit(text, smartDates: (try? model.store.setting("smart_dates")) != "false")
+        model.addTask(title, dates: .tapped(dates), starred: choices.starred, assigneeID: choices.assigneeID)
         drawAddChips()
         Sounds.play(.add)
     }
@@ -1183,7 +1185,7 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
         switch chip {
         case .date(let s, let set):
             return (s.label, set ? "checkmark" : "plus", set,
-                    set ? String(localized: "Remove the date") : s.quick.title == addField.stringValue ? String(localized: "Set this date") : String(localized: "Set this date (Tab)"))
+                    set ? (addChoices.date == nil ? String(localized: "Don't use this date") : String(localized: "Remove the date")) : String(localized: "Set this date"))
         case .star(let on):
             return (on ? String(localized: "Starred") : String(localized: "Star"), on ? "star.fill" : "plus", on, on ? String(localized: "Don't star it") : String(localized: "Star it"))
         case .assign(let who):
@@ -2348,12 +2350,6 @@ extension TaskListViewController {
 extension TaskListViewController {
     /// Esc in the add field leaves it (the list takes the keys again); what's typed stays.
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
-        // Tab in the add field sets the date offered.
-        if control === addField, selector == #selector(NSResponder.insertTab(_:)),
-           case .date(let s, false)? = addChips.first, s.quick.title != addField.stringValue {
-            click(.date(s, set: false))
-            return true
-        }
         // Return in the list's name: it's named, and the title is left (AppKit would select it
         // again and keep editing, a field still open when you go to another list).
         if control === titleLabel, selector == #selector(NSResponder.insertNewline(_:)) {
