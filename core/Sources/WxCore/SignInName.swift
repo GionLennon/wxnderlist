@@ -80,19 +80,22 @@ public enum SignInName {
 
 extension EmailAuth {
     /// Step two of signing in with an email: the code for a session. No name: a new account
-    /// says so (`newAccount`), and the app asks for one after.
-    public static func verifyCode(baseURL: URL, email: String, code: String, device: String? = nil) async throws -> SignedIn {
+    /// says so (`newAccount`), and the app asks for one after. `deviceID`: the app's own
+    /// (`DeviceID`), so signing in again on this device replaces its last sign-in.
+    public static func verifyCode(baseURL: URL, email: String, code: String, device: String? = nil, deviceID: String? = nil) async throws -> SignedIn {
         var body = ["email": email, "code": code]
         if let device { body["device"] = device }
+        if let deviceID { body["device_id"] = deviceID }
         return try SignedIn(reply: try await post(baseURL, "api/sign_in/verify", body))
     }
 
     /// Sign in with Apple. `name`: the one Apple gave (only the first time); without it,
     /// a new account says so (`newAccount`) and the app asks. `secret`: the `AppleAsk`'s.
-    public static func appleSignIn(baseURL: URL, identityToken: String, secret: String, name: String? = nil, device: String? = nil) async throws -> SignedIn {
+    public static func appleSignIn(baseURL: URL, identityToken: String, secret: String, name: String? = nil, device: String? = nil, deviceID: String? = nil) async throws -> SignedIn {
         var body = ["identity_token": identityToken, "nonce_secret": secret]
         if let name, !name.isEmpty { body["name"] = name }
         if let device { body["device"] = device }
+        if let deviceID { body["device_id"] = deviceID }
         return try SignedIn(reply: try await post(baseURL, "api/sign_in/apple", body))
     }
 }

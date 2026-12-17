@@ -94,13 +94,10 @@ defmodule WxWeb.UserChannel do
   def handle_info(_message, socket), do: {:noreply, socket}
 
   # The sign-in (API token row) this socket was opened with.
-  defp push_token_id(socket) do
-    with id when is_binary(id) <- socket.assigns[:token_id],
-         {:ok, hash} <- Base.url_decode64(id, padding: false) do
-      Wx.Push.api_token_id(hash)
-    else
-      _ -> nil
-    end
+  defp push_token_id(socket), do: if(hash = token_hash(socket), do: Wx.Push.api_token_id(hash))
+
+  defp token_hash(socket) do
+    with id when is_binary(id) <- socket.assigns[:token_id], {:ok, hash} <- Base.url_decode64(id, padding: false), do: hash, else: (_ -> nil)
   end
 
   defp enqueue(socket, item), do: assign(socket, :queue, :queue.in(item, socket.assigns.queue))
@@ -113,18 +110,20 @@ defmodule WxWeb.UserChannel do
         socket
 
       {{:value, {ref, payload}}, rest} ->
-        start(ref, payload, socket.assigns.user, socket.assigns[:client_ip])
+        start(ref, payload, socket)
         socket |> assign(queue: rest, in_flight: socket.assigns.in_flight + 1) |> drain()
     end
   end
 
-  defp start(ref, payload, user, client_ip) do
+  defp start(ref, payload, socket) do
     channel = self()
+    {user, client_ip, token_hash} = {socket.assigns.user, socket.assigns[:client_ip], token_hash(socket)}
 
     {:ok, _pid} =
       Task.Supervisor.start_child(Wx.RequestSupervisor, fn ->
         try do
           Wx.Rates.put_client_ip(client_ip)
+          Wx.Security.put_this_device(token_hash)
           reply(ref, run(payload, user))
         rescue
           e ->

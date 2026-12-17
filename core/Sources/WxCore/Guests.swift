@@ -6,8 +6,8 @@ import FoundationNetworking
 /// Trying it without an account (docs/guests.md).
 extension EmailAuth {
     /// A new account with no email. The token is the only way into it.
-    public static func tryWithoutAccount(baseURL: URL, device: String?) async throws -> (session: DevAuth.Session, email: String) {
-        let reply = try await post(baseURL, "api/try", device.map { ["device": $0] } ?? [:])
+    public static func tryWithoutAccount(baseURL: URL, device: String?, deviceID: String? = nil) async throws -> (session: DevAuth.Session, email: String) {
+        let reply = try await post(baseURL, "api/try", ["device": device, "device_id": deviceID].compactMapValues { $0 })
         guard let token = reply["token"]?.stringValue, let userID = reply["user_id"]?.stringValue else { throw ApiError(status: 500, body: reply) }
         return (DevAuth.Session(token: token, userID: userID), reply["email"]?.stringValue ?? "")
     }

@@ -219,8 +219,10 @@ final class Session {
     var sharing: InviteTarget?
     /// The app's Settings sheet. Closing it ends what Settings ▸ Agents showed once.
     var showSettings = false {
-        didSet { if !showSettings { agentsPane = AgentsPaneModel() } }
+        didSet { if !showSettings { agentsPane = AgentsPaneModel(); settingsPath = [] } }
     }
+    /// The page open in Settings (empty: its root).
+    var settingsPath: [SettingsPage] = []
     /// Settings ▸ Agents' shown-once secrets, confirmations in place and errors, while Settings is open.
     var agentsPane = AgentsPaneModel()
     /// Keeping a guest account (KeepAccount.swift): what's typed, and what's showing.
@@ -238,6 +240,9 @@ final class Session {
     var emailsMessage: String?
     /// Settings ▸ Add Another Email: what's typed, what the server said, and the
     /// link itself when a development server sends it back.
+    /// Where the account is signed in, as the server last said, or why it isn't known (Settings ▸ Account).
+    var devices: [Device]?
+    var devicesProblem: String?
     var newEmail = ""
     var newEmailMessage: String?
     var newEmailDevLink: String?
@@ -368,7 +373,7 @@ final class Session {
                 DispatchQueue.main.async {
                     Notifications.requestPermission()
                     // Unless it's off on this iPhone (Settings ▸ Push notifications).
-                    if PushSetting.wanted { UIApplication.shared.registerForRemoteNotifications() }
+                    if PushSetting.wanted { Notifications.registerForPush() }
                     NotificationCenter.default.post(name: .pushDidChange, object: nil)
                 }
             }

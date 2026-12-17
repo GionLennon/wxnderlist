@@ -52,7 +52,7 @@ enum Automation {
     static func signIn(_ app: AppState, email: String, name: String?) async {
         do {
             if email == "guest" {
-                let (s, address) = try await EmailAuth.tryWithoutAccount(baseURL: URL(string: server)!, device: "iPhone")
+                let (s, address) = try await EmailAuth.tryWithoutAccount(baseURL: URL(string: server)!, device: ThisDevice.name, deviceID: ThisDevice.id)
                 return try app.signedIn(Account(server: server, email: address, token: s.token, userID: s.userID))
             }
             if email.hasPrefix("code:") {
@@ -60,9 +60,9 @@ enum Automation {
                 // new account's name step.
                 let address = String(email.dropFirst(5)), url = URL(string: server)!
                 let started = try await EmailAuth.start(baseURL: url, email: address)
-                // WX_SIGN_IN_CODE: a real server's code (Settings ▸ Devices & Security ▸ "Get a code for another device").
+                // WX_SIGN_IN_CODE: a real server's code (Settings ▸ Account ▸ Add a Device).
                 let code = env["WX_SIGN_IN_CODE"] ?? started.devCode ?? ""
-                let signedIn = try await EmailAuth.verifyCode(baseURL: url, email: address, code: code, device: "iPhone")
+                let signedIn = try await EmailAuth.verifyCode(baseURL: url, email: address, code: code, device: ThisDevice.name, deviceID: ThisDevice.id)
                 return try app.signedIn(Account(server: server, email: address, token: signedIn.session.token, userID: signedIn.session.userID),
                                         askName: signedIn.newAccount ? signedIn.suggestedName : nil)
             }
@@ -301,7 +301,7 @@ enum Automation {
                 }
             case "agents-pane":
                 // Settings ▸ Agents through the pane's own model (what its buttons call):
-                // add=Claude (Add ▸ An agent ▸ Make Agent), new-token, copy-watch, delete, confirm-delete, cancel.
+                // add=Claude (Add Agent), new-token, copy-watch, delete, confirm-delete, cancel.
                 let pane = session.agentsPane
                 let current = { (try? await engine.agents(server: session.account.server))?.first { $0.id == pane.lastAgentID } }
                 switch target {
@@ -614,6 +614,18 @@ enum Automation {
             if !session.showActivity { session.showActivity = true }
         case "app-settings"?:
             if !session.showSettings { session.showSettings = true }
+        case let r? where r.hasPrefix("settings:"):
+            // A page of Settings ("settings:appearance"), as its row opens it.
+            // "settings:agents/connect-app", "settings:agents/app=Claude" and "settings:agents/agent=Claude" are pages under Agents.
+            var path: [SettingsPage] = []
+            for part in r.dropFirst(9).split(separator: "/") {
+                let value = part.split(separator: "=", maxSplits: 1).map(String.init)
+                if let page = SettingsPage.named.first(where: { $0.name == value[0] }) { path.append(page) }
+                else if value.count == 2, value[0] == "agent", let a = (try? await session.engine.agents(server: session.account.server))?.first(where: { $0.name == value[1] }) { path.append(.agent(a.id)) }
+                else if value.count == 2, value[0] == "app", let a = (try? await session.engine.mcpConnections())?.apps.first(where: { $0.mode == .self && $0.name == value[1] }) { path.append(.app(a.id)) }
+            }
+            if !session.showSettings { session.showSettings = true }
+            if session.settingsPath != path { session.settingsPath = path }
         case let r? where r.hasPrefix("sharing:"):
             // A list's sharing sheet (as a tap on its people does), by the list's title; "List|To-do"
             // over that to-do, open beside the list (the iPad's screenshot: not an empty detail behind it).
@@ -730,6 +742,7 @@ enum Automation {
             "version": .number(Double(session.version)),
             // Settings ▸ Agents (the model its views draw from), secrets reduced to their shape.
             "settings_open": .bool(session.showSettings),
+            "settings_page": .string(session.settingsPath.last?.name ?? ""),
             "agents_pane": {
                 let pane = session.agentsPane
                 let id = pane.lastAgentID ?? ""

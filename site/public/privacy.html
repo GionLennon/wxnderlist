@@ -142,7 +142,7 @@
 
     <h3>Your devices and security log</h3>
     <ul>
-      <li><strong>Devices.</strong> Each signed-in app, browser or <code>wx</code> profile gets a token. We keep only a hashed copy, a name for the device, and when it was last used. A device unused for 90 days is signed out. You can see and sign out any device in Settings.</li>
+      <li><strong>Devices.</strong> Each signed-in app, browser or <code>wx</code> profile gets a token. We keep only a hashed copy, a name for the device, and when it was last used. A device unused for 90 days is signed out. You can see and sign out any device in Settings. The Mac and iPhone apps also keep a random device ID and send it when you sign in. We use it only so that signing in again replaces that device's old entry in Settings &gt; Account, never for tracking.</li>
       <li><strong>Security log.</strong> We record things that matter for your account's safety: sign-ins and which device, sign-outs, signed-out devices, apps you connect (like an AI assistant) and secret URLs, agents added, and exports. Only you can see your log, in Settings. We let you know when a new device signs in.</li>
       <li><strong>Secret URLs</strong> (for the calendar feed and mail-in, and older AI connector links) are kept only as hashes. We can't show them to you again after we make them.</li>
     </ul>

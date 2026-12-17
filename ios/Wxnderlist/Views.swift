@@ -326,7 +326,7 @@ struct SignInView: View {
         guard let url = await address() else { return }
         let server = url.absoluteString
         do {
-            let (s, address) = try await EmailAuth.tryWithoutAccount(baseURL: url, device: "iPhone")
+            let (s, address) = try await EmailAuth.tryWithoutAccount(baseURL: url, device: ThisDevice.name, deviceID: ThisDevice.id)
             try app.signedIn(Account(server: server, email: address, token: s.token, userID: s.userID))
         } catch let error as ApiError {
             message = UserFacingError.words(for: error)
@@ -350,7 +350,7 @@ struct SignInView: View {
             defer { busy = false }
             let signedIn: SignedIn
             do {
-                signedIn = try await EmailAuth.appleSignIn(baseURL: url, identityToken: token, secret: appleAsk?.secret ?? "", name: fullName, device: "iPhone")
+                signedIn = try await EmailAuth.appleSignIn(baseURL: url, identityToken: token, secret: appleAsk?.secret ?? "", name: fullName, device: ThisDevice.name, deviceID: ThisDevice.id)
             } catch let error as ApiError {
                 return appleMessage = error.message ?? "Sign in with Apple didn't work. \(UserFacingError.words(for: error))"
             } catch {
@@ -382,7 +382,7 @@ struct SignInView: View {
                 code = started.devCode ?? ""
                 message = started.message ?? (started.devCode == nil ? "We emailed you a code." : "Development server: the code is filled in.")
             } else {
-                let signedIn = try await EmailAuth.verifyCode(baseURL: url, email: email, code: code, device: "iPhone")
+                let signedIn = try await EmailAuth.verifyCode(baseURL: url, email: email, code: code, device: ThisDevice.name, deviceID: ThisDevice.id)
                 try app.signedIn(Account(server: server, email: email, token: signedIn.session.token, userID: signedIn.session.userID),
                                  askName: signedIn.newAccount ? signedIn.suggestedName : nil)
             }
@@ -599,7 +599,7 @@ struct HomeView: View {
                 }
                 ForEach(Array(smart.enumerated()), id: \.element.0) { i, entry in
                     let (kind, count) = entry
-                    NavigationLink(value: Destination.smart(kind)) { Row(symbol: symbol(kind), title: kind.title, count: kind == .completed ? 0 : count) }.listRowBackground(session.swatch.bgRaised)
+                    NavigationLink(value: Destination.smart(kind)) { Row(symbol: kind.symbol, title: kind.title, count: kind == .completed ? 0 : count) }.listRowBackground(session.swatch.bgRaised)
                         .cardEdges(first: i == 0 && session.inbox == nil, last: i == smart.count - 1)
                 }
             } header: {
@@ -902,18 +902,6 @@ struct HomeView: View {
     /// A list that's going away stops being the one on screen.
     func leaveIfOpen(_ listID: String) {
         if session.path.contains(.list(listID)) { session.path = [] }
-    }
-
-    func symbol(_ kind: Store.SmartList) -> String {
-        switch kind {
-        case .assigned: "person"
-        case .starred: "star"
-        case .today: "calendar"
-        case .tomorrow: "calendar.day.timeline.right"
-        case .agents: "hexagon"
-        case .all: "tray.full"
-        case .completed: "checkmark.circle"
-        }
     }
 }
 
@@ -2315,166 +2303,6 @@ enum Due {
     static func long(_ due: String) -> String { DueLabel.long(due, today: Store.localDate()) }
     static func short(_ due: String) -> String { DueLabel.short(due, today: Store.localDate()) }
 }
-
-// MARK: - Settings
-
-struct SettingsView: View {
-    @State private var switchingServer = false
-    @Environment(AppState.self) var app
-    @Environment(Session.self) var session
-    @Environment(\.dismiss) var dismiss
-    @State private var picture: PhotosPickerItem?
-    /// Push notifications on this iPhone (PushSetting): what it does now, and what's left to do.
-    @State private var push: (status: PushSetting.Status, action: PushSetting.Action?) = (.connecting, nil)
-    @Environment(\.scenePhase) private var settingsPhase
-
-    private func refreshPush() async {
-        let transport = session.transport
-        let permission = await Notifications.permission()
-        let serverOn = await transport.pushOn
-        let registered = await transport.pushRegistered
-        push = PushSetting.state(permission: permission, serverOn: serverOn, wanted: PushSetting.wanted, registered: registered)
-    }
-
-    var body: some View {
-        let _ = session.version
-        NavigationStack {
-            Form {
-                if session.isGuest { KeepAccountSection() } else { AccountEmailsSection() }
-                Section(heading: "Profile") {
-                    HStack {
-                        AvatarView(userID: session.me, size: 44)
-                        PhotosPicker("Change Picture", selection: $picture, matching: .images)
-                    }
-                    ProfileNameField()
-                }
-                .onChange(of: picture) { _, item in
-                    guard let item else { return }
-                    Task {
-                        if let data = try? await item.loadTransferable(type: Data.self) {
-                            let url = FileManager.default.temporaryDirectory.appendingPathComponent("avatar-\(UUIDv7.generate()).jpg")
-                            let jpeg = UIImage(data: data)?.jpegData(compressionQuality: 0.85) ?? data
-                            if (try? jpeg.write(to: url)) != nil { try? await session.engine.setAvatar(imageAt: url.path, contentType: "image/jpeg"); await session.coordinator.nudge() }
-                        }
-                        picture = nil
-                    }
-                }
-                Section(heading: "Smart lists") {
-                    ForEach(Store.SmartList.allCases, id: \.self) { kind in
-                        Picker(kind.title, selection: binding("smart_list.\(kind.rawValue)")) {
-                            Text("Show").tag("show")
-                            Text("When not empty").tag("auto")
-                            Text("Hide").tag("hide")
-                        }
-                    }
-                    Picker("App badge", selection: binding("badge")) {
-                        Text("Overdue and today").tag("overdue_today")
-                        Text("Inbox").tag("inbox")
-                        Text("Off").tag("off")
-                    }
-                }
-                Section(heading: "General") {
-                    toggle("smart_dates", "Read dates from new to-dos")
-                    // The add field is at the top, so new to-dos go there unless you say otherwise.
-                    Picker("New to-dos go", selection: binding("new_todo_position")) {
-                        Text("At the top").tag("top")
-                        Text("At the bottom").tag("bottom")
-                    }
-                    NavigationLink { ThemePickerView() } label: {
-                        LabeledContent("Theme", value: session.appearance.theme.name)
-                    }
-                    // This device: Safari's "Add to Wxnderlist" button keeps a snapshot of the page.
-                    Toggle("Keep a snapshot of pages captured from Safari", isOn: Binding(get: { SharedInbox.snapshotsOn }, set: { SharedInbox.snapshotsOn = $0; session.version += 1 }))
-                }
-                Section {
-                    LabeledContent("Push notifications", value: Notifications.words(push.status))
-                    if let action = push.action {
-                        Button(Notifications.title(action)) { Notifications.perform(action, transport: session.transport) }
-                    }
-                } header: { Heading("Notifications") } footer: { Text("They come with the app open, too.") }
-                .task { await refreshPush() }
-                .onReceive(NotificationCenter.default.publisher(for: .pushDidChange)) { _ in Task { await refreshPush() } }
-                .onChange(of: settingsPhase) { _, phase in if phase == .active { Task { await refreshPush() } } }
-                Section {
-                    toggle("email_notifications", "Email me when I'm away")
-                    toggle("notify_reminders", "Reminders")
-                    toggle("notify_comments", "Comments and mentions")
-                    toggle("notify_activity", "Activity in shared lists")
-                } header: { Heading("Email notifications") } footer: { Text("Reminders, comments and activity choose what pushes and emails tell you. Emails go only when none of your devices is open.") }
-                Section {
-                    Picker("Start the week on", selection: binding("start_week")) {
-                        Text("Monday").tag("monday"); Text("Sunday").tag("sunday"); Text("Saturday").tag("saturday")
-                    }
-                }
-                Section(heading: "Agents") {
-                    NavigationLink("Your Agents") { AgentsView().environment(session.agentsPane) }
-                }
-                Section { NavigationLink("Devices & Security") { SecurityView() } } footer: { Text("Signed-in devices and recent account activity.") }
-                Section { NavigationLink(BlockedPeople.title) { BlockedPeopleView() }.accessibilityIdentifier("blocked-people") } footer: { Text(BlockedPeople.explanation) }
-                TipJarSection()
-                Section {
-                    Button("Subscribe in Calendar") {
-                        Task {
-                            guard let url = try? await session.engine.calendarFeedURL(), var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return }
-                            parts.scheme = "webcal"
-                            if let webcal = parts.url { await UIApplication.shared.open(webcal) }
-                        }
-                    }
-                } footer: {
-                    Text("To-dos with due dates as all-day events. Makes a new private URL; any older one stops working.")
-                }
-                MailInSection()
-                BackupSection()
-                ExportSection()
-                ImportSection()
-                Section {
-                    LabeledContent("Server", value: session.account.server)
-                    Button("Sign In to Another Server…") { switchingServer = true }
-                } footer: {
-                    Text("Self-hosting? Sign in to your own server. This device forgets its lists (changes it hasn't synced yet are lost) and signs in fresh.")
-                }
-                .confirmationDialog("Sign in to another server?", isPresented: $switchingServer, titleVisibility: .visible) {
-                    Button("Sign Out and Switch", role: .destructive) { Task { await app.signOut(toAnotherServer: true) } }
-                } message: {
-                    Text("This device forgets your lists here; anything not synced yet is lost.")
-                }
-                Section {
-                    Button(DiagnosticReport.menuTitle) { Task { await session.openDiagnosticReport() } }
-                        .accessibilityIdentifier("diagnostic-report")
-                } footer: {
-                    Text("Facts about the app and syncing, for when something's wrong. No titles, notes or names.")
-                }
-                Section(session.isGuest ? "No email yet" : session.email) {
-                    // A guest can't get back in, so ask first.
-                    Button("Sign Out", role: .destructive) { if session.isGuest { session.askToLeave = true } else { Task { await app.signOut() } } }
-                }
-                DeleteAccountSection()
-            }
-            .modifier(DeleteAccountPrompts())
-            .modifier(KeepAccountPrompts())
-            // On the Form, not its row: a lazy Form's rows below the fold aren't built, nor their sheets.
-            .sheet(isPresented: Binding(get: { session.diagnosticText != nil }, set: { if !$0 { session.closeDiagnosticReport() } })) {
-                DiagnosticReportSheet()
-            }
-            .confirmationDialog("Sign out and lose everything?", isPresented: Bindable(session).askToLeave, titleVisibility: .visible) {
-                Button("Sign Out and Lose It", role: .destructive) { Task { await app.signOut() } }
-            } message: {
-                Text("This account has no email, so there's no way back into it. Add your email first to keep your lists.")
-            }
-            .navigationTitle("Settings")
-            .toolbar { ToolbarItem { Button("Done") { dismiss() } } }
-        }
-    }
-
-    func binding(_ key: String) -> Binding<String> {
-        Binding(get: { (try? session.store.setting(key)) ?? "" }, set: { value in session.perform { try await $0.setSetting(key, value) } })
-    }
-
-    func toggle(_ key: String, _ title: String) -> some View {
-        Toggle(title, isOn: Binding(get: { (try? session.store.setting(key)) == "true" }, set: { on in session.perform { try await $0.setSetting(key, on ? "true" : "false") } }))
-    }
-}
-
 
 /// The design's mark for an item that isn't a to-do: a small tinted tile with
 /// a type badge (PDF), the image's thumbnail, the note glyph or ↗.

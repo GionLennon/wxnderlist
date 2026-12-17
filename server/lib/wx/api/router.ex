@@ -328,7 +328,10 @@ defmodule Wx.Api.Router do
   defp route("GET", ["tip_jar"], _params, _user), do: {:ok, Map.delete(Wx.TipJar.config(), :web)}
 
   # Devices (signed-in apps and CLI profiles) and the security log.
-  defp route("GET", ["devices"], _params, user), do: {:ok, %{devices: Wx.Security.devices(user), idle_days: Wx.Security.idle_days()}}
+  defp route("GET", ["devices"], _params, user) do
+    this = Wx.Security.this_device_id()
+    {:ok, %{devices: Enum.map(Wx.Security.devices(user), &Map.put(&1, :current, &1.id == this)), idle_days: Wx.Security.idle_days()}}
+  end
 
   defp route("DELETE", ["devices", id], _params, user) do
     case Wx.Security.revoke_device(user, id) do
@@ -402,7 +405,7 @@ defmodule Wx.Api.Router do
   end
 
   # To sign in on another device (Wx.SignIn.for_device/1): the apps' and the web's
-  # Settings ▸ Devices & Security show the code, and the link as a QR code. 15 minutes, once (either
+  # Settings ▸ Account show the code, and the link as a QR code. 15 minutes, once (either
   # one uses up both), like an emailed code.
   defp route("POST", ["users", id, "sign_in_code"], _params, %{id: id} = user) do
     case with(:ok <- Wx.People.may_get_code(user), do: Wx.SignIn.for_device(user)) do

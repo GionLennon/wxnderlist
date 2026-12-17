@@ -11,18 +11,18 @@ struct KeepAccountSection: View {
 
     var body: some View {
         @Bindable var session = session
-        Section {
+        SettingsCard {
             TextField("Email", text: $session.keepEmail)
                 .textContentType(.emailAddress).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
             Button("Email Me a Code") { Task { await session.requestEmailCode() } }.disabled(session.keepEmail.isEmpty)
         } header: {
-            Heading("Keep your lists")
+            Text("Keep your lists")
         } footer: {
             Text("You're trying it without an account, so your lists are only reachable from this iPhone. Add your email to keep them, share lists and use other devices.")
         }
         .task { await session.reloadSignInOptions() }
         if session.offersApple {
-        Section {
+        SettingsCard {
             SignInWithAppleButton(.signIn) { request in
                 let ask = AppleAsk(server: session.account.server)
                 appleAsk = ask

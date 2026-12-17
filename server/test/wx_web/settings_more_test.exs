@@ -31,9 +31,21 @@ defmodule WxWeb.SettingsMoreTest do
     assert {setting.("theme"), setting.("font")} == {"Notes", "mono"}
   end
 
+  test "themes: one group of radio buttons, the chosen one ticked; choosing plays its sound only when sounds are on", %{conn: conn} do
+    ann = user!("ann")
+    {:ok, view, _} = live(sign_in(conn, ann), "/app/settings/appearance")
+    assert has_element?(view, ~s([role=radiogroup][aria-label=Theme] input[value=Classic][checked]))
+    view |> form("#set-theme", %{"value" => "Mint"}) |> render_change()
+    assert has_element?(view, ~s(#set-theme input[value=Mint][checked])) and not has_element?(view, ~s(#set-theme input[value=Classic][checked]))
+    assert_push_event(view, "theme-sound", %{sound: "pop"})
+    render_change(view, "set", %{"key" => "sounds", "value" => "false"})
+    view |> form("#set-theme", %{"value" => "Ayu"}) |> render_change()
+    refute_push_event(view, "theme-sound", %{})
+  end
+
   test "calendar: make a URL that works, then turn it off", %{conn: conn} do
     ann = user!("ann")
-    {:ok, view, _} = live(sign_in(conn, ann), "/app/settings/calendar")
+    {:ok, view, _} = live(sign_in(conn, ann), "/app/settings/notifications")
     html = render_click(view, "calendar_url", %{})
     [url] = Regex.run(~r{http://[^"]+/calendar/[^"]+\.ics}, html)
     assert html =~ "webcal://"
@@ -44,7 +56,7 @@ defmodule WxWeb.SettingsMoreTest do
 
   test "import a Wunderlist backup by uploading it", %{conn: conn} do
     ann = user!("ann")
-    {:ok, view, _} = live(sign_in(conn, ann), "/app/settings/import")
+    {:ok, view, _} = live(sign_in(conn, ann), "/app/settings/account")
     render_change(view, "validate_import", %{"source" => "wunderlist"})
     backup = File.read!(Path.expand("../../../fixtures/wunderlist_backup.json", __DIR__))
     file = file_input(view, "form[phx-submit=import]", :wunderlist, [%{name: "wunderlist.json", content: backup, type: "application/json"}])
@@ -59,8 +71,8 @@ defmodule WxWeb.SettingsMoreTest do
     {:ok, path, []} = Wx.Backup.export(bob)
     backup = File.read!(path)
     ann = user!("ann")
-    {:ok, view, _} = live(sign_in(conn, ann), "/app/settings/import")
-    assert has_element?(view, ~s(a[href="/export.wxbackup"]), "Download a Backup")
+    {:ok, view, _} = live(sign_in(conn, ann), "/app/settings/account")
+    assert has_element?(view, ~s(a[href="/export.wxbackup"]), "Download")
     render_change(view, "validate_import", %{"source" => "wxnderlist"})
     file = file_input(view, "form[phx-submit=import]", :wunderlist, [%{name: "bob.wxbackup", content: backup, type: "application/vnd.wxnderlist.backup+zip"}])
     render_upload(file, "bob.wxbackup")
@@ -71,7 +83,7 @@ defmodule WxWeb.SettingsMoreTest do
 
   test "import several Todoist project files at once", %{conn: conn} do
     ann = user!("ann")
-    {:ok, view, _} = live(sign_in(conn, ann), "/app/settings/import")
+    {:ok, view, _} = live(sign_in(conn, ann), "/app/settings/account")
     render_change(view, "validate_import", %{"source" => "todoist"})
     csv = File.read!(Path.expand("../../../fixtures/imports/Home_Projects.csv", __DIR__))
     file = file_input(view, "form[phx-submit=import]", :wunderlist, [%{name: "Garden.csv", content: csv, type: "text/csv"}])
@@ -84,7 +96,7 @@ defmodule WxWeb.SettingsMoreTest do
     ann = user!("ann")
     _phone = Wx.Accounts.issue_token(ann, "Work iPhone")
     conn = sign_in(conn, ann)
-    {:ok, view, _} = live(conn, "/app/settings/devices")
+    {:ok, view, _} = live(conn, "/app/settings/account")
     phone = Enum.find(Wx.Security.devices(ann), &(&1.name == "Work iPhone"))
     assert has_element?(view, "#device-#{phone.id}", "Work iPhone")
     # The one in use comes first, and says so.
@@ -97,10 +109,23 @@ defmodule WxWeb.SettingsMoreTest do
     assert render(view) =~ "Signed out Work iPhone from another device"
   end
 
+  test "your name is saved on leaving the field; emptied, the name comes back", %{conn: conn} do
+    ann = user!("ann")
+    {:ok, view, _} = live(sign_in(conn, ann), "/app/settings/account")
+    view |> element("#profile-name") |> render_blur(%{"value" => "Ann Avery"})
+    assert Wx.Repo.get!(Wx.User, ann.id).name == "Ann Avery"
+    page = view |> element("main") |> render() |> then(&Regex.run(~r/id="(settings-\d+)"/, &1))
+    view |> element("#profile-name") |> render_blur(%{"value" => " "})
+    assert Wx.Repo.get!(Wx.User, ann.id).name == "Ann Avery"
+    assert has_element?(view, ~s(#profile-name[value="Ann Avery"]))
+    # Drawn again: the browser keeps what's typed in a field that didn't change.
+    refute view |> element("main") |> render() |> then(&Regex.run(~r/id="(settings-\d+)"/, &1)) == page
+  end
+
   test "emails: add one by its link, then remove the first (the other becomes main)", %{conn: conn} do
     ann = user!("ann")
     conn = sign_in(conn, ann)
-    {:ok, view, html} = live(conn, "/app/settings")
+    {:ok, view, html} = live(conn, "/app/settings/account")
     assert html =~ "Emails" and html =~ ann.email
     html = render_submit(view, "add_email", %{"email" => "nope"})
     assert html =~ "look like an email address"
@@ -111,7 +136,7 @@ defmodule WxWeb.SettingsMoreTest do
     assert get(conn, link) |> html_response(200) =~ "Add ann@work.example"
     assert redirected_to(post(conn, link)) == "/app/settings/account"
 
-    {:ok, view, html} = live(conn, "/app/settings")
+    {:ok, view, html} = live(conn, "/app/settings/account")
     assert html =~ "ann@work.example"
     html = render_click(view, "remove_email", %{"email" => ann.email})
     assert html =~ "is off your account"

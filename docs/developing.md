@@ -170,7 +170,7 @@ Then build as usual: `make mac`, `make ios`, or `make ios-device DEVICE="<name>"
 
 - **Share sheet:** share a page, link or text to Wxnderlist on iPhone or Mac and pick the list (it's added when the app next runs). On the Mac, Services ▸ Add to Wxnderlist works on any selection too.
 - **Shortcuts and Siri:** "Add a to-do in Wxnderlist" on Mac and iPhone. **Spotlight** finds open to-dos. **Widgets** (iPhone and Mac): Today with a box to complete each to-do, Lock Screen sizes, Add a To-Do, and a Control Center button.
-- **Calendar:** `wx calendar-url` (or Settings ▸ Calendar on the web, Subscribe in Calendar in the apps) gives a private `.ics` feed of to-dos with due dates.
+- **Calendar:** `wx calendar-url` (or Settings ▸ Notifications on the web, Subscribe in Calendar in the apps) gives a private `.ics` feed of to-dos with due dates.
 - **Mail:** `wx mail-url` gives a private URL that turns an email into a to-do: `curl -H 'content-type: message/rfc822' --data-binary @message.eml <url>`, or point an inbound-mail webhook at it.
 - **Browser:** `extension/` is a Manifest V3 extension (load unpacked); see its README.
 - **From other apps:** `wx import todoist *.csv`, `wx import ticktick backup.csv`, `wx import things export.json`, `wx import-wunderlist backup.json`, the upload in web Settings, or File ▸ Import on the Mac. File ▸ Import from Reminders brings in Apple Reminders.

@@ -1,7 +1,7 @@
 defmodule WxWeb.SettingsAgentsTest do
   @moduledoc """
-  Settings ▸ Agents on the web: "Acting as you" and "Agents" in a list, the
-  selected one on the right, then Add agent. No alerts or modals: what's shown once (a token,
+  Settings ▸ Agents on the web: "Connected apps" with Connect App and "Agents" with
+  Add Agent in a list, each with a page of its own. No alerts or modals: what's shown once (a token,
   a secret link) stays until you leave; confirmations are buttons in place; errors are words
   under the control.
   """
@@ -25,41 +25,40 @@ defmodule WxWeb.SettingsAgentsTest do
     |> Wx.Repo.insert!()
   end
 
-  test "nothing yet: both groups say so, with Add beside them", %{conn: conn} do
+  test "nothing yet: each group has what adds to it", %{conn: conn} do
     {:ok, view, _} = live(sign_in(conn, user!("ann")), "/app/settings/agents")
-    assert has_element?(view, "#no-apps", "Nothing acts as you.") and has_element?(view, "#no-agents", "No agents yet.")
-    view |> element("#nav-add") |> render_click()
+    assert has_element?(view, "h3", "Connected apps") and render(view) =~ "Connected apps act on your behalf."
+    assert render(view) =~ "Agents work on to-dos you assign to them."
+    view |> element("#nav-add", "Add Agent") |> render_click()
     assert has_element?(view, "#add-agent")
+    {:ok, view, _} = live(sign_in(build_conn(), user!("bob")), "/app/settings/agents")
+    view |> element("#nav-connect", "Connect App") |> render_click()
+    assert_patch(view, "/app/settings/agents/connect")
   end
 
-  test "Add: the two choice cards aren't in a panel of their own (no card in a card)", %{conn: conn} do
-    ann = user!("ann")
-    {:ok, view, _} = live(sign_in(conn, ann), "/app/settings/agents/new")
-    assert has_element?(view, "section#agents-detail.wx-agents-plain .wx-choice-cards")
-    css = File.read!(Path.expand("../../assets/css/app.css", __DIR__))
-    assert css =~ ~r/\.wx-settings section\.wx-agents-plain \{[^}]*background: transparent; border: 0; padding: 0/
-    # Another agent's or app's page keeps its panel.
-    {:ok, %{agent: claude}} = Wx.Agents.create(ann, "Claude")
-    {:ok, view, _} = live(sign_in(conn, ann), "/app/settings/agents/#{claude.id}")
-    refute has_element?(view, "section#agents-detail.wx-agents-plain")
+  test "Connect App: the address to copy, and the chosen app's steps and page", %{conn: conn} do
+    {:ok, view, _} = live(sign_in(conn, user!("ann")), "/app/settings/agents/connect")
+    assert has_element?(view, "#connecting input[value=claude][checked]")
+
+    for app <- WxWeb.ConnectApp.apps() do
+      view |> element("#connecting") |> render_change(%{"app" => app.id})
+      assert has_element?(view, "#connecting input[value=#{app.id}][checked]")
+      assert has_element?(view, "#mcp-url[value='#{Wx.MCP.OAuth.resource()}']")
+      html = detail(view)
+      for {title, text} <- app.steps, do: assert(html =~ title and html =~ (text || ""))
+
+      case app.open do
+        {title, url} -> assert has_element?(view, "#open-app[href='#{url}']", title)
+        nil -> refute has_element?(view, "#open-app")
+      end
+    end
   end
 
-  test "Add ▸ Acts as you: the address to copy and both apps' pages, nothing else", %{conn: conn} do
-    {:ok, view, _} = live(sign_in(conn, user!("ann")), "/app/settings/agents/new")
-    view |> element("#add-self") |> render_click()
-    html = detail(view)
-    assert html =~ Wx.MCP.OAuth.resource() and html =~ "As me"
-    assert html =~ ~s(href="https://claude.ai/plugins") and html =~ "Open Claude’s Connectors" and html =~ "Add custom connector"
-    assert html =~ ~s(href="https://chatgpt.com/plugins") and html =~ "Open ChatGPT’s Plugins" and html =~ "Add custom MCP server"
-    refute html =~ "claude mcp add"
-  end
-
-  test "Add ▸ An agent: a name and where it works, then its page with the setup prompt open", %{conn: conn} do
+  test "Add Agent: a name and where it works, then its page with the setup prompt open", %{conn: conn} do
     ann = user!("ann")
     folder = Wx.UUIDv7.generate()
     {:ok, _} = Wx.Web.api(ann, "POST", "shared_folders", %{"id" => folder, "membership_id" => Wx.UUIDv7.generate(), "title" => "Work"})
     {:ok, view, _} = live(sign_in(conn, ann), "/app/settings/agents/new")
-    view |> element("#add-agent-kind") |> render_click()
     view |> form("#add-agent-form", %{"name" => "Garden", "folders" => [folder]}) |> render_submit()
     [agent] = Wx.Agents.list(ann)
     assert agent.name == "Garden"
@@ -71,29 +70,31 @@ defmodule WxWeb.SettingsAgentsTest do
     assert detail(view) =~ "Work"
   end
 
-  test "both groups list what's there; an app acting as you can go read only, or be disconnected", %{conn: conn} do
+  test "both groups list what's there; a connected app can go read only, or be disconnected", %{conn: conn} do
     ann = user!("ann")
     {:ok, helper} = Wx.Agents.create_identity(ann, "Helper", nil)
     me = grant!(ann, ann, "Claude", ~w(wx:read wx:write wx:share offline_access))
     for_helper = grant!(ann, helper, "ChatGPT", ~w(wx:read wx:write))
     {:ok, view, _} = live(sign_in(conn, ann), "/app/settings/agents")
 
-    assert has_element?(view, "#nav-app-#{me.id}", "Claude") and has_element?(view, "#nav-agent-#{helper.id}", "Helper")
-    # What's signed in as the agent is on its page, not under Acting as you.
+    assert has_element?(view, "#nav-app-#{me.id}", "Read and write") and has_element?(view, "#nav-agent-#{helper.id}", "Helper")
+    # What's signed in as the agent is on its page, not under Connected apps.
     refute has_element?(view, "#nav-app-#{for_helper.id}")
     view |> element("#nav-agent-#{helper.id}") |> render_click()
     assert has_element?(view, "#agent-connection-#{for_helper.id}", "ChatGPT")
 
     {:ok, view, _} = live(sign_in(build_conn(), ann), "/app/settings/agents/apps/#{me.id}")
-    assert has_element?(view, "#app-#{me.id}") and detail(view) =~ "Read and write" and detail(view) =~ "not used yet"
-    refute detail(view) =~ "Remove Sharing"
+    # Its logo where we have it, else a cube.
+    for {name, logo} <- [{"Claude on my laptop", :claude}, {"ChatGPT", :chatgpt}, {"Zed", nil}], do: assert WxWeb.AppLogo.of(name) == logo
+    assert has_element?(view, "#app-#{me.id} .wx-app-icon")
+    assert has_element?(view, "#app-#{me.id}") and detail(view) =~ "Choose Read only to prevent changes." and detail(view) =~ "Connected app · Added"
     view |> form("#app-write-#{me.id}", %{"write" => "no"}) |> render_change()
     assert Wx.Repo.get!(Wx.MCP.Grant, me.id).scopes |> Enum.member?("wx:write") == false
-    assert has_element?(view, "#app-write-#{me.id} input[value=yes][disabled]") and detail(view) =~ "Connect it again from the app"
+    assert has_element?(view, "#app-write-#{me.id} option[value=yes][disabled]") and detail(view) =~ "connect it again from the app"
 
     view |> element("#disconnect-#{me.id}") |> render_click()
     assert Wx.Repo.get(Wx.MCP.Grant, me.id)
-    view |> element("#confirm-disconnect-#{me.id} button", "Disconnect") |> render_click()
+    view |> element("#confirm-disconnect-#{me.id} button", "Disconnect App") |> render_click()
     assert Wx.Repo.get(Wx.MCP.Grant, me.id) == nil
     assert_patch(view, "/app/settings/agents")
   end
@@ -107,15 +108,14 @@ defmodule WxWeb.SettingsAgentsTest do
     {:ok, view, _} = live(conn, "/app/settings/agents/#{agent.id}")
     # The list of agents, open in another window.
     {:ok, list, _} = live(conn, "/app/settings/agents")
-    assert has_element?(list, "#nav-agent-#{agent.id}", "No lists yet")
+    assert has_element?(list, "#nav-agent-#{agent.id}", "Not used yet")
     refute has_element?(view, "#agent-setup-#{agent.id}[open]")
 
-    # Its folders are checkboxes: ticked, it's in Work; unticked, it's out again.
+    # Its folders are switches: on, it's in Work; off, it's out again.
     view |> element("#agent-folder-#{agent.id}-#{folder} input") |> render_click()
-    assert has_element?(view, "#agent-folder-#{agent.id}-#{folder} input[checked]") and has_element?(list, "#nav-agent-#{agent.id}", "In Work")
+    assert has_element?(view, "#agent-folder-#{agent.id}-#{folder} input[checked]")
     view |> element("#agent-folder-#{agent.id}-#{folder} input") |> render_click()
     refute has_element?(view, "#agent-folder-#{agent.id}-#{folder} input[checked]")
-    assert has_element?(list, "#nav-agent-#{agent.id}", "No lists yet")
 
     # It can't sign in? A token, shown in place under Setup prompt.
     view |> element("#agent-new-token-#{agent.id}") |> render_click()
@@ -141,18 +141,21 @@ defmodule WxWeb.SettingsAgentsTest do
     send(list.pid, {:wx_change, %{}})
     assert has_element?(list, "#nav-agent-#{agent.id} .wx-agent-avatar path[style*='--agent-pink']")
 
-    # Leaving and coming back: the token is gone for good; used now, it's under Connected and can be revoked.
+    # Leaving and coming back: the token is gone for good; used now, it's under Sign-in methods and can be revoked (asked in place).
     {:ok, view, _} = live(conn, "/app/settings/agents/#{agent.id}")
     refute detail(view) =~ token
     [sign_in] = Wx.Agents.sign_ins(agent)
-    view |> element("#agent-sign-in-#{sign_in.id} button", "Revoke") |> render_click()
+    view |> element("#agent-sign-in-#{sign_in.id} button", "Revoke…") |> render_click()
+    assert Wx.Accounts.user_for_token(token)
+    view |> element("#agent-sign-in-#{sign_in.id} .wx-confirm button", "Revoke") |> render_click()
     assert Wx.Accounts.user_for_token(token) == nil
 
     view |> element("#agent-delete-#{agent.id}") |> render_click()
     assert Wx.Agents.list(ann) != []
     view |> element("#agent-confirm-delete-#{agent.id} button", "Delete") |> render_click()
     assert Wx.Agents.list(ann) == []
-    assert has_element?(view, "#no-agents")
+    assert has_element?(view, "#nav-add")
+    refute has_element?(view, "#nav-agent-#{agent.id}")
   end
 
   test "allowing wx elsewhere shows on an open page", %{conn: conn} do
@@ -181,7 +184,6 @@ defmodule WxWeb.SettingsAgentsTest do
     ann = user!("ann")
     for _ <- 1..Wx.Limits.get(:agents_per_person), do: {:ok, _} = Wx.Agents.create_identity(ann, "Helper", nil)
     {:ok, view, _} = live(sign_in(conn, ann), "/app/settings/agents/new")
-    view |> element("#add-agent-kind") |> render_click()
     view |> form("#add-agent-form", %{"name" => "One more"}) |> render_submit()
     assert view |> element("#agent-add-error") |> render() =~ "too many agents"
 

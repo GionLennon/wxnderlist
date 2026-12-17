@@ -15,7 +15,7 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in done?() }
     }
 
-    // MARK: Settings ▸ General ▸ Push notifications (PushSetting's rules)
+    // MARK: Settings ▸ Notifications (PushSetting's rules)
 
     static func permission() async -> PushSetting.Permission {
         switch await UNUserNotificationCenter.current().notificationSettings().authorizationStatus {
@@ -31,21 +31,33 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         case .connecting: String(localized: "Connecting…")
         case .serverOff: String(localized: "This server doesn’t send them")
         case .notAsked: String(localized: "Not allowed yet")
-        case .denied: String(localized: "Turned off in System Settings")
+        case .denied: String(localized: "Off")
         case .quiet: String(localized: "Delivered quietly")
-        case .off: String(localized: "Off on this Mac")
+        case .off: String(localized: "Off")
         case .turningOn: String(localized: "Turning on…")
-        case .on: String(localized: "On for this Mac")
+        case .on: String(localized: "On")
+        case .unavailable: String(localized: "Not available in this build")
+        case .failed: String(localized: "Couldn’t turn on")
         }
     }
 
     static func title(_ action: PushSetting.Action) -> String {
         switch action {
         case .ask: String(localized: "Allow…")
-        case .openSystemSettings: String(localized: "Open System Settings…")
+        case .openSystemSettings: String(localized: "System Settings…")
         case .turnOn: String(localized: "Turn On")
-        case .turnOff: String(localized: "Turn Off")
         }
+    }
+
+    /// Why there's no device token, once that's known.
+    @MainActor static var pushFailure: PushSetting.Failure?
+
+    /// Asks Apple for a device token. A build signed without the push entitlement never gets an
+    /// answer, so that's looked up first.
+    @MainActor static func registerForPush() {
+        let signed = SecTaskCreateFromSelf(nil).flatMap { SecTaskCopyValueForEntitlement($0, "com.apple.developer.aps-environment" as CFString, nil) } != nil
+        pushFailure = signed ? nil : .notSigned
+        if signed { NSApp.registerForRemoteNotifications() }
     }
 
     /// Does what the Settings button offers, then says it changed (.pushDidChange).
@@ -57,7 +69,7 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         case .ask:
             requestPermission {
                 DispatchQueue.main.async {
-                    if PushSetting.wanted { NSApp.registerForRemoteNotifications() }
+                    if PushSetting.wanted { registerForPush() }
                     changed()
                 }
             }
@@ -66,14 +78,8 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
             NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=\(id)")!)
         case .turnOn:
             PushSetting.wanted = true
-            NSApp.registerForRemoteNotifications()
+            registerForPush()
             changed()
-        case .turnOff:
-            PushSetting.wanted = false
-            Task {
-                await transport.removePush()
-                changed()
-            }
         }
     }
 

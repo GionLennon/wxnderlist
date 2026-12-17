@@ -359,14 +359,42 @@ defmodule Wx.Accounts do
     token
   end
 
-  @doc "Signs a device out: its token stops working."
-  def revoke_token(token) when is_binary(token) do
-    case Repo.one(from t in ApiToken, where: t.token_hash == ^hash(token)) do
-      %ApiToken{user_id: user_id, name: name} -> Wx.Security.record(user_id, :signed_out, device: name)
-      nil -> :ok
+  @doc """
+  Says which device a new token is on: `device_id` is the random id the app keeps
+  (a UUID; anything else is ignored). The same person's last sign-in there ends, so a device
+  is in their list once. Called once the sign-in is made: the old one ends only when there's
+  a new one. A sign-in with no id (a browser, an older app, `wx`, an agent) stays as it is.
+  """
+  def put_device(token, device_id) when is_binary(token) and is_binary(device_id) do
+    with {:ok, device_id} <- Ecto.UUID.cast(device_id),
+         %ApiToken{user_id: user_id} <- Repo.one(from t in ApiToken, where: t.token_hash == ^hash(token)) do
+      {:ok, replaced} =
+        Repo.transaction(fn ->
+          # One at a time for a person: two sign-ins from one device at once leave one.
+          Repo.one(from u in User, where: u.id == ^user_id, select: u.id, lock: "FOR NO KEY UPDATE")
+          last = from t in ApiToken, where: t.user_id == ^user_id and t.device_id == ^device_id and t.token_hash != ^hash(token), select: t.token_hash
+          {_, replaced} = Repo.delete_all(last)
+          Repo.update_all(where(ApiToken, token_hash: ^hash(token)), set: [device_id: device_id])
+          replaced
+        end)
+
+      Enum.each(replaced, &WxWeb.UserSocket.disconnect_token_hash/1)
+      # Open Settings pages ask for the devices again.
+      if replaced != [], do: Wx.Api.Broadcast.user_changed(user_id)
+      if replaced != [], do: Wx.People.changed()
     end
 
+    :ok
+  end
+
+  def put_device(_token, _device_id), do: :ok
+
+  @doc "Signs a device out: its token stops working."
+  def revoke_token(token) when is_binary(token) do
+    row = Repo.one(from t in ApiToken, where: t.token_hash == ^hash(token))
     Repo.delete_all(where(ApiToken, token_hash: ^hash(token)))
+    # Recorded once it's gone: open Settings pages ask for the devices again at this.
+    if row, do: Wx.Security.record(row.user_id, :signed_out, device: row.name)
     WxWeb.UserSocket.disconnect_token(token)
     :ok
   end

@@ -211,7 +211,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Task {
                 await model.transport.onPushOn {
                     DispatchQueue.main.async {
-                        if PushSetting.wanted { NSApp.registerForRemoteNotifications() }
+                        if PushSetting.wanted { Notifications.registerForPush() }
                         NotificationCenter.default.post(name: .pushDidChange, object: nil)
                     }
                 }
@@ -276,7 +276,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Nothing of the old account stays on screen: its other windows, the badge, its reminders.
         for window in NSApp.windows where window.isVisible && window.title != "" { window.close() }
         SettingsWindowController.shared = nil
-        SecurityWindowController.open = nil
         HistoryWindowController.open = []
         SharingWindowController.open = []
         NSApp.dockTile.badgeLabel = nil
@@ -298,6 +297,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func application(_ application: NSApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
         NSLog("push: no device token: \(error)")
+        Notifications.pushFailure = PushSetting.Failure(error)
+        NotificationCenter.default.post(name: .pushDidChange, object: nil)
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }

@@ -18,7 +18,7 @@ struct Logout: AsyncParsableCommand {
         try FileManager.default.removeItem(at: Profile.directory(common.profile))
         print("Signed out of \(profile.email) on profile \"\(common.profile)\".")
         if !revoked {
-            print("The server couldn't be told, so this sign-in still works there. Remove it in Settings ▸ Devices & Security.")
+            print("The server couldn't be told, so this sign-in still works there. Remove it in Settings ▸ Account.")
         }
     }
 }

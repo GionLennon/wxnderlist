@@ -32,7 +32,7 @@ defmodule Wx.SignInTest do
     # The agents tip says where to set one up, and its page how.
     agents = Enum.find(tasks, &(&1.title =~ "agent"))
     assert agents.title =~ "Settings ▸ Agents"
-    assert Wx.Repo.exists?(Ecto.Query.from(p in Wx.Page, where: p.task_id == ^agents.id and like(p.plain_text, "%Add agent%Setup prompt%")))
+    assert Wx.Repo.exists?(Ecto.Query.from(p in Wx.Page, where: p.task_id == ^agents.id and like(p.plain_text, "%Add Agent%Setup prompt%")))
     ids = Enum.map(tasks, & &1.id)
     assert Wx.Repo.exists?(Ecto.Query.from(p in Wx.Page, where: p.task_id in ^ids and like(p.plain_text, "Every to-do has a page%[x] Open a to-do\n[ ] Tick this box%")))
     refute Wx.Repo.exists?(Ecto.Query.from(n in Wx.Note, where: n.task_id in ^ids))

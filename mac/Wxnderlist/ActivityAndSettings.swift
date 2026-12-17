@@ -822,21 +822,15 @@ final class SettingsWindowController: NSWindowController {
     static var shared: SettingsWindowController?
     let model: AppModel
     var controls: [String: NSControl] = [:]
-    /// Account ▸ Emails: one row per email (Remove), then Add Email…; filled when the server answers.
-    let emailsStack = NSStackView()
-    /// Settings ▸ Account ▸ Blocked people: each with Unblock (WxCore BlockedPeople).
-    let blockedStack = NSStackView()
-    var drawnBlocks: [BlockedPeople.Row]?
-    private var appleLinkRows: [NSView] = []
-    let appleLinkButton = NSButton(title: String(localized: "Link Apple ID…"), target: nil, action: nil)
-    var appleLinker: AppleLinker?
-    /// Appearance's chips (a setting's choices as segments) and the theme grid.
-    var chips: [String: NSSegmentedControl] = [:]
-    var chipValues: [String: [String]] = [:]
+    /// Account: its parts, and what the server last said about the account (AccountPane).
+    let account = AccountParts()
+    private var accountChanged: NSObjectProtocol?
+    /// Lists: each smart list's icon, in the sidebar's colour.
+    var smartIcons: [NSImageView] = []
     lazy var themeGrid = ThemeGrid(model: model)
     // Settings ▸ Agents: its own pane (AgentsPaneController), drawn from Agents' state and this window's session.
     lazy var agentsPane = AgentsPaneController(model: model)
-    /// General ▸ Push notifications: this Mac's state and the one thing to do about it (PushSetting).
+    /// Notifications ▸ Push notifications: this Mac's state and the one thing to do about it (PushSetting).
     let pushStatus = NSTextField(labelWithString: "")
     let pushButton = NSButton(title: "", target: nil, action: nil)
     var pushAction: PushSetting.Action?
@@ -845,6 +839,12 @@ final class SettingsWindowController: NSWindowController {
         if shared?.model !== model { shared = SettingsWindowController(model: model) }
         shared?.showWindow(nil)
         shared?.window?.makeKeyAndOrderFront(nil)
+    }
+
+    /// Opens the pane named so.
+    func choose(pane: String) {
+        guard let tabs = window?.contentViewController as? NSTabViewController, let i = tabs.tabViewItems.firstIndex(where: { $0.label == pane }) else { return }
+        tabs.selectedTabViewItemIndex = i
     }
 
     init(model: AppModel) {
@@ -862,219 +862,46 @@ final class SettingsWindowController: NSWindowController {
         window.title = String(localized: "Settings")
         super.init(window: window)
 
-        func pane(_ title: String, _ symbol: String, sidebar: NSView? = nil, _ build: (inout [[NSView]]) -> Void) {
-            var rows: [[NSView]] = []
-            build(&rows)
-            let grid = NSGridView(views: rows)
-            grid.column(at: 0).xPlacement = .trailing
-            // A label sits on its control's line ("Start the week on:" level with "Monday"), not
-            // at the top of a taller pop-up or button.
-            grid.rowAlignment = .firstBaseline
-            grid.rowSpacing = 10
-            grid.columnSpacing = 10
-            // A sidebar (Agents) goes on the left, as tall as the settings beside it.
-            let container = NSStackView(views: [sidebar, grid].compactMap { $0 })
-            container.alignment = .top
-            container.spacing = 20
-            if let sidebar {
-                let tall = sidebar.heightAnchor.constraint(equalTo: grid.heightAnchor)
-                tall.priority = .defaultHigh
-                tall.isActive = true
-            }
-            container.edgeInsets = NSEdgeInsets(top: 24, left: 30, bottom: 24, right: 30)
+        func add(_ view: NSView, _ title: String, _ symbol: String) {
             let controller = NSViewController()
-            controller.view = container
+            controller.view = view
             controller.title = title
-            container.layoutSubtreeIfNeeded()
-            controller.preferredContentSize = container.fittingSize
+            view.layoutSubtreeIfNeeded()
+            controller.preferredContentSize = view.fittingSize
             let item = NSTabViewItem(viewController: controller)
             item.label = title
             item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)
             tabs.addTabViewItem(item)
         }
-        func checkbox(_ rows: inout [[NSView]], _ key: String, _ title: String, label: String? = nil) {
-            let box = NSButton(checkboxWithTitle: title, target: self, action: #selector(toggled(_:)))
-            box.identifier = .init(key)
-            controls[key] = box
-            rows.append([label.map { NSTextField(labelWithString: $0 + ":") } ?? NSGridCell.emptyContentView, box])
-        }
-        func popup(_ rows: inout [[NSView]], _ key: String, _ title: String, _ options: [(String, String)]) {
-            let p = NSPopUpButton()
-            for (label, value) in options {
-                p.addItem(withTitle: label)
-                p.lastItem?.representedObject = value
-            }
-            p.identifier = .init(key)
-            p.target = self
-            p.action = #selector(picked(_:))
-            controls[key] = p
-            rows.append([NSTextField(labelWithString: title + ":"), p])
-        }
-        func note(_ rows: inout [[NSView]], _ text: String) {
-            let label = NSTextField(wrappingLabelWithString: text)
-            label.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
-            label.textColor = .secondaryLabelColor
-            label.preferredMaxLayoutWidth = 320
-            label.widthAnchor.constraint(equalToConstant: 320).isActive = true
-            rows.append([NSGridCell.emptyContentView, label])
-        }
-
-        pane(String(localized: "General"), "gearshape") { rows in
-            checkbox(&rows, "smart_dates", String(localized: "Offer dates typed in new to-dos (“tomorrow at 5pm”)"))
-            // Push notifications on this Mac: what it does now, and a button for what's left to do.
-            pushStatus.widthAnchor.constraint(equalToConstant: 210).isActive = true
-            pushStatus.lineBreakMode = .byTruncatingTail
-            pushButton.target = self
-            pushButton.action = #selector(pushButtonPressed)
-            pushButton.bezelStyle = .rounded
-            pushButton.identifier = .init("pushButton")
-            let pushRow = NSStackView(views: [pushStatus, pushButton])
-            pushRow.spacing = 8
-            pushRow.alignment = .firstBaseline
-            rows.append([NSTextField(labelWithString: String(localized: "Push notifications:")), pushRow])
-            // Email notifications: the switch, then what they're about.
-            checkbox(&rows, "email_notifications", String(localized: "Email me when I’m away"), label: String(localized: "Email notifications"))
-            checkbox(&rows, "notify_reminders", String(localized: "Reminders"))
-            checkbox(&rows, "notify_comments", String(localized: "Comments and mentions"))
-            checkbox(&rows, "notify_activity", String(localized: "Activity in shared lists"))
-            note(&rows, String(localized: "Reminders, comments and activity choose what pushes and emails tell you. Emails come only when none of your devices is open."))
-            popup(&rows, "start_week", String(localized: "Start the week on"), [(String(localized: "Monday"), "monday"), (String(localized: "Sunday"), "sunday"), (String(localized: "Saturday"), "saturday")])
-            // The add field is at the top, so new to-dos go there unless you say otherwise.
-            popup(&rows, "new_todo_position", String(localized: "New to-dos go"), [(String(localized: "At the top"), "top"), (String(localized: "At the bottom"), "bottom")])
-            popup(&rows, "badge", String(localized: "Dock badge"), [(String(localized: "Overdue and today"), "overdue_today"), (String(localized: "Inbox"), "inbox"), (String(localized: "Off"), "off")])
-            // This Mac only: the keys that capture what's selected in the app you're in.
-            let hotKey = NSPopUpButton()
-            for choice in GlobalHotKey.choices {
-                hotKey.addItem(withTitle: choice.title)
-                hotKey.lastItem?.representedObject = choice.id
-            }
-            hotKey.addItem(withTitle: String(localized: "Off"))
-            hotKey.lastItem?.representedObject = "off"
-            hotKey.selectItem(at: hotKey.itemArray.firstIndex { $0.representedObject as? String == GlobalHotKey.choiceID } ?? 0)
-            hotKey.target = self
-            hotKey.action = #selector(pickCaptureHotKey(_:))
-            hotKey.identifier = .init("captureHotKey")
-            let label = NSTextField(labelWithString: String(localized: "Capture from any app"))
-            label.alignment = .right
-            rows.append([label, hotKey])
-            let allow = NSButton(title: String(localized: "Allow Reading Selected Text…"), target: self, action: #selector(allowReadingSelections(_:)))
-            allow.isHidden = Capture.canReadSelections()
-            rows.append([NSGridCell.emptyContentView, allow])
-            note(&rows, String(localized: "Mail’s selected email, your browser’s page or the selected text becomes a to-do. Also in every app’s Services menu."))
-            let snapshot = NSButton(checkboxWithTitle: String(localized: "Keep a snapshot of pages captured from Safari"), target: self, action: #selector(toggleSnapshots(_:)))
-            snapshot.state = SharedInbox.snapshotsOn ? .on : .off
-            rows.append([NSGridCell.emptyContentView, snapshot])
-        }
-        pane(String(localized: "Lists"), "list.bullet") { rows in
-            for kind in Store.SmartList.allCases {
-                popup(&rows, "smart_list.\(kind.rawValue)", kind.title, [(String(localized: "Show"), "show"), (String(localized: "When not empty"), "auto"), (String(localized: "Hide"), "hide")])
-            }
-            note(&rows, String(localized: "Which smart lists show in the sidebar."))
-        }
-        pane(String(localized: "Appearance"), "paintbrush") { rows in
-            // The design's chips: Font (the theme's, or one of four), Sound (the theme's, or off) with ▶,
-            // then every theme as a card in its own colours.
-            let fonts = [("theme", String(localized: "Theme")), ] + Theme.Font.allCases.map { ($0.rawValue, $0.label) }
-            let font = NSSegmentedControl(labels: fonts.map(\.1), trackingMode: .selectOne, target: self, action: #selector(chipPicked(_:)))
-            font.identifier = .init("font")
-            font.segmentStyle = .capsule
-            chipValues["font"] = fonts.map(\.0)
-            chips["font"] = font
-            rows.append([NSTextField(labelWithString: String(localized: "Font:")), font])
-            let sound = NSSegmentedControl(labels: [String(localized: "Theme’s Sound"), String(localized: "Off")], trackingMode: .selectOne, target: self, action: #selector(chipPicked(_:)))
-            sound.identifier = .init("sounds")
-            sound.segmentStyle = .capsule
-            chipValues["sounds"] = ["true", "false"]
-            chips["sounds"] = sound
-            let play = NSButton(image: NSImage(systemSymbolName: "play.fill", accessibilityDescription: String(localized: "Play the completion sound"))!, target: self, action: #selector(previewSound))
-            play.bezelStyle = .circular
-            rows.append([NSTextField(labelWithString: String(localized: "Sound:")), NSStackView(views: [sound, play])])
-            let modes = WxCore.Appearance.Mode.allCases
-            let mode = NSSegmentedControl(labels: modes.map { String(localized: String.LocalizationValue($0.label)) }, trackingMode: .selectOne, target: self, action: #selector(chipPicked(_:)))
-            mode.identifier = .init("appearance")
-            mode.segmentStyle = .capsule
-            chipValues["appearance"] = modes.map(\.rawValue)
-            chips["appearance"] = mode
-            rows.append([NSTextField(labelWithString: String(localized: "Appearance:")), mode])
-            rows.append([NSTextField(labelWithString: String(localized: "Theme:")), themeGrid])
-            note(&rows, String(localized: "Your theme is yours alone: it follows you to your devices, and nobody you share with sees it."))
-        }
-        pane(String(localized: "Account"), "person.crop.circle") { rows in
-            let name = NSTextField(string: "")
-            name.identifier = .init("name")
-            name.target = self
-            name.action = #selector(renamed(_:))
-            name.widthAnchor.constraint(equalToConstant: 240).isActive = true
-            controls["name"] = name
-            rows.append([NSTextField(labelWithString: String(localized: "Name:")), name])
-            let me = (try? model.store.me()) ?? nil
-            if me?.isGuest == true {
-                rows.append([NSTextField(labelWithString: String(localized: "Email:")),
-                             NSButton(title: String(localized: "Add Your Email to Keep Your Lists…"), target: self, action: #selector(addEmail))])
-            } else {
-                // Every email of the account (Wx.UserEmails): until the server answers, the one we know.
-                emailsStack.orientation = .vertical
-                emailsStack.alignment = .leading
-                emailsStack.spacing = 4
-                emailsStack.setViews([NSTextField(labelWithString: me?.email ?? model.account.email)], in: .top)
-                rows.append([NSTextField(labelWithString: String(localized: "Emails:")), emailsStack])
-                note(&rows, String(localized: "Each one signs you in, and invitations sent to any of them find you. Emails from Wxnderlist go to the first."))
-                if SignInWindowController.canSignInWithApple {
-                    let before = rows.count
-                    appleLinkButton.target = self
-                    appleLinkButton.action = #selector(linkAppleID)
-                    rows.append([NSTextField(labelWithString: String(localized: "Apple ID:")), appleLinkButton])
-                    note(&rows, String(localized: "Then Sign in with Apple finds this account, even with Hide My Email."))
-                    // Only where the server has it (drawAppleLink).
-                    appleLinkRows = rows[before...].compactMap(\.last)
-                }
-                reloadEmails()
-            }
-            rows.append([NSTextField(labelWithString: String(localized: "Server:")), NSStackView(views: [NSTextField(labelWithString: model.account.server), NSButton(title: String(localized: "Sign In to Another Server…"), target: self, action: #selector(switchServer))])])
-            rows.append([NSTextField(labelWithString: String(localized: "Picture:")), NSButton(title: String(localized: "Change Picture…"), target: self, action: #selector(changePicture))])
-            rows.append([NSTextField(labelWithString: String(localized: "Security:")), NSButton(title: String(localized: "Devices & Security…"), target: self, action: #selector(showSecurity))])
-            blockedStack.orientation = .vertical
-            blockedStack.alignment = .leading
-            blockedStack.spacing = 4
-            blockedStack.setAccessibilityIdentifier("blocked-people")
-            drawBlocked()
-            rows.append([NSTextField(labelWithString: String(localized: "\(BlockedPeople.title):")), blockedStack])
-            note(&rows, BlockedPeople.explanation)
-            // Your data, as on the iPhone and the web: a backup (files included; restore it on any
-            // server with Import), everything as JSON, or bring lists in.
-            let backup = NSButton(title: String(localized: "Download a Backup…"), target: self, action: #selector(downloadBackup))
-            let export = NSButton(title: String(localized: "Export…"), target: self, action: #selector(exportData(_:)))
-            let importButton = NSButton(title: String(localized: "Import…"), target: self, action: #selector(importData))
-            rows.append([NSTextField(labelWithString: String(localized: "Your data:")), NSStackView(views: [backup, export, importButton])])
-            note(&rows, String(localized: "A backup has everything, files included. Restore it on any Wxnderlist server (another one, or your own) with Import ▸ Wxnderlist backup."))
-            let delete = NSButton(title: String(localized: "Delete Account…"), target: self, action: #selector(deleteAccount))
-            rows.append([NSGridCell.emptyContentView, delete])
-        }
+        add(generalPane(), String(localized: "General"), "slider.horizontal.3")
+        add(listsPane(), String(localized: "Lists"), "list.bullet")
+        add(appearancePane(), String(localized: "Appearance"), "swatchpalette")
+        add(notificationsPane(), String(localized: "Notifications"), "bell")
         // Your agents: Claude or ChatGPT as members of your lists, in a sidebar with + and −, the chosen
         // one's settings beside it. The iPhone has a list you tap into.
         do {
             let item = NSTabViewItem(viewController: agentsPane)
             item.label = String(localized: "Agents")
-            item.image = NSImage(systemSymbolName: "sparkles", accessibilityDescription: item.label)
+            item.image = NSImage(systemSymbolName: "link", accessibilityDescription: item.label)
             tabs.addTabViewItem(item)
         }
-        pane(String(localized: "Connections"), "link") { rows in
-            rows.append([NSTextField(labelWithString: String(localized: "Calendar:")), NSButton(title: String(localized: "Subscribe in Calendar…"), target: self, action: #selector(subscribeCalendar))])
-            note(&rows, String(localized: "To-dos with due dates as all-day events."))
-            rows.append([NSTextField(labelWithString: String(localized: "Mail:")), NSTextField(labelWithString: String(localized: "Coming soon"))])
-            note(&rows, String(localized: "Send an email to make a to-do."))
-        }
+        add(accountPane(), String(localized: "Account"), "person.crop.circle")
         addTipJarPaneIfEnabled(to: tabs)
         window.center()
         NotificationCenter.default.addObserver(self, selector: #selector(reload), name: .storeDidChange, object: model)
         NotificationCenter.default.addObserver(self, selector: #selector(reload), name: .localPaletteChanged, object: model)
         NotificationCenter.default.addObserver(self, selector: #selector(agentsReload), name: Agents.didChange, object: nil)
+        // A device signed in or out, an email added: not in the store, so the server says so.
+        accountChanged = NotificationCenter.default.addObserver(forName: .wxAccountChanged, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { if self?.window?.isVisible == true { self?.loadAccount() } }
+        }
         NotificationCenter.default.addObserver(self, selector: #selector(settingsWillClose(_:)), name: NSWindow.willCloseNotification, object: window)
         // Push notifications: after a change here, and on coming back from System Settings.
         NotificationCenter.default.addObserver(self, selector: #selector(pushChanged), name: .pushDidChange, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(pushChanged), name: NSWindow.didBecomeKeyNotification, object: window)
         reload()
         agentsReload()
+        loadAccount(options: true)
     }
 
     // MARK: Settings ▸ Agents
@@ -1089,12 +916,17 @@ final class SettingsWindowController: NSWindowController {
     static func describe(_ error: Error) -> String { UserFacingError.words(for: error) }
 
     /// Closing Settings ends what it showed once: reopened, it starts afresh.
-    @objc func settingsWillClose(_ note: Notification) { agentsPane.reset() }
+    @objc func settingsWillClose(_ note: Notification) {
+        agentsPane.reset()
+        closeSheet()
+    }
 
     required init?(coder: NSCoder) { fatalError() }
 
     @objc func reload() {
-        drawBlocked()
+        drawAccount()
+        // Emails and devices are the server's to say: asked again while Settings shows.
+        if window?.isVisible == true { loadAccount() }
         for (key, control) in controls {
             if key == "name" {
                 if control.currentEditor() == nil { control.stringValue = ((try? model.store.fetch(UserRecord.self, id: model.me)) ?? nil)?.name ?? "" }
@@ -1104,15 +936,9 @@ final class SettingsWindowController: NSWindowController {
             if let box = control as? NSButton { box.state = value == "true" ? .on : .off }
             if let p = control as? NSPopUpButton, let i = p.itemArray.firstIndex(where: { $0.representedObject as? String == value }) { p.selectItem(at: i) }
         }
-        for (key, chip) in chips {
-            let value = (try? model.store.setting(key)) ?? ""
-            if let i = chipValues[key]?.firstIndex(of: value) { chip.selectedSegment = i }
-        }
         refreshPush()
-        themeGrid.draw(selected: model.palette.appearance.theme.name, dark: model.palette.dark, font: model.palette.appearance.font)
-        if let font = chips["font"] {
-            font.setLabel(String(localized: "Theme (\(model.palette.appearance.theme.font.label))"), forSegment: 0)
-        }
+        themeGrid.draw(selected: model.palette.appearance.theme.name, dark: model.palette.dark, fontChoice: model.palette.appearance.fontChoice)
+        for icon in smartIcons { icon.contentTintColor = model.palette.navIcon }
     }
 
     @objc func pushChanged() { refreshPush() }
@@ -1129,18 +955,13 @@ final class SettingsWindowController: NSWindowController {
             let permission = await Notifications.permission()
             let serverOn = await transport.pushOn
             let registered = await transport.pushRegistered
-            let (status, action) = PushSetting.state(permission: permission, serverOn: serverOn, wanted: PushSetting.wanted, registered: registered)
+            let (status, action) = PushSetting.state(permission: permission, serverOn: serverOn, wanted: PushSetting.wanted, registered: registered, failure: Notifications.pushFailure)
             pushStatus.stringValue = Notifications.words(status)
             pushAction = action
             pushButton.isHidden = action == nil
             if let action { pushButton.title = Notifications.title(action) }
+            refitPane(of: pushStatus)
         }
-    }
-
-    @objc func chipPicked(_ sender: NSSegmentedControl) {
-        guard let key = sender.identifier?.rawValue, let values = chipValues[key], values.indices.contains(sender.selectedSegment) else { return }
-        let value = values[sender.selectedSegment]
-        model.perform { try await $0.setSetting(key, value) }
     }
 
     @objc func previewSound() { Sounds.preview(model.palette.appearance.sound) }
@@ -1169,7 +990,9 @@ final class SettingsWindowController: NSWindowController {
 
     @objc func renamed(_ sender: NSTextField) {
         let name = sender.stringValue.trimmingCharacters(in: .whitespaces)
-        guard !name.isEmpty else { return }
+        let stored = ((try? model.store.fetch(UserRecord.self, id: model.me)) ?? nil)?.name ?? ""
+        // Emptied, or as it was: the stored name, and nothing to save.
+        guard !name.isEmpty, name != stored else { sender.stringValue = stored; return }
         model.perform { try await $0.rename(to: name) }
     }
 
@@ -1181,8 +1004,6 @@ final class SettingsWindowController: NSWindowController {
 
 
     @objc func changePicture() { model.chooseAvatar(in: window) }
-
-    @objc func showSecurity() { SecurityWindowController.show(model: model) }
 
     /// Self-hosting: sign out here and sign in to another server.
     @objc func switchServer() {
@@ -1197,7 +1018,7 @@ final class SettingsWindowController: NSWindowController {
     /// Makes a calendar feed URL and opens it in Calendar (webcal://).
     @objc func subscribeCalendar() {
         guard Prompt.confirm(String(localized: "Subscribe to your to-dos in Calendar?"),
-                             message: "To-dos with due dates show up as all-day events. This makes a new private URL; any older one stops working.",
+                             message: String(localized: "To-dos with due dates appear as all-day events. Subscribing again replaces the previous link."),
                              button: "Subscribe") else { return }
         let model = model
         Task {
@@ -1231,158 +1052,14 @@ final class SettingsWindowController: NSWindowController {
         }
     }
 
-    // MARK: Emails (Wx.UserEmails)
-
-    /// Who you've blocked, each with Unblock (redrawn when the store changes).
-    func drawBlocked() {
-        let rows = BlockedPeople.rows(model.store)
-        guard rows != drawnBlocks else { return }
-        let first = drawnBlocks == nil
-        drawnBlocks = rows
-        var views: [NSView] = rows.map { row in
-            let name = NSTextField(labelWithString: row.name)
-            var parts: [NSView] = [name]
-            if let email = row.email {
-                let label = NSTextField(labelWithString: email)
-                label.textColor = .secondaryLabelColor
-                parts.append(label)
-            }
-            let unblock = NSButton(title: BlockedPeople.unblock, target: self, action: #selector(unblock(_:)))
-            unblock.controlSize = .small
-            unblock.identifier = .init(row.id)
-            parts.append(unblock)
-            let stack = NSStackView(views: parts)
-            stack.spacing = 8
-            return stack
-        }
-        if views.isEmpty {
-            let none = NSTextField(labelWithString: BlockedPeople.empty)
-            none.textColor = .secondaryLabelColor
-            views = [none]
-        }
-        blockedStack.setViews(views, in: .top)
-        if !first { refitPane(of: blockedStack) }
-    }
-
-    @objc func unblock(_ sender: NSButton) {
-        guard let id = sender.identifier?.rawValue, let block = ((try? model.store.blocks()) ?? []).first(where: { $0.id == id }) else { return }
-        let engine = model.engine
-        Task { @MainActor [weak self] in
-            do {
-                try await engine.unblock(block)
-                self?.drawBlocked()
-            } catch {
-                ReportDialog.tell(ReportPrompt.failure(error))
-            }
-        }
-    }
-
-    func reloadEmails() {
-        let engine = model.engine
-        Task { @MainActor [weak self] in
-            self?.drawAppleLink()
-            if let self, let url = URL(string: model.account.server), let answer = await EmailAuth.signInOptions(baseURL: url) {
-                model.signInOptions = answer
-                drawAppleLink()
-            }
-            guard let emails = try? await engine.accountEmails() else { return }
-            self?.drawEmails(emails)
-        }
-    }
-
-    /// Link Apple ID shows when the account's server has Sign in with Apple (SignInOffer).
-    func drawAppleLink() {
-        let shown = SignInOffer(model.signInOptions, server: model.account.server, builtInApple: SignInWindowController.canSignInWithApple).apple
-        for view in appleLinkRows { (view.superview as? NSGridView)?.cell(for: view)?.row?.isHidden = !shown }
-        refitPane(of: emailsStack)
-    }
-
-    func drawEmails(_ emails: AccountEmails) {
-        var views: [NSView] = emails.emails.map { email in
-            let label = NSTextField(labelWithString: email.email)
-            var row: [NSView] = [label]
-            if email.main, emails.emails.count > 1 {
-                let main = NSTextField(labelWithString: String(localized: "main"))
-                main.textColor = .secondaryLabelColor
-                row.append(main)
-            }
-            if emails.canRemove {
-                let remove = NSButton(title: String(localized: "Remove…"), target: self, action: #selector(removeAccountEmail(_:)))
-                remove.controlSize = .small
-                remove.identifier = .init(email.email)
-                row.append(remove)
-            }
-            let stack = NSStackView(views: row)
-            stack.spacing = 8
-            return stack
-        }
-        if emails.canAdd { views.append(NSButton(title: String(localized: "Add Email…"), target: self, action: #selector(addAccountEmail))) }
-        emailsStack.setViews(views, in: .top)
-        appleLinkButton.title = emails.apple ? String(localized: "Linked") : String(localized: "Link Apple ID…")
-        appleLinkButton.isEnabled = !emails.apple
-        // Emails from here on go to the main one: the app shows that one too.
-        if let main = emails.emails.first(where: \.main)?.email, main != model.account.email {
-            var account = model.account
-            account.email = main
-            try? account.save()
-        }
-        refitPane(of: emailsStack)
-    }
-
     /// The pane's size follows its rows (an email added or removed).
     func refitPane(of view: NSView) {
-        guard let container = view.superview?.superview, let tabs = window?.contentViewController as? SettingsTabs,
-              let pane = tabs.tabViewItems.first(where: { $0.viewController?.view === container })?.viewController else { return }
+        guard let tabs = window?.contentViewController as? SettingsTabs,
+              let pane = tabs.tabViewItems.compactMap(\.viewController).first(where: { $0.isViewLoaded && view.isDescendant(of: $0.view) }) else { return }
+        let container = pane.view
         container.layoutSubtreeIfNeeded()
         pane.preferredContentSize = container.fittingSize
         if tabs.tabViewItems[safe: tabs.selectedTabViewItemIndex]?.viewController === pane { tabs.fitSelectedPane() }
-    }
-
-    @objc func addAccountEmail() {
-        guard let email = Prompt.text(String(localized: "Add an email"), message: String(localized: "We'll send a link to it. Open the link to add the email to your account."), placeholder: "you@example.com"),
-              !email.trimmingCharacters(in: .whitespaces).isEmpty else { return }
-        let model = model
-        Task { @MainActor in
-            do {
-                let devLink = try await model.engine.addAccountEmail(email)
-                let alert = NSAlert()
-                alert.messageText = String(localized: "Check your email")
-                alert.informativeText = String(localized: "We sent a link to \(email). Open it to add the email to your account; it works for a day.")
-                alert.addButton(withTitle: String(localized: "OK"))
-                // A server that doesn't send email shows the link (development).
-                if devLink != nil { alert.addButton(withTitle: String(localized: "Open the Link")) }
-                if await Dialog.run({ alert.runModal() }) == .alertSecondButtonReturn, let devLink, let url = URL(string: model.account.server + devLink) {
-                    NSWorkspace.shared.open(url)
-                }
-            } catch { model.present(error) }
-        }
-    }
-
-    @objc func removeAccountEmail(_ sender: NSButton) {
-        guard let email = sender.identifier?.rawValue,
-              Prompt.confirm(String(localized: "Remove \(email)?"), message: String(localized: "It won't sign you in any more, and invitations sent to it won't find you."), button: String(localized: "Remove")) else { return }
-        let model = model
-        Task { @MainActor [weak self] in
-            do {
-                try await model.engine.removeAccountEmail(email)
-                self?.reloadEmails()
-            } catch { model.present(error) }
-        }
-    }
-
-    @objc func linkAppleID() {
-        let model = model
-        appleLinker = AppleLinker(window: window, server: model.account.server) { [weak self] token, secret in
-            self?.appleLinker = nil
-            guard let token else { return }
-            Task { @MainActor in
-                do {
-                    try await model.engine.linkApple(identityToken: token, secret: secret)
-                    self?.reloadEmails()
-                } catch { model.present(error) }
-            }
-        }
-        appleLinker?.start()
     }
 
     @objc func deleteAccount() {
@@ -1497,7 +1174,13 @@ final class SettingsTabs: NSTabViewController {
     override func tabView(_ tabView: NSTabView, didSelect tabViewItem: NSTabViewItem?) {
         super.tabView(tabView, didSelect: tabViewItem)
         fitSelectedPane()
+        endEditing()
     }
+
+    /// Nothing is being typed in: a pane opens with no field chosen, and a click beside one leaves it.
+    func endEditing() { view.window?.makeFirstResponder(nil) }
+
+    override func mouseDown(with event: NSEvent) { endEditing() }
 
     /// Always from the pane that's selected now (a pane picked before the window
     /// appeared, then the window appearing, must still end at that pane's size).
@@ -1516,6 +1199,7 @@ final class SettingsTabs: NSTabViewController {
     override func viewDidAppear() {
         super.viewDidAppear()
         fitSelectedPane()
+        endEditing()
         // And once more after the appearing settles (it can apply the first pane's size late).
         DispatchQueue.main.async { [weak self] in self?.fitSelectedPane() }
     }

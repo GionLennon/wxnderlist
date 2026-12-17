@@ -85,26 +85,44 @@ public enum PushSetting {
         /// Turned off on this device (here, not in the system's settings).
         case off
         case turningOn, on
+        /// This build can't have pushes (not signed for them): nothing to turn on.
+        case unavailable
+        /// Apple gave no token: it can be tried again.
+        case failed
+    }
+
+    /// Why this device has no token.
+    public enum Failure: Sendable, Equatable {
+        case notSigned, other
+
+        /// What registering failed with. 3000: the app has no push entitlement.
+        public init(_ error: any Error) {
+            let error = error as NSError
+            self = error.domain == NSCocoaErrorDomain && error.code == 3000 ? .notSigned : .other
+        }
     }
 
     public enum Action: Sendable, Equatable {
         /// Ask for permission (the system shows its question, once).
         case ask
-        /// Asked and refused: only the system's settings can change it.
+        /// On, or asked and refused: the system's settings change it.
         case openSystemSettings
-        case turnOn, turnOff
+        /// It was turned off on this device (Settings had a Turn Off button once), or turning it on failed.
+        case turnOn
     }
 
-    public static func state(permission: Permission, serverOn: Bool?, wanted: Bool, registered: Bool) -> (status: Status, action: Action?) {
+    public static func state(permission: Permission, serverOn: Bool?, wanted: Bool, registered: Bool, failure: Failure? = nil) -> (status: Status, action: Action?) {
         guard let serverOn else { return (.connecting, nil) }
         guard serverOn else { return (.serverOff, nil) }
+        if failure == .notSigned, !registered { return (.unavailable, nil) }
         switch permission {
         case .denied: return (.denied, .openSystemSettings)
         case .notAsked: return (.notAsked, .ask)
         case .quiet, .allowed:
             guard wanted else { return (.off, .turnOn) }
             if permission == .quiet { return (.quiet, .ask) }
-            return registered ? (.on, .turnOff) : (.turningOn, .turnOff)
+            if failure != nil, !registered { return (.failed, .turnOn) }
+            return (registered ? .on : .turningOn, .openSystemSettings)
         }
     }
 

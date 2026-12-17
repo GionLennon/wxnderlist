@@ -242,11 +242,11 @@ enum Snapshot {
                         HistoryWindowController.show(model: model, .task(task.id), title: task.title)
                     }
                 case "settings":
-                    // Open Settings at a pane (0 General, 1 Lists, 2 Appearance, 3 Account, 4 Agents, 5 Connections).
+                    // Open Settings at a pane, by its name ("Appearance").
                     SettingsWindowController.show(model: model)
                     // Once it's on screen (as a click on a pane would be).
                     await settle.step()
-                    if let n = Int(arg) { (SettingsWindowController.shared?.window?.contentViewController as? NSTabViewController)?.selectedTabViewItemIndex = n }
+                    SettingsWindowController.shared?.choose(pane: arg)
                 case "intent":
                     _ = try? await AddToDoIntent(text: arg).perform()
                 case "dropOn":
@@ -562,10 +562,10 @@ enum Snapshot {
                         state.report(row)
                     }
                 case "unblock":
-                    // Settings ▸ Account ▸ Blocked people: Unblock beside this name.
+                    // Settings ▸ Account ▸ Blocked People: Unblock beside this name.
                     if let settings = SettingsWindowController.shared,
                        let row = BlockedPeople.rows(model.store).first(where: { $0.name == arg }),
-                       let button = SnapshotDialogs.buttons(in: settings.blockedStack).first(where: { $0.identifier?.rawValue == row.id }) {
+                       let button = SnapshotDialogs.buttons(in: settings.account.blockedStack).first(where: { $0.identifier?.rawValue == row.id }) {
                         button.performClick(nil)
                     }
                 case "clickBubble":
@@ -744,7 +744,7 @@ enum Snapshot {
                 case "settingsAtOnce":
                     // Opens Settings and picks a pane in the same instant (before it has appeared).
                     SettingsWindowController.show(model: model)
-                    if let n = Int(arg) { (SettingsWindowController.shared?.window?.contentViewController as? NSTabViewController)?.selectedTabViewItemIndex = n }
+                    SettingsWindowController.shared?.choose(pane: arg)
                 case "back": model.goBack()
                 case "hideSidebar": controller.sidebarItem.isCollapsed = true
                 case "scrollSidebar":
@@ -858,42 +858,48 @@ enum Snapshot {
                     // Settings ▸ Agents ▸ Add Agent ▸ An agent, named this (claude and chatgpt: Claude, ChatGPT), ▸ Make.
                     let name = ["claude": "Claude", "chatgpt": "ChatGPT"][arg] ?? arg
                     if let pane = SettingsWindowController.shared?.agentsPane {
-                        pane.pick(.agent)
+                        pane.choose(.add)
                         await pane.make(name: name)
                     }
-                case "agentAddKind":
-                    // Add Agent, then one of its two cards: actsAsYou or agent.
-                    if let kind = AddAgentKind(rawValue: arg) { SettingsWindowController.shared?.agentsPane.pick(kind) }
+                case "agentConnect":
+                    // Connect App, with the steps for claude, chatgpt or other.
+                    if let assistant = ConnectAssistant(rawValue: arg) { SettingsWindowController.shared?.agentsPane.connect(assistant) }
                 case "agentConfirm":
-                    // The buttons in place: delete (Delete), disconnect, or cancel.
+                    // The buttons in place: delete, disconnect, signIn (Revoke or Disconnect a sign-in method), or cancel.
                     let pane = SettingsWindowController.shared?.agentsPane
                     switch arg {
                     case "delete": await pane?.deleteNow()
                     case "disconnect": await pane?.disconnectNow()
+                    case "signIn": await pane?.signOutNow()
                     default: pane?.cancelConfirm()
                     }
                 case "agentNewToken":
                     await SettingsWindowController.shared?.agentsPane.newToken()
+                case "agentRevoke":
+                    // Revoke… (or Disconnect…) beside its first sign-in method; agentConfirm:signIn answers.
+                    if let pane = SettingsWindowController.shared?.agentsPane, let id = pane.chosenAgent?.signIns.first?.id,
+                       let button = pane.parts["signIn.\(id)"] as? NSButton { button.performClick(nil) }
                 case "agentDelete":
                     // Delete Agent (it asks in place; agentConfirm:delete answers).
                     SettingsWindowController.shared?.agentsPane.deletePressed()
                 case "agentChoose":
-                    // Clicks a row in the sidebar by name (the nth with that name: Claude#2), app or agent.
+                    // Clicks a row in the sidebar by name (the nth with that name: Claude#2), or Connect App or Add Agent.
                     if let pane = SettingsWindowController.shared?.agentsPane {
                         let before = pane.table.selectedRow
                         pane.choose(named: arg)
                         _ = before
                     }
                 case "agentCopyPrompt":
-                    // Copy Prompt (the Setup prompt, opened first), or with url: Add ▸ Acts as you's Copy.
+                    // Copy Prompt (the Setup prompt, opened first), or with url: Connect App's Copy.
                     let pane = SettingsWindowController.shared?.agentsPane
                     if arg == "url" { pane?.copyAddress() } else {
                         if let id = pane?.chosenAgent?.id, pane?.session.isOpen(.setup, id) == false { pane?.toggle(.setup) }
                         pane?.copyPrompt()
                     }
                 case "settingsClick":
-                    // A mouse click in Settings on what's drawn: "font:Serif", "appearance:Dark", "theme:Mint"
-                    // (its middle, from the views' frames), sent as mouse events through the window.
+                    // In Settings ▸ Appearance: "theme:Mint" is a mouse click on the middle of that card, sent
+                    // through the window; "font:Serif" and "appearance:Dark" choose from that pop-up's menu.
+                    Self.chooseInSettings(arg)
                     if let settings = SettingsWindowController.shared, let window = settings.window,
                        let point = Self.settingsPoint(arg, settings) {
                         for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
@@ -905,17 +911,17 @@ enum Snapshot {
                         await settle.step()
                     }
                 case "settingsClicksAfterSwitch":
-                    // Where each choice is ("font:Mono|appearance:Dark|theme:Rosé Pine") with Appearance shown,
+                    // Where each card is ("theme:Mint|theme:Rosé Pine") with Appearance shown,
                     // then General, then Appearance again and at once a click on each, as someone who clicks
                     // as soon as the pane is there (Settings must be open on Appearance).
                     if let settings = SettingsWindowController.shared, let window = settings.window,
                        let tabs = window.contentViewController as? NSTabViewController {
                         let points = arg.split(separator: "|").compactMap { Self.settingsPoint(String($0), settings) }
-                        tabs.selectedTabViewItemIndex = 0
+                        settings.choose(pane: "General")
                         await settle.step()
-                        let general = tabs.tabViewItems[0].viewController?.view
-                        tabs.selectedTabViewItemIndex = 2
-                        let pane = tabs.tabViewItems[2].viewController?.view
+                        let general = tabs.tabViewItems[tabs.selectedTabViewItemIndex].viewController?.view
+                        settings.choose(pane: "Appearance")
+                        let pane = tabs.tabViewItems[tabs.selectedTabViewItemIndex].viewController?.view
                         Self.settingsSwitchedAtOnce = general?.window == nil && pane?.window === window
                             && pane.map { abs(window.contentLayoutRect.height - $0.fittingSize.height) <= 1 } == true
                         for point in points {
@@ -1304,34 +1310,22 @@ enum Snapshot {
         guard let window = SettingsWindowController.shared?.window, window.isVisible,
               let tabs = window.contentViewController as? NSTabViewController,
               let pane = tabs.tabViewItems[safe: tabs.selectedTabViewItemIndex]?.viewController else { return nil }
-        return abs(window.contentLayoutRect.height - pane.preferredContentSize.height) <= 1
+        let height = window.contentLayoutRect.height
+        return abs(height - pane.preferredContentSize.height) <= 1 && abs(height - pane.view.fittingSize.height) <= 1
     }
 
-    /// The middle of a Settings ▸ Appearance choice in window coordinates ("font:Serif", "theme:Mint").
+    /// The middle of a theme's card in Settings ▸ Appearance, in window coordinates ("theme:Mint").
     static func settingsPoint(_ choice: String, _ settings: SettingsWindowController) -> NSPoint? {
-        let parts = choice.split(separator: ":", maxSplits: 1).map(String.init)
-        guard parts.count == 2 else { return nil }
-        if parts[0] == "theme", let card = settings.themeGrid.cards.first(where: { $0.theme.name == parts[1] }) {
-            return card.convert(NSPoint(x: card.bounds.midX, y: card.bounds.midY), to: nil)
-        }
-        guard let chip = settings.chips[parts[0]], let window = chip.window,
-              let segment = segmentFrames(chip).first(where: { $0.label == parts[1] }) else { return nil }
-        let frame = window.convertFromScreen(segment.frame)
-        return NSPoint(x: frame.midX, y: frame.midY)
+        guard choice.hasPrefix("theme:"), let card = settings.themeGrid.cards.first(where: { $0.theme.name == choice.dropFirst(6) }) else { return nil }
+        return card.convert(NSPoint(x: card.bounds.midX, y: card.bounds.midY), to: nil)
     }
 
-    /// Each segment of a segmented control as drawn (its accessibility frame, on screen) with its label.
-    static func segmentFrames(_ chip: NSSegmentedControl) -> [(label: String, frame: NSRect)] {
-        // AppKit's own accessibility segments (AXRadioButton children), the frames it hit-tests with.
-        func walk(_ element: Any, _ depth: Int) -> [(String, NSRect)] {
-            guard depth < 4, let object = element as? NSAccessibilityProtocol else { return [] }
-            var out: [(String, NSRect)] = []
-            if (object.accessibilityRole() ?? .unknown) == .radioButton {
-                out.append(((object.accessibilityTitle() ?? object.accessibilityLabel()) ?? "", object.accessibilityFrame()))
-            }
-            return out + (object.accessibilityChildren() ?? []).flatMap { walk($0, depth + 1) }
-        }
-        return walk(chip, 0).map { (label: $0.0, frame: $0.1) }
+    /// Chooses an item of a Settings pop-up as its menu does ("font:Serif"): selected, and its action sent.
+    static func chooseInSettings(_ choice: String) {
+        let parts = choice.split(separator: ":", maxSplits: 1).map(String.init)
+        guard parts.count == 2, let popup = SettingsWindowController.shared?.controls[parts[0]] as? NSPopUpButton,
+              popup.window?.isVisible == true, let menu = popup.menu, case let i = popup.indexOfItem(withTitle: parts[1]), i >= 0 else { return }
+        menu.performActionForItem(at: i)
     }
 
     /// The shown Settings pane's labels not on their control's line: "label: off by N" for each
@@ -1379,7 +1373,7 @@ enum Snapshot {
         let tabs = settings.window?.contentViewController as? NSTabViewController
         var pane = settings.agentsPane.snapshot()
         pane["window_open"] = settings.window?.isVisible ?? false
-        pane["pane"] = tabs?.selectedTabViewItemIndex ?? -1
+        pane["pane"] = tabs.flatMap { $0.tabViewItems[safe: $0.selectedTabViewItemIndex]?.label } ?? ""
         pane["prompt"] = redacted(pane["prompt"] as? String ?? "")
         return pane
     }
@@ -1479,9 +1473,12 @@ enum Snapshot {
                                                                         window.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua)
                                                                    }, uniquingKeysWith: { a, b in a && b }),
                                                                    "settings_switched_at_once": Self.settingsSwitchedAtOnce as Any,
+                                                                   "theme_card_fonts": Array(Set(SettingsWindowController.shared?.themeGrid.cards.map(\.fontChoice) ?? [])),
                                                                    "theme_cards_ringed": SettingsWindowController.shared?.themeGrid.cards.filter(\.selected).map(\.theme.name) ?? [],
                                                                    "theme_cards_in_view": SettingsWindowController.shared?.themeGrid.cards.filter { $0.visibleRect.height >= $0.bounds.height - 1 }.map(\.theme.name) ?? [],
                                                                    "settings_misaligned": Self.settingsMisaligned(),
+                                                                   // Whether a field in Settings is being typed in (none is, until it's clicked).
+                                                                   "settings_editing": SettingsWindowController.shared?.window?.firstResponder is NSTextView,
                                                                    "command_bar": Self.commandBar(),
                                                                    "due_popover": Self.duePopover(),
                                                                    "comment_box_height": Double(controller.detail.commentWellHeight.constant),
@@ -1781,7 +1778,7 @@ extension Snapshot {
             "menus": Snapshot.menus,
             // Settings ▸ Blocked people as the store has them, and as Settings draws them.
             "blocks": BlockedPeople.rows(controller.model.store).map { ["name": $0.name, "email": $0.email ?? ""] },
-            "blocked_people_drawn": SettingsWindowController.shared.map { SnapshotDialogs.textFields(in: $0.blockedStack).map(\.stringValue) } ?? [],
+            "blocked_people_drawn": SettingsWindowController.shared.map { SnapshotDialogs.textFields(in: $0.account.blockedStack).map(\.stringValue) } ?? [],
             // Links clicked in comments (recorded, not opened).
             "comment_links_clicked": CommentTextField.clicked,
             "sidebar_menu": Snapshot.sidebarMenu,

@@ -11,7 +11,7 @@ An agent can be on a list or shared folder only while you are, with no more acce
 
 ## Make an agent
 
-1. Open **Settings ▸ Agents ▸ Add agent ▸ An agent** (Mac, iPhone or web). Give it a name and tick the shared folders it should join.
+1. Open **Settings ▸ Agents ▸ Add Agent** (Mac, iPhone or web). Give it a name and tick the shared folders it should join.
 2. Connect it:
    - **An agent that can run commands** (Claude Code, say): open the agent's **Setup prompt**, copy it, and paste it into the agent. It installs `wx`, asks you to allow the sign-in in your browser, and watches for work.
    - **A chat that can't run commands**: add the MCP address as a custom connector and choose **As an agent** when it asks ([mcp-oauth.md](mcp-oauth.md)). That makes a new agent, so skip step 1.

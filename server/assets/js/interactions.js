@@ -378,6 +378,10 @@ const SOUNDS = {
   pencil: {type: "triangle", notes: [1568], gap: 0, len: 0.06, vol: 0.08}
 }
 
+// Settings: a theme just chosen plays its sound, and ▶ plays the one in use.
+window.addEventListener("phx:theme-sound", e => play("complete", e.detail.sound))
+window.addEventListener("wx:play", e => play("complete", e.detail.sound))
+
 function play(name, themeSound) {
   try {
     audio = audio || new AudioContext()

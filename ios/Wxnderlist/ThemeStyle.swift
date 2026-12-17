@@ -55,84 +55,74 @@ extension Session {
     }
 }
 
-/// A theme tile for the picker, light or dark as the app draws now: its
-/// ground, a row with its text, its name and sound.
-struct ThemeTile: View {
+/// A theme's card (WxCore's `ThemePreview`), light or dark as the app draws now: a small list in its
+/// colours, its title in the chosen font, its name under it.
+struct ThemeCard: View {
     let theme: Theme
+    /// The font setting: "theme" (each theme's own) or a font's name.
+    let fontChoice: String
     let dark: Bool
     let selected: Bool
-    /// Your font, not the theme's: choosing a theme keeps it.
-    let font: Theme.Font
+
+    private var font: Theme.Font { WxCore.Appearance(theme: theme, fontChoice: fontChoice, soundOn: true).font }
 
     var body: some View {
-        let r = theme.set(dark: dark).colors
-        VStack(alignment: .leading, spacing: 6) {
-            Text(theme.name).font(.system(.subheadline, design: font.design).weight(.semibold)).foregroundStyle(Color(css: r.buttons))
-            HStack(spacing: 6) {
-                RoundedRectangle(cornerRadius: 3).fill(Color(css: r.fillBase)).frame(width: 12, height: 12)
-                Text("To-do").font(.system(.caption, design: font.design)).foregroundStyle(Color(css: r.fgPrimary))
-                Spacer(minLength: 0)
-            }
-            .padding(6)
-            .background(Color(css: r.bgRaised), in: RoundedRectangle(cornerRadius: 6))
-            Text("♪ \(theme.sound.spec.label)").font(.caption2).foregroundStyle(Color(css: r.fgSecondary))
+        let places = ThemePreview.phone
+        VStack(spacing: ThemePreview.nameGap) {
+            // The title in the chosen font (or the theme's own), the name in the system's.
+            preview(places).fontDesign(font.design)
+                .frame(width: places.box.width, height: places.box.height)
+                .overlay(RoundedRectangle(cornerRadius: ThemePreview.boxRadius, style: .circular)
+                    .strokeBorder(selected ? Color(css: theme.set(dark: dark).colors.ribbon) : Color(css: ThemePreview.line(dark: dark)),
+                                  lineWidth: selected ? ThemePreview.ringWidth : ThemePreview.lineWidth))
+            Text(theme.name).font(.system(size: ThemePreview.nameSize, weight: selected ? .semibold : .regular, design: .default))
+                .fontDesign(.default)
+                .foregroundStyle(Color.primary)
         }
-        .padding(10)
-        .background(Color(css: r.bgBase), in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(selected ? Color(css: r.buttons) : .clear, lineWidth: 2.5))
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        .frame(width: places.card.width, height: places.card.height, alignment: .top)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(theme.name)
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityIdentifier("theme-\(theme.name)")
+    }
+
+    private func preview(_ places: ThemePreview) -> some View {
+        let colors = theme.set(dark: dark).colors
+        return Canvas { context, _ in
+            func fill(_ rect: CGRect, _ radius: CGFloat, _ color: Color) {
+                context.fill(Path(roundedRect: rect, cornerRadius: radius, style: .circular), with: .color(color))
+            }
+            func star(_ rect: CGRect, stroke: CGFloat, _ color: Color) {
+                let path = StarShape().path(in: rect)
+                context.fill(path, with: .color(color))
+                context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: stroke, lineCap: .round, lineJoin: .round))
+            }
+            fill(CGRect(places.box), ThemePreview.boxRadius, Color(css: colors.bgBase))
+            // Drawn from its baseline: each font has its own ascent.
+            let title = context.resolve(Text(ThemePreview.words).font(.system(size: ThemePreview.titleSize, weight: .bold, design: font.design)).foregroundStyle(Color(css: colors.title)))
+            let size = title.measure(in: CGSize(width: places.box.width, height: places.box.height))
+            context.draw(title, at: CGPoint(x: places.title.x, y: places.title.y + ThemePreview.titleBaseline - title.firstBaseline(in: size)), anchor: .topLeading)
+            for (i, place) in places.rows.enumerated() {
+                let row = CGRect(place)
+                fill(row, ThemePreview.rowRadius, Color(css: colors.bgRaised))
+                fill(CGRect(places.checkbox, in: row), ThemePreview.checkboxRadius, Color(css: colors.fillBase))
+                fill(CGRect(places.bars[i], in: row), ThemePreview.barRadius, Color(css: colors.fgPrimary).opacity(ThemePreview.barOpacity))
+                if i == 0 {
+                    context.fill(RowRibbonShape().path(in: CGRect(places.ribbon, in: row)), with: .color(Color(css: colors.ribbon)))
+                    star(CGRect(places.ribbonStar, in: row), stroke: places.ribbonStarStroke, Color(css: colors.onRibbon))
+                } else {
+                    star(CGRect(places.star, in: row), stroke: places.starStroke, Color(css: colors.fillBase))
+                }
+            }
+        }
     }
 }
 
-/// Settings ▸ Theme: every theme as a tile; the font and the sound.
-struct ThemePickerView: View {
-    @Environment(Session.self) var session
-
-    var body: some View {
-        let _ = session.version
-        let appearance = session.appearance
-        let swatch = session.swatch
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Picker("Appearance", selection: Binding(get: { appearance.mode.rawValue }, set: { set("appearance", $0) })) {
-                    ForEach(WxCore.Appearance.Mode.allCases, id: \.self) { Text(LocalizedStringKey($0.label)).tag($0.rawValue) }
-                }
-                .pickerStyle(.segmented)
-                Picker("Font", selection: Binding(get: { appearance.fontChoice }, set: { set("font", $0) })) {
-                    Text("The theme’s (\(appearance.theme.font.label))").tag("theme")
-                    ForEach(Theme.Font.allCases, id: \.self) { Text($0.label).tag($0.rawValue) }
-                }
-                HStack {
-                    Toggle("Completion sound: \(appearance.sound.spec.label)", isOn: Binding(get: { appearance.soundOn }, set: { set("sounds", $0 ? "true" : "false") }))
-                    Button("Play") { ThemeSoundPlayer.shared.play(appearance.sound) }.buttonStyle(.bordered)
-                }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
-                    ForEach(Theme.all) { theme in
-                        Button { session.perform { try await $0.chooseTheme(theme.name) }; if appearance.soundOn { ThemeSoundPlayer.shared.play(theme.sound) } } label: {
-                            ThemeTile(theme: theme, dark: swatch.dark, selected: theme.name == appearance.theme.name, font: appearance.font)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                Text("Your theme is yours alone: it follows you to your devices, and nobody you share with sees it.")
-                    .font(.footnote).foregroundStyle(swatch.fgSecondary)
-            }
-            .padding()
-            .foregroundStyle(swatch.fgPrimary)
-        }
-        // The screen wears the theme being picked, and changes with each pick.
-        .tint(swatch.buttons)
-        .background(swatch.bgBase.ignoresSafeArea())
-        .toolbarBackground(swatch.bgBase, for: .navigationBar)
-        .preferredColorScheme(swatch.colorScheme)
-        .animation(.easeInOut(duration: 0.25), value: appearance.theme.name)
-        .navigationTitle("Theme")
-    }
-
-    func set(_ key: String, _ value: String) {
-        session.perform { try await $0.setSetting(key, value) }
-    }
+extension CGRect {
+    init(_ box: ThemePreview.Box) { self.init(x: box.x, y: box.y, width: box.width, height: box.height) }
+    /// A place in `row`.
+    init(_ box: ThemePreview.Box, in row: CGRect) { self.init(x: row.minX + box.x, y: row.minY + box.y, width: box.width, height: box.height) }
 }
 
 // MARK: - The design's look, adapted for iPhone

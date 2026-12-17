@@ -21,6 +21,6 @@ public enum SignInText {
     public static func nothingAnswered(at server: String) -> String { "Nothing answered at \(server). Check the address, and that the server is on." }
     public static let withoutHTTPS = "If it has no https, type http:// in front of the address."
     /// On a server that sends no email: how to get in, and where the code comes from.
-    public static let noEmail = "This server doesn't send email. The easiest way in is to open a sign-in link here: from whoever runs the server, or from a device you're signed in on (Settings ▸ Devices & Security ▸ Add a Device)."
+    public static let noEmail = "This server doesn't send email. The easiest way in is to open a sign-in link here: from whoever runs the server, or from a device you're signed in on (Settings ▸ Account ▸ Add a Device)."
     public static let orCode = "Or type your email and the code from that device."
 }

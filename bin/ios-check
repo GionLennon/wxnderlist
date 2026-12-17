@@ -523,6 +523,58 @@ def state_theme_from_another_device():
            remote=lambda cli: (cli("set", "theme", "Everforest"), cli("set", "appearance", "dark")))
 
 
+def state_settings_from_another_device():
+    # Each page of Settings, open while another device changes what it shows.
+    changes = {
+        "general": [("new_todo_position", "bottom"), ("smart_dates", "false"), ("start_week", "sunday")],
+        "lists": [("smart_list.all", "show"), ("smart_list.today", "hide")],
+        "appearance": [("theme", "Everforest"), ("appearance", "dark"), ("font", "mono"), ("sounds", "false")],
+        "notifications": [("email_notifications", "false"), ("notify_comments", "false"), ("badge", "overdue_today")],
+    }
+    for page, sets in changes.items():
+        live, _, email = oracle(f"settings-{page}", f"settings:{page}", f"route:settings:{page}; wait:1500; remote",
+                                remote=lambda cli: [cli("set", key, value) for key, value in sets])
+        expect(live["settings_page"] == page, f"not on Settings ▸ {page}: {live['settings_page']!r}")
+
+
+def state_account_from_another_device():
+    # Settings ▸ Account while one device signs in and another signs out. (A development sign-in isn't
+    # announced; the sign-out tells the open page.)
+    def devices(cli):
+        email = f"ioscheck-settings-account-{TAG}@example.com"
+        cli_as(email, "osettingsaccounttwo")("lists")
+        cli_as(email, "osettingsaccountthree")("logout")
+    live, _, email = oracle("settings-account", "settings:account", "route:settings:account; wait:1500; remote", remote=devices)
+    expect(live["settings_page"] == "account", f"not on Settings ▸ Account: {live['settings_page']!r}")
+
+
+def connected_app(email, name="Claude", scopes="wx:read,wx:write"):
+    # An app signed in as `email` with OAuth, as the sign-in page leaves it (made up, straight into the test database).
+    sql(f"insert into mcp_grants (id, owner_id, actor_id, client_id, client_name, scopes, resource, redirect_uri, challenge, pending, created_at, last_used_at, access_until) "
+        f"select gen_random_uuid(), id, id, 'https://claude.ai', '{name}', string_to_array('{scopes}', ','), '{SERVER}/mcp', 'https://claude.ai/cb', 'x', '{{}}', "
+        f"now(), now(), now() + interval '1 hour' from users where email = '{email}'")
+
+
+def state_agents_settings_from_another_device():
+    # Settings ▸ Agents, then one agent's page, while another device makes agents and signs one in.
+    live, _, _ = oracle("settings-agents", "settings:agents", "route:settings:agents; wait:1500; remote",
+                        setup=lambda cli: connected_app(f"ioscheck-settings-agents-{TAG}@example.com"),
+                        remote=lambda cli: cli("agent", "create", "Claude"))
+    expect(live["settings_page"] == "agents", f"not on Settings ▸ Agents: {live['settings_page']!r}")
+    live, _, email = oracle("settings-agent", "settings:agents/agent=Claude", "route:settings:agents/agent=Claude; wait:1500; remote",
+                        setup=lambda cli: cli("agent", "create", "Claude"),
+                        # (An unused token isn't a sign-in; the second one tells the open page.)
+                        remote=lambda cli: (cli("agent", "token", "Claude", "--save", f"agentcheck{TAG}"), wx(f"agentcheck{TAG}", "agent", "queue"),
+                                            cli("agent", "token", "Claude", "--save", f"agentcheck{TAG}b")))
+    expect(live["settings_page"] == "agent", f"not on the agent's page: {live['settings_page']!r}")
+    for page in ["connect-app", "add-agent"]:
+        r = launch(f"settings-{page}", actions=f"route:settings:agents/{page}; wait:500", email=email)
+        expect(r["settings_page"] == page, f"not on Settings ▸ Agents ▸ {page}: {r['settings_page']!r}")
+    connected_app(email)
+    r = launch("settings-app", actions="route:settings:agents/app=Claude; wait:500", email=email)
+    expect(r["settings_page"] == "app", f"not on the app's page: {r['settings_page']!r}")
+
+
 def state_subtasks_from_another_device():
     # Subtasks added and ticked on another device while the to-do is open; its row's chip.
     oracle("subtasks", "task:Milk", "route:task:Milk; wait:1500; remote",
@@ -758,8 +810,17 @@ def new_account_is_asked_its_name():
     r = launch("name-step-continue", actions="name-continue:Nora Named; wait:2000", email=f"code:{second}", fresh=True)
     expect(r["ask_name"] is None, f"still asking after Continue: {r['ask_name']!r}")
     expect(sql(f"select name from users where email = '{second}'") == "Nora Named", "Continue didn't save the name")
+    # The phone keeps its id (DeviceID, in the Keychain) through deleting the app, so
+    # signing in again replaces its last sign-in.
+    device = f"select string_agg(coalesce(device_id::text, 'none'), ' ') from api_tokens where user_id = (select id from users where email = '{second}')"
+    kept = sql(device)
+    reinstall()
+    global CHANNEL
+    CHANNEL = None
     r = launch("name-step-again", actions="wait:1000", email=f"code:{second}", fresh=True)
     expect(r["ask_name"] is None, f"an existing account was asked: {r['ask_name']!r}")
+    # (Its old sign-in was never signed out.)
+    expect(kept not in ["", "none"] and sql(device) == kept, f"this phone's sign-ins: {kept!r}, then {sql(device)!r}")
 
 
 def blocked_in_db(email, friend_email):
@@ -819,7 +880,7 @@ def history_draws_like_activity():
 
 ORACLES = [state_comment_from_another_device, state_page_from_another_device, state_detail_keeps_a_remote_rename,
            state_page_keeps_a_remote_edit, state_leave_ask_follows_a_rename, state_smart_list_from_another_device, state_tomorrow_comes_and_goes,
-           state_theme_from_another_device, state_subtasks_from_another_device, state_mixed_from_another_device, due_plan_and_ribbon, state_detail_like_the_mac, state_link_from_another_device, links_on_a_todo, state_home_in_a_serif_theme, state_row_counts_from_another_device,
+           state_theme_from_another_device, state_settings_from_another_device, state_account_from_another_device, state_agents_settings_from_another_device, state_subtasks_from_another_device, state_mixed_from_another_device, due_plan_and_ribbon, state_detail_like_the_mac, state_link_from_another_device, links_on_a_todo, state_home_in_a_serif_theme, state_row_counts_from_another_device,
            state_presence_of_a_friend, state_invite_link, state_command_bar, state_link_preview, state_link_item_page_from_another_device]
 
 
@@ -1148,7 +1209,7 @@ def tomorrow_smart_list():
 
 
 def settings_round_trip():
-    launch("settings", actions="wait:300")
+    launch("settings", route="app-settings", actions="wait:300")
     # Its own sign-in: one left by another check may be for a server that's gone.
     run(WX, "login", "-p", "ann", "--dev", "--server", SERVER, "--email", ANN, env={"WX_HOME": CLI_HOME})
     wx("ann", "set", "smart_list.all", "show")
@@ -1158,22 +1219,22 @@ def settings_round_trip():
 
 
 def agents_settings_inline():
-    # Settings ▸ Agents: Add ▸ An agent ▸ Make Agent opens its Setup prompt (signing in on this server,
+    # Settings ▸ Agents: Add Agent opens its Setup prompt (signing in on this server,
     # nothing secret in it); a token shown once, kept while Settings is open and forgotten on close.
-    r = launch("agents-pane", route="app-settings", actions="; ".join([
+    r = launch("agents-pane", route="settings:agents", actions="; ".join([
         "agents-pane:add=claude", "agents-pane:copy-watch", "wait:300"]))
     pane = r["agents_pane"]
     for part in ["wx login -p agent-claude --agent ", f" --server {SERVER}`", "wx skill install", "--only assigned,comment,mentioned --assignee me --others --exit-on-event --json"]:
         expect(part in pane["clipboard"], f"the copied prompt lacks {part!r}: {pane['clipboard']}")
     expect("--token" not in pane["clipboard"] and pane["copied"] == "Copied the prompt." and pane["setup_open"], f"copying the prompt: {pane}")
-    r = launch("agents-pane-all", route="app-settings", actions="; ".join([
-        "route:app-settings", "agents-pane:add=claude", "agents-pane:new-token", "wait:300"]))
+    r = launch("agents-pane-all", route="settings:agents", actions="; ".join([
+        "route:settings:agents", "agents-pane:add=claude", "agents-pane:new-token", "wait:300"]))
     pane = r["agents_pane"]
     expect(r["settings_open"] and pane["setup_open"] and pane["token_shown"] and pane["confirm"] == "" and pane["errors"] == [],
            f"not everything is kept: {pane}")
     r = launch("agents-pane-closed", actions="; ".join([
-        "route:app-settings", "wait:800", "agents-pane:add=claude", "agents-pane:new-token",
-        "close-settings", "wait:800", "route:app-settings", "wait:300"]))
+        "route:settings:agents", "wait:800", "agents-pane:add=claude", "agents-pane:new-token",
+        "close-settings", "wait:800", "route:settings:agents", "wait:300"]))
     pane = r["agents_pane"]
     expect(r["settings_open"] and not pane["token_shown"] and not pane["setup_open"], f"still there after closing Settings: {pane}")
 
@@ -1301,11 +1362,11 @@ def try_without_an_account():
     # The sign-in screen's button, then everything works; Settings adds an email and keeps it all.
     r = launch("guest", route="list:Inbox", actions="add:Buy milk; wait:1500", email="guest", fresh=True)
     expect(r["guest"] and "Buy milk" in r["task_titles"], f"guest: {r['guest']} {r['task_titles']}")
-    launch("guest-settings", route="app-settings", actions="wait:1000", email="guest")
-    launch("guest-leave", route="app-settings", actions="wait:1000; ask-to-leave; wait:800", email="guest")
+    launch("guest-settings", route="settings:account", actions="wait:1000", email="guest")
+    launch("guest-leave", route="settings:account", actions="wait:1000; ask-to-leave; wait:800", email="guest")
     email = f"ioscheck-kept-{TAG}@example.com"
-    launch("guest-code", route="app-settings", actions=f"wait:1000; keep-email:{email}; wait:800", email="guest")
-    r = launch("guest-kept", route="app-settings", actions=f"keep-email:{email}; keep-code; wait:1500", email="guest")
+    launch("guest-code", route="settings:account", actions=f"wait:1000; keep-email:{email}; wait:800", email="guest")
+    r = launch("guest-kept", route="settings:account", actions=f"keep-email:{email}; keep-code; wait:1500", email="guest")
     expect(not r["guest"] and r["my_email"] == email, f"kept: {r['my_email']} {r['keep_problem']}")
     expect(sql(f"select count(*) from tasks t join users u on u.id = t.created_by_id where u.email = '{email}' and t.title = 'Buy milk'") == "1", "the to-do isn't in the kept account")
 
@@ -1356,15 +1417,15 @@ def diagnostic_report():
 def delete_account():
     # Settings ▸ Delete Account…: the question, a code by email, then the code deletes it.
     email = f"ioscheck-delete-{TAG}@example.com"
-    launch("delete-ask", route="app-settings", actions="wait:1000; ask-delete-account; wait:800", email=email, fresh=True)
-    r = launch("delete-code", route="app-settings", actions="wait:500; request-deletion; wait:1000", email=email)
+    launch("delete-ask", route="settings:account", actions="wait:1000; ask-delete-account; wait:800", email=email, fresh=True)
+    r = launch("delete-code", route="settings:account", actions="wait:500; request-deletion; wait:1000", email=email)
     expect(r["deletion_code_sent_to"] == email, f"code sent to {r['deletion_code_sent_to']!r}")
     # A wrong code says so and deletes nothing.
-    r = launch("delete-wrong", route="app-settings", actions="request-deletion; delete-account:000000; wait:800", email=email)
+    r = launch("delete-wrong", route="settings:account", actions="request-deletion; delete-account:000000; wait:800", email=email)
     expect("isn't right" in (r["deletion_problem"] or ""), f"a wrong code: {r['deletion_problem']!r}")
     expect(sql(f"select deleted_at is null from users where email = '{email}'") == "t", "a wrong code deleted the account")
     # The right code deletes it, and the app signs out.
-    r = launch("delete-done", route="app-settings", actions="request-deletion; delete-account; wait:1500", email=email)
+    r = launch("delete-done", route="settings:account", actions="request-deletion; delete-account; wait:1500", email=email)
     expect(r["account_deleted"], f"not deleted: {r['deletion_problem']!r}")
     expect(sql(f"select count(*) from users where email = '{email}'") == "0", "the account still has its email")
 

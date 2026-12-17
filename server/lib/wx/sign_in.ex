@@ -440,7 +440,7 @@ defmodule Wx.Emails do
 
     Deleting your account deletes your lists and to-dos. Lists you share with others go to the longest-standing member. This can't be undone, so export first if you want a copy.
 
-    The code can be used once and expires after 15 minutes. If you didn't ask to delete your account, ignore this email; your account is safe. You may want to sign other devices out in Settings ▸ Devices & Security (#{url("/app/settings/devices")}).
+    The code can be used once and expires after 15 minutes. If you didn't ask to delete your account, ignore this email; your account is safe. You may want to sign other devices out in Settings ▸ Account (#{url("/app/settings/account")}).
     """)
   end
 
@@ -465,7 +465,7 @@ defmodule Wx.Emails do
     |> text_body("""
     Someone signed in to your Wxnderlist account on #{device || "a new device"}#{if method == "email", do: "", else: " with #{String.capitalize(method)}"}.
 
-    If that was you, there's nothing to do. If not, sign that device out in Settings ▸ Devices & Security (#{url("/app/settings/devices")}).
+    If that was you, there's nothing to do. If not, sign that device out in Settings ▸ Account (#{url("/app/settings/account")}).
     """)
   end
 

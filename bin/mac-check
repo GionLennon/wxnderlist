@@ -856,6 +856,39 @@ def state_theme_from_another_device():
     oracle("theme-remote", lambda cli: f"add:Milk; add:Bread; wait:1500; {cli('set', 'theme', 'Everforest')}; {cli('set', 'appearance', 'dark')}; {cli('set', 'font', 'serif')}; wait:3000", "select:Milk; wait:800")
 
 
+def state_settings_from_another_device():
+    # Each pane of Settings, open while another device changes what it shows.
+    changes = {
+        "General": ([("new_todo_position", "bottom"), ("smart_dates", "false"), ("start_week", "sunday")], "Bottom of list"),
+        "Lists": ([("smart_list.all", "show"), ("smart_list.today", "hide")], "Always"),
+        "Appearance": ([("theme", "Everforest"), ("appearance", "dark"), ("font", "mono"), ("sounds", "false")], "Dark"),
+        "Notifications": ([("email_notifications", "false"), ("notify_comments", "false"), ("badge", "overdue_today")], "Overdue and"),
+    }
+    for pane, (sets, shows) in changes.items():
+        name = f"settings-{pane.lower()}"
+        oracle(name, lambda cli: f"settings:{pane}; wait:1200; " + "; ".join(cli("set", key, value) for key, value in sets) + "; wait:2500",
+               f"settings:{pane}; wait:800")
+        dump = open(os.path.join(OUT, f"{name}.live.txt")).read()
+        expect(f'window "{pane}"' in dump and shows in dump, f"Settings ▸ {pane} isn't in the dump, or doesn't show {shows!r}:\n{dump[:1500]}")
+
+
+def state_account_and_agents_settings_from_another_device():
+    # Account while one device signs in and another signs out; Agents while a device makes an agent and signs it in.
+    def devices(cli):
+        home = tempfile.mkdtemp(prefix="wx-mac-check-devices-")
+        wx = f"run:WX_HOME={shlex.quote(home)} {shlex.quote(WX)}"
+        sign_in = f"{wx} login --dev --server {SERVER} --email maccheck-settings-account-{TAG}@example.com"
+        return f"{sign_in} -p second; {sign_in} -p third; {wx} logout -p third"
+    oracle("settings-account", lambda cli: f"settings:Account; wait:1500; {devices(cli)}; wait:2500", "settings:Account; wait:1500")
+    dump = open(os.path.join(OUT, "settings-account.live.txt")).read()
+    expect(dump.count('"Sign Out…"') == 3 and 'field "Check"' in dump, f"the device signed in elsewhere, or your name, isn't in Account:\n{dump}")
+    oracle("settings-agents", lambda cli: "; ".join([
+        "settings:Agents", "wait:1200", cli("agent", "create", "Claude"), cli("agent", "token", "Claude", "--save", "made"),
+        cli.sh('"$WX" agent queue -p made'), cli("agent", "token", "Claude", "--save", "made"), "wait:2500"]), "settings:Agents; wait:1500")
+    dump = open(os.path.join(OUT, "settings-agents.live.txt")).read()
+    expect("Claude" in dump and "A token" in dump, f"the agent made elsewhere isn't shown:\n{dump}")
+
+
 def state_subtasks_from_another_device():
     # Subtasks added and ticked on another device while the to-do is open.
     oracle("subtasks-remote", lambda cli: f"add:Milk; wait:1500; select:Milk; wait:600; "
@@ -1548,25 +1581,27 @@ def check_title_stays_put_after_return():
 
 def check_settings_fit_each_pane():
     # Each Settings pane fits its window (Appearance, with the theme grid, is the tallest).
-    for i, name in enumerate(["General", "Lists", "Appearance", "Account", "Agents", "Connections"]):
-        r, _ = launch(f"settings-{i}", f"settings:{i}; wait:1200")
+    for name in ["General", "Lists", "Appearance", "Notifications", "Agents", "Account"]:
+        r, _ = launch(f"settings-{name.lower()}", f"settings:{name}; wait:1200", env={"WX_SNAPSHOT_WINDOW": "settings"})
         expect(r["settings_fits"] is True, f"Settings ▸ {name} doesn't fit its window exactly")
         # Each label is on its control's line (they sat at the top of taller pop-ups and buttons).
         expect(r["settings_misaligned"] == [], f"Settings ▸ {name}: labels off their control's line: {r['settings_misaligned']}")
+        # No field is being typed in until it's clicked (Account's name was, as the pane opened).
+        expect(r["settings_editing"] is False, f"Settings ▸ {name} opens with a field chosen")
     # Agents with an agent in it shows more rows (a Claude agent, a ChatGPT one): it still fits.
     for assistant in ["claude", "chatgpt"]:
         r, _ = launch(f"settings-agents-{assistant}", lambda cli: "; ".join([
-            cli("agent", "create", "--for", assistant), "agentsRefresh", "wait:800", "settings:4", "wait:1200"]), env={"WX_SNAPSHOT_WINDOW": "settings"})
+            cli("agent", "create", "--for", assistant), "agentsRefresh", "wait:800", "settings:Agents", "wait:1200"]), env={"WX_SNAPSHOT_WINDOW": "settings"})
         expect(r["settings_fits"] is True, f"Settings ▸ Agents with a {assistant} agent doesn't fit its window exactly")
     # Picked before the window has even appeared: it still ends at that pane's size.
-    r, _ = launch("settings-at-once", "settingsAtOnce:2; wait:1200")
+    r, _ = launch("settings-at-once", "settingsAtOnce:Appearance; wait:1200")
     expect(r["settings_fits"] is True, "Settings ▸ Appearance picked at once doesn't fit its window exactly")
 
 
 def check_choosing_a_theme_keeps_the_font():
     # A click on a theme's card in Settings ▸ Appearance: that card is ringed, the theme is
     # stored, and the font shown before (Classic's, rounded) is kept rather than Rosé Pine's serif.
-    r, email = launch("theme-pick", "add:x; wait:1200; settings:2; wait:1000; pickTheme:Rosé Pine; wait:2000", env={"WX_SNAPSHOT_WINDOW": "settings"})
+    r, email = launch("theme-pick", "add:x; wait:1200; settings:Appearance; wait:1000; pickTheme:Rosé Pine; wait:2000", env={"WX_SNAPSHOT_WINDOW": "settings"})
     expect(r["theme_cards_ringed"] == ["Rosé Pine"], f"ringed: {r['theme_cards_ringed']}")
     stored = sql(f"select string_agg(s.key || '=' || s.value, ',' order by s.key) from settings s join users u on u.id = s.user_id "
                  f"where u.email = '{email}' and s.key in ('font', 'theme')")
@@ -1576,7 +1611,7 @@ def check_choosing_a_theme_keeps_the_font():
 def check_a_refused_theme_says_why():
     # A theme the server doesn't allow (an older server and a newer theme) is put back as the
     # server has it, and a toast says why instead of the choice just jumping back.
-    r, email = launch("theme-refused", "add:x; wait:1200; settings:2; wait:1000; pickTheme:Rosé Pine; wait:1500; "
+    r, email = launch("theme-refused", "add:x; wait:1200; settings:Appearance; wait:1000; pickTheme:Rosé Pine; wait:1500; "
                       "setting:theme=No Such Theme; wait:2500", env={"WX_SNAPSHOT_WINDOW": "settings"})
     stored = sql(f"select s.value from settings s join users u on u.id = s.user_id where u.email = '{email}' and s.key = 'theme'")
     expect(stored == "Rosé Pine", f"stored theme: {stored!r}")
@@ -1585,20 +1620,27 @@ def check_a_refused_theme_says_why():
 
 
 def check_settings_clicks_land_where_aimed():
-    # Clicks on Settings ▸ Appearance choices set exactly what was clicked: one after another, and
-    # straight after switching to the pane.
+    # What's chosen in Settings ▸ Appearance is what's set: pop-ups and clicks on the cards, one after
+    # another, and clicks straight after switching to the pane.
     seq = ["font:Serif", "appearance:Dark", "theme:Rosé Pine", "font:Mono", "appearance:Light", "theme:Everforest", "font:Grotesk"]
-    r, email = launch("settings-clicks", "add:x; wait:1000; settings:2; wait:1200; " + "; ".join(f"settingsClick:{c}; wait:300" for c in seq) + "; wait:2000",
+    r, email = launch("settings-clicks", "add:x; wait:1000; settings:Appearance; wait:1200; " + "; ".join(f"settingsClick:{c}; wait:300" for c in seq) + "; wait:2000",
                       env={"WX_SNAPSHOT_WINDOW": "settings"})
     def stored():
         return sql(f"select string_agg(s.key || '=' || s.value, ',' order by s.key) from settings s join users u on u.id = s.user_id "
                    f"where u.email = '{email}' and s.key in ('appearance', 'font', 'theme')")
     expect(stored() == "appearance=light,font=grotesk,theme=Everforest", f"after clicks one by one: {stored()!r}")
     expect(r["theme_cards_ringed"] == ["Everforest"], f"ringed: {r['theme_cards_ringed']}")
-    r, email = launch("settings-clicks-at-once", "add:x; wait:1000; settings:2; wait:1200; settingsClicksAfterSwitch:appearance:Dark|font:Mono|theme:Rosé Pine; wait:2000",
+    r, email = launch("settings-clicks-at-once", "add:x; wait:1000; settings:Appearance; wait:1200; settingsClick:appearance:Dark; settingsClick:font:Mono; settingsClicksAfterSwitch:theme:Mint|theme:Rosé Pine; wait:2000",
                       env={"WX_SNAPSHOT_WINDOW": "settings"})
     expect(r["settings_switched_at_once"] is True, f"Appearance there at once, General gone: {r['settings_switched_at_once']!r}")
     expect(stored() == "appearance=dark,font=mono,theme=Rosé Pine", f"clicked as the pane appeared: {stored()!r}")
+
+
+def check_theme_cards_follow_the_font():
+    # The theme cards' titles are in the font chosen above them, at once; on Theme default each has its own.
+    for steps, font in [("", "theme"), ("settingsClick:font:Rounded; wait:800; ", "rounded"), ("settingsClick:font:Rounded; wait:500; settingsClick:font:Theme default; wait:800; ", "theme")]:
+        r, _ = launch("theme-card-fonts", "add:x; wait:1000; settings:Appearance; wait:1000; " + steps + "wait:200", env={"WX_SNAPSHOT_WINDOW": "settings"})
+        expect(r["theme_card_fonts"] == [font], f"the cards' font after {steps!r}: {r['theme_card_fonts']}")
 
 
 def check_windows_follow_the_appearance_setting():
@@ -1608,7 +1650,7 @@ def check_windows_follow_the_appearance_setting():
     mac_dark = subprocess.run(["defaults", "read", "-g", "AppleInterfaceStyle"], capture_output=True, text=True).stdout.strip() == "Dark"
     for mode, clicks in [("Light", ["Light"]), ("Dark", ["Dark"]), ("System", ["Dark", "System"])]:
         want = {"Light": False, "Dark": True, "System": mac_dark}[mode]
-        steps = "add:Pack; wait:800; history:Pack; wait:800; settings:2; wait:1000; " + "; ".join(f"settingsClick:appearance:{c}; wait:600" for c in clicks)
+        steps = "add:Pack; wait:800; history:Pack; wait:800; settings:Appearance; wait:1000; " + "; ".join(f"settingsClick:appearance:{c}; wait:600" for c in clicks)
         r, _ = launch(f"windows-{mode.lower()}", steps + "; openCommand:the; wait:1200", env={"WX_SNAPSHOT_WINDOW": "settings"})
         windows = r["windows_dark"]
         expect(r["palette_dark"] == want, f"{mode} (Mac {'dark' if mac_dark else 'light'}): palette dark {r['palette_dark']}")
@@ -1618,18 +1660,18 @@ def check_windows_follow_the_appearance_setting():
 
 
 def check_agents_sidebar():
-    # Settings ▸ Agents, one page as on the web: "Acting as you" (apps signed in as you), then "Agents",
-    # each with a line when empty, then + Add Agent; the chosen one beside it.
-    r, _ = launch("agents-sidebar-empty", "settings:4; wait:800", env={"WX_SNAPSHOT_WINDOW": "settings"})
+    # Settings ▸ Agents, one page as on the web: "Connected apps" (signed in as you) with + Connect App,
+    # then "Agents" with + Add Agent; the chosen one beside it.
+    r, _ = launch("agents-sidebar-empty", "settings:Agents; wait:800", env={"WX_SNAPSHOT_WINDOW": "settings"})
     pane = r["agents_pane"]
-    expect(pane["sidebar"] == ["# Acting as you", "~ Nothing acts as you.", "# Agents", "~ No agents yet.", "+ Add Agent"], f"empty sidebar: {pane['sidebar']}")
-    expect(pane["showing"] == "add" and pane["add_kind"] == "", f"with nothing, Add Agent shows: {pane}")
+    expect(pane["sidebar"] == ["# Connected apps", "+ Connect App", "# Agents", "+ Add Agent"], f"empty sidebar: {pane['sidebar']}")
+    expect(pane["showing"] == "add", f"with nothing, Add Agent shows: {pane}")
     r, _ = launch("agents-sidebar", lambda cli: "; ".join([
         cli("agent", "create", "--for", "claude"), cli("agent", "create", "--for", "chatgpt"), "agentsRefresh", "wait:800",
-        "settings:4", "wait:800", "agentChoose:ChatGPT", "wait:400"]), env={"WX_SNAPSHOT_WINDOW": "settings"})
+        "settings:Agents", "wait:800", "agentChoose:ChatGPT", "wait:400"]), env={"WX_SNAPSHOT_WINDOW": "settings"})
     pane = r["agents_pane"]
     expect(pane["sidebar"][2] == "# Agents" and sorted(pane["sidebar"][3:5]) == ["ChatGPT", "Claude"] and pane["sidebar"][5] == "+ Add Agent", f"sidebar: {pane['sidebar']}")
-    expect(pane["sidebar_lines"] == ["No lists yet", "No lists yet"], f"lines under the names: {pane['sidebar_lines']}")
+    expect(pane["sidebar_lines"] == ["Not used yet", "Not used yet"], f"lines under the names: {pane['sidebar_lines']}")
     expect(pane["sidebar_selected"] == "ChatGPT" and pane["agent"] == "ChatGPT", f"choosing ChatGPT: {pane}")
     expect(r["settings_fits"] is True, "Settings ▸ Agents with its sidebar doesn't fit its window exactly")
 
@@ -1639,52 +1681,64 @@ def check_agents_settings_inline():
     def no_dialogs(r, name):
         expect(r["alerts_or_sheets"] == [] and r["alerts_or_sheets_seen"] == [] and r["dialogs"] == [],
                f"{name}: an alert or sheet: {r['alerts_or_sheets']} {r['alerts_or_sheets_seen']} {r['dialogs']}")
-    # Add ▸ Acts as you: the address to copy and Claude's and ChatGPT's pages.
-    r, _ = launch("agents-acts-as-you", "settings:4; agentAddKind:actsAsYou; agentCopyPrompt:url; wait:800", env={"WX_SNAPSHOT_WINDOW": "settings"})
-    pane = r["agents_pane"]
-    no_dialogs(r, "Acts as you")
-    expect(pane["add_kind"] == "actsAsYou" and pane["address"] == f"{SERVER}/mcp" and r["clipboard"] == f"{SERVER}/mcp", f"Acts as you: {pane} {r['clipboard']}")
-    expect(pane["vendors"] == ["https://chatgpt.com/plugins", "https://claude.ai/plugins"], f"vendors: {pane['vendors']}")
-    # Add ▸ An agent ▸ Make: its page, its Setup prompt open (wx, nothing secret in it).
-    r, _ = launch("agents-made", "settings:4; agentAdd:claude; agentCopyPrompt:code; wait:800", env={"WX_SNAPSHOT_WINDOW": "settings"})
+    # Connect App: the address to copy, and each app's steps and its own page to open.
+    for app, page in [("claude", ["https://claude.ai/plugins"]), ("chatgpt", ["https://chatgpt.com/plugins"]), ("other", [])]:
+        r, _ = launch(f"agents-connect-{app}", f"settings:Agents; agentConnect:{app}; agentCopyPrompt:url; wait:800", env={"WX_SNAPSHOT_WINDOW": "settings"})
+        pane = r["agents_pane"]
+        no_dialogs(r, "Connect App")
+        expect(pane["showing"] == "connect" and pane["connecting"] == app and pane["sidebar_selected"] == "+ Connect App", f"Connect App: {pane}")
+        expect(pane["address"] == f"{SERVER}/mcp" and r["clipboard"] == f"{SERVER}/mcp", f"the address: {pane} {r['clipboard']}")
+        expect(len(pane["steps"]) == 3 and pane["vendors"] == page, f"{app}'s steps: {pane['steps']} {pane['vendors']}")
+        expect(r["settings_fits"] is True, "Connect App doesn't fit its window")
+    # Add Agent: its page, its Setup prompt open (wx, nothing secret in it).
+    r, _ = launch("agents-made", "settings:Agents; agentAdd:claude; agentCopyPrompt:code; wait:800", env={"WX_SNAPSHOT_WINDOW": "settings"})
     pane = r["agents_pane"]
     no_dialogs(r, "Make")
     expect(pane["showing"] == "agent" and pane["agent"] == "Claude" and pane["setup_open"], f"made: {pane}")
     expect(pane["signed_in"] == [] and pane["copied"] == "Copied the prompt." and pane["errors"] == [], f"the new agent: {pane}")
     clip = r["clipboard"]
+    expect(pane["copy_above_prompt"], "Copy isn't above the prompt")
     for part in ["wx login -p agent-claude --agent ", f" --server {SERVER}`", "wx skill install", "wx watch -p agent-claude --only assigned,comment,mentioned --assignee me --others --exit-on-event --json"]:
         expect(part in clip, f"the copied prompt lacks {part!r}: {clip}")
     expect("--token" not in clip and clip == pane["prompt"], "the prompt holds a token, or isn't the one shown")
     expect(r["settings_fits"] is True, "Settings ▸ Agents on a new agent doesn't fit its window")
     # Make with no name says so in place.
-    r, _ = launch("agents-no-name", "settings:4; agentAdd:; wait:400", env={"WX_SNAPSHOT_WINDOW": "settings"})
+    r, _ = launch("agents-no-name", "settings:Agents; agentAdd:; wait:400", env={"WX_SNAPSHOT_WINDOW": "settings"})
     expect(r["agents_pane"]["errors"] == ["Give the agent a name."] and r["agents_pane"]["showing"] == "add", f"no name: {r['agents_pane']}")
     # Something signed in as it elsewhere shows up on its page, while Settings is open.
     r, _ = launch("agents-signed-in", lambda cli: "; ".join([
-        "settings:4", "agentAdd:claude", "wait:800", cli("agent", "token", "Claude", "--save", "made"), cli.sh('"$WX" agent queue -p made'),
+        "settings:Agents", "agentAdd:claude", "wait:800", cli("agent", "token", "Claude", "--save", "made"), cli.sh('"$WX" agent queue -p made'),
         cli("agent", "token", "Claude", "--save", "made"), "wait:1500"]), env={"WX_SNAPSHOT_WINDOW": "settings"})
     signed_in = r["agents_pane"]["signed_in"]
     expect(len(signed_in) == 1 and signed_in[0].startswith("A token · last used"), f"signing in elsewhere isn't shown: {signed_in}")
+    # Revoke… asks in place, then it's gone.
+    for step, left in [("agentRevoke", 1), ("agentRevoke; agentConfirm:signIn", 0)]:
+        r, _ = launch(f"agents-revoke-{left}", lambda cli: "; ".join([
+            "settings:Agents", "agentAdd:claude", "wait:800", cli("agent", "token", "Claude", "--save", "made"), cli.sh('"$WX" agent queue -p made'),
+            "agentsRefresh", "wait:1500", step, "wait:800"]), env={"WX_SNAPSHOT_WINDOW": "settings"})
+        pane = r["agents_pane"]
+        no_dialogs(r, "Revoke")
+        expect(len(pane["signed_in"]) == left and pane["confirm_sign_in"] is (left == 1) and pane["errors"] == [], f"Revoke: {pane}")
     # It can't sign in? Make a token instead: shown in place (and copied), still there after switching panes.
     r, _ = launch("agents-inline", "; ".join([
-        "settings:4", "agentAdd:claude", "agentNewToken", "settings:0", "wait:300", "settings:4", "wait:600"]),
+        "settings:Agents", "agentAdd:claude", "agentNewToken", "settings:General", "wait:300", "settings:Agents", "wait:600"]),
         env={"WX_SNAPSHOT_WINDOW": "settings"})
     pane = r["agents_pane"]
     no_dialogs(r, "New Token")
-    expect(pane["pane"] == 4 and pane["window_open"] and pane["setup_open"], f"not back on Agents with the token under Setup prompt: {pane}")
+    expect(pane["pane"] == "Agents" and pane["window_open"] and pane["setup_open"], f"not back on Agents with the token under Setup prompt: {pane}")
     expect(pane["token_shown"] and r["clipboard"] == "<token>" and pane["errors"] == [], f"the token isn't shown after switching panes: {pane}")
     expect(r["settings_fits"] is True, "Settings ▸ Agents with a token doesn't fit its window")
     # Closing Settings forgets the token (shown once); it opens again on the agent.
     r, _ = launch("agents-closed", "; ".join([
-        "settings:4", "agentAdd:claude", "agentNewToken", "settingsClose", "wait:400", "settings:4", "wait:800"]),
+        "settings:Agents", "agentAdd:claude", "agentNewToken", "settingsClose", "wait:400", "settings:Agents", "wait:800"]),
         env={"WX_SNAPSHOT_WINDOW": "settings"})
     pane = r["agents_pane"]
     expect(pane["window_open"] and pane["agent"] == "Claude", f"Settings didn't open again on the agent: {pane}")
     expect(not pane["token_shown"], f"the token is still there after closing Settings: {pane}")
     # Delete Agent asks in place, then it's gone and Add shows.
-    r, _ = launch("agents-delete", "settings:4; agentAdd:chatgpt; agentDelete; wait:200", env={"WX_SNAPSHOT_WINDOW": "settings"})
+    r, _ = launch("agents-delete", "settings:Agents; agentAdd:chatgpt; agentDelete; wait:200", env={"WX_SNAPSHOT_WINDOW": "settings"})
     expect(r["agents_pane"]["confirm_delete"], f"Delete Agent didn't ask in place: {r['agents_pane']}")
-    r, _ = launch("agents-deleted", "settings:4; agentAdd:chatgpt; agentDelete; agentConfirm:delete; wait:600", env={"WX_SNAPSHOT_WINDOW": "settings"})
+    r, _ = launch("agents-deleted", "settings:Agents; agentAdd:chatgpt; agentDelete; agentConfirm:delete; wait:600", env={"WX_SNAPSHOT_WINDOW": "settings"})
     no_dialogs(r, "Delete")
     expect(r["agents_pane"]["agent"] == "" and r["agents_pane"]["agents"] == [] and r["agents_pane"]["showing"] == "add", f"the agent wasn't deleted: {r['agents_pane']}")
 
@@ -2737,13 +2791,23 @@ def check_new_account_is_asked_its_name():
     local = f"namestep{TAG}"
     email = f"{local}@example.com"
     env = {"WX_SIGN_IN_WITH_CODE": "1", "WX_SIGN_IN_NAME_TYPE": "Nora Named", "WX_SIGN_IN_NAME_ANSWER": "Continue"}
-    r = run_app("name-step", "wait:2500", tempfile.mkdtemp(prefix="wx-mac-check-name-"), email, select="", extra_env=env)
+    home = tempfile.mkdtemp(prefix="wx-mac-check-name-")
+    r = run_app("name-step", "wait:2500", home, email, select="", extra_env=env)
     expect(r["sign_in_steps"] == [{"step": "name", "field": "", "pressed": "Continue"}], f"the name step: {r['sign_in_steps']}")
     expect(os.path.exists(os.path.join(OUT, "name-step-name-step.png")), "no picture of the name step")
     expect(r["dialogs"] == [] and r["alerts_or_sheets_seen"] == [], f"a sheet as well: {r['dialogs']} {r['alerts_or_sheets_seen']}")
     expect(sql(f"select name from users where email = '{email}'") == "Nora Named", f"the name saved: {sql(f'select name from users where email = {chr(39)}{email}{chr(39)}')!r}")
     expect(r["selection"] == "Welcome to Wxnderlist", f"a new account started on {r['selection']!r}, not its Welcome list")
-    r = run_app("name-step-again", "wait:1500", tempfile.mkdtemp(prefix="wx-mac-check-name-"), email, extra_env=env)
+    # Signed in again on the same Mac with the last sign-in never signed out: it's replaced
+    # (DeviceID), so Settings ▸ Account has this Mac once.
+    rows = f"select string_agg(coalesce(device_id::text, 'none'), ' ') from api_tokens where user_id = (select id from users where email = '{email}')"
+    device = sql(rows)
+    for name in os.listdir(home):
+        if name != "device-id":
+            path = os.path.join(home, name)
+            shutil.rmtree(path) if os.path.isdir(path) else os.remove(path)
+    r = run_app("name-step-again", "wait:1500", home, email, extra_env=env)
+    expect(device not in ["", "none"] and sql(rows) == device, f"this Mac's sign-ins: {device!r}, then {sql(rows)!r}")
     expect(r["sign_in_steps"] == [] and r["dialogs"] == [] and r["alerts_or_sheets_seen"] == [], f"an existing account was asked: {r['sign_in_steps']} {r['alerts_or_sheets_seen']}")
     # A plausible name is offered; Skip keeps the name the server gave it (whatever was typed).
     skip = f"nora.skip.{TAG}@example.com"
@@ -2811,7 +2875,7 @@ def check_block_from_the_sidebar_and_activity():
 
 def check_report_a_comment_and_a_person():
     # Report Comment… on someone else's comment only; Report or Block… on a person in the sharing
-    # sheet (never yourself); Settings ▸ Blocked people lists them with Unblock.
+    # sheet (never yourself); Settings ▸ Account ▸ Blocked People lists them with Unblock.
     def steps(me):
         return [("list", "add", "Trip"), ("add", "Trip", "Tickets"), ("share", "Trip", me)]
     email, friend_email, friend = friend_setup("report-comment", steps)
@@ -2821,7 +2885,7 @@ def check_report_a_comment_and_a_person():
     friend("comment", "add", "Tickets", "buy now!!")
     r = run_app("report-comment", "show:Trip; wait:600; select:Tickets; wait:600; comment:mine; wait:1500; clickBubble; "
                 "typeInDialog:rude; answer:Report|Done; commentMenu:Report Comment…; wait:2500; "
-                "share:Trip; wait:1500; answer:Block without reporting|Block; reportPerson:Pat Friend; wait:2500; settings:3; wait:1500",
+                "share:Trip; wait:1500; answer:Block without reporting|Block; reportPerson:Pat Friend; wait:2500; settings:Account; wait:1500",
                 home, email)
     menus = sorted(r["comment_menus"])
     expect(menus == [["Copy Text", "Edit Comment…", "Delete Comment"], ["Copy Text", "Report Comment…"]], f"the comments' menus: {r['comment_menus']}")
@@ -2831,7 +2895,7 @@ def check_report_a_comment_and_a_person():
     expect(blocked(email, friend_email) == "1", "the person isn't blocked")
     expect(r["blocks"] == [{"name": "Pat Friend", "email": friend_email}], f"blocks: {r['blocks']}")
     expect(r["blocked_people_drawn"][:2] == ["Pat Friend", friend_email], f"Settings shows {r['blocked_people_drawn']}")
-    r = run_app("unblock", "settings:3; wait:1200; unblock:Pat Friend; wait:2000", home, email)
+    r = run_app("unblock", "settings:Account; wait:1200; unblock:Pat Friend; wait:2000", home, email)
     expect(blocked(email, friend_email) == "0" and r["blocks"] == [], f"still blocked: {r['blocks']}")
     expect(r["blocked_people_drawn"] == ["You haven't blocked anyone."], f"Settings shows {r['blocked_people_drawn']}")
 
@@ -3051,9 +3115,9 @@ def check_sign_in_link():
 
 
 def check_add_a_device():
-    # Devices & Security ▸ Add a Device: a QR code, a link to copy and a code, all one request for 15 minutes.
+    # Settings ▸ Account ▸ Add a Device…: a QR code, a link to copy and a code, all one request for 15 minutes.
     r, email = launch("add-device", "addDevice; wait:500", env={"WX_SNAPSHOT_APPEARANCE": "light"})
-    expect(os.path.exists(os.path.join(OUT, "add-device-add-device.png")), "no QR code in the window")
+    expect(os.path.exists(os.path.join(OUT, "add-device-add-device.png")), "no QR code in the sheet")
     made = sql(f"select count(*), bool_and(expires_at - created_at between '14 minutes' and '15 minutes 1 second'), bool_and(used_at is null) from sign_in_requests where email = '{email}'")
     expect(made == "1|t|t", f"what it made: {made}")
 
@@ -3104,7 +3168,7 @@ SCENARIOS = [check_use_another_server, check_restored_server, check_add_a_device
              state_lists_from_another_device, check_emoji_list_icon, check_filter_pills_tags, check_filter_pills_scroll_sideways, check_group_pill, check_smart_list_pills, check_list_menu, check_group_by_person_and_agent, state_grouped_from_another_device, check_agents_smart_list, state_agents_from_another_device, check_drag_between_groups, check_group_by_agent_status_and_two_tags, state_two_tags_from_another_device, check_row_avatar_picture, check_row_avatar_picture_at_launch, check_narrow_sidebar_keeps_its_buttons, check_comment_mentions, check_add_field_link_card, state_smart_lists_from_another_device, state_tomorrow_comes_and_goes, check_add_in_today, check_tomorrow_smart_list, state_reminder_from_another_device,
              state_sharing_from_another_device, state_history_window_open, check_history_draws_like_activity, state_selected_list_renamed_from_another_device,
              state_selected_list_deleted_from_another_device, state_show_completed_toggle, state_title_focus_keeps_a_remote_rename, state_title_rename_with_return,
-             state_activity_open_while_others_comment, state_sharing_panel_follows_a_rename, state_theme_from_another_device,
+             state_activity_open_while_others_comment, state_sharing_panel_follows_a_rename, state_theme_from_another_device, state_settings_from_another_device, state_account_and_agents_settings_from_another_device,
              state_subtasks_from_another_device, state_subtasks_here,
              state_mixed_from_another_device, state_pills_only_for_open_items, state_command_bar_here,
              state_presence_of_a_friend, state_invite_link_here,
@@ -3112,7 +3176,7 @@ SCENARIOS = [check_use_another_server, check_restored_server, check_add_a_device
              state_several_windows, check_offline_is_an_icon, check_edits_are_quick,
              check_detail_icons_line_up, check_back_and_forward, check_add_field_text_stays_put, check_list_header_level_with_the_detail_checkbox, check_search_is_a_place,
              check_new_page_and_row_menu, check_add_offers_dates, check_page_links, check_today_drag_reorders, check_link_preview_lets_the_detail_narrow, check_writing_starts_in_view, check_right_click_keeps_the_detail_closed, check_right_click_menus_offer_delete, check_task_links, check_folders_named_in_place, check_naming_a_new_list_names_only_it, check_tags_are_links, check_title_stays_put_while_editing, check_title_stays_put_after_return,
-             check_settings_fit_each_pane, check_choosing_a_theme_keeps_the_font, check_a_refused_theme_says_why, check_settings_clicks_land_where_aimed, check_windows_follow_the_appearance_setting, check_agents_sidebar, check_agents_settings_inline, check_empty_is_ruled_lines, check_command_bar, check_due_month_grid, check_links_on_a_todo, check_capture_email_and_page, check_inbox_has_one_manual_order,
+             check_settings_fit_each_pane, check_choosing_a_theme_keeps_the_font, check_theme_cards_follow_the_font, check_a_refused_theme_says_why, check_settings_clicks_land_where_aimed, check_windows_follow_the_appearance_setting, check_agents_sidebar, check_agents_settings_inline, check_empty_is_ruled_lines, check_command_bar, check_due_month_grid, check_links_on_a_todo, check_capture_email_and_page, check_inbox_has_one_manual_order,
              check_click_to_deselect, check_comment_box_grows, check_comment_links,
              check_detail_page_empty, check_file_item_page, check_drag_picture_shows, check_drag_look_follows_the_place, check_list_holds_still_while_dragging, check_list_drag_only_reorders, check_detail_page_format_bar, state_format_bar_here, check_detail_page_file_quick_look, check_detail_page_drops_fit, check_detail_page_writes_in_order, check_detail_page_saves_once_while_typing, check_detail_page_delete_and_undo,
              check_detail_page_backspace_selects_then_deletes, check_detail_page_right_click_delete, check_detail_page_typing_makes_blocks, check_detail_page_hint_on_the_caret_line, check_detail_page_empty_line_marks, check_detail_page_return_spacing, check_detail_page_subtask_at_once, check_detail_page_untitled_subtask_draws_at_once, check_detail_page_subtask_rows_drawn_whole, check_detail_page_subtasks_added_elsewhere, check_detail_page_subtask_box_pointer, check_detail_page_subtask_title_keeps_its_space, check_detail_page_slash_on_an_empty_page, check_detail_page_blank_line_before_a_list, check_detail_page_move_a_block, check_detail_page_end_places_what_is_above,
