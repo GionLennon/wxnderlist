@@ -311,7 +311,8 @@ final class Session {
     /// Automation: words for the open to-do's comment field, sent as Send does (bin/ios-check).
     var sendCommentRequest: String?
     /// A short message at the bottom ("Deleted “Milk”"), with Undo when it applies.
-    var toast: (message: String, undo: Bool)?
+    /// A message at the bottom, with Undo when `undo` takes back what it says.
+    var toast: (message: String, undo: (@MainActor () -> Void)?)?
     @ObservationIgnored private var toastHide: Task<Void, Never>?
     var status: SyncCoordinator.Status = .syncing
     /// When the latest sync began (a fresh session is syncing from the start: the first sign-in shows it).
@@ -568,8 +569,10 @@ final class Session {
         case .reopen:
             pendingCompletions.end(id)
             perform { try await $0.completeTask(id, false) }
+            hideCompletedToast(id)
         case .cancel:
             pendingCompletions.end(id)
+            hideCompletedToast(id)
         case .complete:
             feedback(.check(id))
             let look = store.appearance()
@@ -581,8 +584,25 @@ final class Session {
                 guard let self, pendingCompletions.isCurrent(id, token: token) else { return }
                 perform({ try await $0.completeTask(id, true) }, then: { [weak self] in self?.pendingCompletions.end(id) })
             }
+            // Undo: the to-do is open again, written or not.
+            completedToastID = id
+            showToast("Completed “\(task.title)”", undo: { [weak self] in
+                guard let self else { return }
+                completedToastID = nil
+                // The tick ends (a write not started never starts); a write already on its way is followed by the reopen.
+                pendingCompletions.end(id)
+                perform { try await $0.completeTask(id, false) }
+            })
         }
         return tap
+    }
+
+    /// The to-do the "Completed …" message is about: taken back by hand, the message goes.
+    @ObservationIgnored private var completedToastID: String?
+    private func hideCompletedToast(_ id: String) {
+        guard completedToastID == id else { return }
+        completedToastID = nil
+        toast = nil
     }
 
     func syncNow() async { await coordinator.syncNow() }
@@ -686,7 +706,7 @@ final class Session {
     /// WxCore's one rule for what people are told (the Mac uses it too).
     static func describe(_ error: Error) -> String { UserFacingError.words(for: error) }
 
-    func showToast(_ message: String, undo: Bool = false) {
+    func showToast(_ message: String, undo: (@MainActor () -> Void)? = nil) {
         toast = (message, undo)
         toastHide?.cancel()
         toastHide = Task { [weak self] in
@@ -699,12 +719,14 @@ final class Session {
     func deleteWithUndo(_ task: TaskRecord) {
         let id = task.id
         perform { try await $0.deleteTask(id) }
-        showToast("Deleted “\(task.title)”", undo: true)
+        showToast("Deleted “\(task.title)”", undo: { [weak self] in self?.perform { try await $0.undoDelete() } })
     }
 
-    func undoLastDelete() {
+    /// The message's Undo (the automation's "undo" step too).
+    func undoToast() {
+        let undo = toast?.undo
         toast = nil
-        perform { try await $0.undoDelete() }
+        undo?()
     }
 
     // MARK: Reads (views call these in `body`, after touching `version`)

@@ -35,7 +35,7 @@ defmodule WxWeb.AppLive do
      |> assign(reporting: nil)
      # The add field's date to tap ({label, quick}) and the one tapped (it's what the add uses).
      |> assign(add_suggestion: nil, add_accepted: nil, add_dates: [], add_typed: false, add_starred: false, add_assignee: nil)
-     |> assign(selected: MapSet.new(), last_clicked: nil, undo_ids: [], confirm_delete: nil, activity_open: false, activity_expanded: MapSet.new(), help_open: false, history: nil)
+     |> assign(selected: MapSet.new(), last_clicked: nil, undo_ids: [], undo_completed: [], confirm_delete: nil, activity_open: false, activity_expanded: MapSet.new(), help_open: false, history: nil)
      |> assign(epoch: 0, midnight: nil, view: nil, home: false, item_filter: "all", page_edit: nil, link_others: nil)
      # Group by, picked per list and smart list while the page is open (Wx.Grouping): %{view => by}.
      |> assign(groupings: %{})
@@ -533,6 +533,9 @@ defmodule WxWeb.AppLive do
 
       task ->
         result = Web.update(socket.assigns.current_user, Wx.Task, "tasks", id, %{"completed" => not task.completed})
+        # Completed: a message with Undo (it reopens it). Reopened: that message goes.
+        undo = if task.completed, do: socket.assigns.undo_completed -- [id], else: [id]
+        socket = if match?({:ok, _}, result), do: assign(socket, undo_completed: undo, undo_ids: []), else: socket
         action_write(socket, result, id, !task.completed && "complete")
     end
   end
@@ -573,8 +576,9 @@ defmodule WxWeb.AppLive do
         # Only to-dos complete: pages, links and files in the selection stay as they are.
         tasks = Enum.filter(tasks, &(&1.kind == "todo"))
         done = Enum.any?(tasks, &(not &1.completed))
-        Enum.each(tasks, &Web.update(user, Wx.Task, "tasks", &1.id, %{"completed" => done}))
-        {:noreply, socket |> assign(selected: MapSet.new()) |> load()}
+        changed = for t <- tasks, t.completed != done, match?({:ok, _}, Web.update(user, Wx.Task, "tasks", t.id, %{"completed" => done})), do: t.id
+        undo = if done, do: changed, else: socket.assigns.undo_completed -- changed
+        {:noreply, socket |> assign(selected: MapSet.new(), undo_completed: undo, undo_ids: if(done, do: [], else: socket.assigns.undo_ids)) |> load()}
 
       "star" ->
         starred = Enum.any?(tasks, &(not &1.starred))
@@ -650,7 +654,14 @@ defmodule WxWeb.AppLive do
     {:noreply, socket |> assign(undo_ids: []) |> load()}
   end
 
-  def handle_event("dismiss_undo", _, socket), do: {:noreply, assign(socket, undo_ids: [])}
+  def handle_event("dismiss_undo", _, socket), do: {:noreply, assign(socket, undo_ids: [], undo_completed: [])}
+
+  # Undo after completing: the to-dos it completed open again.
+  def handle_event("undo_complete", _, socket) do
+    user = socket.assigns.current_user
+    results = for id <- socket.assigns.undo_completed, do: Web.update(user, Wx.Task, "tasks", id, %{"completed" => false})
+    write(assign(socket, undo_completed: []), Enum.find(results, {:ok, nil}, &match?({:error, _}, &1)))
+  end
 
   # The answer to "Delete …?" (asked by ⌘⌫): the to-dos it named go (with Undo), or nothing does.
   def handle_event("confirm_delete", _, socket) do
@@ -1660,7 +1671,7 @@ defmodule WxWeb.AppLive do
     user = socket.assigns.current_user
     deleted = for id <- ids, match?({:ok, _}, Web.delete(user, Wx.Task, "tasks", id)), do: id
     socket = if socket.assigns.task_id in deleted, do: push_patch(socket, to: app_path(socket, task: nil)), else: socket
-    {:noreply, socket |> assign(selected: MapSet.new(), undo_ids: deleted) |> load()}
+    {:noreply, socket |> assign(selected: MapSet.new(), undo_ids: deleted, undo_completed: []) |> load()}
   end
 
   defp move_selection(socket, [], _), do: {:noreply, socket}
@@ -1699,6 +1710,16 @@ defmodule WxWeb.AppLive do
 
   # Only the initiating client celebrates a successful action. The list row may be
   # removed in this very patch, so give it its exit transition before patching.
+  # "Completed “Paint the door”", or how many.
+  defp completed_words([id], tasks) do
+    case Enum.find(tasks, &(&1.id == id)) do
+      nil -> "Completed 1 to-do"
+      t -> "Completed “#{t.title}”"
+    end
+  end
+
+  defp completed_words(ids, _), do: "Completed #{length(ids)} to-dos"
+
   defp action_write(socket, {:ok, _} = result, id, action) when is_binary(action) do
     socket = if action == "complete", do: push_event(socket, "completing", %{id: id}, dispatch: :before), else: socket
     socket = if action != "star" and socket.assigns.sounds, do: push_event(socket, "sound", %{name: "complete"}), else: socket
@@ -3005,6 +3026,11 @@ defmodule WxWeb.AppLive do
           <span id="confirm-delete-ask">{delete_question(@confirm_delete, @open ++ @done)}</span>
           <button phx-click="cancel_delete" id="confirm-delete-no" class="wx-quiet">Cancel</button>
           <button phx-click="confirm_delete" id="confirm-delete-yes" class="wx-danger" phx-mounted={JS.focus()}>Delete</button>
+        </div>
+        <div :if={@undo_completed != [] and @undo_ids == []} class="wx-toast" id="undo-complete">
+          {completed_words(@undo_completed, @open ++ @done)}
+          <button phx-click="undo_complete">Undo</button>
+          <button phx-click="dismiss_undo" class="wx-quiet">✕</button>
         </div>
         <div :if={@undo_ids != []} class="wx-toast">
           Deleted {length(@undo_ids)} to-do{if length(@undo_ids) == 1, do: "", else: "s"}

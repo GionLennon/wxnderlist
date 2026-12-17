@@ -267,7 +267,8 @@ enum Automation {
             case "delete":
                 if let t = task(named: target, session) { session.deleteWithUndo(t) }
             case "undo":
-                session.undoLastDelete()
+                // The message's Undo, as tapped.
+                session.undoToast()
             case "move":
                 if let t = task(named: target, session), let l = list(named: value, session) { try? await engine.moveTask(t.id, toList: l.id) }
             case "share":
