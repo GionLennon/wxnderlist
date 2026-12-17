@@ -214,11 +214,12 @@
 .wx-section-link > span:first-child { flex: none; width: 18px; height: 18px; } .wx-section-link small { display: block; line-height: 1.2; }
 .wx-section-link:hover { background: var(--hover); } .wx-section-link.wx-on { background: var(--chosen); color: var(--fg-primary); }
 .wx-settings-who { display: flex; flex-direction: column; margin-top: auto; padding: 20px 10px 0; font-size: 12px; line-height: 1.5; color: var(--quiet); overflow-wrap: anywhere; } .wx-settings-who strong { font-size: 13px; font-weight: 600; color: var(--fg-primary); }
-.wx-settings-pane { min-width: 0; min-height: 0; }
-.wx-settings-scroll { box-sizing: border-box; height: 100%; overflow-y: auto; overscroll-behavior: contain; padding: 40px 48px 56px; outline: none; }
+/* What scrolls goes out of sight under a strip as tall as the ×. */
+.wx-settings-pane { box-sizing: border-box; min-width: 0; min-height: 0; height: 100%; padding-top: 46px; }
+.wx-settings-scroll { box-sizing: border-box; height: 100%; overflow-y: auto; overscroll-behavior: contain; padding: 4px 48px 56px; outline: none; -webkit-mask-image: linear-gradient(transparent, #000 12px); mask-image: linear-gradient(transparent, #000 12px); }
 .wx-settings button.wx-settings-close { position: absolute; top: 14px; right: 14px; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; background: none; color: var(--quiet); }
 .wx-settings button.wx-settings-close:hover { background: var(--hover); color: var(--fg-primary); } .wx-settings-close > span { width: 20px; height: 20px; }
-.wx-settings .wx-quiet, .wx-settings .wx-hint, .wx-settings small { color: var(--quiet); font-size: 13px; cursor: inherit; }
+dialog.wx-settings :is(.wx-quiet, .wx-hint, small) { color: var(--quiet); font-size: 13px; cursor: inherit; }
 .wx-settings .wx-link { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .wx-settings .wx-back-link { display: inline-flex; align-items: center; gap: 4px; margin: 0 0 20px -4px; color: var(--quiet); text-decoration: none; } .wx-settings .wx-back-link:hover { color: var(--fg-primary); } .wx-back-link > span { width: 16px; height: 16px; }
 .wx-settings .wx-phone-back { display: none; }
@@ -230,16 +231,16 @@
 .wx-section-body :is(section, .wx-agent) > * + * { margin-top: 12px; }
 .wx-section-body :is(section, .wx-agent) > * + :is(h3, .wx-people-part) { margin-top: 36px; }
 .wx-section-body :is(section, .wx-agent) > h3 + * { margin-top: 4px; }
-.wx-section-note { margin-top: 4px; }
+.wx-section-note { margin-top: 8px; }
 /* One setting: what it is on the left, its control on the right, a line between two. */
 .wx-setting { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 8px 0; box-sizing: border-box; } .wx-setting-words { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
-.wx-setting > .wx-nav-icon { width: 18px; height: 18px; color: var(--quiet); }
+.wx-settings :is(.wx-setting, .wx-agents-item) > .wx-nav-icon { width: 18px; height: 18px; color: var(--quiet); }
 .wx-setting-words small { line-height: 1.4; } .wx-setting > :not(.wx-setting-words) { flex: none; }
 .wx-section-body :is(section, .wx-agent, form) > * + :is(.wx-setting, form:has(> .wx-setting), .wx-agent-method, .wx-agents-item, details) { margin-top: 0; }
 .wx-section-body :is(.wx-setting, form:has(> .wx-setting), .wx-agent-method, .wx-agents-item, details) + :is(.wx-setting, form:has(> .wx-setting), .wx-agent-method, .wx-agents-item, details) { border-top: 1px solid var(--line); }
 .wx-settings details > summary { min-height: 56px; display: flex; align-items: center; gap: 10px; cursor: pointer; list-style: none; } .wx-settings summary::-webkit-details-marker { display: none; }
 .wx-settings details > summary::after { content: ""; width: 7px; height: 7px; margin: -3px 5px 0 auto; border: solid var(--quiet); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); } .wx-settings details[open] > summary::after { transform: rotate(225deg); margin-top: 4px; }
-.wx-settings details > :not(summary) { margin-bottom: 12px; } .wx-settings summary .wx-nav-icon { width: 18px; height: 18px; color: var(--quiet); }
+.wx-settings details > :not(summary) { margin-bottom: 12px; } .wx-settings summary > .wx-nav-icon { width: 18px; height: 18px; color: var(--quiet); }
 .wx-account-head { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 2px 16px; } .wx-account-head #picture-form { grid-row: span 2; } .wx-account-head #primary-email { padding-left: 11px; } .wx-account-head:not(:has(#primary-email)) #picture-form { grid-row: auto; }
 .wx-picture { position: relative; display: block; width: 76px; height: 76px; padding: 2px; cursor: pointer; border-radius: 50%; }
 .wx-picture-badge { position: absolute; right: 0; bottom: 0; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; background: var(--bg-raised); color: var(--fg-primary); border: 1px solid var(--field-line); } .wx-picture-badge > span { width: 13px; height: 13px; }
@@ -319,16 +320,17 @@
 .wx-segmented input:disabled + span { opacity: .45; cursor: default; }
 .wx-settings button.wx-link { background: none; border: 0; padding: 0; align-self: flex-start; }
 /* What ends something: red words, and red all over only for the button that does it. */
-.wx-settings button.wx-link-danger { color: var(--danger); font-weight: 600; align-self: flex-start; } .wx-settings :is(.wx-row, .wx-setting) > button.wx-link-danger { align-self: center; }
+.wx-settings .wx-agent > button.wx-link-danger { margin-top: 36px; } .wx-settings button.wx-link-danger { color: var(--danger); font-weight: 500; align-self: flex-start; } .wx-settings :is(.wx-row, .wx-setting) > button.wx-link-danger { align-self: center; }
 .wx-agent-head select { margin-top: 6px; max-width: 100%; }
 #add-agent-form { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; } #add-agent-form > label { align-self: stretch; }
 .wx-agent-new-name { border: 1px solid #ddd; border-radius: 6px; padding: 6px 10px; width: 280px; max-width: 100%; }
-.wx-agent-name { font-size: 22px; font-weight: 600; border: 0; background: none; padding: 0; width: 100%; color: inherit; }
+.wx-settings .wx-agent-name { max-width: 320px; } .wx-agent-name { font-size: 22px; font-weight: 600; border: 0; background: none; padding: 0; width: 100%; color: inherit; }
 .wx-agent-places { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 2px; }
 .wx-agents-add { color: var(--quiet); } .wx-agents-add:hover { color: var(--fg-primary); } .wx-agents-add::after { content: none; } .wx-agents-add .wx-nav-icon { width: 18px; height: 18px; margin: 0 5px; }
-.wx-steps { list-style: none; counter-reset: step; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 18px; }
+.wx-steps { list-style: none; counter-reset: step; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 22px; }
+.wx-settings .wx-steps { margin: 24px 0 0; }
 .wx-steps li { counter-increment: step; position: relative; padding-left: 26px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; } .wx-steps p { margin: 0; } .wx-steps .wx-row { align-self: stretch; }
-.wx-steps li::before { content: counter(step); position: absolute; left: 4px; color: var(--quiet); font-weight: 600; }
+.wx-steps li::before { content: counter(step); position: absolute; left: 0; color: var(--quiet); font-weight: 600; }
 .wx-check { display: flex; align-items: center; gap: 6px; }
 .wx-field { display: flex; align-items: center; gap: 8px; }
 .wx-field input { flex: 1; border: 1px solid #ddd; border-radius: 6px; padding: 5px 8px; }
@@ -1510,15 +1512,16 @@ html[data-platform=mac] .wx-mod-other, html:not([data-platform=mac]) .wx-mod-mac
   .wx-settings h1 { display: flex; align-items: center; min-height: 44px; margin: 0 0 12px; font-size: 26px; }
   /* The page is still Settings to a screen reader. */
   .wx-settings[data-screen=detail] .wx-settings-side { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
-  .wx-settings-scroll { padding: max(8px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+  .wx-settings-pane { padding-top: 0; }
+  .wx-settings-scroll { mask-image: none; -webkit-mask-image: none; padding: 0 max(16px, env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
   .wx-settings button.wx-settings-close { top: max(8px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right)); width: 44px; height: 44px; } .wx-settings-close > span { width: 24px; height: 24px; }
-  .wx-settings .wx-back-link { min-height: 44px; margin-bottom: 4px; font-size: 16px; } .wx-back-link > span { width: 20px; height: 20px; } .wx-settings .wx-phone-back { display: inline-flex; }
+  .wx-settings .wx-back-link { position: sticky; top: 0; z-index: 1; display: flex; box-sizing: border-box; min-height: 48px; margin: 0 -16px 4px; padding: max(8px, env(safe-area-inset-top)) 16px 0 12px; font-size: 16px; background: var(--bg-raised); } .wx-back-link > span { width: 20px; height: 20px; } .wx-settings .wx-phone-back { display: flex; }
   .wx-section > header { margin-bottom: 12px; }
   .wx-sections-group { gap: 0; } .wx-sections-group h2 { font-size: 13px; margin: 0; }
   .wx-section-link { min-height: 52px; padding: 5px 0; border-radius: 0; font-size: 16px; color: var(--fg-primary); } .wx-section-link + .wx-section-link { border-top: 1px solid var(--line); } .wx-section-link > span:first-child { width: 20px; height: 20px; color: var(--quiet); }
   .wx-section-link::after { content: "›"; margin-left: auto; padding: 0 4px; color: var(--quiet); font-size: 20px; } .wx-section-link:hover, .wx-section-link.wx-on { background: none; }
   .wx-settings-who { padding: 20px 0 0; font-size: 13px; } .wx-settings-who strong { font-size: 15px; }
-  .wx-settings .wx-quiet, .wx-settings .wx-hint, .wx-settings small { font-size: 14px; }
+  dialog.wx-settings :is(.wx-quiet, .wx-hint, small) { font-size: 14px; }
   .wx-settings .wx-row { flex-wrap: wrap; min-height: 44px; }
   .wx-settings .wx-row > * { min-width: 0; }
   .wx-settings .wx-row > .wx-grow { flex: 1 1 100px; }
