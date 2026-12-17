@@ -149,6 +149,11 @@ struct IntegrationTests {
         try await ann.engine.sync()
         #expect(try ann.store.memberships(ofList: list.id).count == 1)
         #expect(InviteTokens.emailedNote([to]) == "Emailed an invitation to \(address). They join with the link in it.")
+        // It waits under Waiting to Join until it's used; cancelled, it's gone.
+        let waiting = try await ann.engine.emailedInvitations(.list(list.id))
+        #expect(waiting.map(\.email) == [address] && waiting.allSatisfy(\.canCancel))
+        try await ann.engine.cancelEmailedInvitation(waiting[0].id)
+        #expect(try await ann.engine.emailedInvitations(.list(list.id)).isEmpty)
     }
 
     @Test func sharingMovingAndLosingAccess() async throws {
