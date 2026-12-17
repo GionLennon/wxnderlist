@@ -78,8 +78,8 @@ struct LookTarget: Identifiable, Equatable {
     var query = ""
 }
 
-/// Icon and colour for a list or folder. Every choice is saved at once: a colour stays open (an icon may
-/// still be wanted), an icon or "Remove" saves and closes. The search finds icons by English or German words and forgives slips.
+/// Icon and colour for a list or folder. Every choice is saved at once and the sheet stays open until
+/// the cross closes it. The search finds icons by English or German words and forgives slips.
 struct LookPickerSheet: View {
     @Environment(Session.self) var session
     @Environment(\.dismiss) private var dismiss
@@ -196,7 +196,7 @@ struct LookPickerSheet: View {
             }
             Spacer()
             if icon != nil || color != nil {
-                Button("Remove", role: .destructive) { icon = nil; color = nil; commit(); dismiss() }
+                Button("Remove", role: .destructive) { icon = nil; color = nil; commit() }
                     .font(.subheadline).buttonStyle(.bordered)
             }
         }
@@ -233,7 +233,7 @@ struct LookPickerSheet: View {
     private func grid(_ icons: [ListIcons.Icon], tint: Color) -> some View {
         LazyVGrid(columns: columns, spacing: 6) {
             ForEach(icons, id: \.name) { i in
-                Button { icon = i.name; commit(); dismiss() } label: {
+                Button { icon = (icon == i.name) ? nil : i.name; commit() } label: {
                     ListIconView(name: i.name, color: icon == i.name ? tint : .primary, size: 26)
                         .frame(maxWidth: .infinity, minHeight: 48)
                         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(icon == i.name ? tint.opacity(0.18) : Color.secondary.opacity(0.08)))
