@@ -112,4 +112,4 @@ Agents are told to make what was asked for in the shape that fits (the MCP instr
 
 ## Tests
 
-`agent_sign_in_test.exs` and `AgentSignInTests` cover signing in; `bin/agent-sign-in-check` runs the real `wx` against a test server. Settings ▸ Agents is drawn from `AgentsPaneSession` in WxCore (`AgentsPaneTests`) on the Mac and iPhone and from `WxWeb.AgentsLive` on the web; `bin/mac-check agents` and `bin/ios-check agents_settings` drive it.
+`agent_sign_in_test.exs` and `AgentSignInTests` cover signing in; `bin/agent-sign-in-check` runs the real `wx` against a test server. Settings ▸ Agents is drawn from `AgentsPaneSession` in WxCore (`AgentsPaneTests`) on the Mac and iPhone and from `WxWeb.AgentsPane` on the web; `bin/mac-check agents` and `bin/ios-check agents_settings` drive it.

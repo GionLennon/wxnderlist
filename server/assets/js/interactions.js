@@ -143,12 +143,15 @@ export const Idle = {
 // close it (data-close), which removes it.
 export const Dialog = {
   mounted() {
+    this.opener = document.activeElement
     if (!this.el.open) this.el.showModal()
     this.el.addEventListener("cancel", e => { e.preventDefault(); this.pushEvent(this.el.dataset.close, {}) })
     // A click on the dialog element itself (not its contents) is on the backdrop.
     this.el.addEventListener("click", e => { if (e.target === this.el) this.pushEvent(this.el.dataset.close, {}) })
   },
-  updated() { if (!this.el.open) this.el.showModal() }
+  updated() { if (!this.el.open) this.el.showModal() },
+  // Settings gives the focus back to what opened it.
+  destroyed() { if (this.el.matches(".wx-settings") && document.contains(this.opener)) this.opener.focus() }
 }
 
 // The sidebar, as on the Mac: to-dos dropped on a list move there; dropped on
