@@ -28,6 +28,25 @@ public struct WatchedPlace: Equatable, Sendable {
     public var trigger: PlaceTrigger
 }
 
+extension WatchedPlace {
+    /// Metres from a point to the edge of this place's circle (0 inside it).
+    public func distance(fromLatitude lat: Double, longitude lon: Double) -> Double {
+        let r = 6_371_000.0, rad = Double.pi / 180
+        let dLat = (latitude - lat) * rad, dLon = (longitude - lon) * rad
+        let a = sin(dLat / 2) * sin(dLat / 2) + cos(lat * rad) * cos(latitude * rad) * sin(dLon / 2) * sin(dLon / 2)
+        return max(0, 2 * r * asin(min(1, sqrt(a))) - Double(radius))
+    }
+
+    /// The `limit` places to watch: the nearest to where I am (by the circle's edge), ties and an unknown
+    /// position in a steady order. iOS watches only so many; the rest are taken up when I've moved.
+    public static func nearest(_ places: [WatchedPlace], latitude: Double?, longitude: Double?, limit: Int) -> [WatchedPlace] {
+        let steady = places.sorted { $0.reminderID < $1.reminderID }
+        guard let latitude, let longitude else { return Array(steady.prefix(limit)) }
+        let by = steady.map { ($0, $0.distance(fromLatitude: latitude, longitude: longitude)) }
+        return Array(by.sorted { $0.1 != $1.1 ? $0.1 < $1.1 : $0.0.reminderID < $1.0.reminderID }.prefix(limit).map(\.0))
+    }
+}
+
 extension Store {
     /// My places for to-dos that are still open and not deleted, the nearest-first order being the phone's to make.
     public func watchedPlaces() throws -> [WatchedPlace] {

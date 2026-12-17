@@ -5,7 +5,7 @@ import WxCore
 /// Reminders at a place, on this phone: each one the server has for me becomes a local notification that iOS
 /// fires itself when I arrive at or leave the circle, with the app closed (no server, no push). Each phone
 /// does it on its own, and a switch here turns it off for this phone only (the places stay).
-/// iOS watches at most 20 places per app.
+/// iOS watches at most 20 places per app, so it watches the 20 nearest to where this phone last was.
 nonisolated enum PlaceWatch {
     static let prefix = "place@"
     static let limit = 20
@@ -48,7 +48,11 @@ nonisolated enum PlaceWatch {
     /// Makes what's scheduled match `places` (none when this phone has them off): adds the new, removes the rest.
     static func sync(_ places: [WatchedPlace], pendingIDs: [String]) {
         let center = UNUserNotificationCenter.current()
-        let wanted = Dictionary(places.prefix(limit).map { (id($0), $0) }, uniquingKeysWith: { a, _ in a })
+        // Too many for iOS: the nearest to where this phone last was (its last known position; none
+        // yet, a steady pick). This runs when the app opens and after each background refresh.
+        let here = CLLocationManager().location?.coordinate
+        let watch = WatchedPlace.nearest(places, latitude: here?.latitude, longitude: here?.longitude, limit: limit)
+        let wanted = Dictionary(watch.map { (id($0), $0) }, uniquingKeysWith: { a, _ in a })
         let have = Set(pendingIDs.filter { $0.hasPrefix(prefix) })
         center.removePendingNotificationRequests(withIdentifiers: Array(have.subtracting(wanted.keys)))
         for (id, place) in wanted where !have.contains(id) { center.add(request(place)) }

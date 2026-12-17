@@ -57,4 +57,20 @@ struct PlaceRemindersTests {
         try await engine.completeTask(task.id)
         #expect(try store.watchedPlaces().isEmpty)
     }
+
+    @Test func theNearestPlacesAreWatchedWhenThereAreTooMany() {
+        func place(_ id: String, _ lat: Double, _ lon: Double, radius: Int = 150) -> WatchedPlace {
+            WatchedPlace(reminderID: id, taskID: id, title: id, list: "", latitude: lat, longitude: lon, radius: radius, name: nil, trigger: .arrive)
+        }
+        // Zürich, Bern, Basel, Genf; standing in Zürich.
+        let all = [place("d-geneva", 46.2044, 6.1432), place("a-bern", 46.9480, 7.4474), place("c-basel", 47.5596, 7.5886), place("b-zurich", 47.3769, 8.5417)]
+        let near = WatchedPlace.nearest(all, latitude: 47.3769, longitude: 8.5417, limit: 2).map(\.reminderID)
+        #expect(near == ["b-zurich", "c-basel"])
+        // Inside a place's circle counts as zero; a big circle can beat a nearer small one.
+        let big = place("big", 47.40, 8.54, radius: 5000), small = place("small", 47.378, 8.542)
+        #expect(WatchedPlace.nearest([small, big], latitude: 47.3769, longitude: 8.5417, limit: 1).map(\.reminderID) == ["big"])
+        // No position yet: a steady order, so the same ones each time.
+        #expect(WatchedPlace.nearest(all, latitude: nil, longitude: nil, limit: 2).map(\.reminderID) == ["a-bern", "b-zurich"])
+        #expect(WatchedPlace.nearest(all, latitude: nil, longitude: nil, limit: 20).count == 4)
+    }
 }

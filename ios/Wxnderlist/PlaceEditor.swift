@@ -68,7 +68,7 @@ struct PlaceEditor: View {
                     }
                     if nothingFound { Text("Nothing found.").font(.footnote).foregroundStyle(.secondary) }
                 } header: { Text(place == nil ? "Remind me at a place" : "Change the place") }
-                  footer: { Text("It reminds you on every phone of yours that has this on (Settings). iOS watches up to 20 places per app.") }
+                  footer: { Text("It reminds you on every phone of yours that has this on (Settings). iOS watches 20 places at a time, the nearest to you.") }
             }
             .navigationTitle("Place")
             .navigationBarTitleDisplayMode(.inline)
