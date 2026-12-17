@@ -401,6 +401,19 @@ enum Snapshot {
                         undo?.endUndoGrouping()
                         break
                     }
+                case "tapStar":
+                    // Clicks a visible to-do's star, as the mouse does (TaskCell.toggleStarred), one ⌘Z step.
+                    let table = controller.tasks.table
+                    for (i, row) in controller.tasks.rows.enumerated() {
+                        guard case .task(let t) = row, t.title == arg,
+                              let cell = table.view(atColumn: 0, row: i, makeIfNecessary: true) as? TaskCell else { continue }
+                        let undo = controller.window?.undoManager
+                        undo?.groupsByEvent = false
+                        undo?.beginUndoGrouping()
+                        cell.star.performClick(nil)
+                        undo?.endUndoGrouping()
+                        break
+                    }
                 case "run":
                     // Another device: a shell command (bin/mac-check runs the wx CLI signed in
                     // as the same user), so changes arrive over sync while the app is open.

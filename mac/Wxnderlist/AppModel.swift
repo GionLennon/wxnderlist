@@ -425,6 +425,15 @@ final class AppModel {
         return actionStarts.start(.star(id))
     }
 
+    /// Stars or unstars, and with `undo` (the window's) Edit ▸ Undo takes it back, with Redo:
+    /// the row's star, the detail's and the menus all the same.
+    func changeStars(_ ids: [String], to value: Bool, undo: UndoManager?) {
+        changeStars(ids, to: value)
+        guard let undo else { return }
+        undo.registerUndo(withTarget: self) { $0.changeStars(ids, to: !value, undo: undo) }
+        undo.setActionName(value ? String(localized: "Star") : String(localized: "Unstar"))
+    }
+
     func changeStars(_ ids: [String], to value: Bool) {
         let changed = value ? ids.filter { task($0)?.starred == false } : []
         singleStarID = ids.count == 1 ? changed.first : nil

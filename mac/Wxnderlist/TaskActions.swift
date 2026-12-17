@@ -107,9 +107,7 @@ extension TaskListViewController: NSMenuItemValidation, NSMenuDelegate {
     }
 
     func setStarred(_ ids: [String], _ value: Bool) {
-        undoManager?.registerUndo(withTarget: self) { $0.setStarred(ids, !value) }
-        undoManager?.setActionName(value ? "Star" : "Unstar")
-        model.changeStars(ids, to: value)
+        model.changeStars(ids, to: value, undo: undoManager)
     }
 
     @objc func dueToday(_ sender: Any?) { setDue(Store.localDate(), sender) }

@@ -1018,7 +1018,7 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
     @objc func toggleStarred(_ sender: Any?) {
         guard let task else { return }
         let (id, value) = (task.id, !task.starred)
-        model.changeStars([id], to: value)
+        model.changeStars([id], to: value, undo: view.window?.undoManager)
     }
 
     func setDue(_ due: String?) {

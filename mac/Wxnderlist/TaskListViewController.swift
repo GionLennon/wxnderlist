@@ -2019,7 +2019,7 @@ final class TaskCell: NSTableCellView, ThemeDrawn {
     @objc func toggleStarred() {
         guard let content else { return }
         let (id, value) = (content.id, !content.task.starred)
-        model.changeStars([id], to: value)
+        model.changeStars([id], to: value, undo: window?.undoManager)
     }
 }
 
