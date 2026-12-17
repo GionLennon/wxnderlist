@@ -899,7 +899,8 @@ defmodule Wx.Web do
   @doc """
   Opening a to-do: everything about it so far is seen (its comments and the
   activity about it). The read marker reads through now; written only when
-  someone else did something after the marker.
+  someone else did something after the marker. Written as the apps write it (the
+  router), so your other devices hear about it at once.
   """
   def mark_seen(%User{} = user, task_id) do
     with %Wx.Task{} = task <- Repo.get(Wx.Task, task_id),
@@ -908,13 +909,13 @@ defmodule Wx.Web do
 
       cond do
         marker == nil ->
-          Wx.UserItems.create(user, :read_marker, %{"id" => Wx.UUIDv7.generate(), "task_id" => task_id, "read_through_id" => Wx.UUIDv7.generate()})
+          api(user, "POST", "read_markers", %{"id" => Wx.UUIDv7.generate(), "task_id" => task_id, "read_through_id" => Wx.UUIDv7.generate()})
 
         before?(latest, uuid_time(marker.read_through_id)) ->
           :ok
 
         true ->
-          Wx.UserItems.update(user, :read_marker, marker.id, %{"revision" => marker.revision, "read_through_id" => Wx.UUIDv7.generate()})
+          api(user, "PUT", "read_markers/#{marker.id}", %{"revision" => marker.revision, "read_through_id" => Wx.UUIDv7.generate()})
       end
     else
       _ -> :ok

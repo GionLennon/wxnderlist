@@ -264,10 +264,14 @@ defmodule WxWeb.AppLiveMoreTest do
     [marker] = Wx.UserItems.list(ann, :read_marker)
     assert marker.task_id == tent_id
 
-    # Something new on it is news again; opening once more writes the marker again.
+    # Something new on it is news again; opening once more writes the marker again, and
+    # Ann's other devices are told (as for any write of hers).
     {:ok, _} = Wx.Api.Router.call("POST", "comments", %{"id" => Wx.UUIDv7.generate(), "task_id" => tent_id, "text" => "two of them"}, bob)
     assert Wx.Web.unread_activity(ann) > 0
-    assert :ok = Wx.Web.mark_seen(ann, tent_id) |> then(fn {:ok, _} -> :ok; other -> other end)
+    Phoenix.PubSub.subscribe(Wx.PubSub, Wx.Api.Broadcast.topic(ann.id))
+    assert {:ok, _} = Wx.Web.mark_seen(ann, tent_id)
+    assert_receive {:wx_change, %{objects: objects}}
+    assert Enum.any?(objects, &(&1.type == "read_marker" and &1.task_id == tent_id))
     assert Wx.Web.unread_activity(ann) == 0
     # Nothing new: no write.
     [again] = Wx.UserItems.list(ann, :read_marker)
