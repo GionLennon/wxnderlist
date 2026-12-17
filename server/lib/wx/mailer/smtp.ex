@@ -45,10 +45,14 @@ defmodule Wx.Mailer.SMTP do
   defp security("none", _host), do: [ssl: false, tls: :never]
   defp security(_, _host), do: raise("SMTP_TLS is starttls, tls or none.")
 
-  @doc "TLS that checks the certificate: from an authority this machine trusts, and for this name."
+  @doc """
+  TLS that checks the certificate: from an authority this machine trusts, and for this name.
+  No TLS 1.3 middlebox compatibility: with it, Erlang's client fails on a server that doesn't send
+  the dummy ChangeCipherSpec (some cPanel Exim servers), and nothing between us and a mail server needs it.
+  """
   def tls_options(host, trusted \\ :public_key.cacerts_get()) do
     [
-      versions: [:"tlsv1.2", :"tlsv1.3"], verify: :verify_peer, cacerts: trusted, depth: 5,
+      versions: [:"tlsv1.2", :"tlsv1.3"], verify: :verify_peer, cacerts: trusted, depth: 5, middlebox_comp_mode: false,
       server_name_indication: String.to_charlist(host),
       customize_hostname_check: [match_fun: :public_key.pkix_verify_hostname_match_fun(:https)]
     ]
@@ -77,7 +81,7 @@ defmodule Wx.Mailer.SMTP do
   def problem(reason) do
     case cause(reason) do
       :timeout -> "The mail server didn't answer in time. Check SMTP_HOST and SMTP_PORT."
-      {:network_failure, {:error, {:tls_alert, _}}} -> problem(:tls_failed)
+      {:network_failure, {:error, {:tls_alert, alert}}} -> tls_problem(alert)
       {:network_failure, {:error, why}} -> "Couldn't connect to the mail server (#{inspect(why)}). Check SMTP_HOST and SMTP_PORT."
       :auth_failed -> "The mail server refused the name or password. Check SMTP_USERNAME and SMTP_PASSWORD."
       :tls_failed -> "Couldn't make a safe connection to the mail server. Its certificate must be valid for the name in SMTP_HOST."
@@ -87,6 +91,19 @@ defmodule Wx.Mailer.SMTP do
       other -> "The mail server said: #{inspect(other)}"
     end
   end
+
+  # A certificate the client refused, or another failure of the secure connection (named, to look up).
+  @certificate_alerts [:bad_certificate, :unsupported_certificate, :certificate_revoked, :certificate_expired, :certificate_unknown, :unknown_ca]
+  defp tls_problem({kind, text}) when kind in @certificate_alerts, do: tls_problem(:certificate, text)
+  defp tls_problem({:handshake_failure, text}) do
+    if to_string(text) =~ ~r/cert|hostname/i, do: tls_problem(:certificate, text), else: tls_problem(:other, {:handshake_failure, text})
+  end
+  defp tls_problem(alert), do: tls_problem(:other, alert)
+  defp tls_problem(:certificate, _), do: problem(:tls_failed)
+  defp tls_problem(:other, {kind, text}) do
+    "The secure connection to the mail server failed (#{kind}: #{text |> to_string() |> String.split("\n") |> hd() |> String.trim()}). Try SMTP_TLS=starttls with port 587, or tell us which mail server it is."
+  end
+  defp tls_problem(:other, alert), do: "The secure connection to the mail server failed (#{inspect(alert)})."
 
   # The library wraps the cause: {:retries_exceeded, {:temporary_failure, host, cause}} and others.
   defp cause({wrapper, inner}) when wrapper in [:retries_exceeded, :no_more_hosts, :send], do: cause(inner)

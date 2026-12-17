@@ -107,6 +107,19 @@ defmodule Wx.MailerSMTPTest do
     assert authority != other_authority
   end
 
+  test "a secure connection that fails for another reason than the certificate says so" do
+    # The alert a cPanel Exim server gave: no dummy ChangeCipherSpec before EncryptedExtensions.
+    text = ~C"TLS client: In state hello_middlebox_assert at tls_client_connection_1_3.erl:328 generated CLIENT ALERT: Fatal - Unexpected Message\n {unexpected_msg,{internal,{encrypted_extensions,#{sni => {sni,[]}}}}}"
+    said = SMTP.problem({:retries_exceeded, {:network_failure, "mail.example.org", {:error, {:tls_alert, {:unexpected_message, text}}}}})
+    assert said =~ "The secure connection to the mail server failed (unexpected_message: TLS client: In state hello_middlebox_assert"
+    refute said =~ "certificate"
+    hostname = {:handshake_failure, ~c"TLS client: In state certify ... {bad_cert,hostname_check_failed}"}
+    assert SMTP.problem({:network_failure, "mail.example.org", {:error, {:tls_alert, hostname}}}) =~ "certificate must be valid"
+    assert SMTP.problem({:network_failure, "mail.example.org", {:error, {:tls_alert, {:unknown_ca, ~c"…"}}}}) =~ "certificate must be valid"
+    # Asked for: such a server doesn't wait for a message it never sends.
+    assert SMTP.tls_options("mail.example.org", [])[:middlebox_comp_mode] == false
+  end
+
   test "no encryption on offer: nothing is sent" do
     assert {:error, reason} = SMTP.deliver(email(), config(mail_server(auth: true), @signed_in))
     assert SMTP.problem(reason) =~ "doesn't offer encryption"
