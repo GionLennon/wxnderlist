@@ -196,9 +196,10 @@ defmodule Wx.MCP do
                  "due_today and overdue (true only for an open to-do due today, or before today, in time_zone; a completed one is neither), " <>
                  "time_zone (the IANA zone today is reckoned in, like America/New_York), repeats, reminder (yours), " <>
                  "assigned_to/assignee_id, assigned_by/assigned_by_id and assigned_at, created_by/created_by_id, created_at, " <>
-                 "updated_at (the to-do's own fields; a new comment doesn't change it), and counts (subtasks, subtasks_done, comments, links, files)."
+                 "updated_at (the to-do's own fields; a new comment doesn't change it), and counts (subtasks, subtasks_done, comments, links, files). " <>
+                 "In a shopping list also aisle (an id) and aisle_name; place (yours: name, latitude, longitude, radius in metres, trigger arrive or leave) when it has a reminder at a place."
   @list_fields "Each list: id, title, inbox, shared, member_count, owner (id, name), my_role (owner, editor, commenter or viewer), " <>
-                 "folder (id, title, shared), open and completed to-do counts, " <>
+                 "folder (id, title, shared, and parent_id for a private folder inside another), shopping (true for a shopping list), open and completed to-do counts, " <>
                  "created_by/created_by_id, created_at, and updated_at (the last change to the list or anything in it)."
 
   def tools do
@@ -225,6 +226,8 @@ defmodule Wx.MCP do
           due_before: str("Only to-dos due on or before this day (YYYY-MM-DD)."), due_after: str("Only to-dos due on or after this day (YYYY-MM-DD)."),
           kind: %{type: "string", enum: ["todo", "page", "link", "file"], description: "Only this kind of item."},
           tag: str("Only to-dos with this hashtag in their title, page or comments: #groceries or groceries (see tags).")}, [], true),
+      tool("folders", "Your folders, private (with parent_id when one sits inside another, up to three levels) and shared, by title. Each: id, title, shared, parent_id. " <>
+             "Empty folders show here too; lists shows each list's folder.", %{}, [], true),
       tool("tags", "Every #hashtag in use across your lists (in titles, pages and comments), lowercase and in alphabetical order. Find what has one with search and tag.", %{}, [], true),
       tool("activity", "What happened, newest first, to a to-do (and its notes, comments, files, subtasks, links and page) or to a list (and everything in it). Give task or list. " <>
              "Each entry: at, actor/actor_id, action (created, updated, deleted or restored), entity (task, list, note, comment, file, subtask, link or page), entity_id, task_id, " <>
@@ -233,15 +236,19 @@ defmodule Wx.MCP do
       tool("invitations", "Invitations waiting for you: lists and shared folders someone invited you to, oldest first. " <>
              "Each invitation: id (for accept_invitation or decline_invitation), kind (list or folder), title, list_id (a list's) or folder_id (a folder's), " <>
              "role (what you'd be: owner, editor, commenter or viewer), invited_by/invited_by_id, and invited_at. " <> @times, %{}, [], true),
-      tool("add_task", "Add a to-do, or several at once (titles). Words in a title are understood (\"call mom tomorrow at 5pm\", \"every 2 weeks\", \"*\" stars). Set literal to keep it as is. " <>
+      tool("add_task", "Add a to-do, or several at once (titles). Words in a title are understood, in English and German (\"call mom tomorrow at 5pm\", \"Do 18:30\", \"am Freitag um 14 Uhr\", \"jeden Montag\", \"every 2 weeks\", \"*\" stars). Set literal to keep it as is. " <>
+             "In a shopping list a name that is already there (ticked or not) isn't added twice: the ticked one comes back, an open one is returned, with reused set to back or open; add_anyway adds a new one regardless. " <>
              "Answers with the new to-dos (added), with the same fields as tasks.",
         %{list: str(@list_ref), title: str("The to-do."), titles: %{type: "array", items: %{type: "string"}, description: "Several to-dos, in order (instead of title)."},
-          literal: bool("Don't read dates or repeats from the titles.")}, ["list"]),
+          literal: bool("Don't read dates or repeats from the titles."), add_anyway: bool("In a shopping list: add it even when the name is already there.")}, ["list"]),
       tool("update_task", "Change a to-do. Only the fields given change. Answers with the to-do (updated), with the same fields as tasks.",
         %{task: str(@task_ref), title: str("New title."), due_date: str("YYYY-MM-DD, or \"none\"."), starred: bool("Star or unstar."), completed: bool("Complete or reopen."),
           repeat: str("day, week, month or year, optionally :N (week:2), or \"none\"."), list: str("Move it to this list."),
           reminder: str("ISO 8601 timestamp with zone or none."), before: str("Place before this to-do id."), after: str("Place after this to-do id."),
-          assignee: str("Assign it to a member of its list (a name, \"me\" for yourself, or \"none\"). An agent hands work back by assigning the person who assigned it.")}, ["task"]),
+          assignee: str("Assign it to a member of its list (a name, \"me\" for yourself, or \"none\"). An agent hands work back by assigning the person who assigned it."),
+          aisle: %{type: "string", enum: Wx.Aisles.ids(), description: "In a shopping list: the aisle this item belongs in (it keeps it from then on)."},
+          place: %{type: ["object", "string"], description: "Your reminder at a place, or \"none\" to take it off. An object: latitude, longitude (degrees), radius (metres, 50 to 5000, default 200), trigger (arrive, the default, or leave), name (optional). The phone watches it (the 20 nearest places).",
+            properties: %{latitude: %{type: "number"}, longitude: %{type: "number"}, radius: %{type: "integer"}, trigger: %{type: "string", enum: ["arrive", "leave"]}, name: %{type: "string"}}}}, ["task"]),
       tool("work_queue", "Your work queue as an agent (not anyone's Inbox list; for that, use tasks with list Inbox): to-dos assigned to you, and comments asking you something, that you haven't answered yet. " <>
              "Each item: task_id, title, list/list_id, due_date, task_created_at, trigger, reason, at (when it was assigned, or the comment was written), comment (id, author/author_id, text, created_at) and session_url. " <>
              "Claim each one before you start on it. " <> @times, %{}, [], true),
@@ -272,12 +279,14 @@ defmodule Wx.MCP do
       tool("accept_invitation", "Accept an invitation (from invitations): the list or shared folder joins your lists. Answers with the invitation (accepted).",
         %{invitation: str("The invitation's id.")}, ["invitation"]),
       tool("decline_invitation", "Decline an invitation (from invitations). Answers with the invitation (declined).", %{invitation: str("The invitation's id.")}, ["invitation"]),
-      tool("update_list", "Rename a list or move it to a folder by id. Moving into or out of a shared folder changes access.",
-           %{list: str("List id or title."), title: str("New title."), folder: str("Destination folder id or none to leave the folder.")}, ["list"]),
+      tool("update_list", "Rename a list, move it to a folder by id, or switch it to a shopping list (aisles, ticked names come back). Moving into or out of a shared folder changes access.",
+           %{list: str("List id or title."), title: str("New title."), folder: str("Destination folder id or none to leave the folder."), shopping: bool("Make it a shopping list (true) or an ordinary one (false).")}, ["list"]),
       tool("delete_list", "Delete a list and its contents.",
            %{list: str("List id or title.")}, ["list"]),
-      tool("create_folder", "Create a private or shared folder.",
-           %{title: str("Folder name."), shared: bool("Make a shared folder.")}, ["title"]),
+      tool("create_folder", "Create a private or shared folder. A private one can sit inside another private folder (parent), up to three levels.",
+           %{title: str("Folder name."), shared: bool("Make a shared folder."), parent: str("A private folder to put it in: its id or exact title.")}, ["title"]),
+      tool("update_folder", "Rename a private folder, or move it inside another private folder (parent) or back to the top (parent none). Its lists and subfolders go with it.",
+           %{folder: str("The folder: its id or exact title."), title: str("New name."), parent: str("The private folder to put it in (id or exact title), or none for the top level.")}, ["folder"]),
       tool("invite", "Invite someone by email to a list or shared folder. Give exactly one destination.",
            %{list: str("List id or title."), folder: str("Shared folder id."), email: str("Email address."), role: str("Role, default editor.")}, ["email"]),
       tool("remove_member", "Remove a member from a list or shared folder.",
@@ -392,6 +401,15 @@ defmodule Wx.MCP do
     end
   end
 
+  def call("folders", _args, user) do
+    private = for f <- Wx.Sync.Reads.private_folders(user), do: %{id: f.id, title: f.title, shared: false, parent_id: f.parent_id}
+
+    folder_ids = for m <- Wx.Sync.Reads.folder_memberships_for_user(user), m.status == "accepted", do: m.shared_folder_id
+    shared = for f <- Wx.Sync.Reads.shared_folders_by_ids(user, folder_ids), do: %{id: f.id, title: f.title, shared: true, parent_id: nil}
+
+    {:ok, %{folders: Enum.sort_by(private ++ shared, &String.downcase(&1.title || ""))}}
+  end
+
   def call("tags", _args, user) do
     ids = for l <- readable_lists(user), do: l.id
     {:ok, %{tags: Web.tags(ids)}}
@@ -455,9 +473,12 @@ defmodule Wx.MCP do
          {:ok, changes} <- changes(args, user),
          {:ok, changes} <- assignee_change(args["assignee"], task, user, changes),
          {:ok, reminder} <- parse_reminder(args["reminder"]),
+         {:ok, place} <- parse_place(args["place"]),
+         {:ok, changes} <- aisle_change(args["aisle"], changes),
          {:ok, changes} <- position_change(task, changes, args),
          {:ok, _} <- (if changes == %{}, do: {:ok, nil}, else: Web.update(user, Wx.Task, "tasks", task.id, changes)),
-         {:ok,_} <- save_reminder(user,task.id,reminder) do
+         {:ok,_} <- save_reminder(user,task.id,reminder),
+         {:ok, _} <- save_place(user, task.id, place) do
       {:ok, %{updated: one(Repo.get!(Wx.Task, task.id), user)}}
     end
   end
@@ -508,13 +529,27 @@ defmodule Wx.MCP do
   end
 
   def call("create_folder", %{"title" => title} = args, user) when is_binary(title) do
-    path = if args["shared"] == true, do: "shared_folders", else: "private_folders"
+    shared = args["shared"] == true
+    path = if shared, do: "shared_folders", else: "private_folders"
     params = %{"id" => Web.new_id(), "title" => title, "membership_id" => Web.new_id()}
-    with {:ok, %{object: folder}} <- Web.api(user, "POST", path, params), do: {:ok, %{folder: folder.id}}
+
+    with {:ok, parent} <- (if shared and args["parent"] not in [nil, "none"], do: {:error, "A shared folder can't sit inside another."}, else: private_folder_ref(args["parent"], user)),
+         params = if(parent, do: Map.put(params, "parent_id", parent.id), else: params),
+         {:ok, %{object: folder}} <- Web.api(user, "POST", path, params),
+         do: {:ok, %{folder: folder.id}}
+  end
+
+  def call("update_folder", %{"folder" => ref} = args, user) do
+    with {:ok, folder} <- private_folder_ref(ref, user) |> found("No private folder matching \"#{ref}\" (see folders)."),
+         {:ok, changes} <- folder_changes(args, user),
+         {:ok, _} <- (if changes == %{}, do: {:ok, nil}, else: Web.update(user, Wx.PrivateFolder, "private_folders", folder.id, changes)) do
+      {:ok, %{updated: folder.id}}
+    end
   end
 
   def call("update_list", %{"list" => ref} = args, user) do
     with {:ok, list} <- find_list(ref, user),
+         {:ok, _} <- shopping_change(user, list, args["shopping"]),
          {:ok, _} <- move_list(user, list, args["folder"]),
          {:ok, _} <-
            if(Map.has_key?(args, "title"),
@@ -834,6 +869,42 @@ defmodule Wx.MCP do
 
   defp membership(_, _, _, _, _, _, _), do: {:error, "Give an email or member id."}
 
+  defp found({:ok, nil}, message), do: {:error, message}
+  defp found(other, _message), do: other
+
+  # A private folder by id or exact title (case aside); nil when none is named.
+  defp private_folder_ref(ref, _user) when ref in [nil, "", "none"], do: {:ok, nil}
+
+  defp private_folder_ref(ref, user) when is_binary(ref) do
+    folders = Wx.Sync.Reads.private_folders(user)
+    wanted = String.downcase(String.trim(ref))
+
+    case Enum.find(folders, &(&1.id == ref)) || Enum.find(folders, &(String.downcase(&1.title || "") == wanted)) do
+      nil -> {:error, "No private folder matching \"#{ref}\" (see folders)."}
+      f -> {:ok, f}
+    end
+  end
+
+  defp folder_changes(args, user) do
+    with {:ok, parent} <- (if Map.has_key?(args, "parent"), do: private_folder_ref(args["parent"], user), else: {:ok, :keep}) do
+      changes = args |> Map.take(["title"]) |> Map.new()
+      {:ok, if(parent == :keep, do: changes, else: Map.put(changes, "parent_id", parent && parent.id))}
+    end
+  end
+
+  defp shopping_change(_user, _list, nil), do: {:ok, nil}
+
+  defp shopping_change(_user, %{is_inbox: true}, _on), do: {:error, "The Inbox can't be a shopping list."}
+
+  defp shopping_change(user, list, on) when is_boolean(on) do
+    with {:ok, _} <- Web.update(user, Wx.List, "lists", list.id, %{"shopping" => on}) do
+      if on, do: for({tid, aisle} <- Wx.Aisles.missing(list.id), do: Web.update(user, Wx.Task, "tasks", tid, %{"aisle" => aisle}))
+      {:ok, nil}
+    end
+  end
+
+  defp shopping_change(_user, _list, _), do: {:error, "shopping is true or false."}
+
   defp move_list(_, _, nil), do: {:ok, nil}
 
   defp move_list(user, list, folder) do
@@ -887,6 +958,38 @@ defmodule Wx.MCP do
     case is_binary(value) && DateTime.from_iso8601(value) do
       {:ok, at, _} -> {:ok, DateTime.to_iso8601(at)}
       _ -> {:error, "Give an ISO 8601 reminder with time zone or none."}
+    end
+  end
+
+  defp aisle_change(nil, changes), do: {:ok, changes}
+  defp aisle_change(id, changes), do: if(Wx.Aisles.valid?(id), do: {:ok, Map.put(changes, "aisle", id)}, else: {:error, "aisle is one of: #{Enum.join(Wx.Aisles.ids(), ", ")}."})
+
+  defp parse_place(value) when value in [nil, "none"], do: {:ok, value}
+
+  defp parse_place(%{"latitude" => lat, "longitude" => lon} = p) when is_number(lat) and is_number(lon) do
+    trigger = p["trigger"] || p["place_trigger"] || "arrive"
+    radius = p["radius"]
+
+    cond do
+      lat < -90 or lat > 90 or lon < -180 or lon > 180 -> {:error, "latitude is -90 to 90 and longitude -180 to 180."}
+      trigger not in ["arrive", "leave"] -> {:error, "trigger is arrive or leave."}
+      radius != nil and not (is_number(radius) and radius >= 50 and radius <= 5000) -> {:error, "radius is 50 to 5000 metres."}
+      true -> {:ok, %{"latitude" => lat * 1.0, "longitude" => lon * 1.0, "radius" => if(radius, do: round(radius), else: 200), "place_trigger" => trigger, "place_name" => p["name"] || p["place_name"]}}
+    end
+  end
+
+  defp parse_place(_), do: {:error, "Give place as none, or an object with latitude and longitude."}
+
+  defp save_place(_, _, nil), do: {:ok, nil}
+
+  defp save_place(user, id, place) do
+    current = Repo.one(from(r in Wx.Reminder, where: r.user_id == ^user.id and r.task_id == ^id and r.mode == "place" and is_nil(r.deleted_at), limit: 1))
+
+    case {current, place} do
+      {nil, "none"} -> {:ok, nil}
+      {r, "none"} -> Web.delete(user, Wx.Reminder, "reminders", r.id)
+      {nil, p} -> Web.api(user, "POST", "reminders", Map.merge(p, %{"id" => Web.new_id(), "task_id" => id, "mode" => "place"}))
+      {r, p} -> Web.update(user, Wx.Reminder, "reminders", r.id, p)
     end
   end
 
@@ -1104,7 +1207,10 @@ defmodule Wx.MCP do
       statuses: Wx.AgentWork.statuses(tasks, today),
       reminders:
         Repo.all(from r in Wx.Reminder, where: r.user_id == ^user.id and r.task_id in ^ids and r.mode != "place" and is_nil(r.deleted_at), select: {r.task_id, r.remind_at})
-        |> Map.new()
+        |> Map.new(),
+      places:
+        Repo.all(from r in Wx.Reminder, where: r.user_id == ^user.id and r.task_id in ^ids and r.mode == "place" and is_nil(r.deleted_at))
+        |> Map.new(&{&1.task_id, &1})
     }
   end
 
@@ -1163,7 +1269,13 @@ defmodule Wx.MCP do
       counts: Map.get(ctx.counts, t.id, @no_counts)
     }
     |> put_if(t.url, :url, t.url)
+    |> put_if(list && list.shopping && t.aisle, :aisle, t.aisle)
+    |> put_if(list && list.shopping && t.aisle, :aisle_name, t.aisle && Wx.Aisles.label(t.aisle))
+    |> put_if(Map.get(ctx, :places, %{})[t.id], :place, place_json(Map.get(ctx, :places, %{})[t.id]))
   end
+
+  defp place_json(nil), do: nil
+  defp place_json(r), do: %{name: r.place_name, latitude: r.latitude, longitude: r.longitude, radius: r.radius, trigger: r.place_trigger}
 
   defp page_json(page, ctx) do
     %{id: page.id, text: page.plain_text, created_by: person(ctx, page.created_by_id), created_by_id: page.created_by_id, created_at: iso(page.created_at), updated_at: iso(page.updated_at)}
@@ -1244,6 +1356,7 @@ defmodule Wx.MCP do
       id: l.id,
       title: list_title(l),
       inbox: l.is_inbox,
+      shopping: l.shopping,
       shared: shared?(members, ctx),
       member_count: length(members),
       owner: owner && %{id: owner.user_id, name: person(ctx, owner.user_id)},
@@ -1276,7 +1389,7 @@ defmodule Wx.MCP do
 
       mine && mine.private_folder_id && ctx.private_folders[mine.private_folder_id] ->
         f = ctx.private_folders[mine.private_folder_id]
-        %{id: f.id, title: f.title, shared: false}
+        %{id: f.id, title: f.title, shared: false, parent_id: f.parent_id}
 
       true ->
         nil
@@ -1300,19 +1413,32 @@ defmodule Wx.MCP do
     with {:ok, list} <- find_list(list_ref, user) do
       parsed = if args["literal"], do: %Wx.QuickAdd{title: title}, else: Wx.QuickAdd.parse(title, DateTime.utc_now(), Web.utc_offset(Web.time_zone(user)))
       id = Web.new_id()
+      again = if list.shopping && !args["add_anyway"], do: Wx.Reuse.find(list.id, parsed.title)
 
-      params =
-        %{"id" => id, "list_id" => list.id, "title" => Wx.Task.fit_title(parsed.title), "starred" => parsed.starred, "due_date" => parsed.due_date,
-          "recurrence_type" => parsed.recurrence_type, "recurrence_interval" => parsed.recurrence_interval,
-          "position" =>
-            if(previous, do: Wx.Tasks.position_after(list.id, previous), else: Wx.Tasks.new_position(user, list.id, parsed.starred))}
-        |> Enum.reject(fn {_, v} -> is_nil(v) end)
-        |> Map.new()
+      if again, do: reuse_task(again, user), else: create_task(user, previous, list, parsed, id)
+    end
+  end
 
-      with {:ok, _} <- Web.api(user, "POST", "tasks", params) do
-        if parsed.remind_at, do: Web.api(user, "POST", "reminders", %{"id" => Web.new_id(), "task_id" => id, "remind_at" => parsed.remind_at})
-        {:ok, %{added: one(Repo.get!(Wx.Task, id), user)}}
-      end
+  # Already in the shopping list: a ticked to-do comes back, an open one is returned as it is.
+  defp reuse_task(%{completed: true} = task, user) do
+    with {:ok, _} <- Web.update(user, Wx.Task, "tasks", task.id, %{"completed" => false}),
+         do: {:ok, %{added: one(Repo.get!(Wx.Task, task.id), user), reused: "back"}}
+  end
+
+  defp reuse_task(task, user), do: {:ok, %{added: one(task, user), reused: "open"}}
+
+  defp create_task(user, previous, list, parsed, id) do
+    params =
+      %{"id" => id, "list_id" => list.id, "title" => Wx.Task.fit_title(parsed.title), "starred" => parsed.starred, "due_date" => parsed.due_date,
+        "recurrence_type" => parsed.recurrence_type, "recurrence_interval" => parsed.recurrence_interval,
+        "position" =>
+          if(previous, do: Wx.Tasks.position_after(list.id, previous), else: Wx.Tasks.new_position(user, list.id, parsed.starred))}
+      |> Enum.reject(fn {_, v} -> is_nil(v) end)
+      |> Map.new()
+
+    with {:ok, _} <- Web.api(user, "POST", "tasks", params) do
+      if parsed.remind_at, do: Web.api(user, "POST", "reminders", %{"id" => Web.new_id(), "task_id" => id, "remind_at" => parsed.remind_at})
+      {:ok, %{added: one(Repo.get!(Wx.Task, id), user)}}
     end
   end
 end

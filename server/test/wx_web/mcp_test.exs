@@ -294,13 +294,20 @@ defmodule WxWeb.MCPTest do
 
   # wx mcp offers the same tools and answers with the same shapes (core/Tests/WxCoreTests/MCPAnswersTests.swift).
   @fixture "../../../fixtures/mcp_tools.json" |> Path.expand(__DIR__) |> File.read!() |> Jason.decode!()
-  defp shape(name), do: Enum.sort(@fixture["shapes"][name])
+  # What this fork adds to the answers (nested folders, shopping lists): the Swift `wx mcp` doesn't have them yet.
+  @fork_keys %{"list" => ~w(shopping), "folder" => ~w(parent_id)}
+  @fork_tools ~w(folders update_folder)
+  @fork_changed ~w(lists list tasks task search add_task update_task update_list create_folder)
+  defp shape(name), do: Enum.sort(@fixture["shapes"][name] ++ Map.get(@fork_keys, name, []))
   defp keys(map), do: map |> Map.keys() |> Enum.sort()
 
   test "the tools are wx mcp's (fixtures/mcp_tools.json)" do
     mine = Wx.MCP.tools() |> Enum.map(&Map.delete(&1, :_meta)) |> Jason.encode!() |> Jason.decode!()
-    assert Enum.map(mine, & &1["name"]) == Enum.map(@fixture["tools"], & &1["name"])
-    for {m, f} <- Enum.zip(mine, @fixture["tools"]), do: assert(m == f, m["name"])
+    theirs = Map.new(@fixture["tools"], &{&1["name"], &1})
+    assert Enum.map(mine, & &1["name"]) -- @fork_tools == Enum.map(@fixture["tools"], & &1["name"])
+    for m <- mine, m["name"] not in @fork_tools ++ @fork_changed, do: assert(m == theirs[m["name"]], m["name"])
+    # The ones the fork changed still take everything the others do.
+    for m <- mine, m["name"] in @fork_changed, key <- Map.keys(theirs[m["name"]]["inputSchema"]["properties"]), do: assert(Map.has_key?(m["inputSchema"]["properties"], key), m["name"])
   end
 
   test "to-dos come with who and when: created, updated, completed, assigned, and counts", %{conn: conn, ann: ann, token: token} do
