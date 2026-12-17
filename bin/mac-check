@@ -1246,6 +1246,19 @@ def check_list_holds_still_while_dragging():
     expect(r["hidden_rows"] == 0, f"a row is hidden after its drag: {r['hidden_rows']}")
 
 
+def state_group_titles_stay_after_a_drag():
+    # A to-do reordered inside its group (design feedback, Dec 17: "after trying to reorder an item in a group,
+    # the group title disappeared"): every group's title still shows, as on a fresh launch. Rows hide by their
+    # place while dragged: a hide that lands after the drag ended would hide whatever is there now, a title too.
+    made = "add:Milk #shop; add:Eggs #shop; add:Fence #home; add:Paint #home; add:Call Sam; wait:1500; group:tag; wait:500; "
+    for i, (how, steps) in enumerate([("dropped", "dragStart:Paint #home; hideRows:Paint #home; dragTo:Paint #home|1; dragEnded; wait:1500"),
+                                      ("a late hide", "dragStart:Paint #home; hideRows:Paint #home; dragTo:Paint #home|1; dragEnded; wait:300; hideRowAt:0; hideRowAt:3; wait:1500")]):
+        r, email = launch(f"group-titles.{i}", made + steps + "; sleep:500")
+        titles = [l for l in r["row_lines"] if l.startswith("# ")]
+        expect(len(titles) == 3, f"{how}: the group titles {titles} ({r['row_lines']})")
+        expect(r["hidden_rows"] == 0, f"{how}: rows still hidden after the drag: {r['hidden_rows']} ({r['row_lines']})")
+
+
 def check_list_drag_only_reorders():
     # Dragging in the list only reorders, and every row shows when a drag ends: the drag hides its
     # rows (the gap), wherever the item is dropped. Dropping an item on another's page links them (related, under it).
@@ -3178,7 +3191,7 @@ SCENARIOS = [check_use_another_server, check_restored_server, check_add_a_device
              check_new_page_and_row_menu, check_add_offers_dates, check_page_links, check_today_drag_reorders, check_link_preview_lets_the_detail_narrow, check_writing_starts_in_view, check_right_click_keeps_the_detail_closed, check_right_click_menus_offer_delete, check_task_links, check_folders_named_in_place, check_naming_a_new_list_names_only_it, check_tags_are_links, check_title_stays_put_while_editing, check_title_stays_put_after_return,
              check_settings_fit_each_pane, check_choosing_a_theme_keeps_the_font, check_theme_cards_follow_the_font, check_a_refused_theme_says_why, check_settings_clicks_land_where_aimed, check_windows_follow_the_appearance_setting, check_agents_sidebar, check_agents_settings_inline, check_empty_is_ruled_lines, check_command_bar, check_due_month_grid, check_links_on_a_todo, check_capture_email_and_page, check_inbox_has_one_manual_order,
              check_click_to_deselect, check_comment_box_grows, check_comment_links,
-             check_detail_page_empty, check_file_item_page, check_drag_picture_shows, check_drag_look_follows_the_place, check_list_holds_still_while_dragging, check_list_drag_only_reorders, check_detail_page_format_bar, state_format_bar_here, check_detail_page_file_quick_look, check_detail_page_drops_fit, check_detail_page_writes_in_order, check_detail_page_saves_once_while_typing, check_detail_page_delete_and_undo,
+             check_detail_page_empty, check_file_item_page, check_drag_picture_shows, check_drag_look_follows_the_place, check_list_holds_still_while_dragging, state_group_titles_stay_after_a_drag, check_list_drag_only_reorders, check_detail_page_format_bar, state_format_bar_here, check_detail_page_file_quick_look, check_detail_page_drops_fit, check_detail_page_writes_in_order, check_detail_page_saves_once_while_typing, check_detail_page_delete_and_undo,
              check_detail_page_backspace_selects_then_deletes, check_detail_page_right_click_delete, check_detail_page_typing_makes_blocks, check_detail_page_hint_on_the_caret_line, check_detail_page_empty_line_marks, check_detail_page_return_spacing, check_detail_page_subtask_at_once, check_detail_page_untitled_subtask_draws_at_once, check_detail_page_subtask_rows_drawn_whole, check_detail_page_subtasks_added_elsewhere, check_detail_page_subtask_box_pointer, check_detail_page_subtask_title_keeps_its_space, check_detail_page_slash_on_an_empty_page, check_detail_page_blank_line_before_a_list, check_detail_page_move_a_block, check_detail_page_end_places_what_is_above,
              check_detail_page_leftovers, check_detail_page_write_around_an_attachment, check_page_editing_rules, state_detail_page_from_another_device, check_detail_matches_latest,
              check_try_without_an_account, check_new_account_is_asked_its_name,
