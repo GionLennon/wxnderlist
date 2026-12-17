@@ -805,7 +805,7 @@ enum Automation {
     /// The Group by pill as TasksView draws it: none ({}) without the pill row.
     static func groupPill(_ session: Session) -> JSONValue {
         guard let selection = selection(session), !isInvitation(selection, session),
-              let pill = GroupPill.make(pillRow: PillRow.shows(session, selection: selection), smart: selection.smartKind, chosen: session.groupings[selection.groupingKey])
+              let pill = GroupPill.make(pillRow: PillRow.shows(session, selection: selection), smart: selection.smartKind, chosen: session.groupings[selection.groupingKey], shopping: selection.shopping(session))
         else { return .object([:]) }
         return .object(["title": .string(pill.title), "label": .string(pill.accessibilityLabel), "on": .bool(pill.on),
                         "choices": .array(pill.choices.map { .string($0.label + ($0 == pill.applied ? " ✓" : "")) })])
@@ -828,7 +828,7 @@ enum Automation {
             let filter = ItemFilter.applied(chosen, for: view.open, store: session.store)
             if filter != .all { view.open = view.open.filter { filter.matches($0, store: session.store) } }
         }
-        let by = Grouping.applied(session.groupings[view.key], smart: view.smart)
+        let by = Grouping.applied(session.groupings[view.key], smart: view.smart, shopping: view.key.hasPrefix("list:") && session.isShopping(String(view.key.dropFirst(5))))
         guard let groups = session.groupedRows(view.open, by: by, isList: view.smart == nil, smart: view.smart) else { return view.open.map(\.title) }
         return groups.flatMap { ["# " + $0.title + ($0.owner.map { " " + $0 } ?? "")] + $0.rows.map(\.task.title) }
     }
@@ -840,7 +840,7 @@ enum Automation {
         func words(_ c: TaskRowContent) -> JSONValue {
             .array(([c.listName.map { "list: " + $0 }, c.task.assigneeID.map { _ in "assignee" }, c.dateDescription.map { "date: " + $0 }].compactMap { $0 }).map(JSONValue.string))
         }
-        let by = Grouping.applied(session.groupings[view.key], smart: view.smart)
+        let by = Grouping.applied(session.groupings[view.key], smart: view.smart, shopping: view.key.hasPrefix("list:") && session.isShopping(String(view.key.dropFirst(5))))
         if let groups = session.groupedRows(view.open, by: by, isList: view.smart == nil, smart: view.smart) {
             return Dictionary(groups.flatMap { g in g.rows.map { (g.title + " › " + $0.task.title, words($0)) } }, uniquingKeysWith: { a, _ in a })
         }
@@ -868,8 +868,9 @@ enum Automation {
                 out.append(item.title)
                 switch item {
                 case .groupBy:
-                    let on = Grouping.applied(session.groupings[selection.groupingKey], smart: selection.smartKind)
-                    out += Grouping.choices(smart: selection.smartKind).map { "Group By>" + $0.label + ($0 == on ? " ✓" : "") }
+                    let shopping = selection.shopping(session)
+                    let on = Grouping.applied(session.groupings[selection.groupingKey], smart: selection.smartKind, shopping: shopping)
+                    out += Grouping.choices(smart: selection.smartKind, shopping: shopping).map { "Group By>" + $0.label + ($0 == on ? " ✓" : "") }
                 case .sortBy:
                     guard case .list(let id) = selection else { break }
                     let inbox = session.list(id)?.isInbox == true

@@ -1576,7 +1576,7 @@ struct TasksView: View {
     }
 
     /// What this view is grouped by.
-    var grouping: Grouping { Grouping.applied(session.groupings[groupingKey], smart: smartKind) }
+    var grouping: Grouping { Grouping.applied(session.groupings[groupingKey], smart: smartKind, shopping: selection.shopping(session)) }
 
     func header(_ text: String, owner: String? = nil) -> some View {
         // Like every heading: all caps, letters spaced a little. An agent's: whose it is after its name, dimmer.
@@ -1629,7 +1629,7 @@ struct TasksView: View {
             HStack(spacing: 8) {
                 if smartKind == .agents { agentsScope(swatch: swatch) }
                 else if let bar = PillRow.bar(session, selection: selection) { pillRow(bar, key: selection.filterKey, swatch: swatch) }
-                if invitation == nil, let pill = GroupPill.make(pillRow: true, smart: smartKind, chosen: session.groupings[groupingKey]) {
+                if invitation == nil, let pill = GroupPill.make(pillRow: true, smart: smartKind, chosen: session.groupings[groupingKey], shopping: selection.shopping(session)) {
                     groupPill(pill, swatch: swatch)
                 }
             }

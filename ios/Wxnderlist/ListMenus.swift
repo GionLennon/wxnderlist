@@ -113,6 +113,9 @@ extension TaskSelection {
     }
 
     var smartKind: Store.SmartList? { if case .smart(let kind) = self { kind } else { nil } }
+
+    /// A list that's a shopping list (it groups by aisle until something else is picked).
+    @MainActor func shopping(_ session: Session) -> Bool { if case .list(let id) = self { session.isShopping(id) } else { false } }
 }
 
 /// The filter pills' row: in a list or Today (WxCore `ItemFilter.filters`), drawn only when
@@ -154,6 +157,14 @@ struct ListOptionsMenu: View {
             ForEach(Array(sections.enumerated()), id: \.offset) { _, section in
                 Section { ForEach(Array(section.enumerated()), id: \.offset) { _, item in self.item(item) } }
             }
+            // The Shopping list switch (not the Inbox): aisles, and what's ticked kept to be typed again.
+            if case .list(let id) = selection, let list = session.list(id), !list.isInbox {
+                Section {
+                    Toggle(isOn: Binding(get: { list.shopping }, set: { on in session.perform { try await $0.setShopping(id, on) } })) {
+                        Label("Shopping List", systemImage: "cart")
+                    }
+                }
+            }
         } label: { DetailControl(symbol: "ellipsis", swatch: swatch) }
         .buttonStyle(PressScale())
         .accessibilityLabel("List options")
@@ -166,9 +177,10 @@ struct ListOptionsMenu: View {
             let smart = selection.smartKind
             let key = selection.groupingKey
             Menu {
-                Picker(item.title, selection: Binding(get: { Grouping.applied(session.groupings[key], smart: smart) },
+                let shopping = selection.shopping(session)
+                Picker(item.title, selection: Binding(get: { Grouping.applied(session.groupings[key], smart: smart, shopping: shopping) },
                                                       set: { session.groupings[key] = $0; session.version += 1 })) {
-                    ForEach(Grouping.choices(smart: smart), id: \.self) { Text($0.label).tag($0) }
+                    ForEach(Grouping.choices(smart: smart, shopping: shopping), id: \.self) { Text($0.label).tag($0) }
                 }
             } label: { Label(item.title, systemImage: item.symbol) }
         case .sortBy:

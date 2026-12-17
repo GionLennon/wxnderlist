@@ -742,10 +742,23 @@ final class Session {
     /// Adds what's typed (MixedAdd): a to-do, a page item or a link ("/todo" keeps it a to-do).
     /// In a smart list (`smart`), it gets what that list shows. `dates`: the add field's are only
     /// the date tapped (Siri's are read from the words); `starred` and `assigneeID`: its Star and Assign chips.
+    /// Whether a list is a shopping list (grouped by aisle, what was ticked kept as its catalogue).
+    func isShopping(_ listID: String?) -> Bool { listID.flatMap { list($0)?.shopping } ?? false }
+
     func addTask(_ text: String, to listID: String?, smart: Store.SmartList? = nil, dates: QuickAdd.Dates,
                  starred: Bool = false, assigneeID: String? = nil) {
         guard let listID = listID ?? inbox?.id else { return }
-        perform { engine in
+        perform { [self] engine in
+            // A shopping list keeps what was ticked: its name typed again brings it back (an open one is only
+            // pointed at), instead of a second one.
+            let parsed = MixedAdd.parse(text, dates: dates)
+            if parsed.kind == .todo, await isShopping(listID), let found = try await engine.reuseInShopping(listID: listID, title: parsed.title) {
+                switch found {
+                case .reopened(let task): await showToast("“\(task.title)” is back on the list")
+                case .alreadyOpen(let task): await showToast("“\(task.title)” is already on the list")
+                }
+                return
+            }
             let item = try await engine.addItem(text, toList: listID, dates: dates, starred: starred, assigneeID: assigneeID, smart: smart)
             // A bare address takes its page's title once it's read.
             Task { await engine.titleLinkItemFromPage(item.id) }
