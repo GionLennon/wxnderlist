@@ -2046,6 +2046,12 @@ struct TaskRow: View {
             }
         }
         Button(task.starred ? "Unstar" : "Star", systemImage: task.starred ? "star.slash" : "star", action: toggleStar)
+        if state.canTurnIntoPage {
+            Button("Turn Into Page", systemImage: "doc.text") {
+                let id = task.id
+                session.perform { try await $0.setKind(id, .page) }
+            }
+        }
         if task.kind == .todo {
             Menu("Assign To", systemImage: "person.crop.circle") { AssignMenuItems(task: task) }
             Button("Due Today", systemImage: "calendar") {

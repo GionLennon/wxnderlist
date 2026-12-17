@@ -493,6 +493,12 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
         model.perform { try await $0.setKind(id, .todo) }
     }
 
+    @objc func turnIntoPage() {
+        guard let task else { return }
+        let id = task.id
+        model.perform { try await $0.setKind(id, .page) }
+    }
+
     @objc func openLink() {
         guard let url = task?.url.flatMap(URL.init(string:)), ["http", "https"].contains(url.scheme ?? "") else { return }
         NSWorkspace.shared.open(url)
@@ -592,6 +598,8 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
         }
         if let task, task.kind != .todo {
             menu.addItem(withTitle: String(localized: "Turn Into To-Do"), action: #selector(turnIntoTodo), keyEquivalent: "").target = self
+        } else if let task, TaskRowState(task: task, pending: model.pendingCompletions).canTurnIntoPage {
+            menu.addItem(withTitle: String(localized: "Turn Into Page"), action: #selector(turnIntoPage), keyEquivalent: "").target = self
         }
         menu.addItem(withTitle: String(localized: "Copy Link"), action: #selector(copyLink(_:)), keyEquivalent: "").target = self
         menu.addItem(withTitle: String(localized: "History…"), action: #selector(showHistory(_:)), keyEquivalent: "").target = self

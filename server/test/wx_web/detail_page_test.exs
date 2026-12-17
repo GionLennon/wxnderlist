@@ -902,6 +902,22 @@ defmodule WxWeb.DetailPageTest do
       assert Repo.get!(Wx.Task, note.id).kind == "todo"
       assert has_element?(view, ".wx-detail-head input[type=checkbox]")
     end
+
+    test "an open to-do: Turn into page is in the ⋯ menu; a completed one has none", %{conn: conn, ann: ann, list: list} do
+      todo = item!(ann, list, "Ideas", "todo")
+      {:ok, view, _} = live(conn, "/app/lists/#{list.id}?task=#{todo.id}")
+      turn = "#comment-bar .wx-more .wx-menu button.wx-turn"
+      view |> element(".wx-detail-head input[type=checkbox]") |> render_click()
+      refute has_element?(view, turn)
+      # Asked for anyway (an old page), it's refused and stays completed.
+      render_click(view, "turn_into_page", %{"id" => todo.id})
+      assert %{kind: "todo", completed: true} = Repo.get!(Wx.Task, todo.id)
+      view |> element(".wx-detail-head input[type=checkbox]") |> render_click()
+      view |> element(turn, "Turn into page") |> render_click()
+      assert Repo.get!(Wx.Task, todo.id).kind == "page"
+      refute has_element?(view, ".wx-detail-head input[type=checkbox]")
+      assert has_element?(view, turn, "Turn into to-do")
+    end
   end
 
   test "Settings has no choice of detail style", %{conn: conn} do

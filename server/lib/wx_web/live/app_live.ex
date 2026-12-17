@@ -944,6 +944,9 @@ defmodule WxWeb.AppLive do
 
   def handle_event("turn_into_todo", %{"id" => id}, socket), do: write(socket, Web.update(socket.assigns.current_user, Wx.Task, "tasks", id, %{"kind" => "todo"}))
 
+  # Only an open to-do (a page can't be completed; the server refuses it).
+  def handle_event("turn_into_page", %{"id" => id}, socket), do: write(socket, Web.update(socket.assigns.current_user, Wx.Task, "tasks", id, %{"kind" => "page"}))
+
   def handle_event("link_item", %{"other" => ""}, socket), do: {:noreply, socket}
 
   def handle_event("link_item", %{"other" => other}, socket) do
@@ -3183,6 +3186,7 @@ defmodule WxWeb.AppLive do
               <span :if={@detail.task.completed and @detail.task.completed_by_id} class="wx-menu-note" id="completed-by">Completed by {name(@users, @detail.task.completed_by_id)}</span>
               <a :if={own_file(@detail)} href={"/files/#{own_file(@detail).id}"} target="_blank" role="menuitem">Open</a>
               <button :if={@detail.task.kind != "todo"} phx-click="turn_into_todo" phx-value-id={@detail.task.id} class="wx-turn">Turn into to-do</button>
+              <button :if={@detail.task.kind == "todo" and not @detail.task.completed} phx-click="turn_into_page" phx-value-id={@detail.task.id} class="wx-turn">Turn into page</button>
               <form phx-change="move_task" class="wx-menu-row wx-move">
                 <label for="detail-list"><.icon name="hero-list-bullet" /> List</label>
                 <select name="list_id" id="detail-list"><option :for={{id, l} <- Enum.sort_by(@lists, fn {_, l} -> {not l.is_inbox, l.title} end)} value={id} selected={id == @detail.task.list_id}>{if l.is_inbox, do: "Inbox", else: l.title}</option></select>

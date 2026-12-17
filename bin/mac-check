@@ -1232,6 +1232,14 @@ def check_new_page_and_row_menu():
     expect("Refresh Link Details" not in r["row_menu"], f"a to-do's row menu offers Refresh Link Details: {r['row_menu']}")
     expect("Remove Due Date" not in r["row_menu"], f"Remove Due Date shows without a due date: {r['row_menu']}")
     expect("Assign To" in r["row_menu"], f"no Assign To in the row menu: {r['row_menu']}")
+    # A to-do turns into a page from its row menu, and back; a completed one doesn't offer it.
+    r, email = launch("row-menu-turn", "add:Milk; add:Eggs; wait:1200; rowMenu:Milk|Turn Into Page; wait:800; menu:row|Milk; "
+                                       "rowMenu:Eggs|Turn Into Page; wait:800; rowMenu:Eggs|Turn Into To-Do; wait:800; menu:row|Eggs; wait:1500")
+    expect("Turn Into To-Do" in r["menus"]["row:Milk"] and "Complete" not in r["menus"]["row:Milk"], f"Milk isn't a page: {r['menus']}")
+    expect("Turn Into Page" in r["menus"]["row:Eggs"] and "Complete" in r["menus"]["row:Eggs"], f"Eggs isn't a to-do again: {r['menus']}")
+    expect(mine(email, "string_agg(t.title || ' ' || t.kind, ',' order by t.title)") == "Eggs todo,Milk page", "the server's kinds aren't what the menus chose")
+    r, _ = launch("row-menu-turn-completed", "add:Milk; wait:1200; rowMenu:Milk|Complete; wait:2500; showCompleted; wait:800; menu:row|Milk; wait:400")
+    expect("Turn Into Page" not in r["menus"]["row:Milk"], f"a completed to-do offers Turn Into Page: {r['menus']}")
     r, _ = launch("row-menu-dated", "addText:Milk tomorrow; clickDate; submitAdd; wait:1200; select:Milk; wait:400")
     expect("Remove Due Date" in r["row_menu"], f"Remove Due Date missing for a dated to-do: {r['row_menu']}")
 

@@ -79,6 +79,17 @@ extension TaskListViewController: NSMenuItemValidation, NSMenuDelegate {
         model.perform { engine in for id in ids { try await engine.setKind(id, .todo) } }
     }
 
+    /// Open to-dos among the selection become pages.
+    @objc func turnIntoPages(_ sender: Any?) {
+        let ids = openTodos(targetTasks(sender)).map(\.id)
+        model.perform { engine in for id in ids { try await engine.setKind(id, .page) } }
+    }
+
+    /// The ones that can turn into a page (a completed to-do can't: pages don't complete).
+    func openTodos(_ tasks: [TaskRecord]) -> [TaskRecord] {
+        tasks.filter { TaskRowState(task: $0, pending: model.pendingCompletions).canTurnIntoPage }
+    }
+
     @objc func showTaskHistory(_ sender: Any?) {
         guard model.selectedTaskIDs.count == 1, let task = model.task(model.selectedTaskIDs[0]) else { return }
         HistoryWindowController.show(model: model, .task(task.id), title: task.title)
@@ -308,6 +319,10 @@ extension TaskListViewController: NSMenuItemValidation, NSMenuDelegate {
         let completable = selectedTasks.contains { $0.kind == .todo }
         for (title, action) in (completable ? [("Complete", #selector(toggleCompleted(_:)))] : []) + [("Star", #selector(toggleStarred(_:)))] {
             menu.addItem(withTitle: title, action: action, keyEquivalent: "").target = self
+        }
+        let open = openTodos(selectedTasks)
+        if !open.isEmpty {
+            menu.addItem(withTitle: open.count == 1 ? String(localized: "Turn Into Page") : String(localized: "Turn Into Pages"), action: #selector(turnIntoPages(_:)), keyEquivalent: "").target = self
         }
         menu.addItem(.separator())
         let dated = selectedTasks.contains { $0.dueDate != nil }
