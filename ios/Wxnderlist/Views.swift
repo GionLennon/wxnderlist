@@ -350,7 +350,8 @@ struct SignInView: View {
             defer { busy = false }
             let signedIn: SignedIn
             do {
-                signedIn = try await EmailAuth.appleSignIn(baseURL: url, identityToken: token, secret: appleAsk?.secret ?? "", name: fullName, device: ThisDevice.name, deviceID: ThisDevice.id)
+                signedIn = try await EmailAuth.appleSignIn(baseURL: url, identityToken: token, secret: appleAsk?.secret ?? "",
+                                                          code: credential.authorizationCode.flatMap { String(data: $0, encoding: .utf8) }, name: fullName, device: ThisDevice.name, deviceID: ThisDevice.id)
             } catch let error as ApiError {
                 return appleMessage = error.message ?? "Sign in with Apple didn't work. \(UserFacingError.words(for: error))"
             } catch {

@@ -218,7 +218,14 @@ enum Automation {
                     try? await engine.setReminder(task: t.id, at: at)
                 }
             case "invite":
-                if let l = list(named: target, session) { _ = try? await engine.invite(email: value, toList: l.id, role: "editor") }
+                // Invite People's Invite with this address in To: (what it would say goes in the report).
+                if let l = list(named: target, session) {
+                    let (failed, emailed) = await InvitePeopleForm.invite([.email(value)], to: .list(l.id), role: "editor", engine: engine)
+                    Self.invited = (failed.map(\.message), InviteTokens.emailedNote(emailed))
+                }
+            case "make-link":
+                // The share sheet's Make Invite Link (viewer, as it makes it): its address goes in the report.
+                if let l = list(named: arg, session), let made = try? await engine.makeInviteLink(.list(l.id), role: "viewer"), let link = made { Self.madeLink = link.url }
             case "report-invitation":
                 // Report or Block… on the invitation to this list or folder (by title), as its button does.
                 let lists = (try? session.store.myMemberships()) ?? []
@@ -443,6 +450,9 @@ enum Automation {
 
     /// Background time automation holds while it works in the background.
     static var hold = UIBackgroundTaskIdentifier.invalid
+    /// The last "invite" (what Invite People would say) and "make-link", for the report.
+    static var invited: (problems: [String], emailed: String?) = ([], nil)
+    static var madeLink: String?
 
     static func endHold() {
         guard hold != .invalid else { return }
@@ -726,6 +736,10 @@ enum Automation {
             "diagnostic_sheet_shown": .bool(session.diagnosticSheetShown),
             "open_tasks": .number(Double(tasks.filter { !$0.completed }.count)),
             "task_titles": .array(tasks.map { .string($0.title) }),
+            // The last "invite": what didn't go out, and who was emailed a link; the last "make-link".
+            "invite_problems": .array(Self.invited.problems.map { .string($0) }),
+            "invite_emailed": Self.invited.emailed.map { .string($0) } ?? .null,
+            "made_link": Self.madeLink.map { .string($0) } ?? .null,
             // Only when the script set a reminder: after a boot iOS's notification service can take
             // 10 minutes or more to answer, and every report waited for it.
             "pending_notifications": countNotifications ? .number(Double(await Notifications.shared.pendingCount())) : .null,

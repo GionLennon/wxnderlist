@@ -545,6 +545,30 @@ struct InvitePeopleForm: View {
         typed = ""
     }
 
+    /// Invites everyone in To:, one by one (Invite, and the checks' "invite"): what failed, with what
+    /// to say, and the addresses with no account that were emailed a link instead.
+    static func invite(_ all: [InviteTokens.Token], to target: InviteTarget, role: String, engine: SyncEngine) async
+        -> (failed: [(token: InviteTokens.Token, message: String)], emailed: [String]) {
+        var failed: [(token: InviteTokens.Token, message: String)] = []
+        var emailed: [String] = []
+        for token in all {
+            do {
+                switch token {
+                case .agent(let id, _): try await ShareContext.addAgent(id, to: target, role: role, engine: engine)
+                case .email(let email), .person(let email, _):
+                    guard InviteTokens.looksLikeEmail(email) else { failed.append((token, "“\(email)” isn't an email address.")); continue }
+                    switch target {
+                    case .list(let l): if case .emailed(let to) = try await engine.invite(email: email, toList: l, role: role) { emailed.append(to) }
+                    case .folder(let f): if case .emailed(let to) = try await engine.inviteToFolder(email: email, folderID: f, role: role) { emailed.append(to) }
+                    }
+                }
+            } catch {
+                failed.append((token, InviteTokens.message(for: token, error: error)))
+            }
+        }
+        return (failed, emailed)
+    }
+
     func everyone(_ suggestions: [InviteSuggestion]) -> [InviteTokens.Token] {
         tokens + typed.split(whereSeparator: { $0 == "," || $0 == ";" }).compactMap { InviteTokens.token(for: String($0), suggestions: suggestions) }
     }
@@ -556,23 +580,7 @@ struct InvitePeopleForm: View {
         sending = true
         problems = []
         Task {
-            var failed: [(token: InviteTokens.Token, message: String)] = []
-            var emailedTo: [String] = []
-            for token in all {
-                do {
-                    switch token {
-                    case .agent(let id, _): try await ShareContext.addAgent(id, to: target, role: role, engine: engine)
-                    case .email(let email), .person(let email, _):
-                        guard InviteTokens.looksLikeEmail(email) else { failed.append((token, "“\(email)” isn't an email address.")); continue }
-                        switch target {
-                        case .list(let l): if case .emailed(let to) = try await engine.invite(email: email, toList: l, role: role) { emailedTo.append(to) }
-                        case .folder(let f): if case .emailed(let to) = try await engine.inviteToFolder(email: email, folderID: f, role: role) { emailedTo.append(to) }
-                        }
-                    }
-                } catch {
-                    failed.append((token, InviteTokens.message(for: token, error: error)))
-                }
-            }
+            let (failed, emailedTo) = await Self.invite(all, to: target, role: role, engine: engine)
             await session.coordinator.nudge()
             sending = false
             emailed(InviteTokens.emailedNote(emailedTo))

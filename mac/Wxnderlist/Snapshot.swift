@@ -1543,6 +1543,7 @@ enum Snapshot {
                                                                    "starred": controller.model.visibleTasks().open.filter(\.starred).map(\.title),
                                                                    // The open sharing sheet: who was just emailed an invitation (nil: nobody).
                                                                    "share_emailed": SharingWindowController.open.last?.state.emailed as Any,
+                                                                   "share_link": (SharingWindowController.open.last?.state.link ?? nil)?.url as Any,
                                                                    "kinds": Dictionary(controller.model.visibleTasks().open.map { ($0.title, $0.kind.rawValue) }, uniquingKeysWith: { a, _ in a })] as [String: Any], uniquingKeysWith: { a, _ in a }), options: [.sortedKeys, .prettyPrinted]) {
             try? data.write(to: URL(fileURLWithPath: path))
         }

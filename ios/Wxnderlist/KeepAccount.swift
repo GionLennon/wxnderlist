@@ -39,9 +39,10 @@ struct KeepAccountSection: View {
                     session.keepProblem = "Apple didn't send a sign-in token."
                     return
                 }
+                let code = credential.authorizationCode.flatMap { String(data: $0, encoding: .utf8) }
                 let name = [credential.fullName?.givenName, credential.fullName?.familyName].compactMap { $0 }.joined(separator: " ")
                 let secret = appleAsk?.secret ?? ""
-                Task { await session.keep { try await $0.addApple(identityToken: token, secret: secret, name: name.isEmpty ? nil : name) } }
+                Task { await session.keep { try await $0.addApple(identityToken: token, secret: secret, code: code, name: name.isEmpty ? nil : name) } }
             }
             .frame(height: 44).clipShape(Capsule()).listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
         }

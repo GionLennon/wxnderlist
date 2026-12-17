@@ -1157,6 +1157,30 @@ def sharing_and_live_notes():
     expect("SPF 50" in r["pages"], f"Bob's page isn't on the phone: {r['pages']}")
 
 
+def critical_flows():
+    # The flows that always have to work (the web's are server/test/wx_web/critical_flows_test.exs): make a
+    # list, add to-dos, share it with someone who has an account (they accept and see the to-dos), with an
+    # address that has none (it's emailed a link), and by a link (whoever opens it joins and sees them).
+    wx("bob", "login", "--dev", "--server", SERVER, "--email", BOB, "--name", "Bob")
+    title, nobody = f"Groceries {TAG}", f"ioscheck-nobody-{TAG}@example.com"
+    r = launch("critical-flows", route="home", fresh=True,
+               actions=f"new-list:{title}; wait:800; add-to:{title}=Milk; add-to:{title}=Eggs; wait:1500; "
+                       f"invite:{title}={BOB}; wait:800; invite:{title}={nobody}; wait:800; make-link:{title}; wait:1500")
+    expect(r["invite_problems"] == [], f"Invite People said: {r['invite_problems']}")
+    expect(r["invite_emailed"] == f"Emailed an invitation to {nobody}. They join with the link in it.", f"after inviting: {r['invite_emailed']!r}")
+    wx("bob", "accept", title)
+    out = wx("bob", "tasks", title)
+    expect("Milk" in out and "Eggs" in out, f"Bob's {title}: {out}")
+    row = sql(f"select l.title, i.used_at is null from invite_links i join lists l on l.id = i.list_id where i.email = '{nobody}'")
+    expect(row == f"{title}|t", f"the emailed invitation: {row!r}")
+    link = r["made_link"]
+    expect(link and "/join/" in link, f"no invite link: {link!r}")
+    cy = cli_as(f"ioscheck-cy-{TAG}@example.com", "cy", "Cy")
+    cy("join", link)
+    out = cy("tasks", title)
+    expect("Milk" in out and "Eggs" in out, f"{title} for whoever joined by the link: {out}")
+
+
 def folder_invitation():
     # Bob invites Ann to a shared folder: it's a row in her sidebar, and opening it shows who asked
     # with Accept and Decline (FolderInvitationView), not an alert.
@@ -1576,7 +1600,7 @@ def background_refresh():
         expect(ok, f"{message}{why()}")
 
 
-SCENARIOS = ORACLES + [detail_latest_layout, sending_a_comment_shows_it_whole, history_draws_like_activity, new_account_is_asked_its_name, report_and_block, sign_in_and_inbox, quick_add, page_and_comments, page_paste_picture, list_menu, group_by_people_shots, state_grouped_from_another_device, agents_smart_list, state_agents_from_another_device, group_by_agent_status_and_two_tags, state_two_tags_from_another_device, page_in_the_theme_font, reminders_ring, complete_then_reopen, delete_and_undo, complete_and_undo, tag_search, sharing_and_live_notes, folder_invitation, tomorrow_smart_list, add_in_today, smart_list_pills, settings_round_trip, agents_settings_inline, agents_as_members, share_sheet, shortcuts_widget_spotlight, task_links, a_refused_setting_says_why,
+SCENARIOS = ORACLES + [critical_flows, detail_latest_layout, sending_a_comment_shows_it_whole, history_draws_like_activity, new_account_is_asked_its_name, report_and_block, sign_in_and_inbox, quick_add, page_and_comments, page_paste_picture, list_menu, group_by_people_shots, state_grouped_from_another_device, agents_smart_list, state_agents_from_another_device, group_by_agent_status_and_two_tags, state_two_tags_from_another_device, page_in_the_theme_font, reminders_ring, complete_then_reopen, delete_and_undo, complete_and_undo, tag_search, sharing_and_live_notes, folder_invitation, tomorrow_smart_list, add_in_today, smart_list_pills, settings_round_trip, agents_settings_inline, agents_as_members, share_sheet, shortcuts_widget_spotlight, task_links, a_refused_setting_says_why,
                                try_without_an_account, restored_server, diagnostic_report, delete_account, background_refresh]
 
 if __name__ == "__main__":

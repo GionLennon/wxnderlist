@@ -222,6 +222,33 @@ def invite_an_address_with_no_account():
     expect(row == "Groceries|editor|t", f"the server's invitation: {row!r}")
 
 
+def critical_flows():
+    # The flows that always have to work (the web's are server/test/wx_web/critical_flows_test.exs): make a
+    # list, add to-dos, share it with someone who has an account (they accept and see the to-dos), with an
+    # address that has none (it's emailed a link), and by a link (whoever opens it joins and sees them).
+    def now(step):
+        done = subprocess.run(step[len("run:"):], shell=True, capture_output=True, text=True)
+        expect(done.returncode == 0, f"{step}: {done.stdout}{done.stderr}")
+        return done.stdout
+    friend_email, nobody = f"maccheck-critical-friend-{TAG}@example.com", f"maccheck-critical-nobody-{TAG}@example.com"
+    friend = other(friend_email, "critical-friend", display="Sam")
+    r, email = launch("critical-flows", "newList; wait:1500; nameInPlace:Groceries; wait:1500; add:Milk; add:Eggs; wait:1500; "
+                                        f"share:Groceries; wait:1500; inviteEmail:{friend_email}; wait:1500; inviteEmail:{nobody}; wait:1500; "
+                                        "inviteLink:new; wait:2000", env={"WX_SNAPSHOT_WINDOW": "share"})
+    expect(r["share_emailed"] == f"Emailed an invitation to {nobody}. They join with the link in it.", f"the sheet says: {r['share_emailed']!r}")
+    now(friend("accept", "Groceries"))
+    out = now(friend("tasks", "Groceries"))
+    expect("Milk" in out and "Eggs" in out, f"the friend's Groceries: {out}")
+    row = sql(f"select l.title, i.used_at is null from invite_links i join lists l on l.id = i.list_id where i.email = '{nobody}'")
+    expect(row == "Groceries|t", f"the emailed invitation: {row!r}")
+    link = r["share_link"]
+    expect(link and "/join/" in link, f"no invite link: {link!r}")
+    joiner = other(f"maccheck-critical-joiner-{TAG}@example.com", "critical-joiner", display="Cy")
+    now(joiner("join", link))
+    out = now(joiner("tasks", "Groceries"))
+    expect("Milk" in out and "Eggs" in out, f"Groceries for whoever joined by the link: {out}")
+
+
 def complete_shows_done():
     r, email = launch("complete", "add:finish me; wait:1200; showCompleted; tap:finish me; wait:1500")
     row = r["rows"].get("finish me")
@@ -3185,7 +3212,7 @@ def check_use_another_server():
     expect("Try it without an account" in d, f"the typed server's answer isn't shown:\n{d}")
 
 
-SCENARIOS = [check_use_another_server, check_restored_server, check_add_a_device, check_sign_in_window, check_sign_in_window_follows_the_server, check_sign_in_link, check_invitation_is_a_list, check_a_closed_folder_stays_closed, check_scroller_at_the_window_edge, check_folder_invitation_in_the_window, check_leave_a_list_in_a_shared_folder, check_sort_lists_a_to_z, state_folder_closed_while_scrolled, state_todo_moved_away_from_a_short_list, state_todo_moved_away_while_scrolled, check_switch_to_an_empty_list, check_switching_lists_fades, check_new_list_starts_empty, complete_then_reopen, undo_a_checkbox_complete, undo_a_star_click, invite_an_address_with_no_account, quitting_keeps_the_last_words, complete_shows_done, cancelled_tick_writes_nothing, keyboard_complete_then_reopen,
+SCENARIOS = [check_use_another_server, check_restored_server, check_add_a_device, check_sign_in_window, check_sign_in_window_follows_the_server, check_sign_in_link, check_invitation_is_a_list, check_a_closed_folder_stays_closed, check_scroller_at_the_window_edge, check_folder_invitation_in_the_window, check_leave_a_list_in_a_shared_folder, check_sort_lists_a_to_z, state_folder_closed_while_scrolled, state_todo_moved_away_from_a_short_list, state_todo_moved_away_while_scrolled, check_switch_to_an_empty_list, check_switching_lists_fades, check_new_list_starts_empty, complete_then_reopen, undo_a_checkbox_complete, undo_a_star_click, critical_flows, invite_an_address_with_no_account, quitting_keeps_the_last_words, complete_shows_done, cancelled_tick_writes_nothing, keyboard_complete_then_reopen,
              state_comment_here, state_comment_from_another_device, state_page_from_another_device, state_link_from_another_device,
              state_edits_from_another_device, state_complete_from_another_device, state_complete_from_another_device_while_typing, state_delete_open_todo_from_another_device,
              state_lists_from_another_device, check_emoji_list_icon, check_filter_pills_tags, check_filter_pills_scroll_sideways, check_group_pill, check_smart_list_pills, check_list_menu, check_group_by_person_and_agent, state_grouped_from_another_device, check_agents_smart_list, state_agents_from_another_device, check_drag_between_groups, check_group_by_agent_status_and_two_tags, state_two_tags_from_another_device, check_row_avatar_picture, check_row_avatar_picture_at_launch, check_narrow_sidebar_keeps_its_buttons, check_comment_mentions, check_add_field_link_card, state_smart_lists_from_another_device, state_tomorrow_comes_and_goes, check_add_in_today, check_tomorrow_smart_list, state_reminder_from_another_device,

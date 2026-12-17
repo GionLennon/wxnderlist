@@ -119,7 +119,7 @@ struct LinkAppleView: View {
                             return
                         }
                         let secret = appleAsk?.secret ?? ""
-                        Task { await session.linkApple(token, secret: secret) }
+                        Task { await session.linkApple(token, secret: secret, code: credential.authorizationCode.flatMap { String(data: $0, encoding: .utf8) }) }
                     }
                     .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
                     .frame(height: 44).clipShape(Capsule()).listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
@@ -167,9 +167,9 @@ extension Session {
         }
     }
 
-    func linkApple(_ token: String, secret: String) async {
+    func linkApple(_ token: String, secret: String, code: String?) async {
         do {
-            try await engine.linkApple(identityToken: token, secret: secret)
+            try await engine.linkApple(identityToken: token, secret: secret, code: code)
             emailsMessage = nil
             await reloadAccountEmails()
         } catch {

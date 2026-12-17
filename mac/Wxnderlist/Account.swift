@@ -635,7 +635,8 @@ final class SignInWindowController: NSWindowController, NSTextFieldDelegate, ASA
             guard let server = await address() else { return }
             do {
                 guard let url = URL(string: server) else { throw AppError("That server address doesn't look right.") }
-                let signedIn = try await EmailAuth.appleSignIn(baseURL: url, identityToken: token, secret: appleAsk?.secret ?? "", name: fullName, device: "Mac", deviceID: Account.deviceID)
+                let signedIn = try await EmailAuth.appleSignIn(baseURL: url, identityToken: token, secret: appleAsk?.secret ?? "",
+                                                                code: credential.authorizationCode.flatMap { String(data: $0, encoding: .utf8) }, name: fullName, device: "Mac", deviceID: Account.deviceID)
                 let account = Account(server: server, email: signedIn.email ?? "", token: signedIn.session.token, userID: signedIn.session.userID)
                 try account.save()
                 self.signedIn(account, askName: signedIn.newAccount ? signedIn.suggestedName : nil)

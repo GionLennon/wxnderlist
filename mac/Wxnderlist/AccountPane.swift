@@ -265,12 +265,12 @@ extension SettingsWindowController: NSTextFieldDelegate {
 
     @objc func linkAppleID() {
         let model = model
-        account.appleLinker = AppleLinker(window: window, server: model.account.server) { [weak self] token, secret in
+        account.appleLinker = AppleLinker(window: window, server: model.account.server) { [weak self] token, secret, code in
             self?.account.appleLinker = nil
             guard let token else { return }
             Task { @MainActor in
                 do {
-                    try await model.engine.linkApple(identityToken: token, secret: secret)
+                    try await model.engine.linkApple(identityToken: token, secret: secret, code: code)
                     self?.loadAccount()
                 } catch { model.present(error) }
             }

@@ -1210,10 +1210,10 @@ final class SettingsTabs: NSTabViewController {
 final class AppleLinker: NSObject, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
     let window: NSWindow?
     let ask: AppleAsk
-    /// Apple's token (nil: none) and the ask's secret.
-    let done: (String?, String) -> Void
+    /// Apple's token (nil: none), the ask's secret, and Apple's authorization code (for revoking it with the account).
+    let done: (String?, String, String?) -> Void
 
-    init(window: NSWindow?, server: String, done: @escaping (String?, String) -> Void) {
+    init(window: NSWindow?, server: String, done: @escaping (String?, String, String?) -> Void) {
         self.window = window
         ask = AppleAsk(server: server)
         self.done = done
@@ -1232,11 +1232,12 @@ final class AppleLinker: NSObject, ASAuthorizationControllerDelegate, ASAuthoriz
     func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor { window ?? NSWindow() }
 
     func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization) {
-        let token = (authorization.credential as? ASAuthorizationAppleIDCredential)?.identityToken.flatMap { String(data: $0, encoding: .utf8) }
-        done(token, ask.secret)
+        let credential = authorization.credential as? ASAuthorizationAppleIDCredential
+        let token = credential?.identityToken.flatMap { String(data: $0, encoding: .utf8) }
+        done(token, ask.secret, credential?.authorizationCode.flatMap { String(data: $0, encoding: .utf8) })
     }
 
     func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
-        done(nil, ask.secret)
+        done(nil, ask.secret, nil)
     }
 }

@@ -90,9 +90,11 @@ extension EmailAuth {
     }
 
     /// Sign in with Apple. `name`: the one Apple gave (only the first time); without it,
-    /// a new account says so (`newAccount`) and the app asks. `secret`: the `AppleAsk`'s.
-    public static func appleSignIn(baseURL: URL, identityToken: String, secret: String, name: String? = nil, device: String? = nil, deviceID: String? = nil) async throws -> SignedIn {
+    /// a new account says so (`newAccount`) and the app asks. `secret`: the `AppleAsk`'s. `code`:
+    /// Apple's authorization code, so deleting the account can revoke the sign-in (Wx.AppleTokens).
+    public static func appleSignIn(baseURL: URL, identityToken: String, secret: String, code: String? = nil, name: String? = nil, device: String? = nil, deviceID: String? = nil) async throws -> SignedIn {
         var body = ["identity_token": identityToken, "nonce_secret": secret]
+        if let code { body["authorization_code"] = code }
         if let name, !name.isEmpty { body["name"] = name }
         if let device { body["device"] = device }
         if let deviceID { body["device_id"] = deviceID }
