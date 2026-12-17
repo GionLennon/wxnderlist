@@ -554,7 +554,13 @@ extension Store {
 
     public func reminder(forTask taskID: String) throws -> ReminderRecord? {
         guard let me = try currentUserID() else { return nil }
-        return try read { db in try ReminderRecord.filter(Column("task_id") == taskID && Column("user_id") == me).fetchOne(db) }
+        return try read { db in try ReminderRecord.filter(Column("task_id") == taskID && Column("user_id") == me && Column("mode") !== "place").fetchOne(db) }
+    }
+
+    /// My reminder at a place for a to-do (one at most).
+    public func placeReminder(forTask taskID: String) throws -> ReminderRecord? {
+        guard let me = try currentUserID() else { return nil }
+        return try read { db in try ReminderRecord.filter(Column("task_id") == taskID && Column("user_id") == me && Column("mode") == "place").fetchOne(db) }
     }
 
     /// Comments newer than my read marker for this to-do.

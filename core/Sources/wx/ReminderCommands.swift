@@ -66,7 +66,7 @@ struct Reminders: AsyncParsableCommand {
     func run() async throws {
         try await withSession(common) { s in
             try await s.sync(common)
-            for r in try s.store.fetchAll(ReminderRecord.self).sorted(by: { $0.remindAt < $1.remindAt }) {
+            for r in try s.store.fetchAll(ReminderRecord.self).filter { !$0.isPlace }.sorted(by: { $0.remindAt < $1.remindAt }) {
                 let title = (try? s.store.fetch(TaskRecord.self, id: r.taskID))??.title ?? short(r.taskID)
                 print("\(r.remindAt)  \(title)")
             }

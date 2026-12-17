@@ -131,7 +131,8 @@ public struct FileRecord: SyncRecord {
 public struct ReminderRecord: SyncRecord {
     public static let entityType = EntityType.reminder
     public static let databaseTableName = "reminders"
-    public static let editableFields = ["remind_at", "mode", "day_offset", "local_time", "time_zone"]
+    public static let editableFields = ["remind_at", "mode", "day_offset", "local_time", "time_zone",
+                                        "latitude", "longitude", "radius", "place_name", "place_trigger"]
     public var id: String
     public var revision: Int
     public var userID: String
@@ -142,9 +143,18 @@ public struct ReminderRecord: SyncRecord {
     public var dayOffset: Int?
     public var localTime: String?
     public var timeZone: String?
+    /// A reminder at a place (mode "place"): the circle's centre, its radius in metres, an optional
+    /// name, and whether it fires on "arrive" or "leave". It has no time: `remindAt` is "" (the
+    /// server has none, and the column can't be empty), so nothing treats it as a time reminder.
+    public var latitude: Double?
+    public var longitude: Double?
+    public var radius: Int?
+    public var placeName: String?
+    public var placeTrigger: String?
 
     public init(id: String, revision: Int, userID: String, taskID: String, remindAt: String,
-                mode: String? = "fixed", dayOffset: Int? = nil, localTime: String? = nil, timeZone: String? = nil) {
+                mode: String? = "fixed", dayOffset: Int? = nil, localTime: String? = nil, timeZone: String? = nil,
+                latitude: Double? = nil, longitude: Double? = nil, radius: Int? = nil, placeName: String? = nil, placeTrigger: String? = nil) {
         self.id = id
         self.revision = revision
         self.userID = userID
@@ -154,7 +164,33 @@ public struct ReminderRecord: SyncRecord {
         self.dayOffset = dayOffset
         self.localTime = localTime
         self.timeZone = timeZone
+        self.latitude = latitude
+        self.longitude = longitude
+        self.radius = radius
+        self.placeName = placeName
+        self.placeTrigger = placeTrigger
     }
+
+    /// A place has no time to read: the server sends `remind_at: null`.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        revision = try c.decode(Int.self, forKey: .revision)
+        userID = try c.decode(String.self, forKey: .userID)
+        taskID = try c.decode(String.self, forKey: .taskID)
+        remindAt = try c.decodeIfPresent(String.self, forKey: .remindAt) ?? ""
+        mode = try c.decodeIfPresent(String.self, forKey: .mode)
+        dayOffset = try c.decodeIfPresent(Int.self, forKey: .dayOffset)
+        localTime = try c.decodeIfPresent(String.self, forKey: .localTime)
+        timeZone = try c.decodeIfPresent(String.self, forKey: .timeZone)
+        latitude = try c.decodeIfPresent(Double.self, forKey: .latitude)
+        longitude = try c.decodeIfPresent(Double.self, forKey: .longitude)
+        radius = try c.decodeIfPresent(Int.self, forKey: .radius)
+        placeName = try c.decodeIfPresent(String.self, forKey: .placeName)
+        placeTrigger = try c.decodeIfPresent(String.self, forKey: .placeTrigger)
+    }
+
+    public var isPlace: Bool { mode == "place" }
 
     public var isRelative: Bool { mode == "relative" && dayOffset != nil && localTime != nil }
 
@@ -166,6 +202,9 @@ public struct ReminderRecord: SyncRecord {
         case dayOffset = "day_offset"
         case localTime = "local_time"
         case timeZone = "time_zone"
+        case latitude, longitude, radius
+        case placeName = "place_name"
+        case placeTrigger = "place_trigger"
     }
 
     static func registerRuleMigration(_ migrator: inout DatabaseMigrator) {

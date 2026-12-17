@@ -205,6 +205,19 @@ public final class Store: Sendable {
             try db.execute(sql: "UPDATE private_folders SET revision = -1 WHERE id NOT IN (SELECT entity_id FROM pending WHERE entity_type = ?)",
                            arguments: [EntityType.privateFolder.rawValue])
         }
+        migrator.registerMigration("v31 place reminders") { db in
+            try db.alter(table: "reminders") { t in
+                t.add(column: "latitude", .double)
+                t.add(column: "longitude", .double)
+                t.add(column: "radius", .integer)
+                t.add(column: "place_name", .text)
+                t.add(column: "place_trigger", .text)
+            }
+            // Fetch the reminders once more, so the ones at a place come in.
+            try db.execute(sql: "UPDATE roots SET revision = -1")
+            try db.execute(sql: "UPDATE reminders SET revision = -1 WHERE id NOT IN (SELECT entity_id FROM pending WHERE entity_type = ?)",
+                           arguments: [EntityType.reminder.rawValue])
+        }
         return migrator
     }
 

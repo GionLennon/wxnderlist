@@ -303,7 +303,7 @@ public struct MCPAnswers {
     /// My reminders, by to-do.
     func reminders() throws -> [String: String] {
         try store.read { db in
-            Dictionary(try ReminderRecord.filter(Column("user_id") == me).fetchAll(db).map { ($0.taskID, $0.remindAt) }, uniquingKeysWith: { a, _ in a })
+            Dictionary(try ReminderRecord.filter(Column("user_id") == me && Column("mode") !== "place").fetchAll(db).map { ($0.taskID, $0.remindAt) }, uniquingKeysWith: { a, _ in a })
         }
     }
 
