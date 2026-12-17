@@ -4,6 +4,10 @@
   "time_zone": "UTC",
   "cases": [
     {"input": "Rechnung 1500 bezahlen", "title": "Rechnung 1500 bezahlen"},
+    {"input": "Test heu 17:00", "title": "Test", "due_date": "2026-11-26", "remind_at": "2026-11-26T17:00:00Z"},
+    {"input": "Anruf um 17:00", "title": "Anruf", "due_date": "2026-11-26", "remind_at": "2026-11-26T17:00:00Z"},
+    {"input": "Anruf um 9:15", "title": "Anruf", "due_date": "2026-11-27", "remind_at": "2026-11-27T09:15:00Z"},
+    {"input": "Anruf 17 Uhr", "title": "Anruf", "due_date": "2026-11-26", "remind_at": "2026-11-26T17:00:00Z"},
     {"input": "Amor singen", "title": "Amor singen"},
     {"input": "Zahnarzt heu 1700", "title": "Zahnarzt", "due_date": "2026-11-26", "remind_at": "2026-11-26T17:00:00Z"},
     {"input": "Sport heute 1700", "title": "Sport", "due_date": "2026-11-26", "remind_at": "2026-11-26T17:00:00Z"},

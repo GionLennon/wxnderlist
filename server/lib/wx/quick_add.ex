@@ -327,6 +327,9 @@ defmodule Wx.QuickAdd do
            m = if rest in [[], [""]], do: 0, else: String.to_integer(hd(rest))
            %{s | time: {String.to_integer(h), m}}
          end),
+         {nil, state} <- take_clock(state, "um\\s+(\\d{1,2})[:.](\\d{2})") |> on(fn [h, m], s ->
+           %{s | time: {String.to_integer(h), String.to_integer(m)}}
+         end),
          {nil, state} <- take_day_time(state, "(\\d{1,2})[:.](\\d{2})") |> on(fn [h, m], s ->
            %{s | time: {String.to_integer(h), String.to_integer(m)}}
          end),
@@ -349,7 +352,10 @@ defmodule Wx.QuickAdd do
   # A bare time ("17:30", "1700") is only read when a day was, so "Rechnung 1500" stays a title.
   defp take_day_time(%{due: nil} = state, _pattern), do: {nil, state}
 
-  defp take_day_time(state, pattern) do
+  defp take_day_time(state, pattern), do: take_clock(state, pattern)
+
+  # A time that is one: hours under 24, minutes under 60.
+  defp take_clock(state, pattern) do
     case take(state, pattern) do
       {[h, m] = captures, taken} ->
         if String.to_integer(h) < 24 and String.to_integer(m) < 60, do: {captures, taken}, else: {nil, state}
