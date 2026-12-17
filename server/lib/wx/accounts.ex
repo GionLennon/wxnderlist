@@ -164,6 +164,8 @@ defmodule Wx.Accounts do
 
   defp delete_everything(user) do
     for agent <- Wx.Agents.list(user), do: delete_account(agent)
+    # Apple's rule: the Apple sign-in is revoked with the account (Wx.AppleTokens).
+    Wx.AppleTokens.revoke(user)
 
     # History records who did each step (Wx.Sync.Result reads the acting user from the
     # process): it's the person leaving, not whoever this process last acted for.

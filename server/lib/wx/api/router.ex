@@ -366,7 +366,7 @@ defmodule Wx.Api.Router do
     end
   end
 
-  defp route("POST", ["users", id, "apple_link"], params, %{id: id} = user), do: plain(Wx.UserEmails.link_apple(user, params["identity_token"], params["nonce_secret"]))
+  defp route("POST", ["users", id, "apple_link"], params, %{id: id} = user), do: plain(Wx.UserEmails.link_apple(user, params["identity_token"], params["nonce_secret"], params["authorization_code"]))
 
   # A guest adding an email or Apple ID (Wx.Guests).
   defp route("POST", ["users", id, "email_code"], params, %{id: id} = user) do
@@ -386,7 +386,7 @@ defmodule Wx.Api.Router do
     end
   end
 
-  defp route("POST", ["users", id, "apple"], params, %{id: id} = user), do: write(Wx.Guests.add_apple(user, params["identity_token"], params["name"], params["nonce_secret"]))
+  defp route("POST", ["users", id, "apple"], params, %{id: id} = user), do: write(Wx.Guests.add_apple(user, params["identity_token"], params["name"], params["nonce_secret"], params["authorization_code"]))
 
   # Deleting your account: first a code to your email, then DELETE with the code
   # (Wx.AccountDeletion). Development servers put the code in the reply, like sign-in.

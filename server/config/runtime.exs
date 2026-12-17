@@ -47,6 +47,24 @@ if apns_key do
     topic: System.get_env("APNS_TOPIC", "app.wxlist")
 end
 
+# Deleting an account revokes its Apple sign-in (Wx.AppleTokens): a key with Sign in with Apple
+# turned on, from the Apple developer site, as text (APPLE_SIGN_IN_KEY) or a file
+# (APPLE_SIGN_IN_KEY_PATH), its key id, and the team id (APPLE_TEAM_ID, else APNS_TEAM_ID).
+# Unset: nothing is revoked.
+apple_sign_in_key =
+  case {System.get_env("APPLE_SIGN_IN_KEY"), System.get_env("APPLE_SIGN_IN_KEY_PATH")} do
+    {key, _} when is_binary(key) and key != "" -> key
+    {_, path} when is_binary(path) and path != "" -> File.read!(path)
+    _ -> nil
+  end
+
+if apple_sign_in_key do
+  config :wxnderlist, :apple_sign_in,
+    key: apple_sign_in_key,
+    key_id: System.fetch_env!("APPLE_SIGN_IN_KEY_ID"),
+    team_id: System.get_env("APPLE_TEAM_ID") || System.fetch_env!("APNS_TEAM_ID")
+end
+
 # Reports of invitations, comments and people (Wx.Reports, docs/features.md, Report and block) are
 # emailed here. Unset: a report is only logged (its kind and ids, never its words).
 if support = System.get_env("SUPPORT_EMAIL") do

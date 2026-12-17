@@ -201,13 +201,14 @@ defmodule Wx.UserEmails do
   end
 
   @doc "Links an Apple ID: Sign in with Apple then finds this account, even with Hide My Email."
-  def link_apple(%User{} = user, identity_token, secret \\ nil) do
-    with {:ok, %{"sub" => sub}} <- Wx.AppleAuth.verify_from_app(identity_token, secret) do
+  def link_apple(%User{} = user, identity_token, secret \\ nil, code \\ nil) do
+    with {:ok, %{"sub" => sub} = claims} <- Wx.AppleAuth.verify_from_app(identity_token, secret) do
       case Repo.one(from u in User, where: u.apple_sub == ^sub and is_nil(u.deleted_at)) do
         %User{id: id} when id == user.id -> {:ok, %{apple: true}}
         %User{} -> {:error, {:invalid, "That Apple ID already signs in to another account."}}
         nil ->
           Repo.update_all(where(User, id: ^user.id), set: [apple_sub: sub])
+          Wx.AppleTokens.keep(user, code, Wx.AppleAuth.client_id(claims))
           {:ok, %{apple: true}}
       end
     else

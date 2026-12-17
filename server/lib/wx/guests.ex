@@ -78,12 +78,15 @@ defmodule Wx.Guests do
   def finish_email(_user, _email, _code), do: {:error, {:invalid, "Enter your email and the code."}}
 
   @doc "Adds an Apple ID instead. `secret`: what the app sent with the token (Wx.AppleAuth)."
-  def add_apple(%User{} = user, identity_token, name, secret \\ nil) do
+  def add_apple(%User{} = user, identity_token, name, secret \\ nil, code \\ nil) do
     with :ok <- may_keep(user),
          {:ok, %{"sub" => sub} = claims} <- Wx.AppleAuth.verify_from_app(identity_token, secret),
          nil <- Repo.one(from u in User, where: u.apple_sub == ^sub and is_nil(u.deleted_at)),
          email when is_binary(email) <- Wx.AppleAuth.verified_email(claims) || {:error, {:invalid, "Apple didn't share an email. Add your email instead."}} do
-      keep(user, email, %{apple_sub: sub}, name)
+      with {:ok, _} = kept <- keep(user, email, %{apple_sub: sub}, name) do
+        Wx.AppleTokens.keep(user, code, Wx.AppleAuth.client_id(claims))
+        kept
+      end
     else
       %User{} -> taken()
       {:error, {:invalid, _}} = error -> error
