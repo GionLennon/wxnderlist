@@ -221,7 +221,7 @@ def complete_shows_done():
 
 def cancelled_tick_writes_nothing():
     # A second click before the write unticks it, and nothing is written.
-    r, email = launch("cancel", "add:changed my mind; wait:1200; showCompleted; tap:changed my mind; tap:changed my mind; wait:1500")
+    r, email = launch("cancel", "add:changed my mind; wait:1200; showCompleted; tapTwice:changed my mind; wait:1500")
     row = r["rows"].get("changed my mind")
     expect(state(row) == OPEN, f"cancelled tick shows {row}")
     expect(stored(email, "changed my mind") == "f|t", f"a cancelled tick was written: {stored(email, 'changed my mind')!r}")

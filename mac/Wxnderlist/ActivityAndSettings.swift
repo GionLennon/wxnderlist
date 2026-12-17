@@ -1214,12 +1214,14 @@ final class SettingsWindowController: NSWindowController {
 
     /// A guest adds an email: the account and everything in it stay.
     @objc func addEmail() {
-        guard let email = Prompt.text(String(localized: "Add your email"), message: String(localized: "Keeps your lists, and lets you share them and use other devices. We'll email you a code."), placeholder: "you@example.com") else { return }
         let model = model
         Task {
+            guard let email = await Dialog.run({ Prompt.text(String(localized: "Add your email"), message: String(localized: "Keeps your lists, and lets you share them and use other devices. We'll email you a code."), placeholder: "you@example.com") }) else { return }
             do {
                 let sent = try await model.engine.requestEmailCode(email)
-                guard let code = Prompt.text(String(localized: "Enter the code from your email"), message: sent.message ?? String(localized: "We sent a code to \(email)."), placeholder: "123456", initial: sent.devCode ?? "") else { return }
+                // Dialog.run: shown from inside this Task, it would hold the app up until it closes.
+                let message = sent.message ?? String(localized: "We sent a code to \(email).")
+                guard let code = await Dialog.run({ Prompt.text(String(localized: "Enter the code from your email"), message: message, placeholder: "123456", initial: sent.devCode ?? "") }) else { return }
                 try await model.engine.addEmail(email, code: code)
                 var account = model.account
                 account.email = email
@@ -1392,9 +1394,9 @@ final class SettingsWindowController: NSWindowController {
             do {
                 // A code from your email confirms it (a device left signed in can't delete you).
                 let sent = try await model.engine.requestAccountDeletion()
-                guard let code = Prompt.text(String(localized: "Enter the code from your email"),
-                                             message: "We sent a code to \(sent.email). Entering it deletes your account.",
-                                             placeholder: "123456", initial: sent.devCode ?? ""),
+                guard let code = await Dialog.run({ Prompt.text(String(localized: "Enter the code from your email"),
+                                                                message: "We sent a code to \(sent.email). Entering it deletes your account.",
+                                                                placeholder: "123456", initial: sent.devCode ?? "") }),
                       !code.isEmpty else { return }
                 try await model.engine.deleteAccount(code: code)
                 window?.close()

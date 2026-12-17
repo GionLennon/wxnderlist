@@ -386,9 +386,11 @@ enum Snapshot {
                 case "pressPill":
                     // Clicks a filter pill as the mouse does (a split pill: its words, not its ▾).
                     controller.tasks.filterBar.views.compactMap { $0 as? NSButton }.first { $0.identifier?.rawValue == arg }?.performClick(nil)
-                case "tap":
+                case "tap", "tapTwice":
                     // Clicks a visible to-do's checkbox, as the mouse does: the button
                     // toggles itself, then its action runs (TaskCell.toggleCompleted).
+                    // tapTwice: a second click right after, well inside the pause before the write
+                    // (two tap steps could be further apart: each waits for sync to go quiet).
                     let table = controller.tasks.table
                     for (i, row) in controller.tasks.rows.enumerated() {
                         guard case .task(let t) = row, t.title == arg,
@@ -399,6 +401,10 @@ enum Snapshot {
                         undo?.beginUndoGrouping()
                         cell.check.performClick(nil)
                         undo?.endUndoGrouping()
+                        if verb == "tapTwice" {
+                            await Settle.drain()
+                            cell.check.performClick(nil)
+                        }
                         break
                     }
                 case "tapStar":
