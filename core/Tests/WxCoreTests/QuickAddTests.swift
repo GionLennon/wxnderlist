@@ -23,11 +23,32 @@ struct QuickAddFixtures: Decodable {
     let cases: [Case]
     let suggestions: [Suggestion]
     let adding: [Case]
+
+    /// fixtures/quick_add_de.json: cases only.
+    struct GermanFile: Decodable {
+        let now: String
+        let time_zone: String
+        let cases: [Case]
+    }
 }
 
 @Suite struct QuickAddTests {
     @Test func sharedFixtures() throws {
         let fixtures = try Fixtures.load("quick_add.json", as: QuickAddFixtures.self)
+        let now = ISO8601DateFormatter().date(from: fixtures.now)!
+        let zone = TimeZone(identifier: fixtures.time_zone)!
+        for c in fixtures.cases {
+            let got = QuickAdd.parse(c.input, now: now, timeZone: zone)
+            let expected = QuickAdd(
+                title: c.title, dueDate: c.due_date, remindAt: c.remind_at, recurrenceType: c.recurrence_type,
+                recurrenceInterval: c.recurrence_interval, starred: c.starred ?? false, tags: c.tags ?? [])
+            #expect(got == expected, "\(c.input)")
+        }
+    }
+
+    /// German phrases: the same cases as the server (fixtures/quick_add_de.json).
+    @Test func germanFixtures() throws {
+        let fixtures = try Fixtures.load("quick_add_de.json", as: QuickAddFixtures.GermanFile.self)
         let now = ISO8601DateFormatter().date(from: fixtures.now)!
         let zone = TimeZone(identifier: fixtures.time_zone)!
         for c in fixtures.cases {

@@ -10,6 +10,9 @@ import Foundation
 ///   - repeats: daily / weekly / monthly / yearly, every day / week / month / year,
 ///     every N days…, every monday, every month on the 1st
 ///   - a standalone `*` or `!` stars the to-do
+///   - German (as on the server): heute/heu, morgen/mor, übermorgen, Montag…Sonntag (Mo, Di … only
+///     before a time), nächsten Freitag, 5.12., 31. März, in 3 Tagen, um 17:30, 17 Uhr, jeden Montag,
+///     alle 2 Wochen … Cases live in fixtures/quick_add_de.json.
 /// Hashtags stay in the title (they're how people search) and are returned in `tags`.
 /// Matched words are removed from the title. Cases live in fixtures/quick_add.json.
 public struct QuickAdd: Equatable, Sendable {
@@ -159,6 +162,24 @@ public struct QuickAdd: Equatable, Sendable {
         return parts.joined(separator: " · ")
     }
 
+    /// Repeats the data can't hold (several weekdays, weekdays only, hours, an end date): read
+    /// nothing from the whole text, so the words stay as typed and no half of the repeat is set.
+    static func unsupportedRepeat(_ input: String) -> Bool {
+        let full = "montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag", short = "mo|di|mi|do|fr|sa|so"
+        let patterns = [
+            "\\bjede[nrsm]?\\s+(?:\\S+\\s+)?(?:werktag|stunde|minute)",
+            "\\balle\\s+\\d+\\s+(?:werktage|stunden|minuten)",
+            "\\bjede[nr]\\s+(?:" + full + "|" + short + ")\\.?\\s*(?:,|und)\\s*(?:" + full + "|" + short + ")\\b",
+            "\\bjede[nr]\\s+\\d{1,2}\\.\\s*(?:,|und)",
+            "\\b(?:jeden|jede|jedes|alle)!",
+            "\\b(?:jede[nrs]?|alle|täglich|wöchentlich|monatlich|jährlich)\\b.*\\b(?:bis\\s+(?:zum\\s+)?\\d{1,2}\\.|für\\s+\\d+\\s+(?:tage|wochen|monate|jahre))",
+        ]
+        return patterns.contains { p in
+            (try? NSRegularExpression(pattern: p, options: [.caseInsensitive]))?
+                .firstMatch(in: input, range: NSRange(input.startIndex..., in: input)) != nil
+        }
+    }
+
     /// `dates: false` reads no dates, times or repeats (their words stay in the title);
     /// `star: false` leaves a `*` or `!` in it.
     public static func parse(_ input: String, now: Date = Date(), timeZone: TimeZone = .current,
@@ -171,15 +192,18 @@ public struct QuickAdd: Equatable, Sendable {
         var result = QuickAdd(title: input)
         var due: Date?
         var time: (h: Int, m: Int)?
+        var weekdayNamed = false  // a German weekday word: its time gone today means next week
 
         /// Removes the first case-insensitive match of `pattern` and returns its captures.
-        func take(_ pattern: String) -> [String]? {
-            guard let re = try? NSRegularExpression(pattern: "(?<=\\s)(?:(?:on|by|due|at)\\s+)?" + pattern + "(?=[\\s,.;]|$)", options: [.caseInsensitive]),
+        /// With `accept`, a match that isn't wanted (an hour of 25) is left in the text.
+        func take(_ pattern: String, accept: ([String]) -> Bool = { _ in true }) -> [String]? {
+            guard let re = try? NSRegularExpression(pattern: "(?<=\\s)(?:(?:on|by|due|at|am|um|bis|ab)\\s+)?" + pattern + "(?=[\\s,.;]|$)", options: [.caseInsensitive]),
                 let m = re.firstMatch(in: text, range: NSRange(text.startIndex..., in: text))
             else { return nil }
             let groups = (1..<m.numberOfRanges).map { i -> String in
                 Range(m.range(at: i), in: text).map { String(text[$0]).lowercased() } ?? ""
             }
+            guard accept(groups) else { return nil }
             text.replaceSubrange(Range(m.range, in: text)!, with: " ")
             return groups
         }
@@ -215,9 +239,95 @@ public struct QuickAdd: Equatable, Sendable {
         }
         func unit(_ s: String) -> String { s.hasPrefix("d") ? "day" : s.hasPrefix("w") ? "week" : s.hasPrefix("m") ? "month" : "year" }
 
-        if dates {
-        // Repeats first ("every monday" is a repeat, not just a date).
-        if let g = take("every\\s+(?:other\\s+)?" + weekdayPattern) {
+        // German words. Weekday numbers are Calendar's (1 = Sunday).
+        let deWeekdayFull = "montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag"
+        let deWeekdayShort = "mo|di|mi|do|fr|sa|so"
+        let deTime = "\\d{1,2}[:.]\\d{2}|\\d{4}|\\d{1,2}\\s*uhr"
+        let deMonthNames = ["jan", "feb", "mär", "apr", "mai", "jun", "jul", "aug", "sep", "okt", "nov", "dez"]
+        let deMonthPattern = "(jan|feb|mär|mar|apr|mai|jun|jul|aug|sep|okt|nov|dez)[a-zä]*"
+        func deWeekdayNumber(_ s: String) -> Int { ["so": 1, "mo": 2, "di": 3, "mi": 4, "do": 5, "fr": 6, "sa": 7][String(s.prefix(2))] ?? 2 }
+        func deMonthNumber(_ m: String) -> Int { m == "mar" ? 3 : (deMonthNames.firstIndex(of: String(m.prefix(3))) ?? 0) + 1 }
+        func deUnit(_ s: String) -> String {
+            s.hasPrefix("t") || s.hasPrefix("d") ? "day" : s.hasPrefix("w") ? "week" : s.hasPrefix("m") ? "month" : "year"
+        }
+        func isoWeekday(_ d: Date) -> Int { let w = calendar.component(.weekday, from: d); return w == 1 ? 7 : w - 1 }
+        /// "nächsten Freitag", as Todoist reads it (weeks start on Monday): a day still ahead this week
+        /// means the one of next week; a day already gone this week (or today) means its next turn.
+        func following(weekday wd: Int) -> Date {
+            let iso = wd == 1 ? 7 : wd - 1
+            let week = calendar.date(byAdding: .day, value: iso - isoWeekday(today), to: today)!
+            return week > today ? calendar.date(byAdding: .day, value: 7, to: week)! : next(weekday: wd, strictlyAfter: true)
+        }
+        func holiday(_ h: String) -> (month: Int, day: Int) {
+            switch h {
+            case "silvester": return (12, 31)
+            case "neujahr", "neujahrstag": return (1, 1)
+            case "halloween": return (10, 31)
+            default: return (2, 14)
+            }
+        }
+        /// "6 Wochen vor dem 21. Juli": the first such day that isn't past, this year's or next year's.
+        func around(_ n: Int, _ unit: String, _ dir: String, month: Int, day: Int) -> Date? {
+            var days = unit.hasPrefix("w") ? 7 * n : n
+            if dir == "vor" { days = -days }
+            let year = calendar.component(.year, from: today)
+            for y in [year, year + 1] {
+                if let base = clamped(year: y, month: month, day: day), let d = calendar.date(byAdding: .day, value: days, to: base), d >= today { return d }
+            }
+            return nil
+        }
+        /// "dritter Freitag im Januar" (`n` nil: the last): the next one that isn't past.
+        func nthWeekday(_ n: Int?, weekday wd: Int, month: Int) -> Date? {
+            let iso = wd == 1 ? 7 : wd - 1
+            let year = calendar.component(.year, from: today)
+            for y in [year, year + 1] {
+                guard let first = calendar.date(from: DateComponents(year: y, month: month, day: 1)),
+                      let count = calendar.range(of: .day, in: .month, for: first)?.count,
+                      let last = calendar.date(from: DateComponents(year: y, month: month, day: count)) else { continue }
+                let offset = n.map { (iso - isoWeekday(first) + 7) % 7 + 7 * ($0 - 1) } ?? 0
+                let d = n != nil
+                    ? calendar.date(byAdding: .day, value: offset, to: first)!
+                    : calendar.date(byAdding: .day, value: -((isoWeekday(last) - iso + 7) % 7), to: last)!
+                if d >= today { return d }
+            }
+            return nil
+        }
+        /// "5.12." is the next 5 December, "5.12.2027" that day. An impossible date is no date.
+        func germanDate(_ day: Int, _ month: Int, _ year: String) -> Date? {
+            guard (1...12).contains(month), (1...31).contains(day) else { return nil }
+            return year.isEmpty ? upcoming(month: month, day: day) : clamped(year: Int(year) ?? 0, month: month, day: day)
+        }
+
+        if dates && !unsupportedRepeat(input) {
+        // Repeats first ("every monday" is a repeat, not just a date). German before English.
+        if let g = take("(?:jeden|jeder)\\s+zweiten\\s+(" + deWeekdayFull + ")") {
+            // Todoist starts with the weekday after the next one, not the next one.
+            result.recurrenceType = "week"
+            result.recurrenceInterval = 2
+            due = calendar.date(byAdding: .day, value: 7, to: next(weekday: deWeekdayNumber(g[0]), strictlyAfter: false))
+        } else if let g = take("(?:jeden|jede|jedes)\\s+(zweit|dritt|viert)(?:e|en|es)\\s+(tag|woche|monat|jahr)") {
+            result.recurrenceType = deUnit(g[1])
+            result.recurrenceInterval = ["zweit": 2, "dritt": 3, "viert": 4][g[0]] ?? 1
+        } else if let g = take("alle\\s+(zwei|drei|vier|fünf|sechs)\\s+(tage|wochen|monate|jahre)") {
+            result.recurrenceType = deUnit(g[1])
+            result.recurrenceInterval = ["zwei": 2, "drei": 3, "vier": 4, "fünf": 5, "sechs": 6][g[0]] ?? 1
+        } else if take("(?:jedes\\s+quartal|vierteljährlich)") != nil {
+            result.recurrenceType = "month"
+            result.recurrenceInterval = 3
+        } else if let g = take("(?:jeden|jeder)\\s+(" + deWeekdayFull + ")") {
+            result.recurrenceType = "week"
+            result.recurrenceInterval = 1
+            due = next(weekday: deWeekdayNumber(g[0]), strictlyAfter: false)
+        } else if let g = take("alle\\s+(\\d{1,3})\\s+(tage|wochen|monate|jahre)") {
+            result.recurrenceType = deUnit(g[1])
+            result.recurrenceInterval = max(1, Int(g[0]) ?? 1)
+        } else if let g = take("(?:jeden|jede|jedes)\\s+(tag|woche|monat|jahr)") {
+            result.recurrenceType = deUnit(g[0])
+            result.recurrenceInterval = 1
+        } else if let g = take("(täglich|wöchentlich|monatlich|jährlich)") {
+            result.recurrenceType = deUnit(g[0])
+            result.recurrenceInterval = 1
+        } else if let g = take("every\\s+(?:other\\s+)?" + weekdayPattern) {
             result.recurrenceType = "week"
             result.recurrenceInterval = input.lowercased().contains("every other") ? 2 : 1
             due = next(weekday: weekdayNumber(g[0]), strictlyAfter: false)
@@ -245,7 +355,42 @@ public struct QuickAdd: Equatable, Sendable {
 
         // Dates.
         if due == nil {
-            if take("today") != nil {
+            if take("heute?\\s+abend") != nil {
+                due = today
+                time = (19, 0)
+            } else if take("(?:heute?|heu)") != nil {
+                due = today
+            } else if take("(?:übermorgen|uebermorgen)") != nil {
+                due = calendar.date(byAdding: .day, value: 2, to: today)
+            } else if take("(?:morgen|mor)") != nil {
+                due = calendar.date(byAdding: .day, value: 1, to: today)
+            } else if take("(?:nächste|naechste)\\s+woche") != nil {
+                due = next(weekday: 2, strictlyAfter: true)
+            } else if let g = take("in\\s+(\\d+|einem|einer|ein|zwei|drei)\\s+(tag|woche|monat|jahr)(?:e|en|n)?") {
+                let n = ["ein": 1, "einem": 1, "einer": 1, "zwei": 2, "drei": 3][g[0]] ?? Int(g[0]) ?? 1
+                let component: Calendar.Component = ["day": .day, "week": .weekOfYear, "month": .month, "year": .year][deUnit(g[1])]!
+                due = calendar.date(byAdding: component, value: n, to: today)
+            } else if let g = take("(\\d{1,3})\\s+(tage|tagen|wochen)\\s+(vor|nach)\\s+(?:dem\\s+)?(\\d{1,2})\\.\\s*" + deMonthPattern) {
+                due = around(Int(g[0]) ?? 0, g[1], g[2], month: deMonthNumber(g[4]), day: Int(g[3]) ?? 1)
+            } else if let g = take("(\\d{1,3})\\s+(tage|tagen|wochen)\\s+(vor|nach)\\s+(silvester|neujahrstag|neujahr|halloween|valentinstag|valentin)") {
+                let h = holiday(g[3])
+                due = around(Int(g[0]) ?? 0, g[1], g[2], month: h.month, day: h.day)
+            } else if let g = take("(silvester|neujahrstag|neujahr|halloween|valentinstag|valentin)") {
+                let h = holiday(g[0])
+                due = upcoming(month: h.month, day: h.day)
+            } else if let g = take("(erst|zweit|dritt|viert|letzt)(?:e|er|en|em|es)\\s+(" + deWeekdayFull + ")\\s+im\\s+" + deMonthPattern) {
+                due = nthWeekday(["erst": 1, "zweit": 2, "dritt": 3, "viert": 4][g[0]], weekday: deWeekdayNumber(g[1]), month: deMonthNumber(g[2]))
+            } else if let g = take("(\\d{1,2})\\.(\\d{1,2})\\.(\\d{4})?") {
+                due = germanDate(Int(g[0]) ?? 0, Int(g[1]) ?? 0, g[2])
+            } else if let g = take("(\\d{1,2})\\.\\s*" + deMonthPattern) {
+                due = germanDate(Int(g[0]) ?? 0, deMonthNumber(g[1]), "")
+            } else if let g = take("((?:nächste|naechste)[nrs]?\\s+)?(" + deWeekdayFull + ")") {
+                due = g[0].isEmpty ? next(weekday: deWeekdayNumber(g[1]), strictlyAfter: false) : following(weekday: deWeekdayNumber(g[1]))
+                weekdayNamed = g[0].isEmpty
+            } else if let g = take("(" + deWeekdayShort + ")\\.?(?=\\s+(?:um\\s+\\d{1,2}(?!\\d)|" + deTime + "))") {
+                due = next(weekday: deWeekdayNumber(g[0]), strictlyAfter: false)
+                weekdayNamed = true
+            } else if take("today") != nil {
                 due = today
             } else if take("tonight") != nil {
                 due = today
@@ -269,10 +414,29 @@ public struct QuickAdd: Equatable, Sendable {
             }
         }
 
-        // Times: "at 5pm", "5:30pm", "at 17:00", "noon".
+        // Times: "um 17:30", "17 Uhr", "mittags", "at 5pm", "at 17:00", "noon".
+        func clock(_ g: [String]) -> Bool { (Int(g[0]) ?? 99) < 24 && (Int(g[1]) ?? 99) < 60 }
         if time == nil {
-            if take("noon") != nil {
+            if take("(?:noon|mittags?)") != nil {
                 time = (12, 0)
+            } else if let g = take("(morgens|früh|abends?|nachts?|in\\s+der\\s+nacht)") {
+                time = g[0].hasPrefix("abend") ? (19, 0) : ["morgens", "früh"].contains(g[0]) ? (9, 0) : (22, 0)
+            } else if let g = take("(\\d{1,2})\\s*uhr(?:\\s*(\\d{2}))?") {
+                time = (Int(g[0])!, Int(g[1]) ?? 0)
+            } else if let g = take("um\\s+(\\d{1,2})[:.](\\d{2})", accept: clock) {
+                time = (Int(g[0])!, Int(g[1])!)
+            } else if let g = take("um\\s+(\\d{1,2})(?![\\d:.])", accept: { (Int($0[0]) ?? 99) < 24 }) {
+                time = (Int(g[0])!, 0)
+            // "12:34" is a time even on its own (a colon, hours under 24, minutes under 60), as is "17.30 Uhr";
+            // "17.30" and "1700" alone could be anything, so those wait for a day.
+            } else if let g = take("(\\d{1,2}):(\\d{2})(?:\\s*uhr)?", accept: clock) {
+                time = (Int(g[0])!, Int(g[1])!)
+            } else if let g = take("(\\d{1,2})\\.(\\d{2})\\s*uhr", accept: clock) {
+                time = (Int(g[0])!, Int(g[1])!)
+            } else if due != nil, let g = take("(\\d{1,2})[:.](\\d{2})", accept: clock) {
+                time = (Int(g[0])!, Int(g[1])!)
+            } else if due != nil, let g = take("(\\d{2})(\\d{2})", accept: clock) {
+                time = (Int(g[0])!, Int(g[1])!)
             } else if let g = take("(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)") {
                 var h = Int(g[0])! % 12
                 if g[2] == "pm" { h += 12 }
@@ -285,7 +449,10 @@ public struct QuickAdd: Equatable, Sendable {
             // A time with no date: today if it's still ahead, otherwise tomorrow.
             let day = due ?? today
             var at = calendar.date(bySettingHour: t.h, minute: t.m, second: 0, of: day)!
-            if due == nil && at <= now { at = calendar.date(byAdding: .day, value: 1, to: at)! }
+            let past = at <= now
+            if due == nil && past { at = calendar.date(byAdding: .day, value: 1, to: at)! }
+            // A weekday named for today whose time has gone is next week's.
+            if weekdayNamed && due == today && past { at = calendar.date(byAdding: .day, value: 7, to: at)! }
             due = calendar.startOfDay(for: at)
             let iso = ISO8601DateFormatter()
             result.remindAt = iso.string(from: at)
