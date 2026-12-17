@@ -28,8 +28,8 @@ final class DueDatePopover: NSViewController, NSPopoverDelegate {
     static let inset: CGFloat = 10
     static let rowHeight: CGFloat = 34
     static let lineHeight: CGFloat = 32
-    /// Where a card's titles start (the icon 12 in, 17 wide, then 10).
-    static let textInset: CGFloat = 31
+    /// Where a card's titles start: the icon 12 in, 17 wide, then 8.
+    static let textInset: CGFloat = 37
     /// Inter's 550 and 650, between the system's medium/semibold and semibold/bold.
     static let w550 = NSFont.Weight(rawValue: 0.27)
     static let w650 = NSFont.Weight(rawValue: 0.36)
@@ -735,7 +735,7 @@ final class WhenCard: NSView {
     }
 }
 
-/// Remind Me's row (34 tall): the bell 12 in (17, accent), the title at 31 (13), the switch at the
+/// Remind Me's row (34 tall): the bell 12 in (17, accent), the title at 37 (13), the switch at the
 /// right. The whole row flips the switch. Its value (the summary) is for VoiceOver and the checks.
 final class WhenRow: NSButton {
     private let icon = NSImageView()
