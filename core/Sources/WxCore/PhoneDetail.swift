@@ -239,7 +239,7 @@ public struct ThemePreview: Codable, Equatable, Sendable {
     public let card: Box
     /// The preview: `bg.base`.
     public let box: Box
-    /// "Groceries", in the theme's font and its title colour.
+    /// "Groceries", in the chosen font (or the theme's own) and its title colour.
     public let title: Box
     /// Three to-dos (`bg.raised`), in the box.
     public let rows: [Box]

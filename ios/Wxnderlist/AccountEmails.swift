@@ -13,7 +13,7 @@ struct AccountEmailsSection: View {
 
     var body: some View {
         let emails = session.accountEmails
-        Section {
+        SettingsCard {
             ForEach(emails?.emails ?? [AccountEmails.Email(email: session.email, main: true)]) { email in
                 HStack {
                     Text(email.email).lineLimit(1).truncationMode(.middle)
@@ -56,7 +56,7 @@ struct AddEmailView: View {
     var body: some View {
         @Bindable var session = session
         Form {
-            Section {
+            SettingsCard {
                 TextField("Email", text: $session.newEmail)
                     .textContentType(.emailAddress).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
                     .submitLabel(.send)
@@ -67,7 +67,7 @@ struct AddEmailView: View {
                 Text("We'll email it a link. Open the link to add the email to your account (it works for a day). Then it signs you in too, and invitations sent to it find you.")
             }
             if session.newEmailMessage != nil || session.newEmailDevLink != nil {
-                Section {
+                SettingsCard {
                     if let message = session.newEmailMessage { Text(message) }
                     if let devLink = session.newEmailDevLink, let url = URL(string: session.account.server + devLink) {
                         // A server that doesn't send email shows the link (development).
@@ -93,12 +93,12 @@ struct LinkAppleView: View {
 
     var body: some View {
         Form {
-            Section {
+            SettingsCard {
                 Text("Link your Apple ID to this account. Then Sign in with Apple, on this iPhone or any other device, finds this account and your lists, even if you choose Hide My Email.")
                 Text("Your emails stay on the account and keep signing you in.")
                     .foregroundStyle(.secondary)
             }
-            Section {
+            SettingsCard {
                 if session.accountEmails?.apple == true {
                     Label("Apple ID linked", systemImage: "checkmark.circle")
                 } else {

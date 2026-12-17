@@ -1,7 +1,7 @@
 defmodule WxWeb.ThemePreview do
   @moduledoc """
-  The theme cards in Settings ▸ Appearance: each theme as a small list in its own colours and font,
-  its name under it, as radio buttons (WxCore's `ThemePreview`; the numbers are
+  The theme cards in Settings ▸ Appearance: each theme as a small list in its own colours, its
+  title in the chosen font (or the theme's own), its name under it, as radio buttons (WxCore's `ThemePreview`; the numbers are
   fixtures/theme-preview.json's, read at compile time).
 
   Every part carries both places, the wide page's (`--wx-*`, the Mac's size) and the narrow one's
@@ -17,6 +17,7 @@ defmodule WxWeb.ThemePreview do
 
   attr :name, :string, required: true, doc: "The theme's name."
   attr :chosen, :boolean, required: true
+  attr :font, :string, default: "theme", doc: "The font setting: theme (each theme's own) or a font's name."
   attr :appearance, :string, required: true, doc: "system, light or dark: the colours the app draws in."
 
   def card(assigns) do
@@ -25,7 +26,7 @@ defmodule WxWeb.ThemePreview do
     ~H"""
     <label class="wx-theme-card" id={@id} style={box("card")}>
       <%!-- Built only from the built-in themes: safe unescaped. --%>
-      <style><%= Phoenix.HTML.raw(Wx.Theme.stylesheet("##{@id} .wx-theme-preview", @name, "theme", @appearance)) %></style>
+      <style><%= Phoenix.HTML.raw(Wx.Theme.stylesheet("##{@id} .wx-theme-preview", @name, @font, @appearance)) %></style>
       <input type="radio" name="value" value={@name} checked={@chosen} aria-label={@name} class="wx-hidden-input" />
       <span class="wx-theme-preview" style={box("box")} aria-hidden="true">
         <b style={box("title")}>Groceries</b>

@@ -1562,6 +1562,8 @@ def check_settings_fit_each_pane():
         expect(r["settings_fits"] is True, f"Settings ▸ {name} doesn't fit its window exactly")
         # Each label is on its control's line (they sat at the top of taller pop-ups and buttons).
         expect(r["settings_misaligned"] == [], f"Settings ▸ {name}: labels off their control's line: {r['settings_misaligned']}")
+        # No field is being typed in until it's clicked (Account's name was, as the pane opened).
+        expect(r["settings_editing"] is False, f"Settings ▸ {name} opens with a field chosen")
     # Agents with an agent in it shows more rows (a Claude agent, a ChatGPT one): it still fits.
     for assistant in ["claude", "chatgpt"]:
         r, _ = launch(f"settings-agents-{assistant}", lambda cli: "; ".join([
@@ -1608,6 +1610,13 @@ def check_settings_clicks_land_where_aimed():
                       env={"WX_SNAPSHOT_WINDOW": "settings"})
     expect(r["settings_switched_at_once"] is True, f"Appearance there at once, General gone: {r['settings_switched_at_once']!r}")
     expect(stored() == "appearance=dark,font=mono,theme=Rosé Pine", f"clicked as the pane appeared: {stored()!r}")
+
+
+def check_theme_cards_follow_the_font():
+    # The theme cards' titles are in the font chosen above them, at once; on Theme default each has its own.
+    for steps, font in [("", "theme"), ("settingsClick:font:Rounded; wait:800; ", "rounded"), ("settingsClick:font:Rounded; wait:500; settingsClick:font:Theme default; wait:800; ", "theme")]:
+        r, _ = launch("theme-card-fonts", "add:x; wait:1000; settings:Appearance; wait:1000; " + steps + "wait:200", env={"WX_SNAPSHOT_WINDOW": "settings"})
+        expect(r["theme_card_fonts"] == [font], f"the cards' font after {steps!r}: {r['theme_card_fonts']}")
 
 
 def check_windows_follow_the_appearance_setting():
@@ -1664,6 +1673,7 @@ def check_agents_settings_inline():
     expect(pane["showing"] == "agent" and pane["agent"] == "Claude" and pane["setup_open"], f"made: {pane}")
     expect(pane["signed_in"] == [] and pane["copied"] == "Copied the prompt." and pane["errors"] == [], f"the new agent: {pane}")
     clip = r["clipboard"]
+    expect(pane["copy_above_prompt"], "Copy isn't above the prompt")
     for part in ["wx login -p agent-claude --agent ", f" --server {SERVER}`", "wx skill install", "wx watch -p agent-claude --only assigned,comment --others --exit-on-event --json"]:
         expect(part in clip, f"the copied prompt lacks {part!r}: {clip}")
     expect("--token" not in clip and clip == pane["prompt"], "the prompt holds a token, or isn't the one shown")
@@ -3105,7 +3115,7 @@ SCENARIOS = [check_use_another_server, check_restored_server, check_add_a_device
              state_several_windows, check_offline_is_an_icon, check_edits_are_quick,
              check_detail_icons_line_up, check_back_and_forward, check_add_field_text_stays_put, check_list_header_level_with_the_detail_checkbox, check_search_is_a_place,
              check_new_page_and_row_menu, check_add_offers_dates, check_page_links, check_today_drag_reorders, check_link_preview_lets_the_detail_narrow, check_writing_starts_in_view, check_right_click_keeps_the_detail_closed, check_right_click_menus_offer_delete, check_task_links, check_folders_named_in_place, check_naming_a_new_list_names_only_it, check_tags_are_links, check_title_stays_put_while_editing, check_title_stays_put_after_return,
-             check_settings_fit_each_pane, check_choosing_a_theme_keeps_the_font, check_a_refused_theme_says_why, check_settings_clicks_land_where_aimed, check_windows_follow_the_appearance_setting, check_agents_sidebar, check_agents_settings_inline, check_empty_is_ruled_lines, check_command_bar, check_due_month_grid, check_links_on_a_todo, check_capture_email_and_page, check_inbox_has_one_manual_order,
+             check_settings_fit_each_pane, check_choosing_a_theme_keeps_the_font, check_theme_cards_follow_the_font, check_a_refused_theme_says_why, check_settings_clicks_land_where_aimed, check_windows_follow_the_appearance_setting, check_agents_sidebar, check_agents_settings_inline, check_empty_is_ruled_lines, check_command_bar, check_due_month_grid, check_links_on_a_todo, check_capture_email_and_page, check_inbox_has_one_manual_order,
              check_click_to_deselect, check_comment_box_grows, check_comment_links,
              check_detail_page_empty, check_file_item_page, check_drag_picture_shows, check_drag_look_follows_the_place, check_list_holds_still_while_dragging, check_list_drag_only_reorders, check_detail_page_format_bar, state_format_bar_here, check_detail_page_file_quick_look, check_detail_page_drops_fit, check_detail_page_writes_in_order, check_detail_page_saves_once_while_typing, check_detail_page_delete_and_undo,
              check_detail_page_backspace_selects_then_deletes, check_detail_page_right_click_delete, check_detail_page_typing_makes_blocks, check_detail_page_hint_on_the_caret_line, check_detail_page_empty_line_marks, check_detail_page_return_spacing, check_detail_page_subtask_at_once, check_detail_page_untitled_subtask_draws_at_once, check_detail_page_subtask_rows_drawn_whole, check_detail_page_subtasks_added_elsewhere, check_detail_page_subtask_box_pointer, check_detail_page_subtask_title_keeps_its_space, check_detail_page_slash_on_an_empty_page, check_detail_page_blank_line_before_a_list, check_detail_page_move_a_block, check_detail_page_end_places_what_is_above,

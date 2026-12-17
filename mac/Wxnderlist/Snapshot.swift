@@ -1283,7 +1283,8 @@ enum Snapshot {
         guard let window = SettingsWindowController.shared?.window, window.isVisible,
               let tabs = window.contentViewController as? NSTabViewController,
               let pane = tabs.tabViewItems[safe: tabs.selectedTabViewItemIndex]?.viewController else { return nil }
-        return abs(window.contentLayoutRect.height - pane.preferredContentSize.height) <= 1
+        let height = window.contentLayoutRect.height
+        return abs(height - pane.preferredContentSize.height) <= 1 && abs(height - pane.view.fittingSize.height) <= 1
     }
 
     /// The middle of a theme's card in Settings ▸ Appearance, in window coordinates ("theme:Mint").
@@ -1445,9 +1446,12 @@ enum Snapshot {
                                                                         window.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua)
                                                                    }, uniquingKeysWith: { a, b in a && b }),
                                                                    "settings_switched_at_once": Self.settingsSwitchedAtOnce as Any,
+                                                                   "theme_card_fonts": Array(Set(SettingsWindowController.shared?.themeGrid.cards.map(\.fontChoice) ?? [])),
                                                                    "theme_cards_ringed": SettingsWindowController.shared?.themeGrid.cards.filter(\.selected).map(\.theme.name) ?? [],
                                                                    "theme_cards_in_view": SettingsWindowController.shared?.themeGrid.cards.filter { $0.visibleRect.height >= $0.bounds.height - 1 }.map(\.theme.name) ?? [],
                                                                    "settings_misaligned": Self.settingsMisaligned(),
+                                                                   // Whether a field in Settings is being typed in (none is, until it's clicked).
+                                                                   "settings_editing": SettingsWindowController.shared?.window?.firstResponder is NSTextView,
                                                                    "command_bar": Self.commandBar(),
                                                                    "due_popover": Self.duePopover(),
                                                                    "comment_box_height": Double(controller.detail.commentWellHeight.constant),

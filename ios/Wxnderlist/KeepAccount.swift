@@ -11,7 +11,7 @@ struct KeepAccountSection: View {
 
     var body: some View {
         @Bindable var session = session
-        Section {
+        SettingsCard {
             TextField("Email", text: $session.keepEmail)
                 .textContentType(.emailAddress).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
             Button("Email Me a Code") { Task { await session.requestEmailCode() } }.disabled(session.keepEmail.isEmpty)
@@ -22,7 +22,7 @@ struct KeepAccountSection: View {
         }
         .task { await session.reloadSignInOptions() }
         if session.offersApple {
-        Section {
+        SettingsCard {
             SignInWithAppleButton(.signIn) { request in
                 let ask = AppleAsk(server: session.account.server)
                 appleAsk = ask

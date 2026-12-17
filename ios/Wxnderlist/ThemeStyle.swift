@@ -56,17 +56,21 @@ extension Session {
 }
 
 /// A theme's card (WxCore's `ThemePreview`), light or dark as the app draws now: a small list in its
-/// colours and font, its name under it.
+/// colours, its title in the chosen font, its name under it.
 struct ThemeCard: View {
     let theme: Theme
+    /// The font setting: "theme" (each theme's own) or a font's name.
+    let fontChoice: String
     let dark: Bool
     let selected: Bool
+
+    private var font: Theme.Font { WxCore.Appearance(theme: theme, fontChoice: fontChoice, soundOn: true).font }
 
     var body: some View {
         let places = ThemePreview.phone
         VStack(spacing: ThemePreview.nameGap) {
-            // Each card in its theme's font, its name in the system's: the app's own font doesn't reach them.
-            preview(places).fontDesign(theme.font.design)
+            // The title in the chosen font (or the theme's own), the name in the system's.
+            preview(places).fontDesign(font.design)
                 .frame(width: places.box.width, height: places.box.height)
                 .overlay(RoundedRectangle(cornerRadius: ThemePreview.boxRadius, style: .circular)
                     .strokeBorder(selected ? Color(css: theme.set(dark: dark).colors.ribbon) : Color(css: ThemePreview.line(dark: dark)),
@@ -84,7 +88,7 @@ struct ThemeCard: View {
     }
 
     private func preview(_ places: ThemePreview) -> some View {
-        let colors = theme.set(dark: dark).colors, font = theme.font
+        let colors = theme.set(dark: dark).colors
         return Canvas { context, _ in
             func fill(_ rect: CGRect, _ radius: CGFloat, _ color: Color) {
                 context.fill(Path(roundedRect: rect, cornerRadius: radius, style: .circular), with: .color(color))

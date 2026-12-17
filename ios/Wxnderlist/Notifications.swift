@@ -37,6 +37,8 @@ final class Notifications: NSObject, @preconcurrency UNUserNotificationCenterDel
         case .off: String(localized: "Off")
         case .turningOn: String(localized: "Turning on…")
         case .on: String(localized: "On")
+        case .unavailable: String(localized: "Not available in this build")
+        case .failed: String(localized: "Couldn’t turn on")
         }
     }
 
@@ -48,8 +50,17 @@ final class Notifications: NSObject, @preconcurrency UNUserNotificationCenterDel
         }
     }
 
+    /// Why there's no device token, once that's known.
+    @MainActor static var pushFailure: PushSetting.Failure?
+
+    /// Asks Apple for a device token.
+    @MainActor static func registerForPush() {
+        pushFailure = nil
+        UIApplication.shared.registerForRemoteNotifications()
+    }
+
     /// Does what the Settings button offers, then says it changed (.pushDidChange).
-    static func perform(_ action: PushSetting.Action, transport: SocketTransport) {
+    @MainActor static func perform(_ action: PushSetting.Action, transport: SocketTransport) {
         let changed: @Sendable () -> Void = {
             DispatchQueue.main.async { NotificationCenter.default.post(name: .pushDidChange, object: nil) }
         }
@@ -57,7 +68,7 @@ final class Notifications: NSObject, @preconcurrency UNUserNotificationCenterDel
         case .ask:
             requestPermission {
                 DispatchQueue.main.async {
-                    if PushSetting.wanted { UIApplication.shared.registerForRemoteNotifications() }
+                    if PushSetting.wanted { registerForPush() }
                     changed()
                 }
             }
@@ -65,7 +76,7 @@ final class Notifications: NSObject, @preconcurrency UNUserNotificationCenterDel
             UIApplication.shared.open(URL(string: UIApplication.openNotificationSettingsURLString)!)
         case .turnOn:
             PushSetting.wanted = true
-            UIApplication.shared.registerForRemoteNotifications()
+            registerForPush()
             changed()
         }
     }

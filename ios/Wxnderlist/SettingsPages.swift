@@ -81,13 +81,13 @@ struct SettingsView: View {
         let _ = session.version
         NavigationStack(path: Bindable(session).settingsPath) {
             List {
-                Section {
+                SettingsCard {
                     ForEach(SettingsPage.sections, id: \.self) { page in
                         NavigationLink(value: page) { Label { Text(page.title) } icon: { SettingsTile(page: page) } }
                             .accessibilityIdentifier("settings-\(page.name)")
                     }
                 }
-                Section("Support") {
+                SettingsCard("Support") {
                     Button("Share Diagnostic Report") { Task { await session.openDiagnosticReport() } }
                         .accessibilityIdentifier("diagnostic-report")
                     if tipJar { NavigationLink("Tip Jar", value: SettingsPage.tipJar) }
@@ -193,15 +193,15 @@ struct GeneralSettings: View {
     var body: some View {
         let _ = session.version
         Form {
-            Section {
+            SettingsCard {
                 // The add field is at the top, so new to-dos go there unless you say otherwise.
                 SettingPicker(title: "Add to", key: "new_todo_position", options: SettingOptions.newTodos)
                 SettingToggle(title: "Suggest dates as I type", key: "smart_dates")
             } header: { Text("New to-dos") } footer: { Text("Try “Call Sam tomorrow at 5pm”.") }
-            Section("Calendar") {
+            SettingsCard("Calendar") {
                 SettingPicker(title: "Week starts on", key: "start_week", options: SettingOptions.weekStart)
             }
-            Section {
+            SettingsCard {
                 // This device: Safari's "Add to Wxnderlist" button keeps a snapshot of the page.
                 Toggle("Save page snapshots", isOn: Binding(get: { SharedInbox.snapshotsOn }, set: { SharedInbox.snapshotsOn = $0; session.version += 1 }))
             } header: { Text("Safari") } footer: { Text("Keep a copy of each page you capture from Safari.") }
@@ -215,7 +215,7 @@ struct ListSettings: View {
     var body: some View {
         let _ = session.version
         Form {
-            Section {
+            SettingsCard {
                 ForEach(Store.SmartList.allCases, id: \.self) { kind in
                     HStack {
                         Image(systemName: kind.symbol).foregroundStyle(session.swatch.navIcon).frame(width: 32).accessibilityHidden(true)
@@ -234,7 +234,7 @@ struct AppearanceSettings: View {
         let _ = session.version
         let appearance = session.appearance
         Form {
-            Section("Appearance") {
+            SettingsCard("Appearance") {
                 SettingPicker(title: "Mode", key: "appearance", options: SettingOptions.appearance)
                 SettingPicker(title: "Font", key: "font", options: SettingOptions.font, firstApart: true)
             }
@@ -242,16 +242,16 @@ struct AppearanceSettings: View {
                 LazyVGrid(columns: Array(repeating: GridItem(.fixed(ThemePreview.phone.card.width), spacing: ThemePreview.gridGap), count: 2), spacing: ThemePreview.gridGap) {
                     ForEach(Theme.all) { theme in
                         Button { session.perform { try await $0.chooseTheme(theme.name) }; if appearance.soundOn { ThemeSoundPlayer.shared.play(theme.sound) } } label: {
-                            ThemeCard(theme: theme, dark: session.swatch.dark, selected: theme.name == appearance.theme.name)
+                            ThemeCard(theme: theme, fontChoice: appearance.fontChoice, dark: session.swatch.dark, selected: theme.name == appearance.theme.name)
                         }
                         .buttonStyle(.plain)
                     }
                 }
                 .frame(maxWidth: .infinity)
-                .listRowInsets(EdgeInsets())
-                .listRowBackground(Color.clear)
+                // As far from the card's top and bottom as from each other; centred across.
+                .listRowInsets(EdgeInsets(top: ThemePreview.gridGap, leading: 0, bottom: ThemePreview.gridGap, trailing: 0))
             }
-            Section("Sound") {
+            SettingsCard("Sound") {
                 SettingToggle(title: "Completion sound", key: "sounds")
                 Button("Preview sound") { ThemeSoundPlayer.shared.play(appearance.sound) }
             }
@@ -267,7 +267,7 @@ struct NotificationSettings: View {
 
     var body: some View {
         Form {
-            Section {
+            SettingsCard {
                 if let action = push.action {
                     Button { Notifications.perform(action, transport: session.transport) } label: {
                         HStack {
@@ -285,15 +285,15 @@ struct NotificationSettings: View {
             .task { await refreshPush() }
             .onReceive(NotificationCenter.default.publisher(for: .pushDidChange)) { _ in Task { await refreshPush() } }
             .onChange(of: phase) { _, phase in if phase == .active { Task { await refreshPush() } } }
-            Section {
+            SettingsCard {
                 SettingToggle(title: "Reminders", key: "notify_reminders")
                 SettingToggle(title: "Comments and mentions", key: "notify_comments")
                 SettingToggle(title: "Shared list activity", key: "notify_activity")
             } header: { Text("Notify me about") } footer: { Text("These choices apply to both push and email.") }
-            Section("Badge") {
+            SettingsCard("Badge") {
                 SettingPicker(title: "App badge", key: "badge", options: SettingOptions.badge)
             }
-            Section {
+            SettingsCard {
                 Button("Subscribe in Calendar", systemImage: "calendar") { Task { await subscribe() } }
             } header: { Text("Calendar") } footer: { Text("Dated to-dos appear as all-day events. Subscribing again replaces the previous link.") }
         }
@@ -302,7 +302,7 @@ struct NotificationSettings: View {
     func refreshPush() async {
         let transport = session.transport
         push = PushSetting.state(permission: await Notifications.permission(), serverOn: await transport.pushOn,
-                                 wanted: PushSetting.wanted, registered: await transport.pushRegistered)
+                                 wanted: PushSetting.wanted, registered: await transport.pushRegistered, failure: Notifications.pushFailure)
     }
 
     func subscribe() async {

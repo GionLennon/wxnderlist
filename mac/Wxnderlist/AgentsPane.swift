@@ -285,14 +285,42 @@ final class AgentsPaneController: NSViewController, NSTableViewDataSource, NSTab
     }
 
     /// Text to read and copy (a prompt, a token, the address): selectable, monospaced, wrapping.
-    private func copyable(_ text: String, part: String) -> NSTextField {
+    private func copyable(_ text: String, part: String, width: CGFloat = detailWidth) -> NSTextField {
         let field = NSTextField(wrappingLabelWithString: text)
         field.isSelectable = true
         field.font = .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
-        field.preferredMaxLayoutWidth = Self.detailWidth
-        field.widthAnchor.constraint(lessThanOrEqualToConstant: Self.detailWidth).isActive = true
+        field.preferredMaxLayoutWidth = width
+        field.widthAnchor.constraint(lessThanOrEqualToConstant: width).isActive = true
         parts[part] = field
         return field
+    }
+
+    /// Text in a card, its Copy button at the top right.
+    private func copyCard(_ text: NSTextField, _ copy: NSButton) -> NSView {
+        let top = NSStackView()
+        top.setViews([copy], in: .trailing)
+        let stack = NSStackView(views: [top, text])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 6
+        stack.edgeInsets = NSEdgeInsets(top: 8, left: 12, bottom: 12, right: 12)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        let card = NSBox()
+        card.boxType = .custom
+        card.titlePosition = .noTitle
+        card.cornerRadius = 8
+        card.borderColor = .separatorColor
+        card.fillColor = .quaternarySystemFill
+        card.contentViewMargins = .zero
+        let content = NSView()
+        content.addSubview(stack)
+        card.contentView = content
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: content.topAnchor), stack.bottomAnchor.constraint(equalTo: content.bottomAnchor),
+            stack.leadingAnchor.constraint(equalTo: content.leadingAnchor), stack.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            top.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -24), card.widthAnchor.constraint(equalToConstant: Self.detailWidth),
+        ])
+        return card
     }
 
     private func drawConnect() {
@@ -485,8 +513,13 @@ final class AgentsPaneController: NSViewController, NSTableViewDataSource, NSTab
         if setupOpen {
             add(note(String(localized: String.LocalizationValue(AgentSetup.note))))
             if let prompt = agent.codePrompt {
-                add(copyable(prompt, part: "prompt"))
-                add(button(String(localized: "Copy Prompt"), #selector(copyPrompt)), "copyPrompt")
+                let copied = session.shown(agent.id).copied != nil
+                let copy = button(copied ? String(localized: "Copied") : String(localized: "Copy"), #selector(copyPrompt))
+                copy.image = NSImage(systemSymbolName: copied ? "checkmark" : "doc.on.doc", accessibilityDescription: nil)
+                copy.imagePosition = .imageLeading
+                copy.controlSize = .small
+                parts["copyPrompt"] = copy
+                add(copyCard(copyable(prompt, part: "prompt", width: Self.detailWidth - 24), copy))
             }
             if let token = session.shown(agent.id).token {
                 add(row([copyable(token, part: "token"), button(String(localized: "Copy"), #selector(copyToken))]))
@@ -499,7 +532,6 @@ final class AgentsPaneController: NSViewController, NSTableViewDataSource, NSTab
             }
             error(.token, agent.id)
         }
-        if let copied = session.shown(agent.id).copied { add(note(copied), "copied") }
 
         if session.confirming(agent.id) == .delete {
             add(question(String(localized: "Delete \(agent.name)? It leaves every list it's on, and everything signed in as it stops working. Its comments stay."), String(localized: "Delete Agent"), #selector(confirmDelete)), "confirmDelete")
@@ -759,6 +791,13 @@ final class AgentsPaneController: NSViewController, NSTableViewDataSource, NSTab
         SettingsWindowController.shared?.copy(prompt)
         session.copied(String(localized: "Copied the prompt."), agent.id)
         reload()
+        // The checks read what was copied, however long they take.
+        if Checks.running { return }
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            self?.session.forgetCopied(agent.id)
+            self?.reload()
+        }
     }
 
     @objc func copyToken() {
@@ -847,7 +886,12 @@ final class AgentsPaneController: NSViewController, NSTableViewDataSource, NSTab
             "token_shown": !text("token").isEmpty,
             "works_in": agent.map(AgentsDirectory.lines) ?? [],
             "signed_in": agent?.signIns.map(\.line) ?? [],
-            "copied": text("copied"),
+            "copied": agent.flatMap { session.shown($0.id).copied } ?? "",
+            // Copy is above the prompt, in its card.
+            "copy_above_prompt": { () -> Bool in
+                guard let copy = parts["copyPrompt"], let prompt = parts["prompt"] else { return false }
+                return copy.convert(copy.bounds, to: nil).minY >= prompt.convert(prompt.bounds, to: nil).maxY
+            }(),
             "confirm_delete": parts["confirmDelete"] != nil,
             "confirm_disconnect": parts["confirmDisconnect"] != nil,
             "confirm_sign_in": parts["confirmSignIn"] != nil,

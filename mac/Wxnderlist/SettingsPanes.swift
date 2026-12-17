@@ -175,6 +175,9 @@ extension SettingsWindowController {
         grid.rowAlignment = .firstBaseline
         grid.rowSpacing = 8
         grid.columnSpacing = Self.spacing
+        // Rows as tall as what's in them: in a pane with room to spare, none of them grows. Below
+        // what a control asks for (750), so nothing is squeezed either.
+        grid.setContentHuggingPriority(.init(600), for: .vertical)
         for (i, row) in rows.enumerated() where row.gap { grid.row(at: i).topPadding = 14 }
         return grid
     }

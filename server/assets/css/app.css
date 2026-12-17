@@ -266,6 +266,10 @@
 .wx-agent-of { display: block; font-size: 11px; }
 .wx-agent { border: 1px solid #e4e4e4; border-radius: 10px; padding: 10px 12px; margin: 10px 0; display: flex; flex-direction: column; gap: 8px; }
 .wx-agent textarea, .wx-pickup > input { width: 100%; font-family: ui-monospace, monospace; font-size: 12px; border: 1px solid #ddd; border-radius: 6px; padding: 5px 8px; }
+/* Text to copy (an agent's Setup prompt): a card with Copy at its top right. */
+.wx-copy-card { display: flex; flex-direction: column; border: 1px solid var(--field-line); border-radius: 10px; background: var(--field); padding: 8px; }
+.wx-copy-card button { align-self: flex-end; padding: 3px 10px; font-size: 13px; }
+.wx-agent .wx-copy-card textarea { border: 0; padding: 6px 4px 0; background: none; color: inherit; resize: vertical; }
 /* Settings ▸ Agents and People: a row for each, and its page. */
 .wx-agents-item { padding: 6px 8px; border-radius: 8px; color: inherit; text-decoration: none; display: flex; align-items: center; gap: 10px; min-width: 0; }
 .wx-agents-item > span:last-of-type { display: flex; flex-direction: column; min-width: 0; }

@@ -422,9 +422,9 @@ defmodule WxWeb.AgentsLive do
       <details open={@shown[:setup] == true or @shown[:token] != nil} id={"agent-setup-" <> @agent.id}>
         <summary onclick="event.preventDefault()" phx-click="toggle" phx-value-id={@agent.id} phx-value-what="setup"><.icon name="hero-command-line" class="wx-nav-icon" /> Setup prompt</summary>
         <p class="wx-quiet">Paste this into the agent (Claude Code, or any agent that can run commands). It sets itself up with wx, and asks you to allow it in your browser. A chat that can't run commands adds the MCP address instead.</p>
-        <div class="wx-row">
-          <textarea readonly rows="8" id={"agent-watch-prompt-" <> @agent.id} class="wx-grow" onclick="this.select()">{@agent.prompts.watch}</textarea>
+        <div class="wx-copy-card">
           <button type="button" phx-click={JS.dispatch("wx:copy", to: "#agent-watch-prompt-" <> @agent.id)}>Copy</button>
+          <textarea readonly rows="8" id={"agent-watch-prompt-" <> @agent.id} aria-label="Setup prompt" data-copied="Copied" onclick="this.select()">{@agent.prompts.watch}</textarea>
         </div>
         <div :if={@shown[:token]} class="wx-created-url" id={"agent-token-" <> @agent.id}>
           <div class="wx-row">

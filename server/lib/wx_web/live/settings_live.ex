@@ -512,7 +512,7 @@ defmodule WxWeb.SettingsLive do
       <form phx-change="set" id="set-theme" class="wx-theme-cards" style={WxWeb.ThemePreview.shared()}>
         <input type="hidden" name="key" value="theme" />
         <div class="wx-theme-grid" role="radiogroup" aria-label="Theme">
-          <WxWeb.ThemePreview.card :for={name <- Wx.Theme.names()} name={name} chosen={name == @settings["theme"]} appearance={@settings["appearance"]} />
+          <WxWeb.ThemePreview.card :for={name <- Wx.Theme.names()} name={name} chosen={name == @settings["theme"]} font={@settings["font"]} appearance={@settings["appearance"]} />
         </div>
       </form>
     </section>

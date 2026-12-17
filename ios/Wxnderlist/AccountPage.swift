@@ -15,7 +15,7 @@ struct AccountSettings: View {
             if session.isGuest { KeepAccountSection() } else { AccountEmailsSection() }
             SignedInOnSection()
             YourDataSection()
-            Section {
+            SettingsCard {
                 // A guest can't get back in: another question (SettingsView).
                 Button("Sign Out") { if session.isGuest { session.askToLeave = true } else { signingOut = true } }
                     .confirmationDialog("Sign out?", isPresented: $signingOut, titleVisibility: .visible) {
@@ -73,12 +73,22 @@ struct AccountHeader: View {
     }
 }
 
+/// What this device calls itself when it signs in ("iPhone 16 Pro"), for Signed in on.
+enum ThisDevice {
+    static let name: String = {
+        var system = utsname()
+        uname(&system)
+        let model = withUnsafeBytes(of: &system.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+        return Device.name(model: model)
+    }()
+}
+
 /// This device, the others (each opens a page with Sign Out), another one, and the account's log.
 struct SignedInOnSection: View {
     @Environment(Session.self) var session
 
     var body: some View {
-        Section {
+        SettingsCard {
             ForEach(Device.listed(session.devices ?? [])) { device in
                 if device.current {
                     let pad = UIDevice.current.userInterfaceIdiom == .pad
@@ -106,11 +116,11 @@ struct DeviceView: View {
 
     var body: some View {
         Form {
-            Section {
+            SettingsCard {
                 LabeledContent("Last used", value: device.lastUsed())
                 if let since = device.createdAt { LabeledContent("Signed in", value: since.shortTimestamp) }
             }
-            Section {
+            SettingsCard {
                 Button("Sign Out", role: .destructive) { asking = true }
                     .confirmationDialog("Sign out “\(device.name)”?", isPresented: $asking, titleVisibility: .visible) {
                         Button("Sign Out", role: .destructive) {
@@ -138,7 +148,7 @@ struct RecentSignInsView: View {
 
     var body: some View {
         List {
-            Section {
+            SettingsCard {
                 ForEach(events) { event in
                     VStack(alignment: .leading) {
                         Text(event.text)
@@ -169,7 +179,7 @@ struct YourDataSection: View {
 
     var body: some View {
         let _ = session.version
-        Section {
+        SettingsCard {
             NavigationLink { ServerView() } label: {
                 LabeledContent { Text(URL(string: session.account.server)?.host() ?? session.account.server) } label: { Label("Server", systemImage: "server.rack") }
             }
@@ -195,7 +205,7 @@ struct ServerView: View {
 
     var body: some View {
         Form {
-            Section {
+            SettingsCard {
                 LabeledContent("Address", value: session.account.server)
                 Button("Sign In to Another Server…") { switching = true }
                     .confirmationDialog("Sign in to another server?", isPresented: $switching, titleVisibility: .visible) {

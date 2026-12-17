@@ -56,7 +56,7 @@ extension AppState {
             // Long enough for it to be in the store; what isn't by then is sent by the second send.
             try? await Task.sleep(for: .milliseconds(300))
             do {
-                let signedIn = try await EmailAuth.signIn(with: link, device: UIDevice.current.model, leaving: old?.account.server,
+                let signedIn = try await EmailAuth.signIn(with: link, device: ThisDevice.name, leaving: old?.account.server,
                                                          send: { await old?.sendEverything() ?? true })
                 signInLink = nil
                 if let old {

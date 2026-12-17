@@ -33,23 +33,27 @@ final class ThemeGrid: NSGridView {
         if model.palette.appearance.soundOn { Sounds.preview(Theme.named(name).sound) }
     }
 
-    /// The chosen theme's card is ringed; each has this Mac's own changes to its theme.
-    func draw(selected: String, dark: Bool) {
+    /// The chosen theme's card is ringed; each has this Mac's own changes to its theme, and its
+    /// title is in the font the app would draw it in (`fontChoice`: "theme" or a font's name).
+    func draw(selected: String, dark: Bool, fontChoice: String) {
         for card in cards {
             card.custom = model.localThemes.edits(for: card.theme).applying(to: card.theme)
             card.selected = card.theme.name == selected
             card.dark = dark
+            card.fontChoice = fontChoice
         }
     }
 }
 
-/// A theme's card (WxCore's `ThemePreview`): a small list in its colours and font, its name under it.
+/// A theme's card (WxCore's `ThemePreview`): a small list in its colours, its title in the chosen
+/// font (or the theme's own), its name under it.
 final class ThemeCard: NSButton {
     let theme: Theme
     var custom: Theme? { didSet { if custom != oldValue { needsDisplay = true } } }
     let onPick: (String) -> Void
     var selected = false { didSet { if selected != oldValue { needsDisplay = true } } }
     var dark = false { didSet { if dark != oldValue { needsDisplay = true } } }
+    var fontChoice = "theme" { didSet { if fontChoice != oldValue { needsDisplay = true } } }
     private let places = ThemePreview.mac
 
     init(theme: Theme, onPick: @escaping (String) -> Void) {
@@ -78,7 +82,7 @@ final class ThemeCard: NSButton {
     private func rounded(_ rect: NSRect, _ radius: CGFloat) -> NSBezierPath { NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius) }
 
     override func draw(_ dirtyRect: NSRect) {
-        let palette = Palette(WxCore.Appearance(theme: custom ?? theme, mode: dark ? .dark : .light, fontChoice: "theme", soundOn: true))
+        let palette = Palette(WxCore.Appearance(theme: custom ?? theme, mode: dark ? .dark : .light, fontChoice: fontChoice, soundOn: true))
         let box = NSRect(places.box)
         palette.bgBase.setFill()
         rounded(box, ThemePreview.boxRadius).fill()
@@ -122,7 +126,7 @@ final class ThemeCard: NSButton {
 }
 
 extension ThemeCard: DumpDescribed {
-    var dumpDescription: String { "theme card \"\(theme.name)\"\(selected ? " chosen" : "") \(dark ? "dark" : "light")\(custom.map { $0 == theme ? "" : " changed here" } ?? "")" }
+    var dumpDescription: String { "theme card \"\(theme.name)\"\(selected ? " chosen" : "") \(dark ? "dark" : "light") font \(fontChoice)\(custom.map { $0 == theme ? "" : " changed here" } ?? "")" }
 }
 
 extension NSRect {

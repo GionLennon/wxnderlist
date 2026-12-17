@@ -136,6 +136,15 @@ struct PushTests {
         #expect(S.state(permission: .allowed, serverOn: true, wanted: true, registered: true) == (.on, .openSystemSettings))
         #expect(S.state(permission: .allowed, serverOn: true, wanted: true, registered: false) == (.turningOn, .openSystemSettings))
         #expect(S.state(permission: .allowed, serverOn: true, wanted: false, registered: false) == (.off, .turnOn))
+        // No token: a build without the entitlement says so and offers nothing; another failure can be tried again.
+        for permission in [S.Permission.allowed, .notAsked, .denied] {
+            #expect(S.state(permission: permission, serverOn: true, wanted: true, registered: false, failure: .notSigned) == (.unavailable, nil))
+        }
+        #expect(S.state(permission: .allowed, serverOn: true, wanted: true, registered: false, failure: .other) == (.failed, .turnOn))
+        #expect(S.state(permission: .allowed, serverOn: true, wanted: true, registered: true, failure: .other) == (.on, .openSystemSettings))
+        #expect(S.state(permission: .allowed, serverOn: false, wanted: true, registered: false, failure: .notSigned) == (.serverOff, nil))
+        #expect(S.Failure(NSError(domain: NSCocoaErrorDomain, code: 3000)) == .notSigned)
+        #expect(S.Failure(URLError(.timedOut)) == .other)
         // The iPhone's quiet kind: asking for more is what's left (unless it's off here).
         #expect(S.state(permission: .quiet, serverOn: true, wanted: true, registered: true) == (.quiet, .ask))
         #expect(S.state(permission: .quiet, serverOn: true, wanted: false, registered: false) == (.off, .turnOn))

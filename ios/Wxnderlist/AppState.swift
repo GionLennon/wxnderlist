@@ -373,7 +373,7 @@ final class Session {
                 DispatchQueue.main.async {
                     Notifications.requestPermission()
                     // Unless it's off on this iPhone (Settings ▸ Push notifications).
-                    if PushSetting.wanted { UIApplication.shared.registerForRemoteNotifications() }
+                    if PushSetting.wanted { Notifications.registerForPush() }
                     NotificationCenter.default.post(name: .pushDidChange, object: nil)
                 }
             }

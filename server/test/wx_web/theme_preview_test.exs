@@ -56,6 +56,12 @@ defmodule WxWeb.ThemePreviewTest do
     refute card(appearance: "dark") =~ Wx.Theme.css("Mint", "theme", "light")
   end
 
+  test "with a font chosen, every card's title is in it; its colours stay" do
+    html = card(font: "serif")
+    assert html =~ Wx.Theme.css("Mint", "serif", "light")
+    refute html =~ Wx.Theme.css("Mint", "theme", "light")
+  end
+
   test "a radio button with the theme's name, ticked when it's the one" do
     assert card() =~ ~r/<input type="radio" name="value" value="Mint"/
     refute card() =~ " checked"

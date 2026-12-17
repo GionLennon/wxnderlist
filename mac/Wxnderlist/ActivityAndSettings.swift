@@ -937,7 +937,7 @@ final class SettingsWindowController: NSWindowController {
             if let p = control as? NSPopUpButton, let i = p.itemArray.firstIndex(where: { $0.representedObject as? String == value }) { p.selectItem(at: i) }
         }
         refreshPush()
-        themeGrid.draw(selected: model.palette.appearance.theme.name, dark: model.palette.dark)
+        themeGrid.draw(selected: model.palette.appearance.theme.name, dark: model.palette.dark, fontChoice: model.palette.appearance.fontChoice)
         for icon in smartIcons { icon.contentTintColor = model.palette.navIcon }
     }
 
@@ -955,7 +955,7 @@ final class SettingsWindowController: NSWindowController {
             let permission = await Notifications.permission()
             let serverOn = await transport.pushOn
             let registered = await transport.pushRegistered
-            let (status, action) = PushSetting.state(permission: permission, serverOn: serverOn, wanted: PushSetting.wanted, registered: registered)
+            let (status, action) = PushSetting.state(permission: permission, serverOn: serverOn, wanted: PushSetting.wanted, registered: registered, failure: Notifications.pushFailure)
             pushStatus.stringValue = Notifications.words(status)
             pushAction = action
             pushButton.isHidden = action == nil
@@ -1172,7 +1172,13 @@ final class SettingsTabs: NSTabViewController {
     override func tabView(_ tabView: NSTabView, didSelect tabViewItem: NSTabViewItem?) {
         super.tabView(tabView, didSelect: tabViewItem)
         fitSelectedPane()
+        endEditing()
     }
+
+    /// Nothing is being typed in: a pane opens with no field chosen, and a click beside one leaves it.
+    func endEditing() { view.window?.makeFirstResponder(nil) }
+
+    override func mouseDown(with event: NSEvent) { endEditing() }
 
     /// Always from the pane that's selected now (a pane picked before the window
     /// appeared, then the window appearing, must still end at that pane's size).
@@ -1191,6 +1197,7 @@ final class SettingsTabs: NSTabViewController {
     override func viewDidAppear() {
         super.viewDidAppear()
         fitSelectedPane()
+        endEditing()
         // And once more after the appearing settles (it can apply the first pane's size late).
         DispatchQueue.main.async { [weak self] in self?.fitSelectedPane() }
     }

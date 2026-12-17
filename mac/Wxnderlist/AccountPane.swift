@@ -24,7 +24,14 @@ final class AccountParts {
     var addDevice: AddDeviceView?
 }
 
-extension SettingsWindowController {
+extension SettingsWindowController: NSTextFieldDelegate {
+    /// Return and Escape in the name leave it (which saves it).
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy command: Selector) -> Bool {
+        guard command == #selector(NSResponder.insertNewline(_:)) || command == #selector(NSResponder.cancelOperation(_:)) else { return false }
+        control.window?.makeFirstResponder(nil)
+        return true
+    }
+
     func accountPane() -> NSView {
         let picture = PictureButton(model: model) { [weak self] in self?.changePicture() }
 
@@ -32,6 +39,7 @@ extension SettingsWindowController {
         name.identifier = .init("name")
         name.target = self
         name.action = #selector(renamed(_:))
+        name.delegate = self
         // Saved on leaving the field too, not only on Return.
         (name.cell as? NSTextFieldCell)?.sendsActionOnEndEditing = true
         name.font = .systemFont(ofSize: 17, weight: .semibold)

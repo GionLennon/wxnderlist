@@ -18,7 +18,7 @@ public struct AgentsPaneSession: Equatable, Sendable {
     /// What's shown for an agent because of something you did here.
     public struct Shown: Equatable, Sendable {
         public var token: String?
-        /// What was copied last ("Copied the prompt.").
+        /// What was just copied ("Copied the prompt."): its button says Copied for a moment.
         public var copied: String?
     }
 
@@ -93,6 +93,9 @@ public struct AgentsPaneSession: Equatable, Sendable {
     public mutating func copied(_ what: String, _ agentID: String) {
         shown[agentID, default: Shown()].copied = what
     }
+
+    /// A moment later the button says Copy again.
+    public mutating func forgetCopied(_ agentID: String) { shown[agentID]?.copied = nil }
 
     public mutating func failed(_ control: Control, _ message: String, _ agentID: String = "") {
         if control == .delete { confirming[agentID] = nil }

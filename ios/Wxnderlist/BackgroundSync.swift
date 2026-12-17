@@ -102,5 +102,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 
     func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
         NSLog("push: no device token: \(error)")
+        Notifications.pushFailure = PushSetting.Failure(error)
+        NotificationCenter.default.post(name: .pushDidChange, object: nil)
     }
 }

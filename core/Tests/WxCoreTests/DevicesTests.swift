@@ -4,7 +4,7 @@ import Testing
 
 /// Settings ▸ Account ▸ Signed in on (fixtures/devices.json, read by the server's tests too).
 @Suite struct DevicesTests {
-    struct Spec: Decodable { let kinds: [[String]]; let last_used: [[JSONValue]] }
+    struct Spec: Decodable { let kinds: [[String]]; let last_used: [[JSONValue]], models: [[String]] }
 
     func device(_ name: String, used: String? = nil, current: Bool = false) -> WxCore.Device {
         WxCore.Device(id: name, name: name, createdAt: "2026-12-01T08:00:00Z", lastUsedAt: used, current: current)
@@ -14,6 +14,14 @@ import Testing
         for pair in try Fixtures.load("devices.json", as: Spec.self).kinds {
             #expect(device(pair[0]).kind.rawValue == pair[1], "\(pair[0])")
         }
+    }
+
+    /// An iPhone signs in under its model's name, which still says it's a phone.
+    @Test func anIPhoneIsCalledByItsModel() throws {
+        for pair in try Fixtures.load("devices.json", as: Spec.self).models {
+            #expect(WxCore.Device.name(model: pair[0]) == pair[1])
+        }
+        for name in WxCore.Device.models.values { #expect(device(name).kind == .phone, "\(name)") }
     }
 
     @Test func lastUsedCountsWholeDays() throws {

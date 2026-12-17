@@ -36,6 +36,8 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         case .off: String(localized: "Off")
         case .turningOn: String(localized: "Turning on…")
         case .on: String(localized: "On")
+        case .unavailable: String(localized: "Not available in this build")
+        case .failed: String(localized: "Couldn’t turn on")
         }
     }
 
@@ -47,6 +49,17 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
+    /// Why there's no device token, once that's known.
+    @MainActor static var pushFailure: PushSetting.Failure?
+
+    /// Asks Apple for a device token. A build signed without the push entitlement never gets an
+    /// answer, so that's looked up first.
+    @MainActor static func registerForPush() {
+        let signed = SecTaskCreateFromSelf(nil).flatMap { SecTaskCopyValueForEntitlement($0, "com.apple.developer.aps-environment" as CFString, nil) } != nil
+        pushFailure = signed ? nil : .notSigned
+        if signed { NSApp.registerForRemoteNotifications() }
+    }
+
     /// Does what the Settings button offers, then says it changed (.pushDidChange).
     @MainActor static func perform(_ action: PushSetting.Action, transport: SocketTransport) {
         let changed: @Sendable () -> Void = {
@@ -56,7 +69,7 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         case .ask:
             requestPermission {
                 DispatchQueue.main.async {
-                    if PushSetting.wanted { NSApp.registerForRemoteNotifications() }
+                    if PushSetting.wanted { registerForPush() }
                     changed()
                 }
             }
@@ -65,7 +78,7 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
             NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=\(id)")!)
         case .turnOn:
             PushSetting.wanted = true
-            NSApp.registerForRemoteNotifications()
+            registerForPush()
             changed()
         }
     }
