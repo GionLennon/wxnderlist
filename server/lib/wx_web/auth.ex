@@ -79,12 +79,7 @@ defmodule WxWeb.Auth do
   # After `:require_user`. The page is open a long time: every event, patch and message looks
   # again whether this browser is still signed in and its person still an admin.
   def on_mount(:require_server_admin, _params, _session, socket) do
-    check = fn socket ->
-      case Wx.Accounts.user_for_token(socket.assigns.token) do
-        %Wx.User{} = user -> if Wx.People.admin?(user), do: {:cont, Phoenix.Component.assign(socket, current_user: user)}, else: leave(socket)
-        _ -> leave(socket)
-      end
-    end
+    check = &still_server_admin/1
 
     with {:cont, socket} <- check.(socket) do
       {:cont,
@@ -104,6 +99,18 @@ defmodule WxWeb.Auth do
         if Phoenix.LiveView.connected?(socket), do: Wx.Rates.put_client_ip(live_client_ip(socket))
         {:cont, Phoenix.Component.assign(socket, current_user: user, token: session["token"])}
       _ -> {:halt, Phoenix.LiveView.redirect(socket, to: "/sign_in")}
+    end
+  end
+
+  @doc """
+  Whether this browser is still signed in and its person still an admin of the server: `{:cont, socket}`,
+  or `{:halt, socket}` on its way out of there. `on_mount :require_server_admin` asks for the page;
+  a component's own events don't pass through the page's, so `WxWeb.PeoplePane` asks for each.
+  """
+  def still_server_admin(socket) do
+    case Wx.Accounts.user_for_token(socket.assigns.token) do
+      %Wx.User{} = user -> if Wx.People.admin?(user), do: {:cont, Phoenix.Component.assign(socket, current_user: user)}, else: leave(socket)
+      _ -> leave(socket)
     end
   end
 

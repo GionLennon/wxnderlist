@@ -124,8 +124,8 @@ defmodule WxWeb.SettingsAgentsTest do
     assert has_element?(view, "#agent-setup-#{agent.id}[open]")
     refute detail(view) =~ "agent-new-url"
 
-    render_submit(view, "rename_agent", %{"agent" => agent.id, "name" => "Garden"})
-    render_change(view, "agent_pickup", %{"agent" => agent.id, "pickup_from" => "anyone"})
+    render_submit(pane(view), "rename_agent", %{"agent" => agent.id, "name" => "Garden"})
+    render_change(pane(view), "agent_pickup", %{"agent" => agent.id, "pickup_from" => "anyone"})
     for page <- [view, list], do: send(page.pid, {:wx_change, %{}})
     assert detail(view) =~ token and has_element?(list, "#nav-agent-#{agent.id}", "Garden")
     assert Wx.Repo.get!(Wx.User, agent.id).pickup_from == "anyone"
@@ -174,8 +174,8 @@ defmodule WxWeb.SettingsAgentsTest do
     bob = user!("bob")
     {:ok, view, _} = live(sign_in(conn, bob), "/app/settings/agents/#{agent.id}")
     refute has_element?(view, "#agent-#{agent.id}")
-    render_click(view, "delete_agent", %{"id" => agent.id, "confirmed" => "true"})
-    render_click(view, "agent_token", %{"id" => agent.id})
+    render_click(pane(view), "delete_agent", %{"id" => agent.id, "confirmed" => "true"})
+    render_click(pane(view), "agent_token", %{"id" => agent.id})
     assert [_] = Wx.Agents.list(ann)
     refute render(view) =~ "agent-token-value"
   end
@@ -189,7 +189,7 @@ defmodule WxWeb.SettingsAgentsTest do
 
     [agent | _] = Wx.Agents.list(ann)
     {:ok, view, _} = live(sign_in(build_conn(), ann), "/app/settings/agents/#{agent.id}")
-    render_submit(view, "rename_agent", %{"agent" => agent.id, "name" => "   "})
+    render_submit(pane(view), "rename_agent", %{"agent" => agent.id, "name" => "   "})
     assert has_element?(view, "#agent-#{agent.id} .wx-error")
   end
 end

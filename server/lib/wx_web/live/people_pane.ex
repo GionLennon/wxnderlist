@@ -1,44 +1,40 @@
-defmodule WxWeb.PeopleLive do
+defmodule WxWeb.PeoplePane do
   @moduledoc """
   Settings ▸ People and Settings ▸ This Server, for the admins of a self-hosted server
   (`Wx.People`): the people with a search, a page for each and for adding one, and how the server
   is doing.
 
   Anywhere else, and for anyone else, these pages are a 404 (`WxWeb.Auth.server_admin/2`), and
-  each event, patch and message first checks that this is still an admin
-  (`WxWeb.Auth.on_mount(:require_server_admin)`). It shows nothing of anyone's lists, to-dos or
+  each event here (`WxWeb.Auth.still_server_admin/1`), and each event, patch and message of the page
+  it's on (`WxWeb.Auth.on_mount(:require_server_admin)`), first checks that this is still an admin. It shows nothing of anyone's lists, to-dos or
   files, and no secrets.
 
   What's kept here and not in the database: the question being asked, what just happened and a
   new sign-in link, all about the person selected and gone when you leave them.
   """
-  use WxWeb, :live_view
+  use WxWeb, :live_component
   alias Wx.{People, SelfHosted}
   alias WxWeb.SettingsPage
 
   @base "/app/settings/people"
 
   @impl true
-  def mount(_params, _session, socket) do
+  def mount(socket) do
+    # The page it's on gets the message, and has this read again (AppLive, :people_changed).
     if connected?(socket), do: Phoenix.PubSub.subscribe(Wx.PubSub, People.topic())
     {:ok, assign(socket, about: nil, confirm: nil, link: nil, done: nil, error: nil, new: %{}, server: nil, tested: nil)}
   end
 
   # Every page is an address: …/people?q=ann&page=2, …/people/new?email=…, …/people/server, …/people/<id>.
+  # `at.page` is :index, :new, :server or someone's id.
   @impl true
-  def handle_params(params, _uri, socket) do
-    selected =
-      case socket.assigns.live_action do
-        :person -> params["person"]
-        action -> action
-      end
-
-    section = if selected == :server, do: :server, else: :people
-    socket = assign(socket, section: section, page_title: "#{SettingsPage.name(section)} · Settings", q: String.trim(params["q"] || ""), page: page(params["page"]), selected: selected)
+  def update(%{at: %{page: selected, params: params, section: section}} = assigns, socket) do
+    there = socket.assigns.about == selected
+    socket = assign(socket, current_user: assigns.current_user, token: assigns.token, section: section, q: String.trim(params["q"] || ""), page: page(params["page"]), selected: selected)
     # Going to someone else leaves the question, the link and the note behind.
-    socket = if socket.assigns.about == selected, do: socket, else: assign(socket, about: selected, confirm: nil, link: nil, done: nil, error: nil)
-    socket = if selected == :new, do: assign(socket, new: %{"email" => params["email"] || "", "name" => ""}), else: socket
-    {:noreply, socket |> load() |> check_server()}
+    socket = if there, do: socket, else: assign(socket, about: selected, confirm: nil, link: nil, done: nil, error: nil)
+    socket = if selected == :new and not there, do: assign(socket, new: %{"email" => params["email"] || "", "name" => ""}), else: socket
+    {:ok, socket |> load() |> check_server()}
   end
 
   defp page(text) do
@@ -55,7 +51,7 @@ defmodule WxWeb.PeopleLive do
     person =
       with id when is_binary(id) <- socket.assigns.selected, {:ok, person} <- People.get(me, id), do: person, else: (_ -> nil)
 
-    assign(socket, nav: SettingsPage.nav(me), people: people, total: total, page: page, pages: pages, person: person)
+    assign(socket, people: people, total: total, page: page, pages: pages, person: person)
   end
 
   # Looking at storage can take seconds when it's down, so the page doesn't wait for it.
@@ -72,13 +68,16 @@ defmodule WxWeb.PeopleLive do
   def handle_async(:test, {:exit, _}, socket), do: {:noreply, assign(socket, tested: "That didn't work. Try again.")}
 
   @impl true
-  def handle_info(:people_changed, socket), do: {:noreply, load(socket)}
-  def handle_info(_, socket), do: {:noreply, socket}
+  def handle_event(event, params, socket) do
+    case WxWeb.Auth.still_server_admin(socket) do
+      {:cont, socket} -> event(event, params, socket)
+      {:halt, socket} -> {:noreply, socket}
+    end
+  end
 
-  @impl true
-  def handle_event("search", %{"q" => q}, socket), do: {:noreply, push_patch(socket, to: to(:index, String.trim(q), 1), replace: true)}
+  defp event("search", %{"q" => q}, socket), do: {:noreply, push_patch(socket, to: to(:index, String.trim(q), 1), replace: true)}
 
-  def handle_event("add", %{"email" => email, "name" => name}, socket) do
+  defp event("add", %{"email" => email, "name" => name}, socket) do
     case People.add(socket.assigns.current_user, email, name) do
       {:ok, %{person: person, link: link}} ->
         {:noreply,
@@ -91,20 +90,20 @@ defmodule WxWeb.PeopleLive do
     end
   end
 
-  def handle_event("link", _, %{assigns: %{person: %{id: id}}} = socket) do
+  defp event("link", _, %{assigns: %{person: %{id: id}}} = socket) do
     case People.sign_in_link(socket.assigns.current_user, id) do
       {:ok, link} -> {:noreply, socket |> did(nil) |> assign(link: link)}
       error -> {:noreply, failed(socket, error)}
     end
   end
 
-  def handle_event("ask", %{"what" => what}, socket) when what in ~w(admin member sign_out remove),
+  defp event("ask", %{"what" => what}, socket) when what in ~w(admin member sign_out remove),
     do: {:noreply, assign(socket, confirm: what, error: nil, done: nil)}
 
-  def handle_event("cancel", _, socket), do: {:noreply, assign(socket, confirm: nil, error: nil)}
+  defp event("cancel", _, socket), do: {:noreply, assign(socket, confirm: nil, error: nil)}
 
   # Only what was asked about, on the page that asked: each answers a question in `confirm`.
-  def handle_event("confirm", params, %{assigns: %{confirm: what, person: %{id: id} = person, current_user: me}} = socket) when is_binary(what) do
+  defp event("confirm", params, %{assigns: %{confirm: what, person: %{id: id} = person, current_user: me}} = socket) when is_binary(what) do
     case what do
       "admin" -> {:noreply, answer(socket, People.set_admin(me, id, true), "#{person.name} is an admin now.")}
       "member" -> {:noreply, answer(socket, People.set_admin(me, id, false), "#{person.name} is a member now.")}
@@ -114,7 +113,7 @@ defmodule WxWeb.PeopleLive do
   end
 
   # To the admin who asks, never to an address the browser sends. The mail service or Apple may take a while.
-  def handle_event("test_" <> kind, _, %{assigns: %{current_user: me, tested: tested}} = socket) when kind in ~w(email push) and tested != :sending do
+  defp event("test_" <> kind, _, %{assigns: %{current_user: me, tested: tested}} = socket) when kind in ~w(email push) and tested != :sending do
     send_test = if kind == "email", do: &SelfHosted.test_email/1, else: &SelfHosted.test_push/1
 
     case Wx.Rates.check(:sign_in_email, person: me.id) do
@@ -123,7 +122,7 @@ defmodule WxWeb.PeopleLive do
     end
   end
 
-  def handle_event(_, _, socket), do: {:noreply, socket}
+  defp event(_, _, socket), do: {:noreply, socket}
 
   defp remove(socket, person, typed) do
     if String.downcase(String.trim(typed || "")) == String.downcase(to_type(person)) do
@@ -166,7 +165,8 @@ defmodule WxWeb.PeopleLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <SettingsPage.page id="people-page" flash={@flash} nav={@nav} view={:people} section={@section} up={@selected not in [:index, :server] && to(:index, @q, @page)}>
+    <div class="wx-settings-pane" id="settings-pane">
+    <SettingsPage.section id="people-page" section={@section} page={@selected} up={@selected not in [:index, :server] && to(:index, @q, @page)}>
       <:action :if={@selected == :index}><.link patch={to(:new, @q, @page)} id="nav-add" class="wx-button wx-primary">Add Person</.link></:action>
       <section id="people-detail">
         <%= cond do %>
@@ -174,7 +174,7 @@ defmodule WxWeb.PeopleLive do
             <.add new={@new} error={@error} />
           <% @selected == :index -> %>
             <p :if={@total <= 1 and @q == ""} id="people-welcome">Add the people who'll use this server. Each gets a link from you that signs them in.</p>
-            <form phx-change="search" phx-submit="search" id="people-search" role="search">
+            <form phx-change="search" phx-submit="search" phx-target="#settings-pane" id="people-search" role="search">
               <input type="search" name="q" value={@q} placeholder="Name or email" aria-label="Search people" autocomplete="off" phx-debounce="200" />
             </form>
             <h3 id="people-total">{if @q == "", do: counted(@total), else: "#{@total} found"}</h3>
@@ -195,7 +195,8 @@ defmodule WxWeb.PeopleLive do
             <p id="person-gone">This person isn't on this server.</p>
         <% end %>
       </section>
-    </SettingsPage.page>
+    </SettingsPage.section>
+    </div>
     """
   end
 
@@ -205,7 +206,7 @@ defmodule WxWeb.PeopleLive do
   defp add(assigns) do
     ~H"""
     <h2 class="wx-agents-title">Add a person</h2>
-    <form phx-submit="add" id="add-person" class="wx-people-form">
+    <form phx-submit="add" phx-target="#settings-pane" id="add-person" class="wx-people-form">
       <label for="add-email">Email</label>
       <input id="add-email" name="email" type="email" value={@new["email"]} required autocomplete="off" placeholder="ann@example.com" phx-mounted={JS.focus()} />
       <label for="add-name">Name</label>
@@ -244,15 +245,15 @@ defmodule WxWeb.PeopleLive do
         <p class="wx-hint">Shown only now. It can be used once and expires after two days. Whoever opens it is signed in as {@person.name}, so send it only to them.</p>
       </div>
       <p :if={!@link} class="wx-quiet">{if @mine, do: "Signs you in on another device.", else: "Signs them in on a new device, or gets them back in."} You send it yourself.</p>
-      <div><button type="button" phx-click="link" id="make-link">{if @link, do: "Make Another Link", else: "Make a Sign-In Link"}</button></div>
+      <div><button type="button" phx-click="link" phx-target="#settings-pane" id="make-link">{if @link, do: "Make Another Link", else: "Make a Sign-In Link"}</button></div>
     </div>
 
     <div :if={@person.email} class="wx-people-part">
       <h3>Role</h3>
       <p class="wx-quiet">{if @person.admin, do: "An admin adds and removes people, and makes sign-in links.", else: "A member uses the server. Only admins see this page."}</p>
       <div :if={@confirm not in ~w(admin member)}>
-        <button :if={!@person.admin} type="button" phx-click="ask" phx-value-what="admin" id="make-admin">Make Admin…</button>
-        <button :if={@person.admin} type="button" phx-click="ask" phx-value-what="member" id="make-member">Make Member…</button>
+        <button :if={!@person.admin} type="button" phx-click="ask" phx-target="#settings-pane" phx-value-what="admin" id="make-admin">Make Admin…</button>
+        <button :if={@person.admin} type="button" phx-click="ask" phx-target="#settings-pane" phx-value-what="member" id="make-member">Make Member…</button>
       </div>
       <.question :if={@confirm == "admin"} id="confirm-admin" yes="Make Admin">
         Make {@person.name} an admin? They can add and remove people, choose who's an admin, sign people out, and make a link that signs in as anyone here, you too.
@@ -267,19 +268,19 @@ defmodule WxWeb.PeopleLive do
     <div :if={!@mine} class="wx-people-part">
       <h3>Devices</h3>
       <p class="wx-quiet">Signs out their devices, the assistants connected to their account, and their agents.</p>
-      <div :if={@confirm != "sign_out"}><button type="button" phx-click="ask" phx-value-what="sign_out" id="sign-out">Sign Out Everywhere…</button></div>
+      <div :if={@confirm != "sign_out"}><button type="button" phx-click="ask" phx-target="#settings-pane" phx-value-what="sign_out" id="sign-out">Sign Out Everywhere…</button></div>
       <.question :if={@confirm == "sign_out"} id="confirm-sign-out" yes="Sign Out" class="wx-danger">
         Sign {@person.name} out everywhere? Links and codes they haven't used stop working too, and so do their calendar and mail-in links. They need a new one to sign in again.
       </.question>
     </div>
 
     <div :if={!@mine} class="wx-people-part">
-      <button :if={@confirm != "remove"} type="button" phx-click="ask" phx-value-what="remove" class="wx-link-danger" id="remove">Remove…</button>
-      <form :if={@confirm == "remove"} phx-submit="confirm" id="confirm-remove" class="wx-people-remove">
+      <button :if={@confirm != "remove"} type="button" phx-click="ask" phx-target="#settings-pane" phx-value-what="remove" class="wx-link-danger" id="remove">Remove…</button>
+      <form :if={@confirm == "remove"} phx-submit="confirm" phx-target="#settings-pane" id="confirm-remove" class="wx-people-remove">
         <p><strong>Remove {@person.name}?</strong> Their account is deleted, with their own lists, to-dos and files. A list they share goes to whoever has been on it longest. This can't be undone.</p>
         <label for="typed">To remove them, type <bdi>{to_type(@person)}</bdi></label>
         <input id="typed" name="typed" autocomplete="off" autocapitalize="off" spellcheck="false" required phx-mounted={JS.focus()} />
-        <div class="wx-row"><button type="button" phx-click="cancel">Cancel</button><button class="wx-danger">Remove</button></div>
+        <div class="wx-row"><button type="button" phx-click="cancel" phx-target="#settings-pane">Cancel</button><button class="wx-danger">Remove</button></div>
       </form>
     </div>
     """
@@ -296,8 +297,8 @@ defmodule WxWeb.PeopleLive do
     <div class="wx-people-question" id={@id} role="group">
       <p>{render_slot(@inner_block)}</p>
       <div class="wx-row">
-        <button type="button" phx-click="cancel" phx-mounted={JS.focus()}>Cancel</button>
-        <button type="button" phx-click="confirm" class={@class}>{@yes}</button>
+        <button type="button" phx-click="cancel" phx-target="#settings-pane" phx-mounted={JS.focus()}>Cancel</button>
+        <button type="button" phx-click="confirm" phx-target="#settings-pane" class={@class}>{@yes}</button>
       </div>
     </div>
     """
@@ -325,8 +326,8 @@ defmodule WxWeb.PeopleLive do
     <p :if={backup_due?(@server)} class="wx-people-warning" id="backup-warning">
       {if elem(@server.backup, 0) == :never, do: "This server has no backup.", else: "The last backup is more than a week old."} To make one every night, run this on the server's machine: <code>bin/self-host backup --nightly</code>
     </p>
-    <div :if={@server && @server.email}><button type="button" phx-click="test_email" id="test-email">Send a Test Email</button> <span class="wx-quiet">to {@email}</span></div>
-    <div :if={@server && @server.push}><button type="button" phx-click="test_push" id="test-push">Send a Test Notification</button> <span class="wx-quiet">to your iPhone, iPad and Mac</span></div>
+    <div :if={@server && @server.email}><button type="button" phx-click="test_email" phx-target="#settings-pane" id="test-email">Send a Test Email</button> <span class="wx-quiet">to {@email}</span></div>
+    <div :if={@server && @server.push}><button type="button" phx-click="test_push" phx-target="#settings-pane" id="test-push">Send a Test Notification</button> <span class="wx-quiet">to your iPhone, iPad and Mac</span></div>
     <p :if={@tested} class="wx-notice wx-people-said" role="status" id="tested">{if @tested == :sending, do: "Sending…", else: @tested}</p>
     <p class="wx-quiet">Settings are changed on the machine it runs on: <a href="https://github.com/myobie/wxnderlist/blob/main/docs/self-hosting.md" target="_blank" rel="noopener" class="wx-link">Self-hosting</a>.</p>
     """

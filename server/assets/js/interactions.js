@@ -255,14 +255,17 @@ document.addEventListener("toggle", e => {
 
 // Browsers have navigator.clipboard only on https (and localhost). A self-hosted server on plain
 // http copies the older way, from a field that's there for a moment.
+// The topmost open dialog, or the page: what's outside it is dimmed, and can't be selected.
+function front() {
+  const open = document.querySelectorAll("dialog[open]")
+  return open[open.length - 1] || document.body
+}
 function copyText(value) {
   if (navigator.clipboard) return navigator.clipboard.writeText(value)
   const field = document.createElement("textarea")
   field.value = value
   field.style.cssText = "position: fixed; opacity: 0"
-  // In an open dialog, only what's inside it can be selected.
-  const open = document.querySelectorAll("dialog[open]")
-  ;(open[open.length - 1] || document.body).appendChild(field)
+  front().appendChild(field)
   field.select()
   document.execCommand("copy")
   field.remove()
@@ -283,7 +286,7 @@ window.addEventListener("wx:copy", e => {
     note.className = "wx-toast wx-copied"
     note.setAttribute("role", "status")
     note.textContent = e.target.dataset.copied
-    document.body.appendChild(note)
+    front().appendChild(note)
     setTimeout(() => note.remove(), 1600)
   }
 })
@@ -292,6 +295,8 @@ window.addEventListener("wx:copy", e => {
 export const Keys = {
   mounted() {
     this.onKey = e => {
+      // Settings is over the lists: its keys are its own.
+      if (document.querySelector("dialog.wx-settings[open]")) return
       // ⌘K on a Mac, Ctrl+K elsewhere: the command bar, from anywhere (even while typing).
       if ((isMac ? e.metaKey : e.ctrlKey) && !e.altKey && !e.shiftKey && (e.key === "k" || e.key === "K")) {
         e.preventDefault()

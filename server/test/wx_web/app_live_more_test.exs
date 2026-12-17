@@ -290,13 +290,13 @@ defmodule WxWeb.AppLiveMoreTest do
 
   test "settings: smart lists, general, export", %{conn: conn, ann: ann} do
     {:ok, view, html} = live(conn, "/app/settings/lists")
-    render_change(view, "set", %{"key" => "smart_list.all", "value" => "show"})
+    render_change(pane(view), "set", %{"key" => "smart_list.all", "value" => "show"})
     assert Wx.Web.setting(ann, "smart_list.all", nil) == "show"
     # Tomorrow, right after Today, starts as Automatic.
     assert Regex.scan(~r/name="key" value="(smart_list\.[a-z]+)"/, html, capture: :all_but_first) |> List.flatten() |> Enum.take(4) ==
              ~w(smart_list.assigned smart_list.starred smart_list.today smart_list.tomorrow)
     assert has_element?(view, ~s([id="setting-smart_list.tomorrow"] option[value=auto][selected]))
-    render_change(view, "set", %{"key" => "smart_list.tomorrow", "value" => "hide"})
+    render_change(pane(view), "set", %{"key" => "smart_list.tomorrow", "value" => "hide"})
     assert Wx.Web.setting(ann, "smart_list.tomorrow", nil) == "hide"
     # A switch, as the browser sends it.
     {:ok, view, _} = live(conn, "/app/settings/appearance")
