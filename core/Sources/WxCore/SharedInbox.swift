@@ -307,6 +307,7 @@ extension SyncEngine {
                         try? FileManager.default.removeItem(at: kept)
                         try? FileManager.default.copyItem(at: file, to: kept)
                         snapshot = try attachFile(to: task.id, path: kept.path, contentType: file.pathExtension.lowercased() == "png" ? "image/png" : "image/jpeg")
+                        try? FileManager.default.removeItem(at: kept)
                     }
                     if let link = try store.links(forTask: task.id).first, link.snapshotFileID == nil { try edit(LinkRecord.self, link.id) { $0.snapshotFileID = snapshot.id } }
                     try? FileManager.default.removeItem(at: file)

@@ -359,24 +359,45 @@ extension SyncEngine {
 
     /// Attaches a local file to a to-do. The bytes upload during the next push.
     @discardableResult
+    /// The bytes are copied first, into a folder beside the store (`uploads`), so the upload
+    /// doesn't depend on the file staying where it was: moved or deleted before the next
+    /// sync, it used to stop every sync after it. The copy goes once the file is sent.
     public func attachFile(to taskID: String, path: String, contentType: String, id: String = UUIDv7.generate()) throws -> FileRecord {
         let task = try task(taskID)
-        let url = URL(fileURLWithPath: path)
+        let source = URL(fileURLWithPath: path)
         let size = (try FileManager.default.attributesOfItem(atPath: path)[.size] as? NSNumber)?.intValue ?? 0
         let file = FileRecord(
             id: id, revision: 0, taskID: task.id, listID: task.listID, uploaderID: userID,
-            name: url.lastPathComponent, contentType: contentType, byteSize: size, state: "pending")
-        try store.write { db in
-            try Self.checkRoom(db, for: file, limits)
-            try file.insert(db)
-            try db.execute(sql: "INSERT OR REPLACE INTO file_uploads (file_id, local_path) VALUES (?, ?)", arguments: [file.id, url.path])
-            try Store.markPending(db, .file, file.id, .create)
+            name: source.lastPathComponent, contentType: contentType, byteSize: size, state: "pending")
+        try store.read { db in try Self.checkRoom(db, for: file, limits) }
+        let copy = store.uploads.appendingPathComponent(id).appendingPathComponent(source.lastPathComponent)
+        try? FileManager.default.removeItem(at: copy.deletingLastPathComponent())
+        try FileManager.default.createDirectory(at: copy.deletingLastPathComponent(), withIntermediateDirectories: true)
+        // On APFS a copy shares the bytes until one of them changes: quick, and no more room.
+        try FileManager.default.copyItem(at: source, to: copy)
+        do {
+            try store.write { db in
+                try Self.checkRoom(db, for: file, limits)
+                try file.insert(db)
+                try db.execute(sql: "INSERT OR REPLACE INTO file_uploads (file_id, local_path) VALUES (?, ?)", arguments: [file.id, copy.path])
+                try Store.markPending(db, .file, file.id, .create)
+            }
+        } catch {
+            store.forgetUpload(id)
+            throw error
         }
         return file
     }
 
     public func deleteFile(_ id: String) throws {
         try deleteEntity(FileRecord.self, id)
+        // Deleted before it was sent: its copy isn't needed any more.
+        let unsent = try store.write { db in
+            guard try Store.pending(db, .file, id) == nil else { return false }
+            try db.execute(sql: "DELETE FROM file_uploads WHERE file_id = ?", arguments: [id])
+            return true
+        }
+        if unsent { store.forgetUpload(id) }
     }
 
     /// A short-lived URL to download a file's bytes.
@@ -413,6 +434,19 @@ extension SyncEngine {
             return
         }
 
+        // Its copy is gone (someone deleted it from the app's folder): it can never be sent,
+        // so it goes, as a refused one does, instead of stopping every sync after it.
+        guard FileManager.default.fileExists(atPath: path) else {
+            log("file \(item.id): its bytes are gone from this device")
+            try store.write { db in
+                _ = try FileRecord.deleteOne(db, key: item.id)
+                try db.execute(sql: "DELETE FROM file_uploads WHERE file_id = ?", arguments: [item.id])
+                try Store.clearPending(db, .file, item.id)
+            }
+            refusalHandler?(Refusal(type: .file, reason: "“\(file.name)” is no longer on this device, so it wasn't added.", status: 0))
+            return
+        }
+
         let sent = try store.sending(item, try file.json())
         let created: JSONValue
         do {
@@ -424,6 +458,7 @@ extension SyncEngine {
                 try db.execute(sql: "DELETE FROM file_uploads WHERE file_id = ?", arguments: [item.id])
                 try Store.clearPending(db, .file, item.id)
             }
+            store.forgetUpload(item.id)
             return
         }
 
@@ -454,6 +489,7 @@ extension SyncEngine {
                 try db.execute(sql: "DELETE FROM file_uploads WHERE file_id = ?", arguments: [item.id])
                 try Store.clearPending(db, .file, item.id)
             }
+            store.forgetUpload(item.id)
             return
         }
         try finishFile(reply, for: item, sent: sent)
@@ -462,6 +498,7 @@ extension SyncEngine {
     private func finishFile(_ reply: JSONValue, for item: Store.Pending, sent: Store.Sent) throws {
         try applyCreateReply(FileRecord.self, reply, for: item, sent: sent)
         try store.write { db in try db.execute(sql: "DELETE FROM file_uploads WHERE file_id = ?", arguments: [item.id]) }
+        store.forgetUpload(item.id)
     }
 
     // MARK: Deleting

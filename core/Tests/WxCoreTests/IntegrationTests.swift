@@ -642,6 +642,51 @@ struct IntegrationTests {
         #expect(String(decoding: data, as: UTF8.self) == "milk 1.99\n")
     }
 
+    @Test func aFileMovedBeforeItWasSentStopsNothing() async throws {
+        let ann = try await Device.signIn("ann")
+        let list = try await ann.engine.createList(title: "Receipts")
+        let task = try await ann.engine.createTask(listID: list.id, title: "Shop")
+        try await ann.engine.sync()
+        let path = FileManager.default.temporaryDirectory.appendingPathComponent("receipt-\(UUIDv7.generate()).txt")
+        try Data("milk 1.99\n".utf8).write(to: path)
+
+        // Offline: attached, then the original is moved away (to the bin, say) before the sync.
+        await ann.engine.setOffline(true)
+        let file = try await ann.engine.attachFile(to: task.id, path: path.path, contentType: "text/plain")
+        try FileManager.default.removeItem(at: path)
+        let after = try await ann.engine.createTask(listID: list.id, title: "After the file")
+        await ann.engine.setOffline(false)
+        try await ann.engine.sync()
+        #expect(try ann.store.fetch(FileRecord.self, id: file.id)?.state == "ready")
+        #expect(try ann.store.hasPending() == false)
+        #expect(!FileManager.default.fileExists(atPath: ann.store.uploads.appendingPathComponent(file.id).path), "its copy stays after it was sent")
+        let bob = try await ann.anotherDevice(email: try ann.email())
+        try await bob.engine.sync()
+        #expect(try bob.store.fetch(TaskRecord.self, id: after.id) != nil)
+
+        // Its copy gone too: it can never be sent, so it goes and says so, and the rest still syncs.
+        let refusals = Box<[Refusal]>()
+        await ann.engine.setRefusalHandler { r in refusals.set((refusals.get() ?? []) + [r]) }
+        try Data("bread 2.49\n".utf8).write(to: path)
+        await ann.engine.setOffline(true)
+        let lost = try await ann.engine.attachFile(to: task.id, path: path.path, contentType: "text/plain")
+        try FileManager.default.removeItem(at: ann.store.uploads.appendingPathComponent(lost.id))
+        let later = try await ann.engine.createTask(listID: list.id, title: "Later")
+        await ann.engine.setOffline(false)
+        try await ann.engine.sync()
+        #expect(try ann.store.fetch(FileRecord.self, id: lost.id) == nil)
+        #expect(refusals.get()?.first?.reason?.contains("no longer on this device") == true)
+        try await bob.engine.sync()
+        #expect(try bob.store.fetch(TaskRecord.self, id: later.id) != nil)
+
+        // Deleted before it was sent: nothing is sent, and its copy goes.
+        let unsent = try await ann.engine.attachFile(to: task.id, path: path.path, contentType: "text/plain")
+        try FileManager.default.removeItem(at: path)
+        try await ann.engine.deleteFile(unsent.id)
+        #expect(try ann.store.hasPending() == false)
+        #expect(!FileManager.default.fileExists(atPath: ann.store.uploads.appendingPathComponent(unsent.id).path))
+    }
+
     @Test func deletingSyncsEverywhere() async throws {
         let phone = try await Device.signIn("ann")
         let list = try await phone.engine.createList(title: "Groceries")

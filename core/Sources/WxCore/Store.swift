@@ -200,6 +200,19 @@ public final class Store: Sendable {
 
     // MARK: Meta
 
+    /// Where attached files wait to be sent: beside the store's file (a temporary folder
+    /// for one in memory), one folder per file.
+    public var uploads: URL {
+        let path = db.path
+        if path.isEmpty || path == ":memory:" { return FileManager.default.temporaryDirectory.appendingPathComponent("wx-uploads") }
+        return URL(fileURLWithPath: path).deletingLastPathComponent().appendingPathComponent("uploads")
+    }
+
+    /// Deletes a sent (or dropped) file's copy.
+    public func forgetUpload(_ fileID: String) {
+        try? FileManager.default.removeItem(at: uploads.appendingPathComponent(fileID))
+    }
+
     public func meta(_ key: String) throws -> String? {
         try db.read { db in try String.fetchOne(db, sql: "SELECT value FROM meta WHERE key = ?", arguments: [key]) }
     }

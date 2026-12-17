@@ -722,7 +722,8 @@ struct AttachButtons: View {
         let url = dir.appendingPathComponent(name)
         guard (try? data.write(to: url)) != nil else { return }
         let id = taskID, path = url.path
-        session.perform { _ = try await $0.attachFile(to: id, path: path, contentType: type) }
+        // WxCore keeps its own copy until it's sent: this one, in a folder of its own, can go.
+        session.perform { _ = try await $0.attachFile(to: id, path: path, contentType: type) } then: { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
     }
 
     /// A new folder under Uploads for one file: the file's name is what the file is called
@@ -740,7 +741,8 @@ struct AttachButtons: View {
         let url = uploadFolder().appendingPathComponent(source.lastPathComponent)
         guard (try? FileManager.default.copyItem(at: source, to: url)) != nil else { return }
         let id = taskID, path = url.path
-        session.perform { _ = try await $0.attachFile(to: id, path: path, contentType: type) }
+        // WxCore keeps its own copy until it's sent: this one, in a folder of its own, can go.
+        session.perform { _ = try await $0.attachFile(to: id, path: path, contentType: type) } then: { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
     }
 }
 
