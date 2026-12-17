@@ -51,6 +51,16 @@
     {"input": "Putzen jede zweite Woche", "title": "Putzen", "recurrence_type": "week", "recurrence_interval": 2},
     {"input": "Steuer jedes Quartal", "title": "Steuer", "recurrence_type": "month", "recurrence_interval": 3},
     {"input": "Steuer vierteljährlich", "title": "Steuer", "recurrence_type": "month", "recurrence_interval": 3},
-    {"input": "Sport jeden zweiten Freitag", "title": "Sport", "due_date": "2026-12-04", "recurrence_type": "week", "recurrence_interval": 2}
+    {"input": "Sport jeden zweiten Freitag", "title": "Sport", "due_date": "2026-12-04", "recurrence_type": "week", "recurrence_interval": 2},
+    {"input": "Sport jeden Montag, Freitag", "title": "Sport jeden Montag, Freitag"},
+    {"input": "Sport jeden Mo, Fr um 20 Uhr", "title": "Sport jeden Mo, Fr um 20 Uhr"},
+    {"input": "Sport jeden Montag und Freitag", "title": "Sport jeden Montag und Freitag"},
+    {"input": "Büro jeden Werktag", "title": "Büro jeden Werktag"},
+    {"input": "Pille alle 12 Stunden ab 21 Uhr", "title": "Pille alle 12 Stunden ab 21 Uhr"},
+    {"input": "Wasser jede Stunde", "title": "Wasser jede Stunde"},
+    {"input": "Zahlen jeden 2., 15., 27.", "title": "Zahlen jeden 2., 15., 27."},
+    {"input": "Check alle! 3 Stunden", "title": "Check alle! 3 Stunden"},
+    {"input": "Üben jeden Tag bis 3. Aug", "title": "Üben jeden Tag bis 3. Aug"},
+    {"input": "Üben jeden Tag für 3 Wochen", "title": "Üben jeden Tag für 3 Wochen"}
   ]
 }

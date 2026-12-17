@@ -44,13 +44,27 @@ defmodule Wx.QuickAdd do
     state = %{text: " " <> input <> " ", due: nil, time: nil, weekday: false, result: %__MODULE__{title: input}}
 
     state =
-      if Keyword.get(opts, :dates, true),
+      if Keyword.get(opts, :dates, true) and not unsupported_repeat?(input),
         do: state |> repeats(today) |> dates(today) |> times(),
         else: state
 
     state = if Keyword.get(opts, :star, true), do: star(state), else: state
     finish(state, input, today, local_now, offset_seconds)
   end
+
+  # Repeats the data can't hold (several weekdays, weekdays only, hours, an end date, "from
+  # completion"): read nothing from the whole text, so the words stay as typed and no half of
+  # the repeat is set. Day, week, month and year with an interval are all that's stored.
+  @unsupported [
+    "\\bjede[nrsm]?\\s+(?:werktag|stunde|minute)",
+    "\\balle\\s+\\d+\\s+(?:werktage|stunden|minuten)",
+    "\\bjede[nr]\\s+(?:" <> @de_weekday_full <> "|" <> @de_weekday_short <> ")\\.?\\s*(?:,|und)\\s*(?:" <> @de_weekday_full <> "|" <> @de_weekday_short <> ")\\b",
+    "\\bjede[nr]\\s+\\d{1,2}\\.\\s*(?:,|und)",
+    "\\b(?:jeden|jede|jedes|alle)!",
+    "\\b(?:jede[nrs]?|alle|täglich|wöchentlich|monatlich|jährlich)\\b.*\\b(?:bis\\s+(?:zum\\s+)?\\d{1,2}\\.|für\\s+\\d+\\s+(?:tage|wochen|monate|jahre))"
+  ]
+
+  defp unsupported_repeat?(input), do: Enum.any?(@unsupported, &Regex.match?(Regex.compile!(&1, "iu"), input))
 
   @doc """
   A date, time or repeat in `input` for the add fields to offer, never taken on its own:
