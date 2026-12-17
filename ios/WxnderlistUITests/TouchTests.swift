@@ -1322,7 +1322,8 @@ final class TouchTests: XCTestCase {
         let copy = app.buttons["agent-copy-watch-prompt"].firstMatch, prompt = app.staticTexts["agent-watch-prompt"].firstMatch
         for _ in 0..<4 { guard !(copy.exists && copy.isHittable && prompt.exists) else { break }; form.swipeUp() }
         XCTAssertEqual(copy.label, "Copy", "no Copy under Setup prompt:\n\(app.debugDescription)")
-        XCTAssertLessThanOrEqual(copy.frame.maxY, prompt.frame.minY, "Copy isn't above the prompt")
+        // (Its tap area is larger than the button.)
+        XCTAssertLessThan(copy.frame.midY, prompt.frame.minY, "Copy isn't above the prompt")
         shot("agent-setup")
         XCTAssert(shows("It can't sign in? Make a token instead"), "no way to make a token instead:\n\(app.debugDescription)")
         XCTAssertEqual(app.state, .runningForeground, "the app quit")

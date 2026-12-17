@@ -545,7 +545,12 @@ struct AgentView: View {
                             let copied = shown.copied != nil
                             VStack(alignment: .leading, spacing: 8) {
                                 Button { pane.copyPrompt(prompt, "Copied the prompt.", agentID) } label: {
-                                    Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc").font(.footnote.weight(.medium))
+                                    // Not a Label: a list gives its icon a row's width.
+                                    HStack(spacing: 4) {
+                                        Image(systemName: copied ? "checkmark" : "doc.on.doc").accessibilityHidden(true)
+                                        Text(copied ? "Copied" : "Copy")
+                                    }
+                                    .font(.footnote.weight(.medium))
                                 }
                                 .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small)
                                 .accessibilityIdentifier("agent-copy-watch-prompt")
@@ -554,6 +559,8 @@ struct AgentView: View {
                             }
                             .padding(10)
                             .background(Color(.quaternarySystemFill), in: RoundedRectangle(cornerRadius: 10))
+                            // The line under it starts at the card's edge, not at Copy's words.
+                            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
                         }
                         if let token = shown.token {
                             Text(token).font(.footnote.monospaced()).textSelection(.enabled).accessibilityIdentifier("agent-token")
