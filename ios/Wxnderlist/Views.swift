@@ -1483,7 +1483,7 @@ struct TasksView: View {
     @ViewBuilder func openRows(_ open: [TaskRecord]) -> some View {
         if let groups = groups(open) {
             // Headings are rows that stay put (as on the Mac): a to-do dragged under another one changes so it belongs there.
-            let lines = groups.flatMap { g in [GroupedLine.heading(g)] + g.rows.map { .row($0, section: g.id) } }
+            let lines = groups.flatMap { g in [GroupedLine.heading(g)] + g.rows.map { .row($0, section: g.id, drawn: session.refusedDrops[$0.task.id] ?? 0) } }
             ForEach(lines) { line in
                 switch line {
                 case .heading(let group):
@@ -1496,22 +1496,24 @@ struct TasksView: View {
                         .listRowBackground(Color.clear).listRowSeparator(.hidden)
                         .moveDisabled(true)
                 // Each row as Session.groupedRows makes it (and the checks read): ids are unique per section.
-                case .row(let row, _): TaskRow(content: row)
+                case .row(let row, _, _): TaskRow(content: row)
                 }
             }
             .onMove { from, to in
-                guard let from = from.first, case .row(let row, let section) = lines[from] else { return }
+                guard let from = from.first, case .row(let row, let section, _) = lines[from] else { return }
                 let into = lines[max(to - 1, 0)].section
                 // Within its own section, where the order is by position: next to its neighbours there (GroupReorder).
                 if into == section, GroupReorder.allowed(smart: smartKind?.rawValue, sort: listSort, grouping: grouping) {
                     let inSection = lines.enumerated().compactMap { i, line -> (Int, String)? in
-                        if case .row(let r, let s) = line, s == section { (i, r.task.id) } else { nil }
+                        if case .row(let r, let s, _) = line, s == section { (i, r.task.id) } else { nil }
                     }
                     session.reorder(row.task.id, within: inSection.map(\.1), above: inSection.filter { $0.0 < to }.count,
                                     smart: smartKind, privately: isList && listSort == "manual")
                     return
                 }
-                session.move(row.task.id, from: section, to: into, by: grouping)
+                // A drop nothing takes changes no data, so the list would keep the row where it was dropped:
+                // drawn again, it's where the data says (the to-do's section).
+                if !session.move(row.task.id, from: section, to: into, by: grouping) { session.refuseDrop(row.task.id) }
             }
         } else if canReorder {
             // Today and Tomorrow say each to-do's list, not their own day (WxCore's listDay).
@@ -1526,19 +1528,20 @@ struct TasksView: View {
     /// A line of a grouped list: a section's heading, or a to-do in it.
     enum GroupedLine: Identifiable {
         case heading(Session.RowGroup)
-        case row(TaskRowContent, section: String)
+        /// `drawn`: how many drops of it nothing took (each makes it a new row: SwiftUI draws it again).
+        case row(TaskRowContent, section: String, drawn: Int)
 
         var id: String {
             switch self {
             case .heading(let group): "heading " + group.id
-            case .row(let row, _): row.id
+            case .row(let row, _, let drawn): drawn == 0 ? row.id : "\(row.id) \(drawn)"
             }
         }
 
         var section: String {
             switch self {
             case .heading(let group): group.id
-            case .row(_, let section): section
+            case .row(_, let section, _): section
             }
         }
     }

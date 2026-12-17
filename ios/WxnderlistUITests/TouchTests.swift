@@ -459,6 +459,28 @@ final class TouchTests: XCTestCase {
         XCTAssert(home.exists && rows.allSatisfy { $0.frame.minY > home.frame.minY }, "they left #home:\n\(app.debugDescription)")
     }
 
+    /// Grouped by date, Later takes no drops: a to-do dropped there goes back to No date, its own
+    /// section, once the drop is over (not left where it was dropped).
+    @MainActor func testADropNothingTakesGoesBack() {
+        let app = XCUIApplication()
+        app.launchEnvironment = [
+            "WX_SERVER_URL": Self.server,
+            "WX_SIGN_IN_EMAIL": "touch-\(UUID().uuidString.prefix(8).lowercased())@example.com",
+            "WX_ROUTE": "list:Errands",
+            "WX_ACTIONS": "new-list:Errands; route:list:Errands; add:Fence; add-dated:Book flights in 5 days; group:Errands=date",
+        ]
+        app.launch()
+        waitForAutomation(app)
+        let fence = app.buttons["Fence"].firstMatch, flights = app.buttons["Book flights"].firstMatch
+        let later = app.staticTexts["Later"].firstMatch, none = app.staticTexts["No date"].firstMatch
+        XCTAssert(fence.waitForExistence(timeout: 30) && flights.exists && later.exists && none.exists, "not grouped by date:\n\(app.debugDescription)")
+        XCTAssert(flights.frame.minY < none.frame.minY && none.frame.minY < fence.frame.minY, "Later isn't above No date:\n\(app.debugDescription)")
+        fence.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 1.0, thenDragTo: flights.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)), withVelocity: 40, thenHoldForDuration: hold)
+        sleep(3)
+        XCTAssert(none.frame.minY < fence.frame.minY, "Fence stayed where it was dropped (Later):\n\(app.debugDescription)")
+    }
+
     /// The ⋯ menu's Group By lies over the add field: a tap on it there opens its choices.
     @MainActor func testGroupByOpensOverTheAddField() {
         let app = launch()

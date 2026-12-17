@@ -519,12 +519,19 @@ final class Session {
                                             owner: Grouping.member(ofSection: s.id).flatMap(store.agentOwner)) }
     }
 
-    /// A to-do dragged from one section to another changes so it belongs there (nothing happens where that section doesn't take it).
-    func move(_ id: String, from: String, to section: String, by grouping: Grouping) {
+    /// A to-do dragged from one section to another changes so it belongs there (nothing happens
+    /// where that section doesn't take it: false).
+    @discardableResult
+    func move(_ id: String, from: String, to section: String, by grouping: Grouping) -> Bool {
         guard let task = (try? store.fetch(TaskRecord.self, id: id)) ?? nil,
-              let changes = try? store.groupDrop([(task: task, from: from)], on: section, by: grouping), !changes.isEmpty else { return }
+              let changes = try? store.groupDrop([(task: task, from: from)], on: section, by: grouping), !changes.isEmpty else { return false }
         perform { try await $0.apply(changes) }
+        return true
     }
+
+    /// Drops of a to-do that nothing took, by id: its grouped row is drawn anew each time (Views' GroupedLine).
+    private(set) var refusedDrops: [String: Int] = [:]
+    func refuseDrop(_ id: String) { refusedDrops[id, default: 0] += 1 }
 
     /// A to-do dragged within its section (GroupReorder), dropped above index `above` there: next to
     /// its neighbours. Today and Tomorrow order by position across lists; another smart list

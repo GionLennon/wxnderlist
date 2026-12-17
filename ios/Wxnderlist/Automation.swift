@@ -370,8 +370,9 @@ enum Automation {
                     problems.append("\(step): the script never said it was done")
                 }
             case "route":
-                // Open a screen now (changes can then arrive while it's showing).
+                // Open a screen now (changes can then arrive while it's showing); a list's add field is then its.
                 await open(route: arg, session)
+                if arg.hasPrefix("list:") { currentList = list(named: String(arg.dropFirst(5)), session)?.id }
                 if arg.hasPrefix("task:"), task(named: String(arg.dropFirst(5)), session) == nil { problems.append("route:\(arg): no such to-do") }
             case "measured":
                 // Waits until the open detail has drawn these parts ("measured:card,bubble"), up to 15 seconds.
