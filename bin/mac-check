@@ -1594,18 +1594,18 @@ def check_windows_follow_the_appearance_setting():
 
 
 def check_agents_sidebar():
-    # Settings ▸ Agents, one page as on the web: "Acting as you" (apps signed in as you), then "Agents",
-    # each with a line when empty, then + Add Agent; the chosen one beside it.
+    # Settings ▸ Agents, one page as on the web: "Connected apps" (signed in as you) with + Connect App,
+    # then "Agents" with + Add Agent; the chosen one beside it.
     r, _ = launch("agents-sidebar-empty", "settings:Agents; wait:800", env={"WX_SNAPSHOT_WINDOW": "settings"})
     pane = r["agents_pane"]
-    expect(pane["sidebar"] == ["# Acting as you", "~ Nothing acts as you.", "# Agents", "~ No agents yet.", "+ Add Agent"], f"empty sidebar: {pane['sidebar']}")
-    expect(pane["showing"] == "add" and pane["add_kind"] == "", f"with nothing, Add Agent shows: {pane}")
+    expect(pane["sidebar"] == ["# Connected apps", "+ Connect App", "# Agents", "+ Add Agent"], f"empty sidebar: {pane['sidebar']}")
+    expect(pane["showing"] == "add", f"with nothing, Add Agent shows: {pane}")
     r, _ = launch("agents-sidebar", lambda cli: "; ".join([
         cli("agent", "create", "--for", "claude"), cli("agent", "create", "--for", "chatgpt"), "agentsRefresh", "wait:800",
         "settings:Agents", "wait:800", "agentChoose:ChatGPT", "wait:400"]), env={"WX_SNAPSHOT_WINDOW": "settings"})
     pane = r["agents_pane"]
     expect(pane["sidebar"][2] == "# Agents" and sorted(pane["sidebar"][3:5]) == ["ChatGPT", "Claude"] and pane["sidebar"][5] == "+ Add Agent", f"sidebar: {pane['sidebar']}")
-    expect(pane["sidebar_lines"] == ["No lists yet", "No lists yet"], f"lines under the names: {pane['sidebar_lines']}")
+    expect(pane["sidebar_lines"] == ["Not used yet", "Not used yet"], f"lines under the names: {pane['sidebar_lines']}")
     expect(pane["sidebar_selected"] == "ChatGPT" and pane["agent"] == "ChatGPT", f"choosing ChatGPT: {pane}")
     expect(r["settings_fits"] is True, "Settings ▸ Agents with its sidebar doesn't fit its window exactly")
 
@@ -1615,13 +1615,16 @@ def check_agents_settings_inline():
     def no_dialogs(r, name):
         expect(r["alerts_or_sheets"] == [] and r["alerts_or_sheets_seen"] == [] and r["dialogs"] == [],
                f"{name}: an alert or sheet: {r['alerts_or_sheets']} {r['alerts_or_sheets_seen']} {r['dialogs']}")
-    # Add ▸ Acts as you: the address to copy and Claude's and ChatGPT's pages.
-    r, _ = launch("agents-acts-as-you", "settings:Agents; agentAddKind:actsAsYou; agentCopyPrompt:url; wait:800", env={"WX_SNAPSHOT_WINDOW": "settings"})
-    pane = r["agents_pane"]
-    no_dialogs(r, "Acts as you")
-    expect(pane["add_kind"] == "actsAsYou" and pane["address"] == f"{SERVER}/mcp" and r["clipboard"] == f"{SERVER}/mcp", f"Acts as you: {pane} {r['clipboard']}")
-    expect(pane["vendors"] == ["https://chatgpt.com/plugins", "https://claude.ai/plugins"], f"vendors: {pane['vendors']}")
-    # Add ▸ An agent ▸ Make: its page, its Setup prompt open (wx, nothing secret in it).
+    # Connect App: the address to copy, and each app's steps and its own page to open.
+    for app, page in [("claude", ["https://claude.ai/plugins"]), ("chatgpt", ["https://chatgpt.com/plugins"]), ("other", [])]:
+        r, _ = launch(f"agents-connect-{app}", f"settings:Agents; agentConnect:{app}; agentCopyPrompt:url; wait:800", env={"WX_SNAPSHOT_WINDOW": "settings"})
+        pane = r["agents_pane"]
+        no_dialogs(r, "Connect App")
+        expect(pane["showing"] == "connect" and pane["connecting"] == app and pane["sidebar_selected"] == "+ Connect App", f"Connect App: {pane}")
+        expect(pane["address"] == f"{SERVER}/mcp" and r["clipboard"] == f"{SERVER}/mcp", f"the address: {pane} {r['clipboard']}")
+        expect(len(pane["steps"]) == 3 and pane["vendors"] == page, f"{app}'s steps: {pane['steps']} {pane['vendors']}")
+        expect(r["settings_fits"] is True, "Connect App doesn't fit its window")
+    # Add Agent: its page, its Setup prompt open (wx, nothing secret in it).
     r, _ = launch("agents-made", "settings:Agents; agentAdd:claude; agentCopyPrompt:code; wait:800", env={"WX_SNAPSHOT_WINDOW": "settings"})
     pane = r["agents_pane"]
     no_dialogs(r, "Make")
@@ -1641,6 +1644,14 @@ def check_agents_settings_inline():
         cli("agent", "token", "Claude", "--save", "made"), "wait:1500"]), env={"WX_SNAPSHOT_WINDOW": "settings"})
     signed_in = r["agents_pane"]["signed_in"]
     expect(len(signed_in) == 1 and signed_in[0].startswith("A token · last used"), f"signing in elsewhere isn't shown: {signed_in}")
+    # Revoke… asks in place, then it's gone.
+    for step, left in [("agentRevoke", 1), ("agentRevoke; agentConfirm:signIn", 0)]:
+        r, _ = launch(f"agents-revoke-{left}", lambda cli: "; ".join([
+            "settings:Agents", "agentAdd:claude", "wait:800", cli("agent", "token", "Claude", "--save", "made"), cli.sh('"$WX" agent queue -p made'),
+            "agentsRefresh", "wait:1500", step, "wait:800"]), env={"WX_SNAPSHOT_WINDOW": "settings"})
+        pane = r["agents_pane"]
+        no_dialogs(r, "Revoke")
+        expect(len(pane["signed_in"]) == left and pane["confirm_sign_in"] is (left == 1) and pane["errors"] == [], f"Revoke: {pane}")
     # It can't sign in? Make a token instead: shown in place (and copied), still there after switching panes.
     r, _ = launch("agents-inline", "; ".join([
         "settings:Agents", "agentAdd:claude", "agentNewToken", "settings:General", "wait:300", "settings:Agents", "wait:600"]),

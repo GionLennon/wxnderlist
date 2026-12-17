@@ -284,7 +284,7 @@
 .wx-agents-title { font-size: 22px; font-weight: 700; }
 .wx-agent-head { align-items: center; gap: 12px; }
 .wx-agent-head form { margin: 0; }
-.wx-agent-connected { border: 1px solid #e8e8e8; border-radius: 8px; padding: 8px 12px; }
+.wx-agent-method + .wx-agent-method { border-top: 1px solid var(--line); padding-top: 10px; }
 .wx-segmented { display: inline-flex; border-radius: 8px; background: rgba(0,0,0,.06); padding: 2px; align-self: flex-start; }
 .wx-segmented label { cursor: pointer; }
 .wx-segmented input { position: absolute; opacity: 0; pointer-events: none; }
@@ -295,23 +295,20 @@
 /* What ends something: red words, and red all over only for the button that does it. */
 .wx-settings button.wx-link-danger { color: var(--danger); font-weight: 600; align-self: flex-start; } .wx-settings :is(.wx-row, .wx-setting) > button.wx-link-danger { align-self: center; }
 .wx-agent-head select { margin-top: 6px; max-width: 100%; }
-#add-agent { display: flex; flex-direction: column; gap: 12px; }
+#add-agent-form { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; } #add-agent-form > label { align-self: stretch; }
 .wx-agent-new-name { border: 1px solid #ddd; border-radius: 6px; padding: 6px 10px; width: 280px; max-width: 100%; }
 .wx-agents-detail .wx-agent { border: 0; padding: 0; margin: 0; }
 .wx-agents-detail h3 { font-size: 13px; font-weight: 700; margin-top: 8px; }
-/* Add: its two choice cards sit on the page, not in a panel (light and dark). */
-.wx-settings section.wx-agents-plain { background: transparent; border: 0; padding: 0; }
 .wx-agent-name { font-size: 22px; font-weight: 700; border: 0; background: none; padding: 0; width: 100%; color: inherit; }
 .wx-agent-places { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 2px; }
-.wx-choice-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.wx-settings button.wx-choice-card { background: transparent; color: inherit; border: 1px solid var(--field-line); border-radius: 10px; padding: 12px; text-align: left; display: flex; flex-direction: column; gap: 4px; }
-.wx-settings button.wx-choice-card.wx-on { border-color: #2c6fb7; box-shadow: 0 0 0 2px rgba(44,111,183,.25); }
-.wx-choice-card small { color: #666; font-size: 12px; }
+.wx-agents-add { color: var(--link); } .wx-agents-add::after { content: none; } .wx-agents-add .wx-nav-icon { width: 18px; height: 18px; margin: 0 5px; }
+.wx-steps { list-style: none; counter-reset: step; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 18px; }
+.wx-steps li { counter-increment: step; position: relative; padding-left: 26px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; } .wx-steps p { margin: 0; } .wx-steps .wx-row { align-self: stretch; }
+.wx-steps li::before { content: counter(step); position: absolute; left: 4px; color: var(--link); font-weight: 600; }
 .wx-check { display: flex; align-items: center; gap: 6px; }
 .wx-field { display: flex; align-items: center; gap: 8px; }
 .wx-field input { flex: 1; border: 1px solid #ddd; border-radius: 6px; padding: 5px 8px; }
-@media (max-width: 640px) { .wx-choice-cards { grid-template-columns: 1fr; } }
-@media (prefers-color-scheme: dark) { .wx-choice-card small { color: #aaa; } .wx-agent-connected { border-color: #3a3a3a; } .wx-segmented { background: rgba(255,255,255,.08); } .wx-agent-icon.wx-app-icon { background: rgba(255,255,255,.12); color: #ccc; } }
+@media (prefers-color-scheme: dark) { .wx-segmented { background: rgba(255,255,255,.08); } .wx-agent-icon.wx-app-icon { background: rgba(255,255,255,.12); color: #ccc; } }
 /* Settings ▸ People and This Server (a self-hosted server's admins). */
 .wx-people-pages { text-align: center; } .wx-people-who { min-width: 0; overflow-wrap: anywhere; } .wx-settings code { white-space: nowrap; }
 #people-search input { width: 100%; } #nav-server-note { color: var(--due); } .wx-settings { --due: #8a5a00; }
@@ -1508,7 +1505,7 @@ html[data-platform=mac] .wx-mod-other, html:not([data-platform=mac]) .wx-mod-mac
   .wx-settings .wx-check { width: auto; min-height: 44px; }
   .wx-settings :is(input[type=checkbox], input[type=radio]):not(.wx-segmented input, .wx-agent-swatch input, .wx-switch) { width: 20px; height: 20px; }
   .wx-agent-swatch { padding: 8px; }
-  .wx-agent-colors { flex-wrap: wrap; gap: 0; margin: 0 -8px; }
+  .wx-agent-colors { gap: 0; } .wx-agent-colors > .wx-setting-words { flex-basis: 100%; }
   .wx-segmented span { padding: 11px 14px; }
 }
 

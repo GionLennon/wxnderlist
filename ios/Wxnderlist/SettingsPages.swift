@@ -2,9 +2,29 @@ import SwiftUI
 import WxCore
 
 /// A page of Settings. `Session.settingsPath` has the ones open, so a fresh launch can draw any of them.
-enum SettingsPage: String, Hashable, CaseIterable {
-    case general, lists, appearance, notifications, agents, account
-    case tipJar = "tip-jar"
+enum SettingsPage: Hashable {
+    case general, lists, appearance, notifications, agents, account, tipJar
+    /// Under Agents: adding one, and a connected app's or an agent's page (by its id).
+    case connectApp, addAgent, app(String), agent(String)
+
+    /// Its name for automation and reports.
+    var name: String {
+        switch self {
+        case .general: "general"
+        case .lists: "lists"
+        case .appearance: "appearance"
+        case .notifications: "notifications"
+        case .agents: "agents"
+        case .account: "account"
+        case .tipJar: "tip-jar"
+        case .connectApp: "connect-app"
+        case .addAgent: "add-agent"
+        case .app: "app"
+        case .agent: "agent"
+        }
+    }
+
+    static let named: [SettingsPage] = sections + [.tipJar, .connectApp, .addAgent]
 
     /// The root's first six rows; the tip jar is under Support.
     static let sections: [SettingsPage] = [.general, .lists, .appearance, .notifications, .agents, .account]
@@ -18,6 +38,10 @@ enum SettingsPage: String, Hashable, CaseIterable {
         case .agents: "Agents"
         case .account: "Account"
         case .tipJar: "Tip Jar"
+        case .connectApp: "Connect App"
+        case .addAgent: "Add Agent"
+        case .app: "App"
+        case .agent: "Agent"
         }
     }
 
@@ -27,7 +51,7 @@ enum SettingsPage: String, Hashable, CaseIterable {
         case .lists: "checklist"
         case .appearance: "swatchpalette"
         case .notifications: "bell"
-        case .agents: "link"
+        case .agents, .connectApp, .addAgent, .app, .agent: "link"
         case .account: "person.crop.circle"
         case .tipJar: "heart"
         }
@@ -39,7 +63,7 @@ enum SettingsPage: String, Hashable, CaseIterable {
         case .lists: .blue
         case .appearance: .purple
         case .notifications: .red
-        case .agents: .teal
+        case .agents, .connectApp, .addAgent, .app, .agent: .teal
         case .account: .indigo
         case .tipJar: .pink
         }
@@ -60,7 +84,7 @@ struct SettingsView: View {
                 Section {
                     ForEach(SettingsPage.sections, id: \.self) { page in
                         NavigationLink(value: page) { Label { Text(page.title) } icon: { SettingsTile(page: page) } }
-                            .accessibilityIdentifier("settings-\(page.rawValue)")
+                            .accessibilityIdentifier("settings-\(page.name)")
                     }
                 }
                 Section("Support") {
@@ -82,6 +106,10 @@ struct SettingsView: View {
                     case .agents: AgentsView()
                     case .account: AccountSettings()
                     case .tipJar: Form { TipJarSection() }
+                    case .connectApp: ConnectAppView()
+                    case .addAgent: AddAgentView()
+                    case .app(let id): AgentAppView(appID: id)
+                    case .agent(let id): AgentView(agentID: id)
                     }
                 }
                 .navigationTitle(page.title)

@@ -620,7 +620,7 @@ defmodule WxWeb.MCPOAuthTest do
     |> Phoenix.LiveViewTest.render_change(%{"write" => "no"})
 
     # Read and write can't be chosen again here: that's the app's to ask for.
-    assert Phoenix.LiveViewTest.has_element?(view, row <> " input[value=yes][disabled]")
+    assert Phoenix.LiveViewTest.has_element?(view, row <> " option[value=yes][disabled]")
     assert [%{scopes: ["wx:read", "wx:share", "offline_access"]}] = OAuth.connections(c.user)
   end
 

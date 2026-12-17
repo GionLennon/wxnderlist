@@ -12,7 +12,8 @@ public struct AgentsPaneSession: Equatable, Sendable {
     public enum Control: String, Sendable, CaseIterable { case add, name, pickup, color, signIn, token, delete, folder, app }
 
     /// An inline confirmation.
-    public enum Confirm: Equatable, Sendable { case delete, disconnect }
+    /// (`signIn`: revoking or disconnecting one of an agent's sign-in methods, by its id.)
+    public enum Confirm: Equatable, Sendable { case delete, disconnect, signIn(String) }
 
     /// What's shown for an agent because of something you did here.
     public struct Shown: Equatable, Sendable {
@@ -28,9 +29,9 @@ public struct AgentsPaneSession: Equatable, Sendable {
     /// Errors by agent id ("" for adding one), then control.
     public private(set) var errors: [String: [Control: String]] = [:]
 
-    /// What's chosen in the list down the left (nil: `AgentsDirectory.showing` picks), and on Add, the kind picked.
+    /// What's chosen in the list down the left (nil: `AgentsDirectory.showing` picks), and the app Connect App's steps are for.
     public private(set) var chosen: AgentsItem?
-    public private(set) var addKind: AddAgentKind?
+    public private(set) var connecting = ConnectAssistant.claude
     /// An agent's disclosures: its Setup prompt, and It can't sign in? (closed until opened).
     public enum Disclosure: String, Sendable, CaseIterable { case setup, cantSignIn }
     public private(set) var disclosed: [String: Set<Disclosure>] = [:]
@@ -39,10 +40,11 @@ public struct AgentsPaneSession: Equatable, Sendable {
 
     public mutating func choose(_ item: AgentsItem) {
         chosen = item
-        if item != .add { addKind = nil }
+        if item != .add { errors[""]?[.add] = nil }
     }
 
-    public mutating func pick(_ kind: AddAgentKind) { addKind = kind; errors[""]?[.add] = nil }
+    /// Connect App, with the steps for this one.
+    public mutating func connect(_ assistant: ConnectAssistant) { chosen = .connect; connecting = assistant }
 
     public func isOpen(_ disclosure: Disclosure, _ agentID: String) -> Bool { disclosed[agentID]?.contains(disclosure) == true }
 
@@ -59,7 +61,6 @@ public struct AgentsPaneSession: Equatable, Sendable {
     /// A new agent from Add: its page, with its Setup prompt open.
     public mutating func made(_ agentID: String) {
         chosen = .agent(agentID)
-        addKind = nil
         errors[""]?[.add] = nil
         disclosed[agentID, default: []].insert(.setup)
     }
@@ -111,17 +112,18 @@ public struct AgentsPaneSession: Equatable, Sendable {
     }
 }
 
-/// Settings ▸ Agents' one page, the same on web, Mac and iPhone: down the left "Acting as you"
-/// (apps signed in as you) then "Agents" (yours), then Add agent; on the right the one chosen.
+/// Settings ▸ Agents' one page, the same on web, Mac and iPhone: down the left "Connected apps"
+/// (signed in as you) and Connect App, then "Agents" (yours) and Add Agent; on the right the one chosen.
 public enum AgentsItem: Hashable, Sendable {
-    case app(String), agent(String), add
+    case app(String), connect, agent(String), add
 }
 
 public struct AgentsDirectory: Sendable, Equatable {
-    public static let actingAsYou = "Acting as you"
+    public static let connectedApps = "Connected apps"
+    public static let connectedAppsNote = "Connected apps act on your behalf."
+    public static let connect = "Connect App"
     public static let agentsTitle = "Agents"
-    public static let noApps = "Nothing acts as you."
-    public static let noAgents = "No agents yet."
+    public static let agentsNote = "Agents work on to-dos you assign to them."
     public static let add = "Add Agent"
 
     /// Apps signed in as you (Claude, ChatGPT…).
@@ -148,6 +150,7 @@ public struct AgentsDirectory: Sendable, Equatable {
         case .app(let id) where app(id) != nil: return .app(id)
         case .agent(let id) where agent(id) != nil: return .agent(id)
         case .add: return .add
+        case .connect: return .connect
         default:
             if let a = agents.first { return .agent(a.id) }
             if let c = apps.first { return .app(c.id) }
@@ -163,19 +166,46 @@ public struct AgentsDirectory: Sendable, Equatable {
 
     public static let nowhere = "No lists yet. Share a list with it, or add it to a shared folder."
 
-    /// "used 11:54" today, "used Dec 10" before, "not used yet".
-    public static func used(_ iso: String?, now: Date = Date(), calendar: Calendar = .current) -> String {
-        guard let iso, let date = (try? Date(iso, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true))) ?? (try? Date(iso, strategy: .iso8601)) else { return "not used yet" }
-        var style = Date.FormatStyle(timeZone: calendar.timeZone)
-        style = calendar.isDate(date, inSameDayAs: now) ? style.hour().minute() : style.month(.abbreviated).day()
-        return "used " + date.formatted(style)
+    private static func date(_ iso: String?) -> Date? {
+        guard let iso else { return nil }
+        return (try? Date(iso, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true))) ?? (try? Date(iso, strategy: .iso8601))
     }
 
-    /// An agent's line under its name: where it works ("In Work, Trip"), or that it's nowhere yet.
-    public static func whereLine(_ agent: Agent) -> String {
-        let titles = (agent.worksIn ?? []).map(\.title)
-        if titles.isEmpty { return agent.worksInHidden > 0 ? "In \(agent.worksInHidden) lists" : "No lists yet" }
-        return "In " + titles.joined(separator: ", ")
+    private static func day(_ date: Date, _ calendar: Calendar) -> String {
+        date.formatted(Date.FormatStyle(timeZone: calendar.timeZone).month(.abbreviated).day())
+    }
+
+    /// "Used today", "Last used Dec 13", "Not used yet".
+    public static func used(_ iso: String?, now: Date = Date(), calendar: Calendar = .current) -> String {
+        guard let date = date(iso) else { return "Not used yet" }
+        return calendar.isDate(date, inSameDayAs: now) ? "Used today" : "Last used " + day(date, calendar)
+    }
+
+    /// An app's line in the list: what it may do.
+    public static func access(_ app: MCPConnections.App) -> String { app.canWrite ? "Read and write" : "Read only" }
+
+    /// Under an app's name on its page: "Connected app · Added Dec 15".
+    public static func line(_ app: MCPConnections.App, calendar: Calendar = .current) -> String {
+        ["Connected app", date(app.createdAt).map { "Added " + day($0, calendar) }].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    /// Under the Access pop-up. Writing comes back only by connecting again (the app asks for it).
+    public static func accessNote(_ app: MCPConnections.App) -> String {
+        app.canWrite ? "\(app.name) can view and change to-dos on your behalf. Choose Read only to prevent changes."
+            : "\(app.name) can view to-dos on your behalf. To let it change them, connect it again from the app."
+    }
+
+    /// When an agent was last used, through whichever of its sign-in methods.
+    public func used(_ agent: Agent, now: Date = Date(), calendar: Calendar = .current) -> String {
+        let last = (agent.signIns.map(\.lastUsedAt) + connections(signedInAs: agent.id).compactMap(\.lastUsedAt)).max { (Self.date($0) ?? .distantPast) < (Self.date($1) ?? .distantPast) }
+        return Self.used(last, now: now, calendar: calendar)
+    }
+
+    /// An app's SF Symbol where it has one; otherwise its initial is drawn.
+    public static func symbol(app name: String) -> String? {
+        if name.localizedCaseInsensitiveContains("claude") { return "sparkles" }
+        if name.localizedCaseInsensitiveContains("chatgpt") { return "bubble.left.and.bubble.right.fill" }
+        return nil
     }
 
     /// The lists it's on outside any shared folder (the folders are checkboxes).
@@ -185,31 +215,47 @@ public struct AgentsDirectory: Sendable, Equatable {
     public static func worksIn(_ agent: Agent, folder: String) -> Bool { (agent.worksIn ?? []).contains { $0.kind == .folder && $0.id == folder } }
 }
 
-/// Add agent's two kinds, in the same words as the sign-in page.
-public enum AddAgentKind: String, Sendable, CaseIterable {
-    case actsAsYou, agent
+/// Connect App: the steps for an app that acts as you (fixtures/connect-app.json, the same on the web).
+public enum ConnectAssistant: String, Sendable, CaseIterable {
+    case claude, chatgpt, other
 
-    public var title: String { self == .actsAsYou ? "Acts as you" : "An agent" }
-    public var detail: String {
-        self == .actsAsYou
-            ? "It sees what you see. What it sends is from you, and says “via” its name."
-            : "A member with its own name. People can mention it and send it work."
+    public static let title = "Connect an app"
+    public static let note = "Connected apps act on your behalf in Wxnderlist."
+
+    public var name: String {
+        switch self {
+        case .claude: "Claude"
+        case .chatgpt: "ChatGPT"
+        case .other: "Other"
+        }
     }
 
-    /// Acts as you: copy the address into the app, and choose “As me” when it asks.
-    public static let actsAsYouSteps = "Add Wxnderlist to the app with this address, and choose “As me” when it asks."
-    public struct Vendor: Sendable, Equatable {
-        public let title: String
-        public let url: String
-        public let hint: String
+    /// The app's own page where a connector is added.
+    public var open: (title: String, url: String)? {
+        switch self {
+        case .claude: ("Open Claude Connectors", "https://claude.ai/plugins")
+        case .chatgpt: ("Open ChatGPT Plugins", "https://chatgpt.com/plugins")
+        case .other: nil
+        }
     }
-    public static let vendors = [
-        Vendor(title: "Open Claude’s Connectors", url: "https://claude.ai/plugins", hint: "Add, then Add custom connector, and paste the address."),
-        Vendor(title: "Open ChatGPT’s Plugins", url: "https://chatgpt.com/plugins", hint: "Add, then Add custom MCP server."),
-    ]
-    public static let nameHint = "People see it and mention it."
-    public static let setupPrompt = "Setup prompt"
-    public static let setupNote = "Paste this into the agent (Claude Code, or any agent that can run commands). It sets itself up with wx, and asks you to allow it in your browser. A chat that can't run commands adds the MCP address instead."
+
+    /// Copy the address (it and Copy are drawn under the first), add it (`open` under the second), allow it.
+    public var steps: [(title: String, text: String?)] {
+        let how = switch self {
+        case .claude: "Add a custom connector and paste the address."
+        case .chatgpt: "Add a custom MCP server and paste the address."
+        case .other: "Add a remote MCP server and paste the address."
+        }
+        return [("Copy the connector address", nil),
+                ("Add Wxnderlist in \(self == .other ? "your app" : name)", how),
+                ("Choose “As me”", "Sign in to Wxnderlist and approve access. \(self == .other ? "Your app" : name) will appear under Connected apps.")]
+    }
+}
+
+/// The words around an agent's setup.
+public enum AgentSetup {
+    public static let title = "Setup prompt"
+    public static let note = "Paste this into the agent (Claude Code, or any agent that can run commands). It sets itself up with wx, and asks you to allow it in your browser. A chat that can't run commands adds the MCP address instead."
     public static let cantSignIn = "It can't sign in?"
     public static let cantSignInNote = "A token for scripts, or for an agent that can't open a browser. Anyone with it can act as the agent in its lists."
 }

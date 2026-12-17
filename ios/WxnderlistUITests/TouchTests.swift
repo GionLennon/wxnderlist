@@ -1213,7 +1213,7 @@ final class TouchTests: XCTestCase {
         XCTAssert(app.textFields["Email"].waitForExistence(timeout: 5), "still signed in after Sign Out:\n\(app.debugDescription)")
     }
 
-    /// Settings ▸ Your Agents ▸ an agent: rename it on its page (Return), go back and open
+    /// Settings ▸ Agents ▸ an agent: rename it on its page (Return), go back and open
     /// it again from the list, rename it again (the agent's page,
     /// pushed inside Settings, needs AgentsPaneModel in its environment). (The agent is
     /// made by launch automation: XCUITest loses the sheet once its Add menu is open.)
@@ -1228,11 +1228,11 @@ final class TouchTests: XCTestCase {
         app.launch()
         XCTAssert(element(app, "automation-done").waitForExistence(timeout: 60), "the app's launch didn't finish:\n\(app.debugDescription)")
         XCTAssert(app.navigationBars["Settings"].waitForExistence(timeout: 10), "Settings didn't open:\n\(app.debugDescription)")
-        let yourAgents = app.buttons["Your Agents"].firstMatch
+        let agents = app.buttons["Agents"].firstMatch
         let form = app.collectionViews.firstMatch
         var tries = 0
-        while !(yourAgents.exists && yourAgents.isHittable), tries < 12 { form.swipeUp(); tries += 1 }
-        yourAgents.tap()
+        while !(agents.exists && agents.isHittable), tries < 12 { form.swipeUp(); tries += 1 }
+        agents.tap()
 
         func open(_ name: String) {
             let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
@@ -1246,12 +1246,11 @@ final class TouchTests: XCTestCase {
             // To the end, then delete what's there.
             field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 20))
             field.typeText(name + "\n")
-            XCTAssert(app.navigationBars[name].waitForExistence(timeout: 15), "the page isn't titled \(name) after renaming:\n\(app.debugDescription)")
             XCTAssertEqual(app.state, .runningForeground, "the app quit renaming the agent")
         }
         open("Claude")
         rename(to: "Helper")
-        app.navigationBars["Helper"].buttons.firstMatch.tap()
+        app.navigationBars["Agent"].buttons.firstMatch.tap()
         open("Helper")
         rename(to: "Scout")
 

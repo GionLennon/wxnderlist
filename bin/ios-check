@@ -544,6 +544,33 @@ def state_account_from_another_device():
     expect(live["settings_page"] == "account", f"not on Settings ▸ Account: {live['settings_page']!r}")
 
 
+def connected_app(email, name="Claude", scopes="wx:read,wx:write"):
+    # An app signed in as `email` with OAuth, as the sign-in page leaves it (made up, straight into the test database).
+    sql(f"insert into mcp_grants (id, owner_id, actor_id, client_id, client_name, scopes, resource, redirect_uri, challenge, pending, created_at, last_used_at, access_until) "
+        f"select gen_random_uuid(), id, id, 'https://claude.ai', '{name}', string_to_array('{scopes}', ','), '{SERVER}/mcp', 'https://claude.ai/cb', 'x', '{{}}', "
+        f"now(), now(), now() + interval '1 hour' from users where email = '{email}'")
+
+
+def state_agents_settings_from_another_device():
+    # Settings ▸ Agents, then one agent's page, while another device makes agents and signs one in.
+    live, _, _ = oracle("settings-agents", "settings:agents", "route:settings:agents; wait:1500; remote",
+                        setup=lambda cli: connected_app(f"ioscheck-settings-agents-{TAG}@example.com"),
+                        remote=lambda cli: cli("agent", "create", "Claude"))
+    expect(live["settings_page"] == "agents", f"not on Settings ▸ Agents: {live['settings_page']!r}")
+    live, _, email = oracle("settings-agent", "settings:agents/agent=Claude", "route:settings:agents/agent=Claude; wait:1500; remote",
+                        setup=lambda cli: cli("agent", "create", "Claude"),
+                        # (An unused token isn't a sign-in; the second one tells the open page.)
+                        remote=lambda cli: (cli("agent", "token", "Claude", "--save", f"agentcheck{TAG}"), wx(f"agentcheck{TAG}", "agent", "queue"),
+                                            cli("agent", "token", "Claude", "--save", f"agentcheck{TAG}b")))
+    expect(live["settings_page"] == "agent", f"not on the agent's page: {live['settings_page']!r}")
+    for page in ["connect-app", "add-agent"]:
+        r = launch(f"settings-{page}", actions=f"route:settings:agents/{page}; wait:500", email=email)
+        expect(r["settings_page"] == page, f"not on Settings ▸ Agents ▸ {page}: {r['settings_page']!r}")
+    connected_app(email)
+    r = launch("settings-app", actions="route:settings:agents/app=Claude; wait:500", email=email)
+    expect(r["settings_page"] == "app", f"not on the app's page: {r['settings_page']!r}")
+
+
 def state_subtasks_from_another_device():
     # Subtasks added and ticked on another device while the to-do is open; its row's chip.
     oracle("subtasks", "task:Milk", "route:task:Milk; wait:1500; remote",
@@ -840,7 +867,7 @@ def history_draws_like_activity():
 
 ORACLES = [state_comment_from_another_device, state_page_from_another_device, state_detail_keeps_a_remote_rename,
            state_page_keeps_a_remote_edit, state_leave_ask_follows_a_rename, state_smart_list_from_another_device, state_tomorrow_comes_and_goes,
-           state_theme_from_another_device, state_settings_from_another_device, state_account_from_another_device, state_subtasks_from_another_device, state_mixed_from_another_device, due_plan_and_ribbon, state_detail_like_the_mac, state_link_from_another_device, links_on_a_todo, state_home_in_a_serif_theme, state_row_counts_from_another_device,
+           state_theme_from_another_device, state_settings_from_another_device, state_account_from_another_device, state_agents_settings_from_another_device, state_subtasks_from_another_device, state_mixed_from_another_device, due_plan_and_ribbon, state_detail_like_the_mac, state_link_from_another_device, links_on_a_todo, state_home_in_a_serif_theme, state_row_counts_from_another_device,
            state_presence_of_a_friend, state_invite_link, state_command_bar, state_link_preview, state_link_item_page_from_another_device]
 
 
@@ -1179,7 +1206,7 @@ def settings_round_trip():
 
 
 def agents_settings_inline():
-    # Settings ▸ Agents: Add ▸ An agent ▸ Make Agent opens its Setup prompt (signing in on this server,
+    # Settings ▸ Agents: Add Agent opens its Setup prompt (signing in on this server,
     # nothing secret in it); a token shown once, kept while Settings is open and forgotten on close.
     r = launch("agents-pane", route="settings:agents", actions="; ".join([
         "agents-pane:add=claude", "agents-pane:copy-watch", "wait:300"]))

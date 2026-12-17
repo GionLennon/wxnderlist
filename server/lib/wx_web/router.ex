@@ -61,6 +61,7 @@ defmodule WxWeb.Router do
       for {path, _} <- WxWeb.SettingsPage.moved(), do: live(path, SettingsLive, :moved)
       live "/app/settings/agents", AgentsLive, :index
       live "/app/settings/agents/new", AgentsLive, :new
+      live "/app/settings/agents/connect", AgentsLive, :connect
       live "/app/settings/agents/apps/:app", AgentsLive, :app
       live "/app/settings/agents/:agent", AgentsLive, :agent
     end

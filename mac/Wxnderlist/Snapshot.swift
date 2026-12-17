@@ -834,22 +834,27 @@ enum Snapshot {
                     // Settings ▸ Agents ▸ Add Agent ▸ An agent, named this (claude and chatgpt: Claude, ChatGPT), ▸ Make.
                     let name = ["claude": "Claude", "chatgpt": "ChatGPT"][arg] ?? arg
                     if let pane = SettingsWindowController.shared?.agentsPane {
-                        pane.pick(.agent)
+                        pane.choose(.add)
                         await pane.make(name: name)
                     }
-                case "agentAddKind":
-                    // Add Agent, then one of its two cards: actsAsYou or agent.
-                    if let kind = AddAgentKind(rawValue: arg) { SettingsWindowController.shared?.agentsPane.pick(kind) }
+                case "agentConnect":
+                    // Connect App, with the steps for claude, chatgpt or other.
+                    if let assistant = ConnectAssistant(rawValue: arg) { SettingsWindowController.shared?.agentsPane.connect(assistant) }
                 case "agentConfirm":
-                    // The buttons in place: delete (Delete), disconnect, or cancel.
+                    // The buttons in place: delete, disconnect, signIn (Revoke or Disconnect a sign-in method), or cancel.
                     let pane = SettingsWindowController.shared?.agentsPane
                     switch arg {
                     case "delete": await pane?.deleteNow()
                     case "disconnect": await pane?.disconnectNow()
+                    case "signIn": await pane?.signOutNow()
                     default: pane?.cancelConfirm()
                     }
                 case "agentNewToken":
                     await SettingsWindowController.shared?.agentsPane.newToken()
+                case "agentRevoke":
+                    // Revoke… (or Disconnect…) beside its first sign-in method; agentConfirm:signIn answers.
+                    if let pane = SettingsWindowController.shared?.agentsPane, let id = pane.chosenAgent?.signIns.first?.id,
+                       let button = pane.parts["signIn.\(id)"] as? NSButton { button.performClick(nil) }
                 case "agentDelete":
                     // Delete Agent (it asks in place; agentConfirm:delete answers).
                     SettingsWindowController.shared?.agentsPane.deletePressed()
@@ -861,7 +866,7 @@ enum Snapshot {
                         _ = before
                     }
                 case "agentCopyPrompt":
-                    // Copy Prompt (the Setup prompt, opened first), or with url: Add ▸ Acts as you's Copy.
+                    // Copy Prompt (the Setup prompt, opened first), or with url: Connect App's Copy.
                     let pane = SettingsWindowController.shared?.agentsPane
                     if arg == "url" { pane?.copyAddress() } else {
                         if let id = pane?.chosenAgent?.id, pane?.session.isOpen(.setup, id) == false { pane?.toggle(.setup) }
