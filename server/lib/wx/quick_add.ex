@@ -283,7 +283,7 @@ defmodule Wx.QuickAdd do
          {nil, state} <- take(state, "((?:nächste|naechste)[nrs]?\\s+)?(" <> @de_weekday_full <> ")") |> on(fn [nxt, wd], s ->
            %{s | due: next_weekday(today, de_weekday_number(wd), nxt != ""), weekday: nxt == ""}
          end),
-         {nil, state} <- take(state, "(" <> @de_weekday_short <> ")\\.?(?=\\s+(?:" <> @de_time <> "))") |> on(fn [wd], s ->
+         {nil, state} <- take(state, "(" <> @de_weekday_short <> ")\\.?(?=\\s+(?:um\\s+\\d{1,2}(?!\\d)|" <> @de_time <> "))") |> on(fn [wd], s ->
            %{s | due: next_weekday(today, de_weekday_number(wd), false), weekday: true}
          end),
          {nil, state} <- take(state, "today") |> on(fn _, s -> %{s | due: today} end),
@@ -330,6 +330,7 @@ defmodule Wx.QuickAdd do
          {nil, state} <- take_clock(state, "um\\s+(\\d{1,2})[:.](\\d{2})") |> on(fn [h, m], s ->
            %{s | time: {String.to_integer(h), String.to_integer(m)}}
          end),
+         {nil, state} <- take_hour(state, "um\\s+(\\d{1,2})(?![\\d:.])") |> on(fn [h], s -> %{s | time: {String.to_integer(h), 0}} end),
          {nil, state} <- take_day_time(state, "(\\d{1,2})[:.](\\d{2})") |> on(fn [h, m], s ->
            %{s | time: {String.to_integer(h), String.to_integer(m)}}
          end),
@@ -353,6 +354,14 @@ defmodule Wx.QuickAdd do
   defp take_day_time(%{due: nil} = state, _pattern), do: {nil, state}
 
   defp take_day_time(state, pattern), do: take_clock(state, pattern)
+
+  # "um 10": an hour on its own, only after "um", and under 24.
+  defp take_hour(state, pattern) do
+    case take(state, pattern) do
+      {[h] = captures, taken} -> if String.to_integer(h) < 24, do: {captures, taken}, else: {nil, state}
+      other -> other
+    end
+  end
 
   # A time that is one: hours under 24, minutes under 60.
   defp take_clock(state, pattern) do

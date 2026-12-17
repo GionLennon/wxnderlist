@@ -24,6 +24,13 @@
     {"input": "Steuern 31. März", "title": "Steuern", "due_date": "2027-03-31"},
     {"input": "Müll jeden Montag", "title": "Müll", "due_date": "2026-11-30", "recurrence_type": "week", "recurrence_interval": 1},
     {"input": "Miete täglich", "title": "Miete", "recurrence_type": "day", "recurrence_interval": 1},
-    {"input": "Pflanzen alle 2 Wochen", "title": "Pflanzen", "recurrence_type": "week", "recurrence_interval": 2}
+    {"input": "Pflanzen alle 2 Wochen", "title": "Pflanzen", "recurrence_type": "week", "recurrence_interval": 2},
+    {"input": "Anruf morgen um 10", "title": "Anruf", "due_date": "2026-11-27", "remind_at": "2026-11-27T10:00:00Z"},
+    {"input": "Anruf heute um 15", "title": "Anruf", "due_date": "2026-11-26", "remind_at": "2026-11-26T15:00:00Z"},
+    {"input": "Anruf um 9", "title": "Anruf", "due_date": "2026-11-27", "remind_at": "2026-11-27T09:00:00Z"},
+    {"input": "Kino Fr. um 19 Uhr", "title": "Kino", "due_date": "2026-11-27", "remind_at": "2026-11-27T19:00:00Z"},
+    {"input": "Kino Fr um 19:00", "title": "Kino", "due_date": "2026-11-27", "remind_at": "2026-11-27T19:00:00Z"},
+    {"input": "Kino Fr um 19", "title": "Kino", "due_date": "2026-11-27", "remind_at": "2026-11-27T19:00:00Z"},
+    {"input": "Treffen um 25 Leute", "title": "Treffen um 25 Leute"}
   ]
 }
