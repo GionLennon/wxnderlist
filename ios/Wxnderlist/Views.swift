@@ -1375,8 +1375,10 @@ struct TasksView: View {
                     }
                     .accessibilityLabel(dictation.listening ? "Stop listening" : "Type by voice")
                 }
-                // Said, or typed with the keyboard down: nothing to press Return on, so an add button.
-                if !newTask.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, dictation.listening || !adding {
+                // Anything written or said: an arrow at the field's end adds it (as in Messages), with the
+                // keyboard up or down. There is no × beside the field: a tap on the list lowers the keyboard
+                // and what's written stays as a draft in the field, to add later.
+                if !newTask.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     Button { add() } label: {
                         // 30 points: larger than .title2.
                         Image(systemName: "arrow.up.circle.fill").font(.system(size: 30)).foregroundStyle(swatch.buttons)
@@ -1393,21 +1395,6 @@ struct TasksView: View {
             // The capsule, for touch tests that measure it: an element its glass's size behind it (a
             // container's frame is its children's, the field's 22, not the capsule's 48).
             .background { Color.clear.accessibilityElement().accessibilityIdentifier("addCapsule").accessibilityHidden(false) }
-            if writing || dictation.listening {
-                // Listening: X stops and drops what was heard; writing: X puts the keyboard away.
-                Button {
-                    if dictation.listening {
-                        dictation.cancel()
-                        newTask = ""
-                    }
-                    adding = false
-                    editingTitle = false
-                } label: { DetailControl(symbol: "xmark", swatch: swatch) }
-                    .buttonStyle(PressScale())
-                    .accessibilityLabel(dictation.listening ? "Stop listening" : "Stop writing")
-                    .accessibilityIdentifier("add-x")
-                    .transition(.scale(scale: 0.01, anchor: .center).combined(with: .opacity))
-            }
             if hasListMenu, !writing, !dictation.listening {
                 // The list's options, as a to-do's ⋯ is: a 48 glass circle at the bar's right, its menu
                 // the Mac's (WxCore ListMenu). Every list, and every smart list with something to group by.
