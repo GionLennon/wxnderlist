@@ -2902,7 +2902,7 @@ defmodule WxWeb.AppLive do
                Chosen, each is set until the to-do is added. The menu closes with any redraw
                (choosing redraws), as its open isn't kept. --%>
           <div :if={@add_typed || @add_accepted} class="wx-add-dates">
-            <button :if={@add_suggestion} type="button" class="wx-add-suggestion" id="add-suggestion" phx-click="accept_suggestion" title="Set this date">
+            <button :if={@add_suggestion} type="button" class="wx-add-suggestion wx-add-on" id="add-suggestion" phx-click="accept_suggestion" title="Set when you press Enter. Click to set it now.">
               <.icon name="hero-plus" /> {elem(@add_suggestion, 0)}
             </button>
             <span :if={@add_accepted} class="wx-add-accepted" id="add-accepted">
