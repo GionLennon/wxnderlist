@@ -1349,7 +1349,7 @@ final class SettingsWindowController: NSWindowController {
                 alert.addButton(withTitle: String(localized: "OK"))
                 // A server that doesn't send email shows the link (development).
                 if devLink != nil { alert.addButton(withTitle: String(localized: "Open the Link")) }
-                if alert.runModal() == .alertSecondButtonReturn, let devLink, let url = URL(string: model.account.server + devLink) {
+                if await Dialog.run({ alert.runModal() }) == .alertSecondButtonReturn, let devLink, let url = URL(string: model.account.server + devLink) {
                     NSWorkspace.shared.open(url)
                 }
             } catch { model.present(error) }

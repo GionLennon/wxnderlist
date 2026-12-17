@@ -114,6 +114,9 @@ def run_app_once(name, actions, home, email, select, dump, timeout, extra_env):
     # Every step must be one the app knows (a typo or a lost step fails here).
     expect(not report.get("unhandled_steps"), f"{name}: steps the app doesn't know: {report.get('unhandled_steps')}")
     expect(not report.get("unsettled_steps"), f"{name}: steps the app never settled after: {report.get('unsettled_steps')}")
+    # A dialog opened inside a main-queue job holds the app up while it's open (Dialog.run).
+    stalled = [d["title"] for d in report.get("dialogs", []) if d.get("stalled")]
+    expect(not stalled, f"{name}: dialogs that held up the app while open: {stalled}")
     return report
 
 

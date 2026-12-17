@@ -365,22 +365,25 @@ final class AppModel {
 
     /// Runs an edit on the engine, then nudges a sync. Errors are shown on the
     /// main window. `then` runs afterwards on the main actor, worked or not.
+    /// Edits being written (perform). Not Deferred: the checks' steps don't wait for them.
+    private var writing = 0
+
     /// What's being typed is written now (every field ends editing; open pages save), and
-    /// then this waits for what the app has put off for a moment: page saves, a tick in its
-    /// short pause, edits being written (Deferred). At most 3 seconds. Quitting and opening a
+    /// then this waits for what the app has put off for a moment (Deferred: page saves, a
+    /// tick in its short pause) and for edits being written. At most 3 seconds. Quitting and opening a
     /// sign-in link use it before the last sync, so nothing typed or ticked just before is lost.
     func finishEditing() async {
         for window in NSApp.windows { window.makeFirstResponder(nil) }
         NotificationCenter.default.post(name: .finishEditing, object: nil)
-        for _ in 0..<60 where Deferred.count > 0 { try? await Task.sleep(for: .milliseconds(50)) }
+        for _ in 0..<60 where Deferred.count > 0 || writing > 0 { try? await Task.sleep(for: .milliseconds(50)) }
     }
 
     func perform(_ edit: @escaping @Sendable (SyncEngine) async throws -> Void, then: (() -> Void)? = nil) {
         let engine = engine, coordinator = coordinator
         // Counted until it's written: quitting waits for it (finishEditing).
-        Deferred.begin()
+        writing += 1
         Task {
-            defer { Deferred.end() }
+            defer { writing -= 1 }
             do {
                 try await edit(engine)
                 await coordinator.nudge()
@@ -477,7 +480,7 @@ final class AppModel {
         let alert = NSAlert()
         alert.messageText = String(localized: "That didn't work")
         alert.informativeText = describe(error)
-        if let window = NSApp.mainWindow { alert.beginSheetModal(for: window) } else { alert.runModal() }
+        if let window = NSApp.mainWindow { alert.beginSheetModal(for: window) } else { Dialog.show { alert.runModal() } }
     }
 
     /// WxCore's one rule for what people are told (the iPhone uses it too).

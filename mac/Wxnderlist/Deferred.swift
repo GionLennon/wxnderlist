@@ -24,6 +24,32 @@ import Foundation
     }
 }
 
+/// Dialogs and menus opened from inside a Task or a queued block run from the run loop instead.
+/// Run inside a main-queue job, their wait holds that queue: nothing else the app queued (a sync's
+/// changes, a redraw, what follows the dialog) runs until the dialog is closed.
+@MainActor enum Dialog {
+    /// Shows it and gives back what it returns (`{ alert.runModal() }`).
+    /// Counted (Deferred) until it's closed.
+    static func run<T>(_ show: @escaping @MainActor () -> T) async -> T {
+        Deferred.begin()
+        return await withCheckedContinuation { done in
+            RunLoop.main.perform {
+                MainActor.assumeIsolated {
+                    let answer = show()
+                    Deferred.end()
+                    done.resume(returning: answer)
+                }
+            }
+        }
+    }
+
+    /// Shows it without waiting for it: a dialog that only tells something.
+    static func show(_ show: @escaping @MainActor () -> Void) {
+        Deferred.begin()
+        RunLoop.main.perform { MainActor.assumeIsolated { show(); Deferred.end() } }
+    }
+}
+
 extension Notification.Name {
     static let deferredDidFinish = Notification.Name("WxDeferredDidFinish")
     /// Save what's typed now (AppModel.finishEditing).

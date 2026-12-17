@@ -1613,7 +1613,7 @@ enum Snapshot {
                                                                    "sign_in_steps": Checks.signInSteps,
                                                                    // Help ▸ Send Diagnostic Report…: the text it showed, the code it got or why not.
                                                                    "diagnostic": ["text": DiagnosticDialog.lastText as Any, "code": DiagnosticDialog.lastCode as Any, "problem": DiagnosticDialog.lastProblem as Any],
-                                                                   "dialogs": SnapshotDialogs.seen.map { ["title": $0.title, "text": $0.text, "pressed": $0.pressed, "field": $0.field] },
+                                                                   "dialogs": SnapshotDialogs.seen.map { ["title": $0.title, "text": $0.text, "pressed": $0.pressed, "field": $0.field, "stalled": $0.stalled] },
                                                                    "selection": controller.model.title, "table_rows": table.numberOfRows,
                                                                    "empty_state": emptyState, "can_go_back": controller.model.canGoBack, "back_stack": controller.model.backStack.map { "\($0.selection) \($0.taskIDs.count)" },
                                                                    "can_go_forward": controller.model.canGoForward,

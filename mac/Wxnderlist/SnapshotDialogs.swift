@@ -14,7 +14,13 @@ enum SnapshotDialogs {
         let pressed: String
         /// What the dialog's field held when it came (before anything was typed): "" without one.
         var field = ""
+        /// The main queue didn't run while it was open: it was opened inside a main-queue job
+        /// (a Task or a queued block) instead of from the run loop (Dialog.run).
+        var stalled = false
     }
+
+    /// The dialog being answered, and whether a block queued on the main queue when it came has run.
+    static var probe: (window: ObjectIdentifier, ran: Bool, ticks: Int)?
 
     static var answers: [String] = []
     static var seen: [Seen] = []
@@ -37,6 +43,17 @@ enum SnapshotDialogs {
         // An app-modal alert, or one begun as a sheet on a window.
         guard !answers.isEmpty, let window = NSApp.modalWindow ?? NSApp.windows.lazy.compactMap(\.attachedSheet).first,
               let content = window.contentView else { return }
+        // First, a block on the main queue: it runs while the dialog waits, unless the dialog
+        // holds the queue. Pressed once it ran, or after 2 seconds.
+        let id = ObjectIdentifier(window)
+        if probe?.window != id {
+            probe = (id, false, 0)
+            DispatchQueue.main.async { MainActor.assumeIsolated { if probe?.window == id { probe?.ran = true } } }
+            return
+        }
+        probe?.ticks += 1
+        guard let probed = probe, probed.ran || probed.ticks >= 8 else { return }
+        probe = nil
         let held = textFields(in: content).first(where: \.isEditable)?.stringValue ?? ""
         if let text = typeNext, let field = textFields(in: content).first(where: \.isEditable) {
             field.stringValue = text
@@ -46,7 +63,7 @@ enum SnapshotDialogs {
         let picture = picturePath.replacingOccurrences(of: ".png", with: "-dialog\(seen.count + 1).png")
         Snapshot.writeWindow(window, to: picture)
         let answer = answers.removeFirst()
-        seen.append(Seen(title: labels.first ?? "", text: labels.dropFirst().joined(separator: "\n"), pressed: answer, field: held))
+        seen.append(Seen(title: labels.first ?? "", text: labels.dropFirst().joined(separator: "\n"), pressed: answer, field: held, stalled: !probed.ran))
         if let button = buttons(in: content).first(where: { $0.title == answer }) {
             button.performClick(nil)
         } else {

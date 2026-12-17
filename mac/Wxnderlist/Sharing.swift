@@ -324,7 +324,8 @@ extension SidebarViewController: NSMenuDelegate {
         var lines: [String] = []
         if !change.gains.isEmpty { lines.append("Gains access: " + change.gains.map(\.name).joined(separator: ", ")) }
         if !change.loses.isEmpty { lines.append("Loses access: " + change.loses.map(\.name).joined(separator: ", ")) }
-        return Prompt.confirm(String(localized: "Move the list?"), message: lines.isEmpty ? "Nobody's access changes." : lines.joined(separator: "\n"), button: String(localized: "Move"))
+        let message = lines.isEmpty ? "Nobody's access changes." : lines.joined(separator: "\n")
+        return await Dialog.run { Prompt.confirm(String(localized: "Move the list?"), message: message, button: String(localized: "Move")) }
     }
 
     @objc func openInNewWindow(_ sender: NSMenuItem) {
@@ -344,7 +345,7 @@ extension SidebarViewController: NSMenuDelegate {
                     let alert = NSAlert()
                     alert.messageText = String(localized: "Some lists stayed out")
                     alert.informativeText = "\(result.skipped.count) list(s) belong to someone else and weren't moved into the shared folder."
-                    alert.runModal()
+                    _ = await Dialog.run { alert.runModal() }
                 }
                 SharingWindowController.show(model: model, target: .folder(result.folder))
             } catch {

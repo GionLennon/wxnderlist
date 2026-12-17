@@ -1031,7 +1031,8 @@ final class PageEditor: NSView, NSTextViewDelegate, NSTextStorageDelegate {
             return false
         }
         if text == "/", range.length == 0 {
-            DispatchQueue.main.async { [weak self] in self?.typedSlash(at: range.location + 1) }
+            // From the run loop: a menu opened inside a main-queue block holds the queue while it's open.
+            RunLoop.main.perform { MainActor.assumeIsolated { [weak self] in self?.typedSlash(at: range.location + 1) } }
         } else if [" ", "-", "*", "`"].contains(text), range.length == 0, textView.selectedRange() == range {
             // A space after "# ", "[] " and the rest, the third "-" of "---", a mark's closing one.
             return !press(.type(text))

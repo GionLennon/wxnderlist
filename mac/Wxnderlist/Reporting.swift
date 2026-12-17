@@ -42,7 +42,7 @@ enum ReportDialog {
             alert.addButton(withTitle: String(localized: "Cancel"))
             if !prompt.blocked { alert.addButton(withTitle: ReportPrompt.blockButton) }
             alert.window.initialFirstResponder = note
-            switch alert.runModal() {
+            switch await Dialog.run({ alert.runModal() }) {
             case .alertFirstButtonReturn:
                 send(prompt, model: model, note: note.stringValue, alsoBlock: block.state == .on, blockOnly: false, blocked: blocked)
             case .alertThirdButtonReturn:
@@ -51,7 +51,7 @@ enum ReportDialog {
                 confirm.informativeText = ReportPrompt.blockExplanation
                 confirm.addButton(withTitle: ReportPrompt.blockConfirm)
                 confirm.addButton(withTitle: String(localized: "Cancel"))
-                guard confirm.runModal() == .alertFirstButtonReturn else { return }
+                guard await Dialog.run({ confirm.runModal() }) == .alertFirstButtonReturn else { return }
                 send(prompt, model: model, note: "", alsoBlock: false, blockOnly: true, blocked: blocked)
             default:
                 return
@@ -79,7 +79,7 @@ enum ReportDialog {
         alert.messageText = title
         if let text { alert.informativeText = text }
         alert.addButton(withTitle: String(localized: "Done"))
-        alert.runModal()
+        Dialog.show { alert.runModal() }
     }
 
     /// The menu item that opens it, or nil when there's nothing to report (yourself).

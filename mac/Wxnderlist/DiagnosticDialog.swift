@@ -35,19 +35,22 @@ enum DiagnosticDialog {
             if model != nil {
                 alert.addButton(withTitle: DiagnosticReport.sendButton)
                 alert.addButton(withTitle: String(localized: "Cancel"))
-                guard alert.runModal() == .alertFirstButtonReturn, let model else { return }
+                guard await Dialog.run({ alert.runModal() }) == .alertFirstButtonReturn, let model else { return }
                 send(text, model: model)
             } else {
                 alert.addButton(withTitle: DiagnosticReport.copyButton)
                 alert.addButton(withTitle: String(localized: "Cancel"))
-                if alert.runModal() == .alertFirstButtonReturn { copy(text) }
+                if await Dialog.run({ alert.runModal() }) == .alertFirstButtonReturn { copy(text) }
             }
         }
     }
 
     static func send(_ text: String, model: AppModel) {
         let engine = model.engine
+        // Counted until it's sent and said (a check waits for it).
+        Deferred.begin()
         Task { @MainActor in
+            defer { Deferred.end() }
             do {
                 let receipt = try await engine.sendDiagnosticReport(text)
                 lastCode = receipt.code
@@ -55,7 +58,7 @@ enum DiagnosticDialog {
                 alert.messageText = DiagnosticReport.sentTitle
                 alert.informativeText = DiagnosticReport.sent(code: receipt.code, support: receipt.support)
                 alert.addButton(withTitle: String(localized: "Done"))
-                alert.runModal()
+                _ = await Dialog.run { alert.runModal() }
             } catch {
                 DiagnosticLog.shared.record("diagnostic", error: error)
                 let words = UserFacingError.words(for: error)
@@ -68,7 +71,7 @@ enum DiagnosticDialog {
                 alert.accessoryView = reportView(text)
                 alert.addButton(withTitle: DiagnosticReport.copyButton)
                 alert.addButton(withTitle: String(localized: "Done"))
-                if alert.runModal() == .alertFirstButtonReturn { copy(text) }
+                if await Dialog.run({ alert.runModal() }) == .alertFirstButtonReturn { copy(text) }
             }
         }
     }

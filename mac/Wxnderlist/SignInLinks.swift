@@ -15,7 +15,8 @@ extension AppDelegate {
             defer { openingSignInLink = false }
             do {
                 let email = try await EmailAuth.email(of: link)
-                guard ask(SignInLinkQuestion(link, email: email, current: signInLinkAccount)) else { return }
+                let question = SignInLinkQuestion(link, email: email, current: signInLinkAccount)
+                guard await Dialog.run({ self.ask(question) }) else { return }
                 let old = model
                 let guest = signInLinkAccount?.isGuest == true
                 let signedIn = try await EmailAuth.signIn(with: link, device: Host.current().localizedName ?? "Mac", leaving: old?.account.server) {
@@ -77,7 +78,7 @@ extension AppDelegate {
         let alert = NSAlert()
         alert.messageText = String(localized: "Couldn’t sign in with that link")
         alert.informativeText = message
-        alert.runModal()
+        Dialog.show { alert.runModal() }
     }
 }
 
