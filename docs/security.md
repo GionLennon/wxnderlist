@@ -33,6 +33,7 @@ How people's data is protected. The connection to the server is encrypted when i
 - Attachment links are signed and short-lived. Upload URLs take exactly the declared size (Content-Length is signed) and last 15 minutes; profile pictures too (10 MB at most).
 - Files people attach are marked as downloaded on the Mac, so macOS checks them before they open.
 - Apple's own sign-in button only shows for our servers. The token it gives carries the name of the server it was asked for, so it doesn't work at another one. Tokens from older apps have no name in them and are still taken.
+- Signing in with Apple sends Apple's one-time code along. The server trades it for Apple's refresh token and keeps that encrypted on the account. Deleting the account revokes it at Apple, so the app no longer shows as using that Apple ID (`Wx.AppleTokens`). Accounts that signed in before this have no token to revoke. It needs a Sign in with Apple key (`APPLE_SIGN_IN_KEY`, `APPLE_SIGN_IN_KEY_ID`, `APPLE_TEAM_ID`); without one nothing is kept or revoked.
 - A push token is hex only and belongs to one sign-in. Registering it again moves it to the new sign-in, so when someone else signs in on the same phone, the last person's notifications stop there.
 
 ## Assistants and agents
