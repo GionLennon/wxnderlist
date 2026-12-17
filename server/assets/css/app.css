@@ -605,12 +605,14 @@ html[data-platform=mac] .wx-mod-other, html:not([data-platform=mac]) .wx-mod-mac
 .wx-app .wx-nav-icon { width: 19px; height: 19px; flex: none; color: var(--nav-icon); opacity: .85; }
 .wx-app .wx-nav-emoji { display: inline-flex; align-items: center; justify-content: center; font-size: 15px; line-height: 1; opacity: 1; }
 /* A list in a folder: its icon under the folder name's first letter (12 in, the 19 icon, the 12 gap). */
-.wx-app .wx-indent { padding-left: 43px; }
+.wx-app .wx-indent { padding-left: calc(43px + var(--d, 0) * 14px); }
 .wx-app .wx-divider { background: none; height: 14px; margin: 0; }
 .wx-app .wx-folder { display: flex; align-items: center; gap: 12px; min-height: 34px; padding: 0 12px; font-size: 13px; text-transform: none; letter-spacing: 0; color: var(--fg-secondary); border-radius: 8px; }
 .wx-app .wx-folder:hover { background: var(--fill-base); }
 /* A folder: its chevron and name, and a ⋯ at the end of the row (shown on hover, focus, or while its menu is open). */
 .wx-folder-row { position: relative; display: flex; align-items: center; border-radius: 8px; }
+/* A folder inside another steps in (--d is its depth), and so do the lists in it. */
+.wx-app .wx-folder-row > .wx-folder { padding-left: calc(12px + var(--d, 0) * 14px); }
 .wx-folder-row > .wx-folder { flex: 1; min-width: 0; }
 .wx-app .wx-folder-row:hover { background: var(--fill-base); }
 .wx-app .wx-folder-row:hover > .wx-folder { background: none; }
@@ -1273,11 +1275,11 @@ html[data-platform=mac] .wx-mod-other, html:not([data-platform=mac]) .wx-mod-mac
   .wx-app .wx-bell-count { top: 4px; right: 2px; }
   .wx-app .wx-nav, .wx-app .wx-nav.wx-active { min-height: 52px; padding: 0 16px; border-radius: 0; background: var(--bg-raised); color: var(--fg-primary); font-size: 17px; font-weight: 500; }
   .wx-app .wx-nav:active { background: var(--fill-base); }
-  .wx-app .wx-nav.wx-indent { padding-left: 47px; }
+  .wx-app .wx-nav.wx-indent { padding-left: calc(47px + var(--d, 0) * 20px); }
   .wx-app .wx-nav-icon { width: 21px; height: 21px; }
   .wx-app .wx-sidebar .wx-count { font-size: 15px; }
   .wx-app .wx-folder-row { background: var(--bg-raised); border-radius: 0; }
-  .wx-app .wx-folder { min-height: 52px; padding: 0 52px 0 16px !important; border-radius: 0; font-size: 17px; font-weight: 500; color: var(--fg-primary); }
+  .wx-app .wx-folder { min-height: 52px; padding: 0 52px 0 calc(16px + var(--d, 0) * 20px) !important; border-radius: 0; font-size: 17px; font-weight: 500; color: var(--fg-primary); }
   .wx-app .wx-folder-row:hover, .wx-app .wx-folder:hover { background: var(--bg-raised); }
   .wx-app .wx-folder-more > summary { width: 44px; height: 44px; }
   .wx-app .wx-folder-more .wx-menu { top: 44px; }
@@ -1504,6 +1506,3 @@ html:has(#wx-signin) { background: var(--bg-base); }
 @media (max-height: 500px) and (pointer: coarse) {
   .wx-app .wx-detail-sticky:not(:has(.wx-chip[open])) { position: relative; top: 0; }
 }
-
-/* A private folder inside another: the whole block (row, lists, deeper folders) steps in, so any depth nests. */
-.wx-app .wx-subfolder { margin-left: 14px; }

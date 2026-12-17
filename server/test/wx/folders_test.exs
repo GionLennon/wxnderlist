@@ -352,5 +352,32 @@ defmodule Wx.FoldersTest do
       assert [{:private_folder, %{id: c_id}, _}] = Wx.Web.sidebar(ann).subfolders[a.id]
       assert c_id == c.id
     end
+
+    test "a deleted folder points at no parent, so the sweeper can remove it in any order" do
+      ann = user!("ann")
+      a = private_folder!(ann, "A")
+      b = private_folder!(ann, "B", a)
+
+      assert {:ok, _} = Folders.delete_private(ann, b.id, %{"revision" => b.revision})
+      assert %{deleted_at: %DateTime{}, parent_id: nil} = Repo.get!(Wx.PrivateFolder, b.id)
+    end
+
+    test "deleting an account with folders inside folders leaves none behind" do
+      ann = user!("ann")
+      a = private_folder!(ann, "A")
+      b = private_folder!(ann, "B", a)
+      c = private_folder!(ann, "C", b)
+
+      :ok = Wx.Accounts.delete_account(ann)
+      assert Enum.all?([a, b, c], &(Repo.get!(Wx.PrivateFolder, &1.id).deleted_at != nil))
+    end
+
+    test "the list's folder choices include folders inside folders" do
+      ann = user!("ann")
+      home = private_folder!(ann, "Home")
+      _kitchen = private_folder!(ann, "Kitchen", home)
+
+      assert [{_, "Home", _}, {_, "Home › Kitchen", _}] = WxWeb.AppLive.private_folder_choices(Wx.Web.sidebar(ann))
+    end
   end
 end

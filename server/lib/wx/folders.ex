@@ -125,7 +125,8 @@ defmodule Wx.Folders do
              :ok <- Params.check_revision(folder, base) do
           placed = ungroup(user, id)
           lifted = lift_children(user, folder)
-          Repo.update_all(where(PrivateFolder, id: ^id), set: [deleted_at: DateTime.utc_now()])
+          # A deleted folder points at nothing, so it can be swept away in any order.
+          Repo.update_all(where(PrivateFolder, id: ^id), set: [deleted_at: DateTime.utc_now(), parent_id: nil])
           users = Tree.bump(%{private_folders: [id | Enum.map(lifted, & &1.id)], memberships: placed, users: [user.id]})
           folder = Repo.get!(PrivateFolder, id)
           %Result{value: folder, changes: [folder | reload(lifted) ++ reload(placed)], users: users}
@@ -182,7 +183,7 @@ defmodule Wx.Folders do
           skipped_ids = Enum.map(skipped_memberships, & &1.id)
           Repo.update_all(where(ListMembership, [m], m.id in ^skipped_ids), set: [private_folder_id: nil])
           lifted = lift_children(user, private)
-          Repo.update_all(where(PrivateFolder, id: ^id), set: [deleted_at: now])
+          Repo.update_all(where(PrivateFolder, id: ^id), set: [deleted_at: now, parent_id: nil])
 
           users =
             Tree.bump(%{

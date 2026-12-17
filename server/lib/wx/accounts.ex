@@ -212,7 +212,11 @@ defmodule Wx.Accounts do
               Wx.Memberships.delete(user, m.id, %{"revision" => m.revision})
           end
         end) ++
-        Enum.map(private_folders(user), &Wx.Folders.delete_private(user, &1.id, %{"revision" => &1.revision}))
+        Enum.map(private_folders(user), fn f ->
+          # Read again: deleting a folder moves the folders in it up and changes their revision.
+          f = Wx.Repo.get!(Wx.PrivateFolder, f.id)
+          Wx.Folders.delete_private(user, f.id, %{"revision" => f.revision})
+        end)
 
     # Blocks: the account's own, and other people's of it (Wx.Blocks).
     steps = steps ++ [Wx.Blocks.forget_account(user.id)]

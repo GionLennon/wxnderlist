@@ -1690,6 +1690,16 @@ defmodule WxWeb.AppLive do
   defp move_selection(socket, [], _), do: {:noreply, socket}
   defp move_selection(socket, ids, index), do: {:noreply, push_patch(socket, to: app_path(socket, task: Enum.at(ids, index)))}
 
+  @doc "Every private folder in the sidebar, top level first and each followed by the folders in it: `{id, \"Home › Kitchen\", lists}`."
+  def private_folder_choices(sidebar) do
+    walk = fn walk, {:private_folder, f, lists}, path ->
+      path = path ++ [f.title]
+      [{f.id, Enum.join(path, " › "), lists} | Enum.flat_map(Map.get(sidebar.subfolders, f.id, []), &walk.(walk, &1, path))]
+    end
+
+    for {:private_folder, _, _} = item <- sidebar.items, entry <- walk.(walk, item, []), do: entry
+  end
+
   defp parent_param(%{"parent_id" => p}) when is_binary(p) and p != "", do: %{"parent_id" => p}
   defp parent_param(_), do: %{}
 
@@ -2860,7 +2870,7 @@ defmodule WxWeb.AppLive do
             <form :if={can_share?(assigns)} phx-change="place_list" class="wx-inline" id={"place-list-#{@epoch}"}>
               <select name="folder">
                 <option value="">No folder</option>
-                <option :for={{:private_folder, f, _} <- @sidebar.items} value={f.id} selected={Enum.any?(elem(Enum.find(@sidebar.items, &match?({:private_folder, ^f, _}, &1)), 2), fn {l, _} -> {:list, l.id} == @view end)}>{f.title}</option>
+                <option :for={{id, label, inside} <- private_folder_choices(@sidebar)} value={id} selected={Enum.any?(inside, fn {l, _} -> {:list, l.id} == @view end)}>{label}</option>
               </select>
             </form>
             <%!-- How I see this list (the apps' Sort): the Inbox isn't shared, so it has no "my own order". --%>
@@ -3981,16 +3991,14 @@ defmodule WxWeb.AppLive do
 
   def sidebar_folder(assigns) do
     ~H"""
-    <div class={@depth > 0 && "wx-subfolder"} id={@depth > 0 && "subfolder-#{@folder.id}"}>
-      <div class="wx-folder-row" id={"folder-#{@folder.id}"}>
+    <div class="wx-folder-row" id={"folder-#{@folder.id}"} style={@depth > 0 && "--d: #{@depth}"}>
         <div class="wx-folder" draggable={to_string(@depth == 0)} data-sidebar-kind={Atom.to_string(@kind)} data-sidebar-id={@folder.id} data-sidebar-group="top"><.icon name="hero-chevron-down-mini" class="wx-nav-icon wx-folder-chevron" /><span class="wx-grow">{@folder.title}</span><.icon :if={@kind == :shared_folder} name="hero-users" class="wx-nav-icon wx-folder-shared" /></div>
         <.folder_menu kind={@kind} folder={@folder} owns={@kind == :shared_folder and owns_folder?(@sidebar, @folder.id)} sidebar={@sidebar} />
-      </div>
-      <.nav_list :for={{l, n} <- @lists} list={l} count={n} title={sidebar_name(l)} emoji={sidebar_emoji(l)} view={@view} indent shared={MapSet.member?(@sidebar.shared, l.id)}
-                 group={if @kind == :shared_folder, do: "shared:#{@folder.id}", else: "folder:#{@folder.id}"} />
-      <.sidebar_folder :for={{:private_folder, sub, sub_lists} <- if(@kind == :private_folder, do: Map.get(@sidebar.subfolders, @folder.id, []), else: [])}
-                       kind={:private_folder} folder={sub} lists={sub_lists} sidebar={@sidebar} view={@view} depth={@depth + 1} />
     </div>
+    <.nav_list :for={{l, n} <- @lists} list={l} count={n} title={sidebar_name(l)} emoji={sidebar_emoji(l)} view={@view} indent depth={@depth} shared={MapSet.member?(@sidebar.shared, l.id)}
+               group={if @kind == :shared_folder, do: "shared:#{@folder.id}", else: "folder:#{@folder.id}"} />
+    <.sidebar_folder :for={{:private_folder, sub, sub_lists} <- if(@kind == :private_folder, do: Map.get(@sidebar.subfolders, @folder.id, []), else: [])}
+                     kind={:private_folder} folder={sub} lists={sub_lists} sidebar={@sidebar} view={@view} depth={@depth + 1} />
     """
   end
 
@@ -4158,6 +4166,7 @@ defmodule WxWeb.AppLive do
   attr :title, :string, required: true
   attr :view, :any, required: true
   attr :indent, :boolean, default: false
+  attr :depth, :integer, default: 0, doc: "how many folders deep the folder it sits in is (its rows step in further)"
   attr :icon, :string, default: "hero-list-bullet"
   attr :emoji, :string, default: nil, doc: "a list titled with an emoji first: that emoji instead of the icon (Wx.ListTitle)"
   attr :shared, :boolean, default: false
@@ -4168,6 +4177,7 @@ defmodule WxWeb.AppLive do
     ~H"""
     <.link patch={"/app/lists/#{@list.id}"} id={"nav-#{@list.id}"} data-list-id={@list.id}
            draggable={@group && "true"} data-sidebar-kind={@group && "list"} data-sidebar-id={@group && @list.id} data-sidebar-group={@group}
+           style={@depth > 0 && "--d: #{@depth}"}
            class={["wx-nav", @indent && "wx-indent", @view == {:list, @list.id} && "wx-active"]}>
       <span :if={@emoji} class="wx-nav-icon wx-nav-emoji" aria-hidden="true">{@emoji}</span><.icon :if={!@emoji} name={@icon} class="wx-nav-icon" /><span class="wx-grow">{@title}</span><span :if={@shared} title="Shared" aria-label="Shared"><.icon name="hero-users" class="wx-nav-icon wx-shared-mark" /></span><span class="wx-count">{count(@count)}</span>
     </.link>
