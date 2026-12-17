@@ -274,7 +274,7 @@ dialog.wx-settings :is(.wx-quiet, .wx-hint, small) { color: var(--quiet); font-s
 .wx-theme-card:has(input:checked) .wx-theme-name { font-weight: 600; }
 .wx-settings .wx-theme-card:has(input:focus-visible) { outline: 2px solid var(--fg-primary); outline-offset: 3px; }
 @container (max-width: 507px) {
-  .wx-theme-grid { grid-template-columns: repeat(2, max-content); justify-content: center; }
+  .wx-theme-grid { grid-template-columns: repeat(2, max-content); }
   .wx-theme-cards :is(.wx-theme-card, .wx-theme-card [style]) { --x: var(--nx); --y: var(--ny); width: var(--nw); height: var(--nh); }
 }
 @container (max-width: 325px) { .wx-theme-grid { grid-template-columns: max-content; } }
