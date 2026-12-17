@@ -2370,7 +2370,6 @@ def check_detail_page_write_around_an_attachment():
 # The editing rules (docs/architecture.md, "Writing on the page"; WxCore's PageKeys and
 # fixtures/pages.json `keys` prove each one): here, that the Mac's keys reach them. A "^" typed
 # last shows where the caret was left. Every case runs (one launch each); the failures are listed together.
-RULES_TODO = f"{PAGE}; add:Trip; wait:1200; select:Trip; wait:800"
 EDITING_RULES = [
     # (name, steps, the lines drawn, the block selected)
     ("backspace-under-subtask", "pageType:[ ]\\sBuy milk\\n\\n; pageDelete; pageType:^", ["subtask:[ ] Buy milk^"], ""),
@@ -2416,12 +2415,13 @@ EDITING_RULES = [
 
 
 def check_page_editing_rules():
-    failed = []
-    for name, steps, blocks, selected in EDITING_RULES:
-        r, _ = launch(f"rules-{name}", f"{RULES_TODO}; {steps}; wait:300")
-        page = page_of(r)
-        if page["blocks"] != blocks or page["selected"] != selected:
-            failed.append(f"{name}: draws {page['blocks']} selected {page['selected']!r} (expected {blocks} selected {selected!r})")
+    # One launch for all of them (a launch each took minutes), every rule on a to-do of its own.
+    steps = "; ".join(f"add:{name}; wait:200; select:{name}; wait:300; {steps}; wait:300; pageNow:{name}; pageLeave" for name, steps, _, _ in EDITING_RULES)
+    r, _ = launch("page-rules", f"{PAGE}; {steps}")
+    seen = {page["name"]: page for page in r["pages_seen"]}
+    expect(list(seen) == [name for name, _, _, _ in EDITING_RULES], f"not every rule ran: {list(seen)}")
+    failed = [f"{name}: draws {seen[name].get('blocks')} selected {seen[name].get('selected')!r} (expected {blocks} selected {selected!r})"
+              for name, _, blocks, selected in EDITING_RULES if seen[name].get("blocks") != blocks or seen[name].get("selected") != selected]
     expect(not failed, "\n  " + "\n  ".join(failed))
 
 

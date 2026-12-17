@@ -144,6 +144,8 @@ enum Snapshot {
     /// The list's rows as the table has them, each time a "rowsNow" step read them: titles in
     /// order, a hidden one (being dragged) with "(hidden)" after it.
     nonisolated(unsafe) static var rowsSeen: [[String]] = []
+    /// The page each `pageNow` step saw, with the step's name ("pages_seen").
+    nonisolated(unsafe) static var pagesSeen: [[String: Any]] = []
     /// The pointer each "pagePointer" step saw ("arrow", "iBeam" or "other").
     nonisolated(unsafe) static var pointers: [String] = []
     /// The last "show" step: how the list it left went (the fade's seconds, the rows moving by themselves).
@@ -1256,6 +1258,9 @@ enum Snapshot {
                         let title = if case .task(let t) = tasks.rows[i] { t.title } else { "-" }
                         return tasks.table.hiddenRowIndexes.contains(i) ? title + " (hidden)" : title
                     } + (tasks.table.numberOfRows == tasks.rows.count ? [] : ["table has \(tasks.table.numberOfRows) rows"]))
+                case "pageNow":
+                    // The page as it's drawn now, under a name (reported in order as "pages_seen").
+                    Snapshot.pagesSeen.append(Snapshot.page(controller).merging(["name": arg]) { _, name in name })
                 case "widths":
                     // Measures the detail's widths now (reported in order as "widths").
                     Snapshot.widths.append(controller.detail.widths())
@@ -1554,7 +1559,7 @@ enum Snapshot {
                 "related": related,
                 // How much of the first row's drag picture is drawn (0: it vanishes while dragged).
                 "drag_image_drawn": controller.tasks.dragPicture(row: 0).map { TaskListViewController.drawnShare($0.image) } ?? -1,
-                                                                   "widths": Self.widths, "pointers": Self.pointers, "rows_seen": Self.rowsSeen,
+                                                                   "widths": Self.widths, "pointers": Self.pointers, "rows_seen": Self.rowsSeen, "pages_seen": Self.pagesSeen,
                                                                    // What a click at the middle of the detail's checkbox lands on.
                                                                    "detail_check_hit": {
                                                                        let check = controller.detail.check
