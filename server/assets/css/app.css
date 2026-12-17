@@ -823,6 +823,7 @@ html[data-platform=mac] .wx-mod-other, html:not([data-platform=mac]) .wx-mod-mac
 .wx-app .wx-chip-repeat { font-weight: 400; margin-left: -2px; }
 .wx-app .wx-chip-when.wx-chip-set summary { background: var(--pills-tint); }
 .wx-app .wx-chip-when.wx-chip-warn summary { color: var(--fg-danger); }
+.wx-app .wx-chip-where.wx-chip-set summary { background: var(--pills-tint); }
 .wx-app .wx-chip-who.wx-chip-set summary { padding: 0 10px 0 5px; color: var(--fg-primary); }
 .wx-app .wx-chip-who summary .wx-initials { font-size: 9.5px !important; font-weight: 700; }
 .wx-app .wx-chip-menu { position: absolute; left: 0; top: 34px; z-index: 6; display: flex; flex-direction: column; gap: 8px; width: 308px; padding: 10px; border-radius: 14px; background: var(--bg-raised); color: var(--fg-primary); border: .5px solid var(--border-subtle); box-shadow: 0 16px 40px rgba(0,0,0,.22); }

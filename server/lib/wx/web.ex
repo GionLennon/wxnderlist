@@ -362,6 +362,8 @@ defmodule Wx.Web do
         linked: linked_items(user, task_id),
         links: Wx.Link |> where([r], r.task_id == ^task_id and is_nil(r.deleted_at)) |> order_by([r], [r.position, r.id]) |> Repo.all(),
         reminder: Repo.one(from r in Wx.Reminder, where: r.task_id == ^task_id and r.user_id == ^user.id and r.mode != "place" and is_nil(r.deleted_at)),
+        # My reminder at a place: the phone watches it (the web can't), the web shows and changes it.
+        place: Repo.one(from r in Wx.Reminder, where: r.task_id == ^task_id and r.user_id == ^user.id and r.mode == "place" and is_nil(r.deleted_at)),
         members: Reads.memberships_for_list(user, task.list_id) |> Enum.filter(&(&1.status == "accepted"))
       }
       |> then(fn d ->

@@ -1477,6 +1477,27 @@ defmodule WxWeb.AppLive do
     end
   end
 
+  # My reminder at a place: arrive or leave, the circle, and taking it off. Setting one needs a phone
+  # (it looks the place up and watches it), so there's no way to make one here.
+  def handle_event("place_set", %{"place_trigger" => trigger}, socket) when trigger in ["arrive", "leave"],
+    do: place_update(socket, %{"place_trigger" => trigger})
+
+  def handle_event("place_set", %{"radius" => radius}, socket) do
+    case Integer.parse(radius) do
+      {n, ""} -> place_update(socket, %{"radius" => n})
+      _ -> {:noreply, socket}
+    end
+  end
+
+  def handle_event("place_set", _, socket), do: {:noreply, socket}
+
+  def handle_event("place_remove", _, socket) do
+    case socket.assigns.detail[:place] do
+      nil -> {:noreply, socket}
+      p -> write(socket, Web.delete(socket.assigns.current_user, Wx.Reminder, "reminders", p.id))
+    end
+  end
+
   # Clear all: the shared due date and repeat, and only my reminder (never anyone else's).
   # Each write stands alone; whatever failed shows, and the popover redraws from what was saved.
   def handle_event("when_clear_all", _, socket) do
@@ -1813,6 +1834,13 @@ defmodule WxWeb.AppLive do
   end
 
   defp action_write(socket, result, _, _), do: write(socket, result)
+
+  defp place_update(socket, changes) do
+    case socket.assigns.detail[:place] do
+      nil -> {:noreply, socket}
+      p -> write(socket, Web.update(socket.assigns.current_user, Wx.Reminder, "reminders", p.id, changes))
+    end
+  end
 
   defp write(socket, {:ok, _}), do: {:noreply, socket |> assign(error: nil) |> push_event("written", %{ok: true}) |> load()}
   # A failed write changed nothing, but the browser may show what was clicked
@@ -3169,6 +3197,16 @@ defmodule WxWeb.AppLive do
                                 month={@when_month} problem={@when_problem} />
               </div>
             </details>
+            <%!-- Where: only when I have a reminder at a place (a phone sets it); here it can be changed or taken off. --%>
+            <details :if={@detail[:place]} class="wx-chip wx-chip-where wx-chip-set" id="where-chip" phx-mounted={JS.ignore_attributes(["open"])}>
+              <summary>
+                <svg class="wx-chip-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 14.25s4.5-4.2 4.5-7.6a4.5 4.5 0 0 0-9 0c0 3.4 4.5 7.6 4.5 7.6Z" /><circle cx="8" cy="6.5" r="1.6" /></svg>
+                <span>{@detail.place.place_name || "Place"}</span>
+              </summary>
+              <div class="wx-chip-menu wx-who-menu" id="where-menu" phx-mounted={JS.ignore_attributes(["popover"])}>
+                <.place_control place={@detail.place} />
+              </div>
+            </details>
             <details class={["wx-chip wx-chip-who", @detail.task.assignee_id && "wx-chip-set"]} id="who-chip" phx-mounted={JS.ignore_attributes(["open"])}>
               <summary>
                 <%= if @detail.task.assignee_id do %>
@@ -3710,6 +3748,32 @@ defmodule WxWeb.AppLive do
         <svg :if={id == @task.assignee_id} class="wx-assign-check" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.9 2.9 6.1-6.6" /></svg>
       </button>
       <p :if={length(@assignable) < 2} class="wx-menu-note">Share the list to assign others</p>
+    </div>
+    """
+  end
+
+  @doc "My reminder at a place: where, when it fires, the circle; the phone watches it. A link opens the map elsewhere, only when it's clicked."
+  def place_control(assigns) do
+    ~H"""
+    <div class="wx-assign" role="group" aria-label="Reminder at a place">
+      <p class="wx-menu-note">{@place.place_name || "Place"} · {Float.round(@place.latitude, 4)}, {Float.round(@place.longitude, 4)}</p>
+      <button :for={{value, label} <- [{"arrive", "When I arrive"}, {"leave", "When I leave"}]} type="button"
+              class={["wx-assign-row", value == @place.place_trigger && "wx-on"]} phx-click="place_set" phx-value-place_trigger={value}
+              aria-pressed={to_string(value == @place.place_trigger)}>
+        <span class="wx-grow">{label}</span>
+        <svg :if={value == @place.place_trigger} class="wx-assign-check" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.9 2.9 6.1-6.6" /></svg>
+      </button>
+      <button :for={m <- Enum.uniq([100, 150, 250, 500, 1000, 2000, @place.radius]) |> Enum.sort()} type="button"
+              class={["wx-assign-row", m == @place.radius && "wx-on"]} phx-click="place_set" phx-value-radius={m} aria-pressed={to_string(m == @place.radius)}>
+        <span class="wx-grow">Within {if m >= 1000, do: "#{m / 1000 |> Float.round(1) |> to_string() |> String.replace_suffix(".0", "")} km", else: "#{m} m"}</span>
+        <svg :if={m == @place.radius} class="wx-assign-check" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.9 2.9 6.1-6.6" /></svg>
+      </button>
+      <a class="wx-assign-row" target="_blank" rel="noopener noreferrer"
+         href={"https://www.openstreetmap.org/?mlat=#{@place.latitude}&mlon=#{@place.longitude}#map=16/#{@place.latitude}/#{@place.longitude}"}>
+        <span class="wx-grow">Show on a map</span>
+      </a>
+      <button type="button" class="wx-assign-row" phx-click="place_remove"><span class="wx-grow">Remove</span></button>
+      <p class="wx-menu-note">Your phone watches it. Set a place in the iPhone app.</p>
     </div>
     """
   end
