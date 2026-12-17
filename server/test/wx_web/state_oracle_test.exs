@@ -432,7 +432,8 @@ defmodule WxWeb.StateOracleTest do
     html = assert_fresh(view, conn, path, ui)
     assert html =~ "Hide completed" and html =~ ~s(id="t-#{milk.id}")
 
-    assert {:error, {:live_redirect, %{to: "/app/settings"}}} = render_click(view, "cmd_run", %{"id" => "command:settings"})
+    render_click(view, "cmd_run", %{"id" => "command:settings"})
+    assert_patch(view, "/app/settings")
   end
 
   test "the Mac's layout: sidebar foot, the add field's + menu, the detail card", %{conn: conn, ann: ann, list: list, milk: milk, path: path} do
@@ -862,7 +863,7 @@ defmodule WxWeb.StateOracleTest do
   test "renaming in Settings works after other changes bumped the user", %{conn: conn, ann: ann, milk: milk} do
     {:ok, view, _} = live(conn, "/app/settings")
     api!(ann, "PUT", "tasks/#{milk.id}", %{"revision" => Repo.get!(Wx.Task, milk.id).revision, "completed" => true})
-    html = render_submit(view, "rename", %{"name" => "Annie"})
+    html = render_submit(pane(view), "rename", %{"name" => "Annie"})
     assert Repo.get!(Wx.User, ann.id).name == "Annie"
     refute html =~ "try again"
   end

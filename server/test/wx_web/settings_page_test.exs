@@ -17,7 +17,7 @@ defmodule WxWeb.SettingsPageTest do
   end
 
   test "the sections: a tip jar only where it's on, people and the server only for an admin of a self-hosted server" do
-    everyone = ["General", "Lists", "Appearance", "Notifications", "Agents", "Account"]
+    everyone = ["General", "Smart lists", "Appearance", "Notifications", "Agents", "Account"]
     assert names(SettingsPage.nav(user!("ann"))) == everyone
     self_host()
     assert names(SettingsPage.nav(person!("Ben"))) == everyone
@@ -46,6 +46,35 @@ defmodule WxWeb.SettingsPageTest do
     {:ok, view, html} = live(sign_in(user!("ann")), "/app/settings")
     assert html =~ ~s(data-screen="list")
     assert has_element?(view, "#nav-general[aria-current=page]") and has_element?(view, "#set-new_todo_position")
+  end
+
+  test "a dialog over the list that was open, which is there as it was when it closes" do
+    ann = user!("ann")
+    list = list!(ann, "Trip planning")
+    task = task!(ann, list, "Book the train")
+    there = "/app/lists/#{list.id}?task=#{task.id}"
+    {:ok, view, _} = live(sign_in(ann), there)
+    render_click(view, "toggle_completed_list", %{})
+    before = view |> element("#wx-app") |> render()
+
+    view |> element("a[title=Settings]") |> render_click()
+    assert_patch(view, "/app/settings")
+    view |> element("#nav-account") |> render_click()
+    assert has_element?(view, "dialog#settings #section-account") and has_element?(view, ".wx-header h1", "Trip planning")
+    assert has_element?(view, "#settings-who", "ann") and page_title(view) == "Account · Settings"
+
+    view |> element("#close-settings") |> render_click()
+    assert_patch(view, there)
+    refute has_element?(view, "#settings")
+    assert view |> element("#wx-app") |> render() == before
+    assert page_title(view) == "Wxnderlist"
+  end
+
+  test "opened by its address, it closes onto the lists" do
+    {:ok, view, _} = live(sign_in(user!("ann")), "/app/settings/lists")
+    assert has_element?(view, "#sidebar")
+    view |> element("#close-settings") |> render_click()
+    assert_patch(view, "/app")
   end
 
   test "the address of a section that moved opens the one it's in now" do

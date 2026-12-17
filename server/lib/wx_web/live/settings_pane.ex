@@ -1,13 +1,13 @@
-defmodule WxWeb.SettingsLive do
+defmodule WxWeb.SettingsPane do
   @moduledoc """
-  Settings on the web, all but Agents (`AgentsLive`), People and This Server (`PeopleLive`). Each
-  section is an address (`WxWeb.SettingsPage`); `/app/settings` is the first one, General.
+  Settings on the web, all but Agents (`AgentsPane`), People and This Server (`PeoplePane`): the
+  right side of the dialog (`WxWeb.SettingsPage`). `AppLive` reads the address and says which section.
 
   What isn't in the database (a new sign-in link, a new calendar link, what just happened) belongs
   to the section it's in, and goes when you leave it.
   """
 
-  use WxWeb, :live_view
+  use WxWeb, :live_component
   alias Wx.Web
   alias WxWeb.SettingsPage
 
@@ -16,20 +16,33 @@ defmodule WxWeb.SettingsLive do
   @max_import 500_000_000
 
   @impl true
-  def mount(_params, _session, socket) do
-    # Like the app page: anything of the user's that changes elsewhere reloads this one.
-    if connected?(socket), do: Phoenix.PubSub.subscribe(Wx.PubSub, Wx.Api.Broadcast.topic(socket.assigns.current_user.id))
-
+  def mount(socket) do
     {:ok,
      socket
-     |> assign(epoch: 0, section: nil, device_id: Wx.Security.device_id(socket.assigns.token))
+     |> assign(epoch: 0, section: nil)
      |> forget()
      |> allow_upload(:wunderlist, accept: ~w(.json .csv .wxbackup .zip), max_entries: 20, max_file_size: Wx.Backup.max_upload())
      |> assign(import_source: "todoist")
      # The tip jar (docs/tip-jar.md); Stripe sends people back with ?thanks=1.
-     |> assign(tip_jar: Wx.TipJar.config(), thanks: false)
-     |> allow_upload(:picture, accept: ~w(.jpg .jpeg .png .heic .webp), max_entries: 1, max_file_size: Wx.Accounts.avatar_bytes(), external: &presign/2, auto_upload: true, progress: &progress/3)
-     |> load()}
+     |> assign(tip_jar: Wx.TipJar.config())
+     |> allow_upload(:picture, accept: ~w(.jpg .jpeg .png .heic .webp), max_entries: 1, max_file_size: Wx.Accounts.avatar_bytes(), external: &presign/2, auto_upload: true, progress: &progress/3)}
+  end
+
+  # The sign-in link's time is up (AppLive passes the message on).
+  @impl true
+  def update(%{device_expired: link}, socket) do
+    {:ok, if(match?(%{link: ^link}, socket.assigns.device), do: assign(socket, device: nil), else: socket)}
+  end
+
+  # Another section, or something changed (AppLive's `loads`): read it again.
+  def update(%{at: at} = assigns, socket) do
+    socket = if at.section == socket.assigns.section, do: socket, else: socket |> forget() |> drop_files()
+
+    {:ok,
+     socket
+     |> assign(current_user: assigns.current_user, section: at.section, thanks: at.params["thanks"] == "1", device_id: Wx.Security.device_id(assigns.token))
+     |> load()
+     |> drop_used_device()}
   end
 
   # What the section that was open showed only there.
@@ -43,42 +56,12 @@ defmodule WxWeb.SettingsLive do
     # An older theme's name shows as the theme it became.
     settings = Map.update!(settings, "theme", &Wx.Theme.get(&1).name)
     assign(socket, user: user, settings: settings, has_calendar: Wx.McpUrls.has_calendar?(user),
-      nav: SettingsPage.nav(user),
       emails: Wx.UserEmails.list(user), email_max: Wx.UserEmails.max(),
       devices: Wx.Security.devices(user), events: Wx.Security.events(user, 50), blocks: Wx.Blocks.list(user))
   end
 
-  @impl true
-  def handle_params(_params, uri, %{assigns: %{live_action: :moved}} = socket) do
-    {_, section} = List.keyfind(SettingsPage.moved(), URI.parse(uri).path, 0)
-    {:noreply, push_patch(socket, to: SettingsPage.path(section), replace: true)}
-  end
-
-  def handle_params(params, _uri, %{assigns: %{live_action: action}} = socket) do
-    section = if action == :index, do: :general, else: action
-    socket = load(socket)
-
-    cond do
-      # Stripe sends people back to /app/settings?thanks=1 (docs/tip-jar.md).
-      action == :index and params["thanks"] == "1" and SettingsPage.has?(socket.assigns.nav, :tip_jar) ->
-        {:noreply, push_patch(socket, to: SettingsPage.path(:tip_jar) <> "?thanks=1", replace: true)}
-
-      not SettingsPage.has?(socket.assigns.nav, section) ->
-        {:noreply, push_patch(socket, to: "/app/settings", replace: true)}
-
-      true ->
-        socket = if section == socket.assigns.section, do: socket, else: socket |> forget() |> drop_files()
-        {:noreply, assign(socket, section: section, screen: if(action == :index, do: "list", else: "detail"), thanks: params["thanks"] == "1", page_title: "#{SettingsPage.name(section)} · Settings")}
-    end
-  end
-
   # Files chosen for an import that wasn't started.
   defp drop_files(socket), do: Enum.reduce(socket.assigns.uploads.wunderlist.entries, socket, &cancel_upload(&2, :wunderlist, &1.ref))
-
-  @impl true
-  def handle_info({:wx_change, _}, socket), do: {:noreply, socket |> load() |> drop_used_device()}
-  def handle_info({:device_expired, link}, %{assigns: %{device: %{link: link}}} = socket), do: {:noreply, assign(socket, device: nil)}
-  def handle_info(_, socket), do: {:noreply, socket}
 
   # The device signed in (it's in the list below now): the link and code did their work.
   defp drop_used_device(%{assigns: %{device: %{link: link}}} = socket) do
@@ -312,10 +295,12 @@ defmodule WxWeb.SettingsLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <SettingsPage.page id={"settings-#{@epoch}"} flash={@flash} nav={@nav} view={:settings} section={@section} screen={@screen}>
+    <div class="wx-settings-pane" id="settings-pane">
+    <SettingsPage.section id={"settings-#{@epoch}"} section={@section}>
       <p :if={@message} class="wx-notice" role="status" id="settings-message">{@message}</p>
       {section(@section, assigns)}
-    </SettingsPage.page>
+    </SettingsPage.section>
+    </div>
     """
   end
 
@@ -324,7 +309,7 @@ defmodule WxWeb.SettingsLive do
   defp section(:account, assigns) do
     ~H"""
     <div class="wx-account-head" id="profile">
-      <form phx-change="validate_picture" id="picture-form">
+      <form phx-change="validate_picture" phx-target="#settings-pane" id="picture-form">
         <label class="wx-picture" phx-drop-target={@uploads.picture.ref} title="Click or drop an image to change your picture">
           <WxWeb.AppLive.avatar user={@user} size={72} />
           <span class="wx-picture-badge"><.icon name="hero-camera-solid" /></span>
@@ -333,21 +318,21 @@ defmodule WxWeb.SettingsLive do
         </label>
       </form>
       <%!-- Saved with Return, and on leaving it. --%>
-      <form phx-submit="rename" id="name-form">
-        <input id="profile-name" name="name" value={@user.name} autocomplete="name" aria-label="Name" placeholder="Your name" phx-blur="rename" />
+      <form phx-submit="rename" phx-target="#settings-pane" id="name-form">
+        <input id="profile-name" name="name" value={@user.name} autocomplete="name" aria-label="Name" placeholder="Your name" phx-blur="rename" phx-target="#settings-pane" />
       </form>
       <p :if={@emails != []} class="wx-quiet" id="primary-email">{@user.email}</p>
     </div>
 
     <section :if={@emails != []} id="emails">
-      <h3>Emails</h3>
+      <SettingsPage.heading title="Emails" hint="Each one signs you in. Emails from Wxnderlist go to the primary one." />
       <div :for={e <- @emails} class="wx-setting">
         <span class="wx-setting-words"><bdi>{e.email}</bdi></span>
         <span :if={e.main} class="wx-quiet">Primary</span>
-        <button :if={length(@emails) > 1} type="button" phx-click="remove_email" phx-value-email={e.email} aria-label={"Remove #{e.email}"}
+        <button :if={length(@emails) > 1} type="button" phx-click="remove_email" phx-target="#settings-pane" phx-value-email={e.email} aria-label={"Remove #{e.email}"}
           data-confirm={"Remove #{e.email}? It won't sign you in any more, and invitations sent to it won't find you."}>Remove…</button>
       </div>
-      <form :if={length(@emails) < @email_max} phx-submit="add_email" class="wx-row">
+      <form :if={length(@emails) < @email_max} phx-submit="add_email" phx-target="#settings-pane" class="wx-row">
         <input name="email" type="email" placeholder="another@example.com" aria-label="Another email" autocomplete="email" required class="wx-grow" />
         <button>Add Email</button>
       </form>
@@ -356,17 +341,16 @@ defmodule WxWeb.SettingsLive do
       <%!-- Linked in the apps (Settings ▸ Account): the web only says so. --%>
       <SettingsPage.setting :if={@user.apple_sub} label="Apple ID" id="apple-id"><span class="wx-quiet">Linked</span></SettingsPage.setting>
     </section>
-    <p :if={@emails != []} class="wx-quiet wx-section-note">Each one signs you in. Emails from Wxnderlist go to the primary one.</p>
 
     <section id="devices">
-      <h3>Signed in on</h3>
+      <SettingsPage.heading title="Signed in on" />
       <SettingsPage.setting :for={d <- Enum.sort_by(@devices, &(&1.id != @device_id))} label={if d.id == @device_id, do: "This browser", else: d.name} icon={device_icon(d)} id={"device-" <> d.id}>
         <span class="wx-quiet">{if d.id == @device_id, do: "This device", else: used(d)}</span>
-        <button :if={d.id != @device_id} type="button" phx-click="revoke_device" phx-value-id={d.id} aria-label={"Sign out #{d.name}"}
+        <button :if={d.id != @device_id} type="button" phx-click="revoke_device" phx-target="#settings-pane" phx-value-id={d.id} aria-label={"Sign out #{d.name}"}
           data-confirm={"Sign out #{d.name}? It stops syncing right away."}>Sign Out…</button>
       </SettingsPage.setting>
       <SettingsPage.setting :if={!@device} label="Add a device" hint="With a QR code or link" icon="hero-plus">
-        <button type="button" phx-click="add_device" id="add-device">Add a Device</button>
+        <button type="button" phx-click="add_device" phx-target="#settings-pane" id="add-device">Add a Device</button>
       </SettingsPage.setting>
       <p :if={@device_problem} class="wx-error" role="alert" id="add-device-problem">{@device_problem}</p>
       <div :if={@device} id="device-link" class="wx-device-link">
@@ -381,7 +365,7 @@ defmodule WxWeb.SettingsLive do
         </div>
         <p>Or sign in there with {@user.email} and the code <strong id="device-code-value">{@device.code}</strong></p>
         <p class="wx-quiet">It signs in to your account, so don't send it to anyone. It works once, for 15 minutes.</p>
-        <div><button type="button" phx-click="add_device" id="add-device">Make a New Link</button></div>
+        <div><button type="button" phx-click="add_device" phx-target="#settings-pane" id="add-device">Make a New Link</button></div>
       </div>
       <details id="activity" phx-mounted={JS.ignore_attributes(["open"])}>
         <summary>Recent Sign-ins</summary>
@@ -392,7 +376,7 @@ defmodule WxWeb.SettingsLive do
     </section>
 
     <section id="your-data">
-      <h3>Your data</h3>
+      <SettingsPage.heading title="Your data" />
       <SettingsPage.setting label="Backup" hint="Everything, files included. Import it on any Wxnderlist server." id="backup">
         <a href="/export.wxbackup" class="wx-button">Download</a>
       </SettingsPage.setting>
@@ -402,7 +386,7 @@ defmodule WxWeb.SettingsLive do
       <details id="import" phx-mounted={JS.ignore_attributes(["open"])}>
         <summary>Import…</summary>
         <p class="wx-quiet">Bring in lists from another app, or a backup. Importing twice makes two copies. For Apple Reminders, use the Mac app.</p>
-        <form phx-submit="import" phx-change="validate_import" id="import-form" class="wx-import">
+        <form phx-submit="import" phx-change="validate_import" phx-target="#settings-pane" id="import-form" class="wx-import">
           <label for="import-source">From</label>
           <select name="source" id="import-source">
             <option :for={{v, l} <- [{"wxnderlist", "Wxnderlist backup (.wxbackup)"}, {"todoist", "Todoist (CSV, one per project)"}, {"ticktick", "TickTick backup (CSV)"}, {"things", "Things (JSON)"}, {"wunderlist", "Wunderlist backup (JSON)"}]} value={v} selected={v == @import_source}>{l}</option>
@@ -417,22 +401,22 @@ defmodule WxWeb.SettingsLive do
         <p class="wx-quiet">People you block can't invite you to lists or shared folders. They aren't told.</p>
         <div :for={b <- @blocks} class="wx-setting" id={"block-#{b.id}"}>
           <span class="wx-setting-words"><bdi>{b.blocked_name || "Someone you blocked"}</bdi><small :if={b.blocked_email}>{b.blocked_email}</small></span>
-          <button type="button" phx-click="unblock" phx-value-id={b.id} id={"unblock-#{b.id}"} aria-label={"Unblock #{b.blocked_name}"}>Unblock</button>
+          <button type="button" phx-click="unblock" phx-target="#settings-pane" phx-value-id={b.id} id={"unblock-#{b.id}"} aria-label={"Unblock #{b.blocked_name}"}>Unblock</button>
         </div>
       </details>
     </section>
 
     <div class="wx-account-foot">
       <.link href="/sign_out" method="delete" class="wx-button" id="sign-out" data-confirm="Sign out of this browser?">Sign Out…</.link>
-      <button :if={!@confirm_delete} type="button" phx-click="ask_delete" class="wx-link-danger" id="ask-delete">Delete Account…</button>
+      <button :if={!@confirm_delete} type="button" phx-click="ask_delete" phx-target="#settings-pane" class="wx-link-danger" id="ask-delete">Delete Account…</button>
     </div>
 
     <section :if={@confirm_delete} id="delete">
-      <h3>Delete account</h3>
+      <SettingsPage.heading title="Delete account" />
       <p>Your lists, to-dos and files are deleted. A list you share goes to whoever has been on it longest. This can't be undone.</p>
       <p class="wx-quiet">To keep a copy, download a backup first. We email you a code, so nobody else can do this.</p>
-      <div :if={@confirm_delete == :asked}><button type="button" phx-click="send_delete_code" class="wx-danger" id="send-delete-code">Email Me a Code</button></div>
-      <form :if={@confirm_delete == :sent} phx-submit="delete_account" class="wx-row" id="delete-account">
+      <div :if={@confirm_delete == :asked}><button type="button" phx-click="send_delete_code" phx-target="#settings-pane" class="wx-danger" id="send-delete-code">Email Me a Code</button></div>
+      <form :if={@confirm_delete == :sent} phx-submit="delete_account" phx-target="#settings-pane" class="wx-row" id="delete-account">
         <label for="delete-code">Code sent to {@user.email}</label>
         <input id="delete-code" name="code" inputmode="numeric" autocomplete="one-time-code" value={@delete_dev_code} required phx-mounted={JS.focus()} />
         <button class="wx-danger">Delete Account</button>
@@ -445,35 +429,31 @@ defmodule WxWeb.SettingsLive do
 
   defp section(:lists, assigns) do
     ~H"""
-    <%!-- The sidebar's icons in the sidebar's colour. --%>
-    <style><%= Phoenix.HTML.raw(Wx.Theme.stylesheet("#smart-lists .wx-nav-icon", @settings["theme"], @settings["font"], @settings["appearance"])) %></style>
     <section id="smart-lists">
-      <h3>Smart lists in the sidebar</h3>
+      <SettingsPage.heading hint="Automatic shows a list only when it has to-dos." />
       <.choice :for={kind <- smart()} key={"smart_list.#{kind}"} label={Web.smart_title(kind)} icon={WxWeb.AppLive.smart_icon(kind)} options={Wx.Setting.options("smart_list.#{kind}")} settings={@settings} />
     </section>
-    <p class="wx-quiet wx-section-note">Automatic shows a list only when it has to-dos.</p>
     """
   end
 
   defp section(:notifications, assigns) do
     ~H"""
     <section id="email-me">
+      <SettingsPage.heading title="Email" />
       <.switch key="email_notifications" label="Email me when I’m away" hint="Only when Wxnderlist is closed on all devices." settings={@settings} />
     </section>
     <section id="notify-me">
-      <h3>Notify me about</h3>
+      <SettingsPage.heading title="Notify me about" hint="These choices apply to both push and email." />
       <.switch key="notify_reminders" label="Reminders" settings={@settings} />
       <.switch key="notify_comments" label="Comments and mentions" settings={@settings} />
       <.switch key="notify_activity" label="Shared list activity" settings={@settings} />
     </section>
-    <p class="wx-quiet wx-section-note">These choices apply to both push and email.</p>
     <section id="badge">
-      <h3>Badge</h3>
+      <SettingsPage.heading title="Badge" />
       <.choice key="badge" label="App badge" hint="On your iPhone, iPad and Mac." options={Wx.Setting.options("badge")} settings={@settings} />
     </section>
     <section id="calendar">
-      <h3>Calendar</h3>
-      <p class="wx-quiet">To-dos with due dates appear as all-day events.</p>
+      <SettingsPage.heading title="Calendar" hint="To-dos with due dates appear as all-day events." />
       <div :if={@calendar_url} class="wx-created-url">
         <label for="calendar-url">Your calendar link</label>
         <div class="wx-row">
@@ -483,10 +463,12 @@ defmodule WxWeb.SettingsLive do
         </div>
         <p>Shown only now. Anyone with the link can see those to-dos.</p>
       </div>
-      <div :if={!@has_calendar}><button type="button" phx-click="calendar_url" class="wx-primary" id="calendar-make">Make a Calendar Link</button></div>
+      <SettingsPage.setting :if={!@has_calendar} label="Calendar link">
+        <button type="button" phx-click="calendar_url" phx-target="#settings-pane" id="calendar-make">Make a Link</button>
+      </SettingsPage.setting>
       <SettingsPage.setting :if={@has_calendar} label="Your calendar link is on" hint="A new link replaces the previous one." id="calendar-on">
-        <button type="button" phx-click="calendar_url" id="calendar-make">Make a New Link</button>
-        <button type="button" phx-click="calendar_off" class="wx-link-danger" id="calendar-off">Turn Off</button>
+        <button type="button" phx-click="calendar_url" phx-target="#settings-pane" id="calendar-make">Make a New Link</button>
+        <button type="button" phx-click="calendar_off" phx-target="#settings-pane" class="wx-link-danger" id="calendar-off">Turn Off</button>
       </SettingsPage.setting>
     </section>
     """
@@ -505,18 +487,15 @@ defmodule WxWeb.SettingsLive do
   defp section(:appearance, assigns) do
     ~H"""
     <section>
-      <.choice key="appearance" label="Appearance" options={Wx.Setting.options("appearance")} settings={@settings} />
+      <.segments key="appearance" label="Appearance" options={Wx.Setting.options("appearance")} settings={@settings} />
       <.choice key="font" label="Font" options={Wx.Setting.options("font")} settings={@settings} />
-    </section>
-    <section>
-      <form phx-change="set" id="set-theme" class="wx-theme-cards" style={WxWeb.ThemePreview.shared()}>
+      <form phx-change="set" phx-target="#settings-pane" id="set-theme" class="wx-theme-cards" style={WxWeb.ThemePreview.shared()}>
         <input type="hidden" name="key" value="theme" />
-        <div class="wx-theme-grid" role="radiogroup" aria-label="Theme">
+        <div class="wx-setting"><span class="wx-setting-words" id="theme-label">Theme</span></div>
+        <div class="wx-theme-grid" role="radiogroup" aria-labelledby="theme-label">
           <WxWeb.ThemePreview.card :for={name <- Wx.Theme.names()} name={name} chosen={name == @settings["theme"]} font={@settings["font"]} appearance={@settings["appearance"]} />
         </div>
       </form>
-    </section>
-    <section>
       <.switch key="sounds" label="Completion sound" settings={@settings}>
         <button type="button" id="play-sound" class="wx-icon-button" aria-label="Play the completion sound"
           phx-click={JS.dispatch("wx:play", detail: %{sound: Wx.Theme.get(@settings["theme"]).sound})}><.icon name="hero-play-circle" /></button>
@@ -562,7 +541,7 @@ defmodule WxWeb.SettingsLive do
 
   defp choice(assigns) do
     ~H"""
-    <form phx-change="set" id={"set-" <> @key}>
+    <form phx-change="set" phx-target="#settings-pane" id={"set-" <> @key}>
       <input type="hidden" name="key" value={@key} />
       <SettingsPage.setting label={@label} icon={@icon} for={"setting-" <> @key} hint={@hint}>
         <select name="value" id={"setting-" <> @key} aria-describedby={@hint && "setting-#{@key}-hint"}>
@@ -579,13 +558,32 @@ defmodule WxWeb.SettingsLive do
 
   attr :key, :string, required: true
   attr :label, :string, required: true
+  attr :options, :list, required: true
+  attr :settings, :map, required: true
+
+  # A choice of a few, all shown at once.
+  defp segments(assigns) do
+    ~H"""
+    <form phx-change="set" phx-target="#settings-pane" id={"set-" <> @key}>
+      <input type="hidden" name="key" value={@key} />
+      <SettingsPage.setting label={@label} id={"setting-#{@key}-row"}>
+        <div class="wx-segmented" role="radiogroup" aria-label={@label}>
+          <label :for={{label, value} <- @options}><input type="radio" name="value" value={value} id={"setting-#{@key}-#{value}"} checked={@settings[@key] == value} aria-label={label} /> <span>{label}</span></label>
+        </div>
+      </SettingsPage.setting>
+    </form>
+    """
+  end
+
+  attr :key, :string, required: true
+  attr :label, :string, required: true
   attr :hint, :string, default: nil
   attr :settings, :map, required: true
   slot :inner_block, doc: "Beside the switch."
 
   defp switch(assigns) do
     ~H"""
-    <form phx-change="set" id={"set-" <> @key}>
+    <form phx-change="set" phx-target="#settings-pane" id={"set-" <> @key}>
       <input type="hidden" name="key" value={@key} />
       <input type="hidden" name="value" value="false" />
       <SettingsPage.setting label={@label} for={"setting-" <> @key} hint={@hint}>

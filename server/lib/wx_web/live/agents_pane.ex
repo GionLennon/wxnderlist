@@ -1,4 +1,4 @@
-defmodule WxWeb.AgentsLive do
+defmodule WxWeb.AgentsPane do
   @moduledoc """
   Settings ▸ Agents: everything that works in your lists for you. The section lists "Connected apps"
   (signed in as you: Claude, ChatGPT…) with Connect App, and "Agents" (the agents you own) with Add
@@ -7,19 +7,19 @@ defmodule WxWeb.AgentsLive do
   secret link) stays until you leave, confirmations are buttons in place, errors are words under
   the control that failed.
   """
-  use WxWeb, :live_view
+  use WxWeb, :live_component
   alias Wx.MCP.OAuth
   alias WxWeb.{AppLogo, ConnectApp, SettingsPage}
 
   @impl true
-  def mount(_params, _session, socket) do
-    if connected?(socket), do: Phoenix.PubSub.subscribe(Wx.PubSub, Wx.Api.Broadcast.topic(socket.assigns.current_user.id))
+  def mount(socket), do: {:ok, assign(socket, shown: %{}, confirm: nil, errors: %{}, connecting: "claude", epoch: 0, page: nil)}
 
-    {:ok,
-     socket
-     |> assign(shown: %{}, confirm: nil, errors: %{}, connecting: "claude", origin: WxWeb.Endpoint.url(), epoch: 0)
-     |> assign(page_title: "Agents · Settings")
-     |> load()}
+  # Another page of it (`at.page`: :index, :new, :connect, {:app, id} or {:agent, id}), or something
+  # changed (AppLive's `loads`): read it again. Something deleted elsewhere shows the groups.
+  @impl true
+  def update(%{at: at} = assigns, socket) do
+    socket = if at.page == socket.assigns.page, do: socket, else: assign(socket, page: at.page, confirm: nil)
+    {:ok, socket |> assign(current_user: assigns.current_user, origin: Wx.Agents.server_address(assigns.origin), selected: at.page) |> load() |> drop_gone()}
   end
 
   defp load(socket) do
@@ -29,29 +29,12 @@ defmodule WxWeb.AgentsLive do
     connections = OAuth.connections(user)
 
     assign(socket,
-      nav: SettingsPage.nav(Wx.Repo.get!(Wx.User, user.id)),
       agents: agents,
       places: places,
       apps: Enum.filter(connections, &(&1.mode == "self")),
       agent_connections: Enum.group_by(Enum.reject(connections, &(&1.mode == "self")), & &1.actor_id),
       folders: OAuth.folders(user)
     )
-  end
-
-  # /app/settings/agents/<agent id>, …/apps/<connection id>, …/connect, …/new; with neither, or one that's gone, the list.
-  @impl true
-  def handle_params(params, uri, socket) do
-    %URI{scheme: scheme, host: host, port: port} = URI.parse(uri)
-    socket = socket |> assign(origin: Wx.Agents.server_address(URI.to_string(%URI{scheme: scheme, host: host, port: port}))) |> load()
-
-    selected =
-      case {socket.assigns.live_action, params} do
-        {:agent, %{"agent" => id}} -> {:agent, id}
-        {:app, %{"app" => id}} -> {:app, id}
-        {action, _} -> action
-      end
-
-    {:noreply, socket |> assign(selected: selected, confirm: nil) |> drop_gone()}
   end
 
   defp drop_gone(socket) do
@@ -64,11 +47,6 @@ defmodule WxWeb.AgentsLive do
 
     if here?, do: socket, else: assign(socket, selected: :index)
   end
-
-  # Something deleted elsewhere: show what's there now.
-  @impl true
-  def handle_info({:wx_change, _}, socket), do: {:noreply, socket |> load() |> drop_gone()}
-  def handle_info(_, socket), do: {:noreply, socket}
 
   # ── Connect App, Add Agent ────────────────────────────────────────────────────────────
 
@@ -106,8 +84,9 @@ defmodule WxWeb.AgentsLive do
   def handle_event("disconnect", %{"id" => id} = params, socket) do
     if params["confirmed"] == "true" do
       OAuth.disconnect(socket.assigns.current_user, id)
-      socket = socket |> assign(confirm: nil) |> load()
-      {:noreply, if(socket.assigns.selected == {:app, id}, do: push_patch(socket, to: "/app/settings/agents"), else: socket)}
+      here? = socket.assigns.selected == {:app, id}
+      socket = socket |> assign(confirm: nil) |> load() |> drop_gone()
+      {:noreply, if(here?, do: push_patch(socket, to: "/app/settings/agents"), else: socket)}
     else
       {:noreply, assign(socket, confirm: {:disconnect, id})}
     end
@@ -199,7 +178,7 @@ defmodule WxWeb.AgentsLive do
       {:noreply, assign(socket, confirm: {:delete, id})}
     else
       case Wx.Agents.delete(socket.assigns.current_user, id) do
-        :ok -> {:noreply, socket |> assign(confirm: nil, shown: Map.delete(socket.assigns.shown, id)) |> load() |> push_patch(to: "/app/settings/agents")}
+        :ok -> {:noreply, socket |> assign(confirm: nil, shown: Map.delete(socket.assigns.shown, id)) |> load() |> drop_gone() |> push_patch(to: "/app/settings/agents")}
         _ -> {:noreply, socket |> assign(confirm: nil) |> error({id, :delete}, "Couldn't delete it. Try again.")}
       end
     end
@@ -242,27 +221,26 @@ defmodule WxWeb.AgentsLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <SettingsPage.page id={"agents-page-#{@epoch}"} flash={@flash} nav={@nav} view={:agents} section={:agents} up={@selected != :index && SettingsPage.path(:agents)}>
+    <div class="wx-settings-pane" id="settings-pane">
+    <SettingsPage.section id={"agents-page-#{@epoch}"} section={:agents} page={@selected} up={@selected != :index && SettingsPage.path(:agents)}>
       <%= case @selected do %>
         <% :index -> %>
           <section id="agents-list">
-            <h3>Connected apps</h3>
+            <SettingsPage.heading title="Connected apps" hint="Connected apps act on your behalf." />
             <.link :for={c <- @apps} patch={"/app/settings/agents/apps/#{c.id}"} id={"nav-app-" <> c.id} class="wx-agents-item">
               <.app_icon name={c.name} />
               <span><bdi>{c.name}</bdi><small>{access(c)}</small></span>
             </.link>
             <.link patch="/app/settings/agents/connect" id="nav-connect" class="wx-agents-item wx-agents-add"><.icon name="hero-plus" class="wx-nav-icon" /> Connect App</.link>
           </section>
-          <p class="wx-quiet wx-section-note">Connected apps act on your behalf.</p>
           <section>
-            <h3>Agents</h3>
+            <SettingsPage.heading title="Agents" hint="Agents work on to-dos you assign to them." />
             <.link :for={a <- @agents} patch={"/app/settings/agents/#{a.id}"} id={"nav-agent-" <> a.id} class="wx-agents-item">
               <WxWeb.AppLive.avatar user={a} size={28} />
               <span><bdi>{a.name}</bdi><small>{agent_used(a, @agent_connections[a.id] || [])}</small></span>
             </.link>
             <.link patch="/app/settings/agents/new" id="nav-add" class="wx-agents-item wx-agents-add"><.icon name="hero-plus" class="wx-nav-icon" /> Add Agent</.link>
           </section>
-          <p class="wx-quiet wx-section-note">Agents work on to-dos you assign to them.</p>
         <% :connect -> %>
           <section class="wx-agents-detail" id="agents-detail"><.connect app={ConnectApp.app(@connecting)} /></section>
         <% :new -> %>
@@ -275,7 +253,8 @@ defmodule WxWeb.AgentsLive do
               shown={@shown[id] || %{}} confirm={@confirm} errors={@errors} />
           </section>
       <% end %>
-    </SettingsPage.page>
+    </SettingsPage.section>
+    </div>
     """
   end
 
@@ -294,7 +273,7 @@ defmodule WxWeb.AgentsLive do
     <div id="connect-app" class="wx-agent">
       <h2 class="wx-agents-title">{ConnectApp.title()}</h2>
       <p class="wx-quiet">{ConnectApp.note()}</p>
-      <form phx-change="connecting" id="connecting" class="wx-segmented" role="radiogroup" aria-label="App">
+      <form phx-change="connecting" phx-target="#settings-pane" id="connecting" class="wx-segmented" role="radiogroup" aria-label="App">
         <label :for={a <- ConnectApp.apps()}><input type="radio" name="app" value={a.id} checked={a.id == @app.id} /> <span><AppLogo.mark name={a.name} />{a.name}</span></label>
       </form>
       <ol class="wx-steps">
@@ -316,9 +295,9 @@ defmodule WxWeb.AgentsLive do
     ~H"""
     <div id="add-agent" class="wx-agent">
       <h2 class="wx-agents-title">Add an agent</h2>
-      <form phx-submit="make_agent" id="add-agent-form">
+      <form phx-submit="make_agent" phx-target="#settings-pane" id="add-agent-form">
         <input name="name" maxlength="96" required autofocus placeholder="Name (like Claude)" aria-label="Name" class="wx-agent-new-name" />
-        <h3 :if={@folders != []}>Folder access</h3>
+        <SettingsPage.heading :if={@folders != []} title="Folder access" />
         <label :for={f <- @folders} class="wx-setting">
           <.icon name="hero-folder" class="wx-nav-icon" /><span class="wx-setting-words"><bdi>{f.title}</bdi></span><input type="checkbox" class="wx-switch" name="folders[]" value={f.id} />
         </label>
@@ -336,8 +315,10 @@ defmodule WxWeb.AgentsLive do
         <.app_icon name={@app.name} big />
         <span class="wx-grow"><strong class="wx-agents-title"><bdi>{@app.name}</bdi></strong><br /><span class="wx-quiet">Connected app · Added {day(@app.created_at)}</span></span>
       </div>
-      <h3>Account access</h3>
-      <form phx-change="app_write" id={"app-write-" <> @app.id}>
+      <SettingsPage.heading title="Account access" hint={if writes?(@app),
+        do: "#{@app.name} can view and change to-dos on your behalf. Choose Read only to prevent changes.",
+        else: "#{@app.name} can view to-dos on your behalf. To let it change them, connect it again from the app."} />
+      <form phx-change="app_write" phx-target="#settings-pane" id={"app-write-" <> @app.id}>
         <input type="hidden" name="app" value={@app.id} />
         <label class="wx-setting">
           <span class="wx-setting-words">Access</span>
@@ -348,13 +329,11 @@ defmodule WxWeb.AgentsLive do
           </select>
         </label>
       </form>
-      <p :if={writes?(@app)} class="wx-quiet">{@app.name} can view and change to-dos on your behalf. Choose Read only to prevent changes.</p>
-      <p :if={!writes?(@app)} class="wx-quiet">{@app.name} can view to-dos on your behalf. To let it change them, connect it again from the app.</p>
-      <button :if={@confirm != {:disconnect, @app.id}} phx-click="disconnect" phx-value-id={@app.id} class="wx-link-danger" id={"disconnect-" <> @app.id}>Disconnect App…</button>
+      <button :if={@confirm != {:disconnect, @app.id}} phx-click="disconnect" phx-target="#settings-pane" phx-value-id={@app.id} class="wx-link-danger" id={"disconnect-" <> @app.id}>Disconnect App…</button>
       <div :if={@confirm == {:disconnect, @app.id}} class="wx-row wx-confirm" id={"confirm-disconnect-" <> @app.id}>
         <span class="wx-grow">Disconnect {@app.name}? It stops working until you connect it again.</span>
-        <button phx-click="cancel">Cancel</button>
-        <button phx-click="disconnect" phx-value-id={@app.id} phx-value-confirmed="true" class="wx-danger">Disconnect App</button>
+        <button phx-click="cancel" phx-target="#settings-pane">Cancel</button>
+        <button phx-click="disconnect" phx-target="#settings-pane" phx-value-id={@app.id} phx-value-confirmed="true" class="wx-danger">Disconnect App</button>
       </div>
       <p :if={@errors[{:app, @app.id}]} class="wx-error">{@errors[{:app, @app.id}]}</p>
     </div>
@@ -367,7 +346,7 @@ defmodule WxWeb.AgentsLive do
       <div class="wx-row wx-agent-head">
         <WxWeb.AppLive.avatar user={@agent} size={48} />
         <div class="wx-grow">
-          <form phx-submit="rename_agent">
+          <form phx-submit="rename_agent" phx-target="#settings-pane">
             <input type="hidden" name="agent" value={@agent.id} />
             <input name="name" value={@agent.name} aria-label="Name" maxlength="96" class="wx-agent-name" onblur="this.form.requestSubmit()" />
           </form>
@@ -376,8 +355,8 @@ defmodule WxWeb.AgentsLive do
       </div>
       <p :if={@errors[{@agent.id, :name}]} class="wx-error">{@errors[{@agent.id, :name}]}</p>
 
-      <h3>Assignments</h3>
-      <form phx-change="agent_pickup">
+      <SettingsPage.heading title="Assignments" />
+      <form phx-change="agent_pickup" phx-target="#settings-pane">
         <input type="hidden" name="agent" value={@agent.id} />
         <label class="wx-setting">
           <span class="wx-setting-words">Accept tasks from</span>
@@ -389,7 +368,7 @@ defmodule WxWeb.AgentsLive do
       </form>
       <p :if={@errors[{@agent.id, :pickup}]} class="wx-error">{@errors[{@agent.id, :pickup}]}</p>
       <%!-- Its color: everyone sharing a list with it sees its hexagon in it (Wx.AgentColors). The chosen one has eyes. --%>
-      <form phx-change="agent_color" class="wx-setting wx-agent-colors" id={"agent-colors-" <> @agent.id} role="radiogroup" aria-label="Agent color">
+      <form phx-change="agent_color" phx-target="#settings-pane" class="wx-setting wx-agent-colors" id={"agent-colors-" <> @agent.id} role="radiogroup" aria-label="Agent color">
         <span class="wx-setting-words">Agent color</span>
         <input type="hidden" name="agent" value={@agent.id} />
         <label :for={c <- Wx.AgentColors.order()} class="wx-agent-swatch" title={Wx.AgentColors.name(c)} id={"agent-color-#{@agent.id}-#{c}"}>
@@ -400,18 +379,18 @@ defmodule WxWeb.AgentsLive do
       </form>
       <p :if={@errors[{@agent.id, :color}]} class="wx-error">{@errors[{@agent.id, :color}]}</p>
 
-      <h3>Folder access</h3>
+      <SettingsPage.heading title="Folder access" />
       <% lists = lists_only(@agent, @places) %>
       <p :if={@folders == [] and lists == []} class="wx-quiet" id={"agent-nowhere-" <> @agent.id}>No lists yet. Share a list with it, or add it to a shared folder.</p>
       <label :for={f <- @folders} class="wx-setting" id={"agent-folder-#{@agent.id}-#{f.id}"}>
         <.icon name="hero-folder" class="wx-nav-icon" /><span class="wx-setting-words"><bdi>{f.title}</bdi></span>
-        <input type="checkbox" class="wx-switch" checked={in_folder?(@agent, @places, f.id)} phx-click="agent_folder" phx-value-agent={@agent.id} phx-value-folder={f.id}
+        <input type="checkbox" class="wx-switch" checked={in_folder?(@agent, @places, f.id)} phx-click="agent_folder" phx-target="#settings-pane" phx-value-agent={@agent.id} phx-value-folder={f.id}
           phx-value-on={to_string(!in_folder?(@agent, @places, f.id))} />
       </label>
       <p :if={lists != []} class="wx-quiet" id={"agent-lists-" <> @agent.id}>Also shared directly: {and_list(Enum.map(lists, & &1.title))}.</p>
       <p :if={@errors[{@agent.id, :folder}]} class="wx-error">{@errors[{@agent.id, :folder}]}</p>
 
-      <h3>Sign-in methods</h3>
+      <SettingsPage.heading title="Sign-in methods" />
       <p :if={@agent.sign_ins == [] and @connections == []} class="wx-quiet" id={"agent-no-sign-ins-" <> @agent.id}>Nothing yet.</p>
       <.method :for={d <- @agent.sign_ins} id={"agent-sign-in-" <> d.id} icon="hero-key" method={d} title="Revoke" confirm={@confirm}
         ask={"Revoke “#{d.name}”? It's signed out right away."} event="agent_sign_out" phx-value-id={@agent.id} phx-value-sign-in={d.id} />
@@ -420,7 +399,7 @@ defmodule WxWeb.AgentsLive do
       <p :if={@errors[{@agent.id, :sign_in}]} class="wx-error">{@errors[{@agent.id, :sign_in}]}</p>
 
       <details open={@shown[:setup] == true or @shown[:token] != nil} id={"agent-setup-" <> @agent.id}>
-        <summary onclick="event.preventDefault()" phx-click="toggle" phx-value-id={@agent.id} phx-value-what="setup"><.icon name="hero-command-line" class="wx-nav-icon" /> Setup prompt</summary>
+        <summary onclick="event.preventDefault()" phx-click="toggle" phx-target="#settings-pane" phx-value-id={@agent.id} phx-value-what="setup"><.icon name="hero-command-line" class="wx-nav-icon" /> Setup prompt</summary>
         <p class="wx-quiet">Paste this into the agent (Claude Code, or any agent that can run commands). It sets itself up with wx, and asks you to allow it in your browser. A chat that can't run commands adds the MCP address instead.</p>
         <div class="wx-copy-card">
           <button type="button" phx-click={JS.dispatch("wx:copy", to: "#agent-watch-prompt-" <> @agent.id)}>Copy</button>
@@ -433,15 +412,15 @@ defmodule WxWeb.AgentsLive do
           </div>
           <p class="wx-hint">Shown only now: it goes when you leave this page. Anyone with it can act as {@agent.name} in its lists.</p>
         </div>
-        <button :if={!@shown[:token]} phx-click="agent_token" phx-value-id={@agent.id} id={"agent-new-token-" <> @agent.id} class="wx-link">It can't sign in? Make a token instead</button>
+        <button :if={!@shown[:token]} phx-click="agent_token" phx-target="#settings-pane" phx-value-id={@agent.id} id={"agent-new-token-" <> @agent.id} class="wx-link">It can't sign in? Make a token instead</button>
         <p :if={@errors[{@agent.id, :token}]} class="wx-error">{@errors[{@agent.id, :token}]}</p>
       </details>
 
-      <button :if={@confirm != {:delete, @agent.id}} phx-click="delete_agent" phx-value-id={@agent.id} class="wx-link-danger" id={"agent-delete-" <> @agent.id}>Delete Agent…</button>
+      <button :if={@confirm != {:delete, @agent.id}} phx-click="delete_agent" phx-target="#settings-pane" phx-value-id={@agent.id} class="wx-link-danger" id={"agent-delete-" <> @agent.id}>Delete Agent…</button>
       <div :if={@confirm == {:delete, @agent.id}} class="wx-row wx-confirm" id={"agent-confirm-delete-" <> @agent.id}>
         <span class="wx-grow">Delete {@agent.name}? It leaves every list it's on, and whatever is signed in as it stops working. Its comments stay.</span>
-        <button phx-click="cancel">Cancel</button>
-        <button phx-click="delete_agent" phx-value-id={@agent.id} phx-value-confirmed="true" class="wx-danger">Delete Agent</button>
+        <button phx-click="cancel" phx-target="#settings-pane">Cancel</button>
+        <button phx-click="delete_agent" phx-target="#settings-pane" phx-value-id={@agent.id} phx-value-confirmed="true" class="wx-danger">Delete Agent</button>
       </div>
       <p :if={@errors[{@agent.id, :delete}]} class="wx-error">{@errors[{@agent.id, :delete}]}</p>
     </div>
@@ -463,12 +442,12 @@ defmodule WxWeb.AgentsLive do
     <div id={@id} class="wx-agent-method">
       <div class="wx-setting">
         <.icon name={@icon} class="wx-nav-icon" /><span class="wx-setting-words"><bdi>{@method.name}</bdi><small>{used(@method.last_used_at)}</small></span>
-        <button :if={@confirm != {:sign_in, @method.id}} type="button" phx-click="ask_sign_in" phx-value-method={@method.id} aria-label={"#{@title} #{@method.name}"}>{@title}…</button>
+        <button :if={@confirm != {:sign_in, @method.id}} type="button" phx-click="ask_sign_in" phx-target="#settings-pane" phx-value-method={@method.id} aria-label={"#{@title} #{@method.name}"}>{@title}…</button>
       </div>
       <div :if={@confirm == {:sign_in, @method.id}} class="wx-row wx-confirm">
         <span class="wx-grow">{@ask}</span>
-        <button type="button" phx-click="cancel">Cancel</button>
-        <button type="button" phx-click={@event} class="wx-danger" {@rest}>{@title}</button>
+        <button type="button" phx-click="cancel" phx-target="#settings-pane">Cancel</button>
+        <button type="button" phx-click={@event} phx-target="#settings-pane" class="wx-danger" {@rest}>{@title}</button>
       </div>
     </div>
     """

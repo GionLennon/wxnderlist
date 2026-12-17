@@ -9,11 +9,14 @@ defmodule WxWeb.AppLive do
   then a list, then a to-do. Which one is `screen/2`, from the address and the
   data; every screen is in the page whatever its width, and app.css shows one
   (the end of the file: On a phone).
+
+  Settings is a dialog over it (`WxWeb.SettingsPage`): `/app/settings/…` keeps what's behind as it is.
   """
 
   use WxWeb, :live_view
   import Ecto.Query, only: [from: 2]
   alias Wx.Web
+  alias WxWeb.SettingsPage
 
   @impl true
   def mount(_params, _session, socket) do
@@ -36,6 +39,9 @@ defmodule WxWeb.AppLive do
      # The add field's date to tap ({label, quick}) and the one tapped (it's what the add uses).
      |> assign(add_suggestion: nil, add_accepted: nil, add_dates: [], add_typed: false, add_starred: false, add_assignee: nil)
      |> assign(selected: MapSet.new(), last_clicked: nil, undo_ids: [], undo_completed: [], confirm_delete: nil, activity_open: false, activity_expanded: MapSet.new(), help_open: false, history: nil)
+     # Settings: what its address shows (SettingsPage.at/2; nil when it's closed), its sections,
+     # and how often this page has read everything again, which is when Settings does too.
+     |> assign(settings: nil, settings_nav: [], loads: 0)
      |> assign(epoch: 0, midnight: nil, view: nil, home: false, item_filter: "all", page_edit: nil, link_others: nil)
      # Group by, picked per list and smart list while the page is open (Wx.Grouping): %{view => by}.
      |> assign(groupings: %{})
@@ -57,9 +63,44 @@ defmodule WxWeb.AppLive do
     end
   end
 
+  def handle_params(params, uri, %{assigns: %{live_action: :settings}} = socket) do
+    nav = SettingsPage.nav(Wx.Repo.get!(Wx.User, socket.assigns.current_user.id))
+
+    case SettingsPage.at(URI.parse(uri).path, params) do
+      {:moved, to} ->
+        {:noreply, push_patch(socket, to: to, replace: true)}
+
+      at ->
+        cond do
+          # Stripe sends people back to /app/settings?thanks=1 (docs/tip-jar.md).
+          at.screen == "list" and params["thanks"] == "1" and SettingsPage.has?(nav, :tip_jar) ->
+            {:noreply, push_patch(socket, to: SettingsPage.path(:tip_jar) <> "?thanks=1", replace: true)}
+
+          not SettingsPage.has?(nav, at.section) ->
+            {:noreply, push_patch(socket, to: "/app/settings", replace: true)}
+
+          true -> {:noreply, open_settings(socket, at, nav, uri)}
+        end
+    end
+  end
+
   def handle_params(params, uri, socket) do
+    socket = if socket.assigns.settings, do: assign(socket, settings: nil, page_title: "Wxnderlist"), else: socket
+    {:noreply, show_view(params, assign(socket, origin: origin(uri)))}
+  end
+
+  # One dialog at a time. What's behind stays as it was; opened by its address, that's the lists.
+  defp open_settings(socket, at, nav, uri) do
+    socket =
+      assign(socket, settings: at, settings_nav: nav, origin: origin(uri), page_title: "#{SettingsPage.name(at.section)} · Settings",
+        activity_open: false, help_open: false, cmd_open: false, history: nil, sharing: nil, folder_sharing: nil, inviting: nil)
+
+    if socket.assigns[:open], do: socket, else: show_view(%{}, socket)
+  end
+
+  # The list (or smart list, or search) the address names, with its open to-do.
+  defp show_view(params, socket) do
     user = socket.assigns.current_user
-    socket = assign(socket, origin: origin(uri))
 
     view =
       cond do
@@ -94,7 +135,7 @@ defmodule WxWeb.AppLive do
     socket = socket |> assign(view: view, home: home, task_id: params["task"], selected: selected, item_filter: filter) |> track_presence()
     # Opening a to-do marks everything about it seen.
     if params["task"] && connected?(socket), do: Web.mark_seen(user, params["task"])
-    {:noreply, if(detail_only, do: load_detail(socket, true), else: load(socket))}
+    if(detail_only, do: load_detail(socket, true), else: load(socket))
   end
 
   # Everything on screen, from the database: no database reads at render time, so
@@ -212,8 +253,13 @@ defmodule WxWeb.AppLive do
     )
     |> then(&assign(&1, header_people: header_people(&1.assigns, user)))
     |> split_cmd()
+    |> reload_settings()
     |> schedule_midnight()
   end
+
+  # Settings, when it's open, reads its section again (WxWeb.SettingsPane.update/2 and the others).
+  defp reload_settings(%{assigns: %{settings: nil}} = socket), do: socket
+  defp reload_settings(socket), do: assign(socket, loads: socket.assigns.loads + 1, settings_nav: SettingsPage.nav(Wx.Repo.get!(Wx.User, socket.assigns.current_user.id)))
 
   # What hangs on the open item, and what writing on its page or opening it
   # changes: the item and its page, the rows' meta (unread, checklist counts,
@@ -357,6 +403,8 @@ defmodule WxWeb.AppLive do
   def handle_info({:wx_change, payload}, socket) do
     seen = socket.assigns[:root_revision]
     shown? = is_integer(seen) and Enum.any?(payload[:revisions] || [], &(&1.type == "root" and &1.revision <= seen))
+    # Settings reads what changed at once: it may be what's being waited for there (a device signing in).
+    socket = reload_settings(socket)
     {:noreply, if(shown?, do: socket, else: queue_refresh(socket))}
   end
   def handle_info({:link_preview, url}, socket) do
@@ -366,6 +414,14 @@ defmodule WxWeb.AppLive do
   end
   def handle_info({:wx_reminder, payload}, socket), do: {:noreply, put_flash(socket, :info, "Reminder: #{payload.title}")}
   def handle_info(:refresh, socket), do: {:noreply, socket |> assign(refresh_queued: false) |> load()}
+  # Settings ▸ People (Wx.People.topic) and ▸ Account (a sign-in link's time is up).
+  def handle_info(:people_changed, socket), do: {:noreply, reload_settings(socket)}
+
+  def handle_info({:device_expired, link}, socket) do
+    if match?(%{pane: WxWeb.SettingsPane}, socket.assigns.settings), do: send_update(WxWeb.SettingsPane, id: "settings-open", device_expired: link)
+    {:noreply, socket}
+  end
+
   # Someone opened or left the list, or opened another item.
   # Only who's here changes: the header's people and the rows' pills.
   def handle_info(%Phoenix.Socket.Broadcast{event: "presence_diff"}, socket) do
@@ -1286,6 +1342,14 @@ defmodule WxWeb.AppLive do
   end
 
   def handle_event("select", %{"id" => id}, socket), do: {:noreply, push_patch(socket, to: app_path(socket, task: id))}
+
+  # Settings closes onto what's behind it. People is in a live session of its own (router.ex): leaving it loads the page.
+  def handle_event("close_settings", _, socket) do
+    %{home: home, task_id: task, settings: settings} = socket.assigns
+    to = if home and is_nil(task), do: "/app", else: app_path(socket, task: task)
+    {:noreply, if(match?(%{pane: WxWeb.PeoplePane}, settings), do: push_navigate(socket, to: to), else: push_patch(socket, to: to))}
+  end
+
   def handle_event("close", _, socket), do: {:noreply, push_patch(socket, to: app_path(socket, task: nil))}
   def handle_event("toggle_completed_list", _, socket), do: {:noreply, assign(socket, show_completed: not socket.assigns.show_completed)}
 
@@ -2381,7 +2445,7 @@ defmodule WxWeb.AppLive do
       {"share", _} -> handle_event("open_sharing", %{}, socket)
       {"rename-list", _} -> handle_event("start_rename_list", %{}, socket)
       {"activity", _} -> handle_event("open_activity", %{}, socket)
-      {"settings", _} -> {:noreply, push_navigate(socket, to: "/app/settings")}
+      {"settings", _} -> {:noreply, push_patch(socket, to: "/app/settings")}
       {"sidebar", _} -> {:noreply, assign(socket, sidebar_hidden: not socket.assigns.sidebar_hidden)}
       {"help", _} -> {:noreply, assign(socket, help_open: true)}
       {"sound", _} -> write(socket, set_setting(user, "sounds", if(Web.setting(user, "sounds", "true") == "true", do: "false", else: "true")))
@@ -2718,7 +2782,7 @@ defmodule WxWeb.AppLive do
     assigns = assign(assigns, :open_list, open_list(assigns))
 
     ~H"""
-    <Layouts.flash_group flash={@flash} connection={false} />
+    <Layouts.flash_group :if={!@settings} flash={@flash} connection={false} />
     <div class={["wx-app", @sidebar_hidden && "wx-no-sidebar"]} id="wx-app" data-screen={screen(@home, @detail)} phx-hook="Keys" data-sound={@theme_sound} data-complete-exit={JS.transition("wx-finishing", time: 460)}>
       <%!-- The theme: built from the built-in themes and fonts only, so it's safe unescaped (a style element doesn't decode entities). --%>
       <style id="wx-theme"><%= Phoenix.HTML.raw(@theme_style) %></style>
@@ -2734,7 +2798,7 @@ defmodule WxWeb.AppLive do
           <button class={["wx-bell", "wx-side-icon", @unread_activity > 0 && "wx-unread"]} phx-click="open_activity" title="Activity" aria-label={"Activity" <> if(@unread_activity > 0, do: ", #{@unread_activity} new", else: "")}>
             <.icon name="hero-bell" /><span :if={@unread_activity > 0} class="wx-bell-count">{@unread_activity}</span>
           </button>
-          <.link navigate="/app/settings" class="wx-side-icon" title="Settings" aria-label="Settings"><.icon name="hero-cog-6-tooth" /></.link>
+          <.link patch="/app/settings" class="wx-side-icon" title="Settings" aria-label="Settings"><.icon name="hero-cog-6-tooth" /></.link>
         </div>
         <.nav_list :if={@sidebar.inbox} list={elem(@sidebar.inbox, 0)} count={elem(@sidebar.inbox, 1)} title="Inbox" view={@view} icon="hero-inbox" />
         <%!-- Drop to-dos on Starred to star them, on Today or Tomorrow to make them due that day, on Assigned to me to take them. --%>
@@ -3305,7 +3369,7 @@ defmodule WxWeb.AppLive do
         <%!-- The board's title bar has only the ×: closing marks everything read; these two wait at the end. --%>
         <p class="wx-act-foot">
           <button type="button" phx-click="mark_activity_read">Mark All as Read</button>
-          <.link navigate="/app/settings/notifications">Notification Settings…</.link>
+          <.link patch="/app/settings/notifications">Notification Settings…</.link>
         </p>
       </.dialog>
 
@@ -3314,6 +3378,12 @@ defmodule WxWeb.AppLive do
           <tr :for={{keys, what} <- shortcuts()}><td><kbd>{keys}</kbd></td><td>{what}</td></tr>
         </table>
       </.dialog>
+
+      <SettingsPage.dialog :if={@settings} at={@settings} nav={@settings_nav} user={@current_user}>
+        <.live_component module={@settings.pane} id="settings-open" at={@settings} current_user={@current_user} token={@token} origin={@origin} loads={@loads} />
+        <%!-- Messages go over the dialog, not under it. --%>
+        <Layouts.flash_group flash={@flash} />
+      </SettingsPage.dialog>
     </div>
     """
   end
@@ -4132,7 +4202,7 @@ defmodule WxWeb.AppLive do
   defp sidebar_emoji(list), do: list.title |> Wx.ListTitle.split() |> elem(0)
   defp sidebar_name(list), do: list.title |> Wx.ListTitle.split() |> elem(1)
 
-  @doc "A smart list's icon (the sidebar's; Settings ▸ Lists shows the same)."
+  @doc "A smart list's icon (the sidebar's; Settings ▸ Smart lists shows the same)."
   def smart_icon("assigned"), do: "hero-user"
   def smart_icon("starred"), do: "hero-star"
   def smart_icon("today"), do: "hero-calendar"

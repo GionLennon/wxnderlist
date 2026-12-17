@@ -1,22 +1,23 @@
 defmodule WxWeb.SettingsPage do
   @moduledoc """
-  What every page of Settings has around it: the sections down the left, and the one that's open on
-  the right. `SettingsLive`, `AgentsLive` and `PeopleLive` draw their sections inside `page/1`.
+  Settings on the web: a dialog over the lists (`AppLive`). Down its left, the sections and whose
+  account it is (`dialog/1`); on the right the one that's open (`section/1`), which `SettingsPane`,
+  `AgentsPane` or `PeoplePane` draws.
 
-  Each section has an address. `/app/settings` names none: a wide window opens the first one there,
-  and a phone shows the list of sections (`data-screen`, app.css). On a phone an opened section has
-  the whole screen, with a way back; a page inside a section (one agent, one person) has a way back
-  to it on every screen.
+  Each section has an address, and so has a page inside one (one agent, one person): `at/2` reads
+  it. `/app/settings` names none: a wide window opens the first one there, and a phone shows the
+  list of sections (`data-screen`, app.css). On a phone an opened section has the whole screen, with
+  a way back; a page inside a section has a way back to it on every screen.
   """
   use WxWeb, :html
 
-  # {key, the live view that draws it, its address after /app/settings, its name, its icon}.
+  # {key, what draws it (@panes), its address after /app/settings, its name, its icon}.
   # The names and their order are the Mac's and the iPhone's.
   @groups [
     {nil,
      [
        {:general, :settings, "/general", "General", "hero-adjustments-horizontal"},
-       {:lists, :settings, "/lists", "Lists", "hero-list-bullet"},
+       {:lists, :settings, "/lists", "Smart lists", "hero-list-bullet"},
        {:appearance, :settings, "/appearance", "Appearance", "hero-swatch"},
        {:notifications, :settings, "/notifications", "Notifications", "hero-bell"},
        {:agents, :agents, "/agents", "Agents", "hero-link"},
@@ -35,17 +36,50 @@ defmodule WxWeb.SettingsPage do
   # Where sections that were here before went (old links, bookmarks).
   @moved %{"/smart-lists" => :lists, "/calendar" => :notifications, "/devices" => :account, "/import" => :account, "/blocked" => :account}
 
+  # People is for a server's admins only, on a page of its own (router.ex): going there loads it.
+  @panes %{settings: WxWeb.SettingsPane, agents: WxWeb.AgentsPane, people: WxWeb.PeoplePane}
+  @base "/app/settings"
+
   @doc "Addresses of sections that are part of another one now, as `{address, section}`."
   def moved, do: for({path, section} <- @moved, do: {"/app/settings" <> path, section})
 
-  @doc "The sections `SettingsLive` draws, as `{key, address}`: the router's routes."
+  @doc "The sections `SettingsPane` draws, as `{key, address}`."
   def routes, do: for({key, :settings, path, _} <- @sections, do: {key, path})
+
+  @doc "Every address of Settings but People's: the router's routes."
+  def addresses do
+    [@base | Enum.map(routes() ++ [agents: @base <> "/agents"], &elem(&1, 1))] ++
+      Enum.map(moved(), &elem(&1, 0)) ++ for(page <- ~w(new connect apps/:app :agent), do: "#{@base}/agents/#{page}")
+  end
+
+  @doc """
+  What an address of Settings shows: the `section`, the `page` inside it (`:index` for its own), the
+  `pane` that draws it, and what a phone shows (`screen`). `{:moved, address}` for one from before.
+  """
+  def at(path, params) do
+    case String.split(String.replace_prefix(path, @base, ""), "/", trim: true) do
+      [] -> at(:general, :index, params, "list")
+      ["agents"] -> at(:agents, :index, params)
+      ["agents", page] when page in ~w(new connect) -> at(:agents, String.to_existing_atom(page), params)
+      ["agents", "apps", id] -> at(:agents, {:app, id}, params)
+      ["agents", id] -> at(:agents, {:agent, id}, params)
+      ["people"] -> at(:people, :index, params)
+      ["people", "new"] -> at(:people, :new, params)
+      ["people", "server"] -> at(:server, :server, params)
+      ["people", id] -> at(:people, id, params)
+      [name] -> if(section = @moved["/" <> name], do: {:moved, path(section)}, else: at(named(name), :index, params))
+    end
+  end
+
+  defp at(section, page, params, screen \\ "detail"), do: %{section: section, page: page, pane: @panes[view(section)], screen: screen, params: params}
+  defp named(name), do: @sections |> List.keyfind(@base <> "/" <> name, 2) |> elem(0)
+  defp view(section), do: @sections |> List.keyfind(section, 0) |> elem(1)
 
   def path(section), do: @sections |> List.keyfind(section, 0) |> elem(2)
   def name(section), do: @sections |> List.keyfind(section, 0) |> elem(3)
 
   @doc """
-  The sections `user` (as the database has them now) has, for `page/1`: the tip jar only where it's
+  The sections `user` (as the database has them now) has, for `dialog/1`: the tip jar only where it's
   on, people and the server only for an admin of a self-hosted server.
   """
   def nav(user) do
@@ -54,7 +88,7 @@ defmodule WxWeb.SettingsPage do
     backup = if admin, do: Wx.LastBackup.state()
 
     for {heading, sections} <- @groups, sections = Enum.filter(sections, &here?(&1, admin, jar)), sections != [] do
-      {heading, for({key, view, path, name, icon} <- sections, do: %{key: key, view: view, path: "/app/settings" <> path, name: name, icon: icon, note: note(key, backup)})}
+      {heading, for({key, _, path, name, icon} <- sections, do: %{key: key, path: "/app/settings" <> path, name: name, icon: icon, note: note(key, backup)})}
     end
   end
 
@@ -68,48 +102,84 @@ defmodule WxWeb.SettingsPage do
   defp note(:server, :old), do: "The last backup is old"
   defp note(_, _), do: nil
 
-  attr :id, :string, required: true
-  attr :flash, :map, required: true
+  attr :at, :map, required: true, doc: "From at/2."
   attr :nav, :list, required: true, doc: "From nav/1."
-  attr :view, :atom, required: true, doc: "The live view drawing this (:settings, :agents or :people): going to its other sections keeps the page."
+  attr :user, :map, required: true
+  slot :inner_block, required: true
+
+  @doc "The dialog: the sections, whose account it is, and the open section beside them. `close_settings` closes it."
+  def dialog(assigns) do
+    ~H"""
+    <dialog class="wx-settings" id="settings" phx-hook="Dialog" data-close="close_settings" data-screen={@at.screen} phx-mounted={JS.ignore_attributes(["open"])} aria-labelledby="settings-title">
+      <div class="wx-settings-side">
+        <h1 id="settings-title">Settings</h1>
+        <nav class="wx-sections-nav" aria-label="Settings">
+          <div :for={{heading, sections} <- @nav} class="wx-sections-group" role="group" aria-label={heading || "You"}>
+            <h2 :if={heading} aria-hidden="true">{heading}</h2>
+            <.link :for={s <- sections} {if(same_page?(s.key, @at.section), do: %{patch: s.path}, else: %{navigate: s.path})} id={"nav-" <> Atom.to_string(s.key)}
+              class={["wx-section-link", s.key == @at.section && "wx-on"]} aria-current={s.key == @at.section && "page"}>
+              <.icon name={s.icon} />
+              <span>{s.name}<small :if={s.note} id={"nav-#{s.key}-note"}>{s.note}</small></span>
+            </.link>
+          </div>
+        </nav>
+        <div class="wx-settings-who" id="settings-who">
+          <strong><bdi>{@user.name}</bdi></strong>
+          <span :if={@user.email}>{@user.email}</span>
+          <%!-- Which commit this server runs (deploys pass it in; a local server has none). --%>
+          <span :if={Wx.Build.commit()} id="server-commit">Server version {Wx.Build.commit()}</span>
+        </div>
+      </div>
+      {render_slot(@inner_block)}
+      <button type="button" class="wx-settings-close" id="close-settings" phx-click="close_settings" aria-label="Close" title="Close (Esc)"><.icon name="hero-x-mark" /></button>
+    </dialog>
+    """
+  end
+
+  # People is a live session of its own (router.ex).
+  defp same_page?(a, b), do: view(a) == :people == (view(b) == :people)
+
+  attr :id, :string, required: true
   attr :section, :atom, required: true
-  attr :screen, :string, default: "detail", doc: ~s("list" when the address names no section: a phone shows the sections.)
+  attr :page, :any, default: :index, doc: "The page inside the section: each one starts at its top."
   attr :up, :string, default: nil, doc: "On a page inside the section: the address of the section's own page."
   slot :action, doc: "The section's main action, beside its name."
   slot :inner_block, required: true
 
-  def page(assigns) do
+  @doc """
+  The open section, inside its component's root (`#settings-pane`: what events in it name as their target).
+  It has the focus when the dialog opens, so the arrow keys scroll it and no control looks chosen.
+  """
+  def section(assigns) do
     ~H"""
-    <Layouts.flash_group flash={@flash} />
-    <main class="wx-settings" id={@id} data-screen={@screen}>
-      <div class="wx-sections">
-        <div>
-          <.link navigate="/app" class="wx-back-link" id="back-to-lists">← Back to your lists</.link>
-          <h1>Settings</h1>
-          <nav class="wx-sections-nav" aria-label="Settings">
-            <div :for={{heading, sections} <- @nav} class="wx-sections-group" role="group" aria-label={heading || "You"}>
-              <h2 :if={heading} aria-hidden="true">{heading}</h2>
-              <.link :for={s <- sections} {if(s.view == @view, do: %{patch: s.path}, else: %{navigate: s.path})} id={"nav-" <> Atom.to_string(s.key)}
-                class={["wx-section-link", s.key == @section && "wx-on"]} aria-current={s.key == @section && "page"}>
-                <.icon name={s.icon} />
-                <span>{s.name}<small :if={s.note} id={"nav-#{s.key}-note"}>{s.note}</small></span>
-              </.link>
-            </div>
-            <%!-- Which commit this server runs (deploys pass it in; a local server has none). --%>
-            <p :if={Wx.Build.commit()} class="wx-hint" id="server-commit">Server version {Wx.Build.commit()}</p>
-          </nav>
-        </div>
-        <div class="wx-section" id={"section-" <> Atom.to_string(@section)}>
-          <.link :if={@up} patch={@up} class="wx-back-link" id="back-to-section">← {name(@section)}</.link>
-          <.link :if={!@up} navigate="/app/settings" class="wx-back-link wx-phone-back" id="back-to-settings">← Settings</.link>
-          <header :if={!@up}>
-            <h2>{name(@section)}</h2>
-            {render_slot(@action)}
-          </header>
-          {render_slot(@inner_block)}
-        </div>
+    <div class="wx-settings-scroll" id={"settings-at-#{@section}-#{slug(@page)}"} tabindex="-1" autofocus>
+      <div class="wx-section" id={"section-" <> Atom.to_string(@section)}>
+        <.link :if={@up} patch={@up} class="wx-back-link" id="back-to-section"><.icon name="hero-chevron-left" />{name(@section)}</.link>
+        <.link :if={!@up} patch="/app/settings" class="wx-back-link wx-phone-back" id="back-to-settings"><.icon name="hero-chevron-left" />Settings</.link>
+        <header :if={!@up}>
+          <h2>{name(@section)}</h2>
+          {render_slot(@action)}
+        </header>
+        <div class="wx-section-body" id={@id}>{render_slot(@inner_block)}</div>
       </div>
-    </main>
+    </div>
+    """
+  end
+
+  defp slug({kind, id}), do: "#{kind}-#{id}"
+  defp slug(page), do: page
+
+  attr :title, :string, default: nil
+  attr :hint, :string, default: nil
+  attr :rest, :global, doc: "For the title."
+
+  @doc "What starts a group of settings: its title, what it's for in a line, and a line under both."
+  def heading(assigns) do
+    ~H"""
+    <div class="wx-heading">
+      <h3 :if={@title} {@rest}>{@title}</h3>
+      <p :if={@hint} class="wx-quiet">{@hint}</p>
+    </div>
     """
   end
 
