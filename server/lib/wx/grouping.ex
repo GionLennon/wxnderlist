@@ -21,7 +21,7 @@ defmodule Wx.Grouping do
   page's for as long as it's open, per list and smart list (session state, like the filter pills).
   """
 
-  @labels %{"none" => "None", "list" => "List", "tag" => "Tag", "date" => "Date", "added" => "Date added", "person" => "Person", "agent" => "Agent", "status" => "Agent status"}
+  @labels %{"none" => "None", "list" => "List", "tag" => "Tag", "date" => "Date", "added" => "Date added", "person" => "Person", "agent" => "Agent", "status" => "Agent status", "aisle" => "Aisle"}
 
   def label(by), do: Map.fetch!(@labels, by)
 
@@ -31,6 +31,9 @@ defmodule Wx.Grouping do
 
   @doc "What a view offers: a list (nil) or a smart list's kind."
   def choices(nil), do: ~w(none tag date added person agent status)
+  # A shopping list also groups by aisle, and does so until something else is picked.
+  def choices(nil, true), do: ~w(aisle none tag date added person agent status)
+  def choices(smart, _shopping), do: choices(smart)
   def choices("agents"), do: ~w(status agent list date added person tag none)
   def choices("completed"), do: []
   def choices(_smart), do: ~w(none list tag date added person agent status)
@@ -39,9 +42,11 @@ defmodule Wx.Grouping do
   def standard(smart) when smart in ["starred", "all", "assigned"], do: "list"
   def standard("agents"), do: "status"
   def standard(_smart), do: "none"
+  def standard(nil, true), do: "aisle"
+  def standard(smart, _shopping), do: standard(smart)
 
   @doc "What's applied: the pick if the view offers it, else its standard."
-  def applied(chosen, smart), do: if(chosen in choices(smart), do: chosen, else: standard(smart))
+  def applied(chosen, smart, shopping \\ false), do: if(chosen in choices(smart, shopping), do: chosen, else: standard(smart, shopping))
 
   @doc """
   The sections `[{id, title, ids}]` for items (maps with id, title, list, list_title,
@@ -79,6 +84,12 @@ defmodule Wx.Grouping do
 
   defp key(item, "list", _, _), do: {"list:#{item.list}", item.list_title, [String.pad_leading(Integer.to_string(item.list_rank), 8, "0")]}
 
+
+  defp key(item, "aisle", _, _) do
+    # Shown by its name when nothing is stored yet (made before the list was a shopping list, or by an older app).
+    aisle = if Wx.Aisles.valid?(item[:aisle]), do: item.aisle, else: Wx.Aisles.guess(item.title) || "other"
+    {"aisle:" <> aisle, Wx.Aisles.label(aisle), [pad(Wx.Aisles.rank(aisle), 2)]}
+  end
 
   defp key(item, "date", today, tomorrow) do
     case item.due && to_string(item.due) do
@@ -153,13 +164,14 @@ defmodule Wx.Grouping do
   def change(_task, "date", _from, "date:today", today), do: %{"due_date" => to_string(today)}
   def change(_task, "date", _from, "date:tomorrow", today), do: %{"due_date" => today |> to_string() |> Date.from_iso8601!() |> Date.add(1) |> Date.to_iso8601()}
   def change(_task, "date", _from, "date:none", _today), do: %{"due_date" => nil}
+  def change(_task, "aisle", _from, "aisle:" <> aisle, _today), do: if(Wx.Aisles.valid?(aisle), do: %{"aisle" => aisle})
   def change(_task, "person", _from, "person:" <> who, _today), do: %{"assignee_id" => who}
   def change(_task, "agent", _from, "agent:" <> who, _today), do: %{"assignee_id" => who}
   def change(_task, by, _from, by, _today) when by in ~w(person agent status), do: %{"assignee_id" => nil}
   def change(_task, _by, _from, _to, _today), do: nil
 
   @doc "Whether a to-do can be dropped on this section at all (Later, Overdue, the day added and an agent's status don't)."
-  def takes_drops?(section), do: section in ~w(tag person agent status date:today date:tomorrow date:none) or String.starts_with?(section, ~w(list: tag: person: agent:))
+  def takes_drops?(section), do: section in ~w(tag person agent status date:today date:tomorrow date:none) or String.starts_with?(section, ~w(list: tag: person: agent: aisle:))
 
   # Without the tags in `old`, and with `new`: in the first old one's place, else at the end; not twice.
   defp retagged(title, old, new) do
@@ -202,7 +214,7 @@ defmodule Wx.Grouping do
       who = t.assignee_id && users[t.assignee_id]
 
       %{id: t.id, title: t.title, list: t.list_id, list_title: list && if(list.is_inbox, do: "Inbox", else: list.title), list_rank: r,
-        due: t.due_date, added: added_day(t, offset), assignee: t.assignee_id, assignee_name: who && name(who, users), agent: who != nil and who.kind == "agent", status: sections[t.id]}
+        due: t.due_date, aisle: Map.get(t, :aisle), added: added_day(t, offset), assignee: t.assignee_id, assignee_name: who && name(who, users), agent: who != nil and who.kind == "agent", status: sections[t.id]}
     end)
   end
 

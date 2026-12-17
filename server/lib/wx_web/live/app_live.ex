@@ -140,7 +140,7 @@ defmodule WxWeb.AppLive do
     users = Web.users_by_id(user)
 
     # Group by (nil in a search: results group by list).
-    grouping = grouping(socket.assigns.view, socket.assigns.groupings)
+    grouping = grouping(socket.assigns.view, socket.assigns.groupings, shopping_view?(socket.assigns.view, lists))
 
     # An invitation you haven't answered, for the list that's open: shown instead of its to-dos.
     invitation =
@@ -180,7 +180,7 @@ defmodule WxWeb.AppLive do
       group_by: grouping,
       agents_view: socket.assigns.view == {:smart, "agents"},
       # The Group by pill: where the view offers grouping and has open items to group.
-      group_choices: if(grouping && open != [] && !invitation, do: Wx.Grouping.choices(smart_kind(socket.assigns.view)), else: []),
+      group_choices: if(grouping && open != [] && !invitation, do: Wx.Grouping.choices(smart_kind(socket.assigns.view), shopping_view?(socket.assigns.view, lists)), else: []),
       row_meta: Web.row_meta(open ++ done, user, local_date(socket)),
       # For load_detail/1: what the rows and the list's text are made from.
       all_tasks: all_tasks,
@@ -333,9 +333,12 @@ defmodule WxWeb.AppLive do
   defp grouping_key({:smart, kind}), do: "smart:" <> kind
   defp grouping_key(_), do: nil
 
-  defp grouping({:search, _}, _groupings), do: nil
-  defp grouping(nil, _groupings), do: nil
-  defp grouping(view, groupings), do: Wx.Grouping.applied(groupings[grouping_key(view)], smart_kind(view))
+  defp grouping({:search, _}, _groupings, _shopping), do: nil
+  defp grouping(nil, _groupings, _shopping), do: nil
+  defp grouping(view, groupings, shopping), do: Wx.Grouping.applied(groupings[grouping_key(view)], smart_kind(view), shopping)
+
+  defp shopping_view?({:list, id}, lists), do: Enum.any?(lists, &(&1.id == id and &1.shopping))
+  defp shopping_view?(_view, _lists), do: false
 
 
   defp title({:list, id}, lists) do
@@ -819,8 +822,13 @@ defmodule WxWeb.AppLive do
   def handle_event("toggle_shopping", _, socket) do
     case socket.assigns.view do
       {:list, id} ->
+        user = socket.assigns.current_user
         list = socket.assigns.lists[id]
-        write(socket, Web.update(socket.assigns.current_user, Wx.List, "lists", id, %{"shopping" => !(list && list.shopping)}))
+        on = !(list && list.shopping)
+        result = Web.update(user, Wx.List, "lists", id, %{"shopping" => on})
+        # Turned on: what is there gets its aisle, so the aisles show something at once.
+        if on and match?({:ok, _}, result), do: for({tid, aisle} <- Wx.Aisles.missing(id), do: Web.update(user, Wx.Task, "tasks", tid, %{"aisle" => aisle}))
+        write(socket, result)
 
       _ ->
         {:noreply, socket}

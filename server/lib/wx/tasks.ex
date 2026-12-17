@@ -35,7 +35,7 @@ defmodule Wx.Tasks do
          {live, last} = live_and_last(list_id),
          :ok <- Wx.Limits.tasks_counted(live),
          {:ok, position} <- position(params, last),
-         attrs = Map.put(params, "position", position),
+         attrs = params |> Map.put("position", position) |> with_aisle(list),
          {:ok, changeset} <- task_changeset(%Task{id: id, created_by_id: user.id, created_via: Wx.History.client_name()}, list, attrs, user, access, list_id),
          {:ok, task} <- insert_row(changeset) do
       users = Tree.bump_lists([list_id], access)
@@ -243,6 +243,17 @@ defmodule Wx.Tasks do
         FractionalIndex.key_between!(previous, next)
     end
   end
+
+  # A to-do made in a shopping list gets the aisle its name suggests (unless the client sent one).
+  defp with_aisle(%{"aisle" => a} = attrs, _list) when is_binary(a), do: attrs
+
+  defp with_aisle(attrs, %{shopping: true, id: list_id}) do
+    if Map.get(attrs, "kind", "todo") in ["todo", nil] and is_binary(attrs["title"]),
+      do: Map.put(attrs, "aisle", Wx.Aisles.for_new(list_id, attrs["title"])),
+      else: attrs
+  end
+
+  defp with_aisle(attrs, _list), do: attrs
 
   defp live_and_last(list_id) do
     Task
