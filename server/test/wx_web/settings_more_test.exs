@@ -101,7 +101,7 @@ defmodule WxWeb.SettingsMoreTest do
     assert has_element?(view, "#device-#{phone.id}", "Work iPhone")
     # The one in use comes first, and says so.
     here = Wx.Security.device_id(Plug.Conn.get_session(conn, :token))
-    assert has_element?(view, "#devices .wx-setting:first-of-type#device-#{here}", "This browser")
+    assert has_element?(view, "#devices .wx-heading + #device-#{here}", "This browser")
     refute has_element?(view, "#device-#{phone.id}", "This browser")
     render_click(pane(view), "revoke_device", %{"id" => phone.id})
     refute has_element?(view, "#device-#{phone.id}")

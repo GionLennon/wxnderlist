@@ -195,11 +195,12 @@
 .wx-shortcuts td { padding: 3px 10px 3px 0; } kbd { background: #f1f1f3; border: 1px solid #ddd; border-radius: 4px; padding: 1px 6px; font-family: inherit; font-size: 12px; }
 /* Settings (WxWeb.SettingsPage): a dialog over the lists, in the theme's colours. The sections are down the
    left, the one that's open on the right, which scrolls. No boxes: rows with a line between two, and room
-   between groups. As wide as four themes in a row need: 508, with 48 to each side of them. Nothing has the theme's accent; what's chosen or on is the text's colour. */
+   between groups. As wide as four themes in a row need: 508, with 48 to each side of them. Buttons and menus are filled, without a border. Only a switch that's on has the theme's accent. */
 .wx-settings {
   --quiet: color-mix(in srgb, var(--fg-primary) 72%, var(--bg-raised)); --line: color-mix(in srgb, var(--fg-primary) 11%, transparent);
   --field-line: color-mix(in srgb, var(--fg-primary) 22%, transparent); --hover: color-mix(in srgb, var(--fg-primary) 5%, transparent); --chosen: color-mix(in srgb, var(--fg-primary) 9%, transparent);
-  --btn: color-mix(in srgb, var(--fg-primary) 9%, transparent); --on-btn: var(--fg-primary); --main: var(--fg-primary); --on-main: var(--bg-raised); --danger: var(--fg-danger);
+  --btn: color-mix(in srgb, var(--fg-primary) 9%, transparent); --btn-hover: color-mix(in srgb, var(--fg-primary) 14%, transparent); --on-btn: var(--fg-primary); --danger: var(--fg-danger);
+  --wx-select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 12' fill='none' stroke='%23808085' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 4.5 4 7.5 7 4.5'/%3E%3C/svg%3E");
   box-sizing: border-box; width: min(838px, 100vw - 64px); height: min(720px, 100vh - 64px); max-width: none; max-height: none; margin: auto; padding: 0; overflow: hidden;
   border: 1px solid var(--line); border-radius: 16px; background: var(--bg-raised); color: var(--fg-primary); box-shadow: 0 24px 80px rgba(0,0,0,.35);
   font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -251,9 +252,9 @@ dialog.wx-settings :is(.wx-quiet, .wx-hint, small) { color: var(--quiet); font-s
 .wx-device-link { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--line); padding: 16px 0; }
 .wx-account-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 40px; } .wx-account-foot .wx-link-danger { align-self: center; } .wx-account-foot + section { margin-top: 40px; }
 .wx-switch { appearance: none; position: relative; width: 44px; height: 30px; margin-right: -3px; border-radius: 8px; cursor: pointer; }
-.wx-switch::before { content: ""; position: absolute; inset: calc(50% - 11px) 3px; border-radius: 11px; background: color-mix(in srgb, var(--fg-primary) 45%, var(--bg-raised)); }
-.wx-switch::after { content: ""; position: absolute; top: calc(50% - 9px); left: 5px; width: 18px; height: 18px; border-radius: 50%; background: var(--bg-raised); }
-.wx-switch:checked::before { background: var(--main); } .wx-switch:checked::after { left: 21px; }
+.wx-switch::before { content: ""; position: absolute; inset: calc(50% - 11px) 3px; border-radius: 11px; background: color-mix(in srgb, var(--fg-primary) 26%, var(--bg-raised)); }
+.wx-switch::after { content: ""; position: absolute; top: calc(50% - 9px); left: 5px; width: 18px; height: 18px; border-radius: 50%; background: white; }
+.wx-switch:checked::before { background: var(--solid-base); } .wx-switch:checked::after { left: 21px; }
 @media (forced-colors: active) { .wx-switch::before { border: 1px solid ButtonText; } .wx-switch::after { background: ButtonText; } .wx-switch:checked::before { background: Highlight; forced-color-adjust: none; } }
 @media (prefers-reduced-motion: no-preference) { .wx-switch::before, .wx-switch::after { transition: left .12s, background .12s; } }
 /* The theme cards (WxWeb.ThemePreview): every part's place comes from fixtures/theme-preview.json as
@@ -282,11 +283,14 @@ dialog.wx-settings :is(.wx-quiet, .wx-hint, small) { color: var(--quiet); font-s
 @container (max-width: 325px) { .wx-theme-grid { grid-template-columns: max-content; } }
 .wx-settings button.wx-icon-button { background: none; color: var(--quiet); padding: 4px; line-height: 0; } .wx-icon-button > span { width: 22px; height: 22px; }
 .wx-import { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 12px; align-items: center; } .wx-import button { grid-column: 2; justify-self: start; }
-.wx-import input[type=file] { max-width: 100%; } .wx-settings ::file-selector-button { background: var(--btn); color: var(--on-btn); border: 0; border-radius: 8px; padding: 6px 12px; margin-right: 10px; cursor: pointer; }
+.wx-import input[type=file] { max-width: 100%; } .wx-settings ::file-selector-button { background: var(--btn); color: var(--on-btn); border: 0; border-radius: 8px; padding: 8px 15px; margin-right: 10px; cursor: pointer; }
 .wx-settings .wx-hidden-input { display: block; position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
 .wx-settings .wx-qr { background: white; padding: 14px; border-radius: 8px; width: 216px; max-width: 100%; } .wx-tips { flex-wrap: wrap; }
 .wx-row { display: flex; gap: 8px; align-items: center; } .wx-row input:not([type=hidden]) { flex: 1; border: 1px solid #ddd; border-radius: 6px; padding: 5px 8px; }
-.wx-settings .wx-row input:not([type=hidden]), .wx-settings select { background-color: transparent; color: inherit; border: 1px solid var(--field-line); border-radius: 8px; padding: 6px 10px; } .wx-settings option { background: var(--bg-raised); } .wx-settings :is(button, .wx-button) { border-radius: 8px; padding: 6px 12px; font-size: 14px; line-height: 20px; } .wx-settings :is(button, .wx-button):hover { background: var(--chosen); } .wx-button { border-radius: 6px; padding: 5px 12px; cursor: pointer; display: inline-block; text-decoration: none; }
+.wx-settings .wx-row input:not([type=hidden]) { background-color: transparent; color: inherit; border: 1px solid var(--field-line); border-radius: 8px; padding: 6px 10px; } .wx-settings option { background: var(--bg-raised); }
+.wx-settings :is(button, .wx-button, select) { border: 0; border-radius: 8px; padding: 8px 15px; font-size: 14px; font-weight: 400; line-height: 20px; } .wx-settings :is(button, .wx-button, select):hover { background-color: var(--btn-hover); }
+:root dialog.wx-settings select[name] { box-sizing: border-box; min-width: 220px; height: 36px; padding: 0 32px 0 14px; background-color: var(--btn); color: inherit; background-position: right 13px center; } :root dialog.wx-settings select[name]:hover { background-color: var(--btn-hover); }
+ .wx-button { border-radius: 6px; padding: 5px 12px; cursor: pointer; display: inline-block; text-decoration: none; }
 .wx-danger { background: #c62828 !important; color: white !important; } .wx-danger:disabled { opacity: .4; }
 .wx-hidden-input { display: none; } .wx-notice { background: #e8f5e9; border-radius: 6px; padding: 6px 10px; }
 .wx-agent-of { display: block; font-size: 11px; }
@@ -316,15 +320,16 @@ dialog.wx-settings :is(.wx-quiet, .wx-hint, small) { color: var(--quiet); font-s
 .wx-agent-head form { margin: 0; }
 .wx-setting > .wx-segmented { align-self: center; }
 .wx-settings .wx-agent-new-name { margin-top: 8px; } #add-agent-form button { margin-top: 20px; }
-.wx-segmented { display: inline-flex; border-radius: 9px; background: var(--btn); padding: 2px; align-self: flex-start; }
+.wx-segmented { display: inline-flex; border-radius: 8px; background: var(--btn); padding: 3px; align-self: flex-start; }
 .wx-segmented label { cursor: pointer; }
 .wx-segmented input { position: absolute; opacity: 0; pointer-events: none; }
-.wx-segmented label > span { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 7px; font-size: 14px; color: var(--quiet); } .wx-segmented label > span > span { width: 16px; height: 16px; } .wx-segmented label > span > .wx-logo { margin: 0; }
-.wx-segmented input:checked + span { background: var(--bg-raised); color: var(--fg-primary); box-shadow: 0 1px 2px rgba(0,0,0,.14), 0 0 0 .5px var(--line); } .wx-segmented input:focus-visible + span { outline: 2px solid var(--fg-primary); }
+.wx-segmented label > span { display: inline-flex; align-items: center; gap: 6px; padding: 5px 14px; border-radius: 6px; font-size: 14px; line-height: 20px; color: var(--quiet); } .wx-segmented label > span > .wx-logo { margin: 0; }
+.wx-segmented input:checked + span { background: light-dark(var(--bg-raised), color-mix(in srgb, var(--fg-primary) 16%, var(--bg-raised))); color: var(--fg-primary); } .wx-segmented input:focus-visible + span { outline: 2px solid var(--fg-primary); }
 .wx-segmented input:disabled + span { opacity: .45; cursor: default; }
 .wx-settings button.wx-link { background: none; border: 0; padding: 0; align-self: flex-start; }
-/* What ends something: red words, and red all over only for the button that does it. */
-.wx-settings .wx-agent > button.wx-link-danger { margin-top: 40px; } .wx-settings button.wx-link-danger { color: var(--danger); font-weight: 500; align-self: flex-start; } .wx-settings :is(.wx-row, .wx-setting) > button.wx-link-danger { align-self: center; }
+/* What ends something: red words. */
+.wx-settings .wx-danger { background: var(--btn) !important; color: var(--danger) !important; } .wx-settings .wx-danger:hover { background: var(--btn-hover) !important; }
+.wx-settings .wx-agent > button.wx-link-danger { margin-top: 40px; } .wx-settings button.wx-link-danger { color: var(--danger); align-self: flex-start; } .wx-settings :is(.wx-row, .wx-setting) > button.wx-link-danger { align-self: center; }
 .wx-agent-head select { margin-top: 6px; max-width: 100%; }
 #add-agent-form { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; } #add-agent-form > label { align-self: stretch; }
 .wx-agent-new-name { border: 1px solid #ddd; border-radius: 6px; padding: 6px 10px; width: 280px; max-width: 100%; }
@@ -348,7 +353,7 @@ dialog.wx-settings :is(.wx-quiet, .wx-hint, small) { color: var(--quiet); font-s
 .wx-people-form { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; max-width: 420px; } .wx-people-form p { margin: 4px 0; }
 .wx-people-form input, .wx-people-remove input, #people-search input { width: 100%; box-sizing: border-box; background: none; border: 1px solid var(--field-line); border-radius: 8px; padding: 6px 10px; }
 .wx-people-said { white-space: pre-line; overflow-wrap: anywhere; }
-.wx-settings .wx-primary { background: var(--main); color: var(--on-main); } .wx-settings .wx-primary:hover { background: color-mix(in srgb, var(--main) 88%, var(--on-main)); }
+.wx-settings .wx-primary { background: var(--btn); color: var(--on-btn); }
 .wx-settings .wx-error { background: none; color: var(--danger); padding: 0; } .wx-settings :is(.wx-notice, .wx-created-url) { background: var(--hover); border-radius: 10px; padding: 12px; } .wx-section-body > .wx-notice { margin-bottom: 20px; }
 .wx-steps { margin: 4px 0 0 18px; list-style: decimal; }
 .wx-pickup { display: flex; flex-direction: column; gap: 6px; } .wx-pickup summary { cursor: pointer; font-weight: 600; }
@@ -1531,7 +1536,7 @@ html[data-platform=mac] .wx-mod-other, html:not([data-platform=mac]) .wx-mod-mac
   .wx-settings .wx-row > * { min-width: 0; }
   .wx-settings .wx-row > .wx-grow { flex: 1 1 100px; }
   .wx-settings :is(.wx-row, .wx-field) input:not([type=hidden], [type=checkbox], [type=radio], [type=file]) { flex: 1 1 150px; min-width: 0; }
-  .wx-setting { flex-wrap: wrap; } .wx-setting-words { flex: 1 1 130px; } .wx-setting > select { max-width: 60%; }
+  .wx-setting { flex-wrap: wrap; } .wx-setting-words { flex: 1 1 130px; } :root dialog.wx-settings select[name] { min-width: 0; height: 44px; } .wx-setting > select { max-width: 60%; }
   #your-data .wx-setting-words { flex-basis: 220px; } #activity .wx-row { min-height: 0; flex-wrap: nowrap; align-items: baseline; } .wx-import { grid-template-columns: minmax(0, 1fr); } .wx-import button { grid-column: 1; }
   .wx-settings .wx-check { width: auto; min-height: 44px; }
   .wx-settings :is(input[type=checkbox], input[type=radio]):not(.wx-segmented input, .wx-agent-swatch input, .wx-switch) { width: 20px; height: 20px; }

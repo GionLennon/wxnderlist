@@ -487,7 +487,7 @@ defmodule WxWeb.SettingsPane do
   defp section(:appearance, assigns) do
     ~H"""
     <section>
-      <.segments key="appearance" label="Appearance" options={Wx.Setting.options("appearance")} icons={%{"system" => "hero-computer-desktop", "light" => "hero-sun", "dark" => "hero-moon"}} settings={@settings} />
+      <.segments key="appearance" label="Appearance" options={Wx.Setting.options("appearance")} settings={@settings} />
       <.choice key="font" label="Font" options={Wx.Setting.options("font")} settings={@settings} />
       <form phx-change="set" phx-target="#settings-pane" id="set-theme" class="wx-theme-cards" style={WxWeb.ThemePreview.shared()}>
         <input type="hidden" name="key" value="theme" />
@@ -559,7 +559,6 @@ defmodule WxWeb.SettingsPane do
   attr :key, :string, required: true
   attr :label, :string, required: true
   attr :options, :list, required: true
-  attr :icons, :map, required: true, doc: "Each value's icon."
   attr :settings, :map, required: true
 
   # A choice of a few, all shown at once.
@@ -569,7 +568,7 @@ defmodule WxWeb.SettingsPane do
       <input type="hidden" name="key" value={@key} />
       <SettingsPage.setting label={@label} id={"setting-#{@key}-row"}>
         <div class="wx-segmented" role="radiogroup" aria-label={@label}>
-          <label :for={{label, value} <- @options}><input type="radio" name="value" value={value} id={"setting-#{@key}-#{value}"} checked={@settings[@key] == value} aria-label={label} /> <span><.icon name={@icons[value]} />{label}</span></label>
+          <label :for={{label, value} <- @options}><input type="radio" name="value" value={value} id={"setting-#{@key}-#{value}"} checked={@settings[@key] == value} aria-label={label} /> <span>{label}</span></label>
         </div>
       </SettingsPage.setting>
     </form>
