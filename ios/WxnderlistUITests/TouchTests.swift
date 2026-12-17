@@ -107,6 +107,29 @@ final class TouchTests: XCTestCase {
         XCTAssertFalse(app.keyboards.firstMatch.waitForExistence(timeout: 2), "adding brought the keyboard up")
     }
 
+    /// "/" first in the add field: the choices show and narrow as you type, Return picks the first,
+    /// and what's typed after "/page " is added as a page (design feedback, Dec 17: typing "page"
+    /// after "/" used to add "Page").
+    @MainActor func testSlashChoicesNarrowAsYouType() {
+        let app = launch()
+        let field = element(app, "addField")
+        field.tap()
+        XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 5), "no keyboard:\n\(app.debugDescription)")
+        app.typeText("/")
+        XCTAssert(element(app, "add-slash:page").waitForExistence(timeout: 5), "no choices after \"/\":\n\(app.debugDescription)")
+        XCTAssert(element(app, "add-slash:todo").exists, "To-do isn't offered")
+        app.typeText("pa")
+        XCTAssert(element(app, "add-slash:todo").waitForNonExistence(timeout: 5), "the choices didn't narrow")
+        XCTAssert(element(app, "add-slash:page").exists, "Page went")
+        app.typeText("\n")
+        XCTAssert(element(app, "add-slash:page").waitForNonExistence(timeout: 5), "the choices stayed after Return")
+        XCTAssertEqual(field.value as? String, "/page ", "Return didn't pick Page")
+        app.typeText("Packing list\n")
+        XCTAssert(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Packing list'")).firstMatch.waitForExistence(timeout: 5),
+                  "the page wasn't added:\n\(app.debugDescription)")
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS '/page'")).firstMatch.exists, "added with \"/page\" in its title")
+    }
+
     /// Return with the cursor in the middle of what's typed adds it whole.
     @MainActor func testReturnInTheMiddleAdds() {
         let app = launch()
