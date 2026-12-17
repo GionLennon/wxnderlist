@@ -1530,3 +1530,12 @@ html:has(#wx-signin) { background: var(--bg-base); }
 @media (max-height: 500px) and (pointer: coarse) {
   .wx-app .wx-detail-sticky:not(:has(.wx-chip[open])) { position: relative; top: 0; }
 }
+/* Dropdowns: our own chevrons, as far from the edge as the words are (a browser's own arrow sits
+   against it). Those left out draw theirs, or none. */
+:root { --wx-select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 12' fill='none' stroke='%23808085' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 4 4 1.5 6.5 4M1.5 8 4 10.5 6.5 8'/%3E%3C/svg%3E"); }
+.wx-settings { --wx-select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 12' fill='none' stroke='%23666' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 4 4 1.5 6.5 4M1.5 8 4 10.5 6.5 8'/%3E%3C/svg%3E"); }
+@media (prefers-color-scheme: dark) { .wx-settings { --wx-select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 12' fill='none' stroke='%23a6a6ab' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 4 4 1.5 6.5 4M1.5 8 4 10.5 6.5 8'/%3E%3C/svg%3E"); } }
+:root :is(.wx-app, .wx-settings, .wx-signin, .mcp-consent) select:not(.wx-add-assign *, .wx-when-menu-value *, .wx-link-item *) {
+  appearance: none; -webkit-appearance: none; padding-left: 10px; padding-right: 28px; text-overflow: ellipsis;
+  background-image: var(--wx-select-chevron); background-repeat: no-repeat; background-position: right 10px center; background-size: 8px 12px;
+}
