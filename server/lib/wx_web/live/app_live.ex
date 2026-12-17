@@ -717,6 +717,22 @@ defmodule WxWeb.AppLive do
     end
   end
 
+  # Grouped, a to-do dragged within its own section lands next to its neighbours there
+  # (Wx.GroupReorder): `before` is the one it lands above there (none: the section's end).
+  def handle_event("reorder_in_group", %{"id" => id, "section" => section} = params, socket) do
+    %{view: view, current_user: user} = socket.assigns
+    ids = for {_, tasks, ^section} <- socket.assigns.groups || [], t <- tasks, not t.completed, do: t.id
+    above = (params["before"] && Enum.find_index(ids, &(&1 == params["before"]))) || length(ids)
+
+    with true <- id in ids and reorders_in_group?(view, socket.assigns.sort, socket.assigns.group_by),
+         placement when placement != nil <- Wx.GroupReorder.placement(ids, [id], above),
+         %Wx.Task{} = task <- Wx.Repo.get(Wx.Task, id) do
+      write(socket, place_in_group(user, view, task, placement, local_date(socket)))
+    else
+      _ -> {:noreply, socket}
+    end
+  end
+
   # How I sort the open list (the ⋯ menu's Sort).
   def handle_event("set_sort", %{"sort" => sort}, socket) when sort in ~w(shared alpha recent manual) do
     case current_list_id(socket) do
@@ -2778,6 +2794,34 @@ defmodule WxWeb.AppLive do
   defp invite_problem(who, "They're already in it."), do: "#{who} is already on it."
   defp invite_problem(who, message), do: "#{who}: #{message}"
 
+  # Dragging within a group (Wx.GroupReorder), where the page's sections are in the order the
+  # drag writes: a list in the shared order or mine, Today and Tomorrow. (Starred, Assigned and
+  # All are ordered by due date here, so a drag there wouldn't stay where it's dropped.)
+  defp reorders_in_group?({:list, _}, sort, group_by), do: Wx.GroupReorder.allowed?(nil, sort, group_by)
+  defp reorders_in_group?({:smart, kind}, sort, group_by) when kind in ~w(today tomorrow), do: Wx.GroupReorder.allowed?(kind, sort, group_by)
+  defp reorders_in_group?(_view, _sort, _group_by), do: false
+
+  # Placed before a to-do, or after one (before the one after it, in the order the write uses).
+  defp place_in_group(user, {:smart, _} = view, task, placement, today) do
+    ordered = for t <- Web.tasks(user, view, today), not t.completed, t.id != task.id, do: {t.id, t.position}
+    Web.reorder(user, task.id, ordered, before_id(placement, Enum.map(ordered, &elem(&1, 0))))
+  end
+
+  defp place_in_group(user, {:list, _}, task, placement, _today) do
+    case Web.list_sort(user, task.list_id) do
+      "manual" ->
+        order = for t <- Web.tasks(user, {:list, task.list_id}), t.id != task.id, do: t.id
+        Web.reorder_privately(user, task.list_id, task.id, before_id(placement, order))
+
+      _ ->
+        ordered = Web.shared_order(task.list_id, task.id)
+        Web.reorder(user, task.id, ordered, before_id(placement, Enum.map(ordered, &elem(&1, 0))))
+    end
+  end
+
+  defp before_id({:before, id}, _order), do: id
+  defp before_id({:after, id}, order), do: order |> Enum.drop_while(&(&1 != id)) |> Enum.at(1)
+
   @doc "The list that's open (nil for smart lists and search)."
   def open_list(%{view: {:list, id}, lists: lists}) when is_map(lists), do: lists[id]
   def open_list(_assigns), do: nil
@@ -3103,7 +3147,7 @@ defmodule WxWeb.AppLive do
           <button phx-click="clear_selection" class="wx-quiet">✕</button>
         </div>
 
-        <div id="rows" phx-hook="Rows" data-reorder={to_string(@group_by in [nil, "none"] and ((match?({:list, _}, @view) and @sort in ~w(shared manual)) or @view in [{:smart, "today"}, {:smart, "tomorrow"}]))}>
+        <div id="rows" phx-hook="Rows" data-reorder-in-group={to_string(reorders_in_group?(@view, @sort, @group_by))} data-reorder={to_string(@group_by in [nil, "none"] and ((match?({:list, _}, @view) and @sort in ~w(shared manual)) or @view in [{:smart, "today"}, {:smart, "tomorrow"}]))}>
           <%= if @groups do %>
             <section :for={{{heading, tasks, section}, n} <- Enum.with_index(@groups)} data-section={section} data-drops={to_string(Wx.Grouping.takes_drops?(section))}>
               <h2 class="wx-group"><%= if m = section_member(@users, section) do %><.member m={m} /><% else %>{heading}<% end %></h2>

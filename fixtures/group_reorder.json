@@ -1,0 +1,30 @@
+{
+  "about": "Dragging within a group (Group by): which views allow it, and where a drop lands. allowed: smart is the smart list's name (null: a list, sorted by sort). placement: section is its to-dos as drawn, above is the drop's index in it; the result is before or after one of them, or null (nothing to do). WxCore GroupReorder and Wx.GroupReorder both pass every case.",
+  "allowed": [
+    {"smart": null, "sort": "shared", "grouping": "tag", "allowed": true},
+    {"smart": null, "sort": "manual", "grouping": "date", "allowed": true},
+    {"smart": null, "sort": "alpha", "grouping": "tag", "allowed": false},
+    {"smart": null, "sort": "recent", "grouping": "person", "allowed": false},
+    {"smart": null, "sort": "shared", "grouping": "none", "allowed": false},
+    {"smart": "today", "sort": "shared", "grouping": "tag", "allowed": true},
+    {"smart": "tomorrow", "sort": "shared", "grouping": "list", "allowed": true},
+    {"smart": "today", "sort": "shared", "grouping": "none", "allowed": false},
+    {"smart": "starred", "sort": "shared", "grouping": "list", "allowed": true},
+    {"smart": "assigned", "sort": "shared", "grouping": "list", "allowed": true},
+    {"smart": "all", "sort": "shared", "grouping": "list", "allowed": true},
+    {"smart": "starred", "sort": "shared", "grouping": "tag", "allowed": false},
+    {"smart": "all", "sort": "shared", "grouping": "date", "allowed": false},
+    {"smart": "completed", "sort": "shared", "grouping": "list", "allowed": false}
+  ],
+  "placement": [
+    {"name": "up, before the one it's dropped above", "section": ["a", "b", "c"], "dragged": ["c"], "above": 0, "placement": {"before": "a"}},
+    {"name": "down, between two", "section": ["a", "b", "c"], "dragged": ["a"], "above": 2, "placement": {"before": "c"}},
+    {"name": "to the end of the section: after its last, not before the next section's first", "section": ["a", "b", "c"], "dragged": ["a"], "above": 3, "placement": {"after": "c"}},
+    {"name": "dropped on itself: before the next one (where it is)", "section": ["a", "b", "c"], "dragged": ["b"], "above": 1, "placement": {"before": "c"}},
+    {"name": "the last one dropped on itself: after the one above (where it is)", "section": ["a", "b", "c"], "dragged": ["c"], "above": 2, "placement": {"after": "b"}},
+    {"name": "several dragged to the end: after the last one not dragged", "section": ["a", "b", "c", "d"], "dragged": ["a", "b"], "above": 4, "placement": {"after": "d"}},
+    {"name": "several dragged, between the others", "section": ["a", "b", "c", "d"], "dragged": ["d", "a"], "above": 2, "placement": {"before": "c"}},
+    {"name": "a drop past the end counts as the end", "section": ["a", "b"], "dragged": ["a"], "above": 9, "placement": {"after": "b"}},
+    {"name": "alone in its section: nothing to do", "section": ["a"], "dragged": ["a"], "above": 0, "placement": null}
+  ]
+}

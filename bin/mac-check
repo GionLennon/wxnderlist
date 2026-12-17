@@ -727,6 +727,35 @@ def check_drag_between_groups():
     expect(r["group_drops"][1] == "refused", f"Later took a drop: {r['group_drops']}")
 
 
+def check_drag_within_a_group():
+    # A to-do dragged within its own section moves there: above another, or to the section's end
+    # (after its last, wherever the next section's rows are in the list), and that's the list's
+    # order (ungrouped shows it too). Where the order isn't by position, it's refused.
+    made = "add:Paint #home; add:Milk #shop; add:Fence #home; add:Bread #shop; add:Roof #home; wait:1500; group:tag; wait:300; "
+    def section(lines, head):
+        i = lines.index(head) + 1
+        return lines[i:next((j for j in range(i, len(lines)) if lines[j].startswith("# ")), len(lines))]
+    r, _ = launch("group-within-before", made)
+    home, shop = section(r["row_lines"], "# #home"), section(r["row_lines"], "# #shop")
+    expect(len(home) == 3 and len(shop) == 2, f"by tag: {r['row_lines']}")
+    moves = f"dropWithinGroup:{home[0]}|end; wait:800; dropWithinGroup:{shop[1]}|{shop[0]}; wait:800; "
+    r, _ = launch("group-within", made + moves)
+    expect(section(r["row_lines"], "# #home") == home[1:] + home[:1], f"#home's first to its end: {r['row_lines']}")
+    expect(section(r["row_lines"], "# #shop") == [shop[1], shop[0]], f"#shop's last above its first: {r['row_lines']}")
+    expect(r["group_drops"] == [], f"refused: {r['group_drops']}")
+    r, _ = launch("group-within-ungrouped", made + moves + "group:none; wait:500")
+    order = r["row_lines"]
+    expect(order.index(home[1]) < order.index(home[2]) < order.index(home[0]) and order.index(shop[1]) < order.index(shop[0]), f"the list's order: {order}")
+    # Starred, grouped by list: within a list it moves (everyone's order: new to-dos go at the
+    # bottom, so Trip is Tickets, Passport until the drop). Grouped by tag, a section holds several
+    # lists' order, so it's refused.
+    r, email = launch("group-within-starred", lambda cli: f"{cli('list', 'add', 'Trip')}; {cli('add', 'Trip', 'Tickets', '--star')}; {cli('add', 'Trip', 'Passport', '--star')}; wait:2000; "
+                  "show:starred; wait:500; group:list; wait:300; dropWithinGroup:Passport|Tickets; wait:1500; group:tag; wait:300; dropWithinGroup:Tickets|end; wait:500")
+    trip = mine(email, "string_agg(t.title, ',' order by t.position collate \"C\") filter (where t.title in ('Tickets', 'Passport'))")
+    expect(trip == "Passport,Tickets", f"Trip's order: {trip!r}")
+    expect(r["group_drops"] == ["refused"], f"Starred by tag: {r['group_drops']}")
+
+
 def check_group_by_agent_status_and_two_tags():
     # Agent status in any list: Working, Queued, Quiet, then No agent. By tag, a to-do with two
     # tags is under both; the row you pick is the selected one, and
@@ -3260,7 +3289,7 @@ def check_use_another_server():
     expect("Try it without an account" in d, f"the typed server's answer isn't shown:\n{d}")
 
 
-SCENARIOS = [check_today_groups_by_date_when_overdue, menu_bar_has_the_row_menu, check_use_another_server, check_restored_server, check_add_a_device, check_sign_in_window, check_sign_in_window_follows_the_server, check_sign_in_link, check_invitation_is_a_list, check_a_closed_folder_stays_closed, check_scroller_at_the_window_edge, check_folder_invitation_in_the_window, check_leave_a_list_in_a_shared_folder, check_sort_lists_a_to_z, state_folder_closed_while_scrolled, state_todo_moved_away_from_a_short_list, state_todo_moved_away_while_scrolled, check_switch_to_an_empty_list, check_switching_lists_fades, check_new_list_starts_empty, complete_then_reopen, undo_a_checkbox_complete, undo_a_star_click, starring_moves_the_row_at_once, critical_flows, invite_an_address_with_no_account, quitting_keeps_the_last_words, complete_shows_done, cancelled_tick_writes_nothing, keyboard_complete_then_reopen,
+SCENARIOS = [check_today_groups_by_date_when_overdue, menu_bar_has_the_row_menu, check_drag_within_a_group, check_use_another_server, check_restored_server, check_add_a_device, check_sign_in_window, check_sign_in_window_follows_the_server, check_sign_in_link, check_invitation_is_a_list, check_a_closed_folder_stays_closed, check_scroller_at_the_window_edge, check_folder_invitation_in_the_window, check_leave_a_list_in_a_shared_folder, check_sort_lists_a_to_z, state_folder_closed_while_scrolled, state_todo_moved_away_from_a_short_list, state_todo_moved_away_while_scrolled, check_switch_to_an_empty_list, check_switching_lists_fades, check_new_list_starts_empty, complete_then_reopen, undo_a_checkbox_complete, undo_a_star_click, starring_moves_the_row_at_once, critical_flows, invite_an_address_with_no_account, quitting_keeps_the_last_words, complete_shows_done, cancelled_tick_writes_nothing, keyboard_complete_then_reopen,
              state_comment_here, state_comment_from_another_device, state_page_from_another_device, state_link_from_another_device,
              state_edits_from_another_device, state_complete_from_another_device, state_complete_from_another_device_while_typing, state_delete_open_todo_from_another_device,
              state_lists_from_another_device, check_emoji_list_icon, check_filter_pills_tags, check_filter_pills_scroll_sideways, check_group_pill, check_smart_list_pills, check_list_menu, check_group_by_person_and_agent, state_grouped_from_another_device, check_agents_smart_list, state_agents_from_another_device, check_drag_between_groups, check_group_by_agent_status_and_two_tags, state_two_tags_from_another_device, check_row_avatar_picture, check_row_avatar_picture_at_launch, check_narrow_sidebar_keeps_its_buttons, check_comment_mentions, check_add_field_link_card, state_smart_lists_from_another_device, state_tomorrow_comes_and_goes, check_add_in_today, check_tomorrow_smart_list, state_reminder_from_another_device,

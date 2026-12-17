@@ -46,6 +46,11 @@ export const Rows = {
       return {before: nextRow(row)?.dataset.id ?? null, edge: "wx-drop-after"}
     }
     const clear = () => this.el.querySelectorAll(".wx-drop-before, .wx-drop-after, .wx-drop-section").forEach(r => r.classList.remove("wx-drop-before", "wx-drop-after", "wx-drop-section"))
+    // Over this row, a drop reorders: ungrouped where the list has an order to change, or grouped
+    // within the dragged to-do's own section where that's allowed (data-reorder-in-group).
+    const reorders = row => this.from
+      ? this.el.dataset.reorderInGroup === "true" && row.closest("section[data-section]")?.dataset.section === this.from
+      : this.el.dataset.reorder === "true"
     // Grouped: another section a dragged to-do can go to (it changes so it belongs there), or null.
     const sectionFor = e => {
       const section = e.target.closest("section[data-drops=true]")
@@ -78,9 +83,8 @@ export const Rows = {
         return
       }
       if (this.from) clear()
-      if (this.el.dataset.reorder !== "true") return
       const row = e.target.closest("li[data-id]")
-      if (!row) return
+      if (!row || !reorders(row)) return
       e.preventDefault()
       const {before, edge} = spot(row, e)
       clear()
@@ -99,14 +103,16 @@ export const Rows = {
         this.pushEvent("drop_in_group", {items: this.taken, to: section.dataset.section})
         return
       }
-      if (this.el.dataset.reorder !== "true") return
       const id = e.dataTransfer.getData("application/x-wx-task")
       const row = e.target.closest("li[data-id]")
+      if (!row || !reorders(row)) return
       clear()
-      if (!id || !row) return
+      if (!id) return
       e.preventDefault()
       const {before} = spot(row, e)
       if (row.dataset.id === id || before === id) return
+      // Within its own section (grouped): before the one it lands above there (none: the section's end).
+      if (this.from) return this.pushEvent("reorder_in_group", before ? {id, section: this.from, before} : {id, section: this.from})
       this.pushEvent("reorder", before ? {id, before} : {id})
     })
   }

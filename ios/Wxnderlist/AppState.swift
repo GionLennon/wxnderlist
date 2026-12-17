@@ -526,6 +526,17 @@ final class Session {
         perform { try await $0.apply(changes) }
     }
 
+    /// A to-do dragged within its section (GroupReorder), dropped above index `above` there: next to
+    /// its neighbours. Today and Tomorrow order by position across lists; another smart list
+    /// (grouped by list) moves it in its list; a list sorted by me, in my own order.
+    func reorder(_ id: String, within section: [String], above: Int, smart: Store.SmartList?, privately: Bool) {
+        guard let placement = GroupReorder.placement(section: section, dragged: [id], above: above) else { return }
+        perform { engine in
+            if let smart, smart == .today || smart == .tomorrow { try await engine.reorderInSmartList(id, smart, placement) }
+            else if privately { try await engine.reorderTaskPrivately(id, placement) } else { try await engine.reorderTask(id, placement) }
+        }
+    }
+
     @ObservationIgnored private var actionStarts = ActionMotion.Starts()
 
     /// Today groups by date while something in it is overdue (Grouping.standard); other views never ask.

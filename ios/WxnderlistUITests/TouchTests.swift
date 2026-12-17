@@ -427,6 +427,38 @@ final class TouchTests: XCTestCase {
                   "\(name) didn't go to the top of Today:\n\(app.debugDescription)")
     }
 
+    /// Grouped, a to-do dragged within its own section moves there: the lower of #home's two held
+    /// and dragged above the higher goes first in #home (GroupReorder), and stays in #home.
+    @MainActor func testDraggingWithinAGroupReorders() {
+        let app = XCUIApplication()
+        app.launchEnvironment = [
+            "WX_SERVER_URL": Self.server,
+            "WX_SIGN_IN_EMAIL": "touch-\(UUID().uuidString.prefix(8).lowercased())@example.com",
+            "WX_ROUTE": "list:Errands",
+            "WX_ACTIONS": "new-list:Errands; add-to:Errands=Paint #home; add-to:Errands=Milk #shop; add-to:Errands=Fence #home; group:Errands=tag",
+        ]
+        app.launch()
+        waitForAutomation(app)
+        let rows = ["Paint #home", "Fence #home"].map { app.buttons[$0].firstMatch }
+        XCTAssert(rows.allSatisfy { $0.waitForExistence(timeout: 30) }, "not both in #home:\n\(app.debugDescription)")
+        let sorted = rows.sorted { $0.frame.minY < $1.frame.minY }
+        let (top, bottom) = (sorted.first!, sorted.last!)
+        let name = bottom.label
+        bottom.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 1.0, thenDragTo: top.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)), withVelocity: 40, thenHoldForDuration: hold)
+        // What's stored, not what the drop left on screen: launched again (the same account), the
+        // app draws the list from its data.
+        sleep(3)
+        app.terminate()
+        app.launchEnvironment["WX_ACTIONS"] = "group:Errands=tag"
+        app.launch()
+        waitForAutomation(app)
+        XCTAssert(rows.allSatisfy { $0.waitForExistence(timeout: 30) }, "not both in #home again:\n\(app.debugDescription)")
+        XCTAssertEqual(rows.min { $0.frame.minY < $1.frame.minY }?.label, name, "\(name) isn't first in #home, launched again:\n\(app.debugDescription)")
+        let home = app.staticTexts["#home"].firstMatch
+        XCTAssert(home.exists && rows.allSatisfy { $0.frame.minY > home.frame.minY }, "they left #home:\n\(app.debugDescription)")
+    }
+
     /// The ⋯ menu's Group By lies over the add field: a tap on it there opens its choices.
     @MainActor func testGroupByOpensOverTheAddField() {
         let app = launch()

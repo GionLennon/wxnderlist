@@ -1501,7 +1501,17 @@ struct TasksView: View {
             }
             .onMove { from, to in
                 guard let from = from.first, case .row(let row, let section) = lines[from] else { return }
-                session.move(row.task.id, from: section, to: lines[max(to - 1, 0)].section, by: grouping)
+                let into = lines[max(to - 1, 0)].section
+                // Within its own section, where the order is by position: next to its neighbours there (GroupReorder).
+                if into == section, GroupReorder.allowed(smart: smartKind?.rawValue, sort: listSort, grouping: grouping) {
+                    let inSection = lines.enumerated().compactMap { i, line -> (Int, String)? in
+                        if case .row(let r, let s) = line, s == section { (i, r.task.id) } else { nil }
+                    }
+                    session.reorder(row.task.id, within: inSection.map(\.1), above: inSection.filter { $0.0 < to }.count,
+                                    smart: smartKind, privately: isList && listSort == "manual")
+                    return
+                }
+                session.move(row.task.id, from: section, to: into, by: grouping)
             }
         } else if canReorder {
             // Today and Tomorrow say each to-do's list, not their own day (WxCore's listDay).
@@ -1562,6 +1572,12 @@ struct TasksView: View {
     /// A ⋯ menu here: not while an invitation is unanswered, and only where it has something in it.
     var hasListMenu: Bool { invitation == nil && !(selection.menuSubject(session).map(ListMenu.sections) ?? []).isEmpty }
     var smartKind: Store.SmartList? { if case .smart(let kind) = selection { kind } else { nil } }
+
+    /// How I sort the open list ("shared" elsewhere).
+    var listSort: String {
+        guard case .list(let id) = selection else { return "shared" }
+        return ((try? session.store.preference(forList: id)) ?? nil)?.sort ?? "shared"
+    }
 
     /// Drag to reorder in the shared order, or in my own order when the list is sorted by hand.
     var canReorder: Bool {

@@ -93,6 +93,41 @@ defmodule WxWeb.AppLiveParityTest do
       assert has_element?(view, "section[data-section='tag:home'] li[data-id='#{c.id}']")
     end
 
+    test "dragging within a group moves it there, in the shared order or mine; not where the order isn't by position", %{conn: conn, ann: ann, list: list, tasks: [c, a, b]} do
+      {:ok, view, _} = live(conn, "/app/lists/#{list.id}")
+      within = fn id, before -> render_hook(view, "reorder_in_group", Map.merge(%{"id" => id, "section" => "date:none"}, if(before, do: %{"before" => before}, else: %{}))) end
+      shared = fn -> Repo.all(from t in Wx.Task, where: t.list_id == ^list.id, order_by: [t.position, t.id], select: t.title) end
+
+      render_click(view, "group", %{"by" => "date"})
+      assert has_element?(view, "#rows[data-reorder-in-group=true]")
+      # To the section's end: after its last.
+      within.(c.id, nil)
+      assert shared.() == ~w(alpha bravo charlie)
+      within.(b.id, a.id)
+      assert shared.() == ~w(bravo alpha charlie)
+      assert titles(view) == ~w(bravo alpha charlie)
+
+      # Sorted by me: my own order, and the shared one stays.
+      view |> element("form[id^=list-sort]") |> render_change(%{"sort" => "manual"})
+      within.(c.id, b.id)
+      assert titles(view) == ~w(charlie bravo alpha)
+      assert shared.() == ~w(bravo alpha charlie)
+      assert %{manual_order: [_, _, _] = order} = Wx.Web.list_preference(ann, list.id)
+      assert order == [c.id, b.id, a.id]
+
+      # A–Z has no order to change: nothing moves, whatever the page sends.
+      view |> element("form[id^=list-sort]") |> render_change(%{"sort" => "alpha"})
+      refute has_element?(view, "#rows[data-reorder-in-group=true]")
+      within.(c.id, a.id)
+      assert Wx.Web.list_preference(ann, list.id).manual_order == order
+      assert shared.() == ~w(bravo alpha charlie)
+
+      # Starred is ordered by due date on the web: no dragging there.
+      {:ok, starred, _} = live(conn, "/app/smart/starred")
+      render_click(starred, "group", %{"by" => "list"})
+      refute has_element?(starred, "#rows[data-reorder-in-group=true]")
+    end
+
     test "dragging writes the shared position, or my own order; A–Z and newest first can't be dragged", %{conn: conn, ann: ann, list: list, tasks: [c, a, b]} do
       {:ok, view, _} = live(conn, "/app/lists/#{list.id}")
       assert has_element?(view, "#rows[data-reorder=true]")

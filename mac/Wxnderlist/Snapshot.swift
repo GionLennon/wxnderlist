@@ -841,6 +841,20 @@ enum Snapshot {
                     Snapshot.groupDrops.append(landing.map { tasks.rows[$0 - 1] }.map { if case .task(let t) = $0 { t.title } else if case .header(let h, _) = $0 { "# " + h } else { "" } } ?? "refused")
                     if landing != nil { tasks.move(ids, toSection: section) }
                     tasks.draggingEnded()
+                case "dropWithinGroup":
+                    // Drops a to-do within its own section, above another there ("Paint|Fence") or at the
+                    // section's end ("Paint|end"), as its drop does: refused (groupDrops) where that isn't allowed.
+                    let parts = arg.split(separator: "|").map(String.init)
+                    let tasks = controller.tasks
+                    guard parts.count == 2, let from = tasks.rows.firstIndex(where: { if case .task(let t) = $0 { t.title == parts[0] } else { false } }),
+                          case .task(let moving) = tasks.rows[from], let section = moving.section else { Snapshot.unhandled.append(step); break }
+                    _ = tasks.tableView(tasks.table, pasteboardWriterForRow: from)
+                    let inSection = tasks.rows.indices.filter { if case .task(let t) = tasks.rows[$0] { t.section == section } else { false } }
+                    let above = parts[1] == "end" ? (inSection.last ?? from) + 1
+                        : tasks.rows.firstIndex(where: { if case .task(let t) = $0 { t.title == parts[1] && t.section == section } else { false } })
+                    guard let above else { Snapshot.unhandled.append(step); break }
+                    if tasks.reordersWithin([moving.id], section) { tasks.reorder([moving.id], inSection: section, droppedAbove: above) } else { Snapshot.groupDrops.append("refused") }
+                    tasks.draggingEnded()
                 case "forward": model.goForward()
                 case "newWindow":
                     // File ▸ New Window, then show a list there (its own selection).

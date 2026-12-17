@@ -704,8 +704,14 @@ extension TaskListViewController: NSMenuItemValidation, NSMenuDelegate {
         // Grouped: onto another section, which changes the to-do so it belongs there. The gap opens where it will be.
         if model.grouping != .ungrouped, info.draggingSource as? NSTableView === table {
             let ids = draggedIDs(info)
-            guard let section = section(dropAt: tableView.convert(info.draggingLocation, from: nil), above: op == .above ? row : row + 1),
-                  let landing = landingRow(ids, in: section) else { return [] }
+            let above = op == .above ? row : row + 1
+            guard let section = section(dropAt: tableView.convert(info.draggingLocation, from: nil), above: above) else { return [] }
+            // Within its own section: it moves there (GroupReorder), where the gap is.
+            if reordersWithin(ids, section) {
+                tableView.setDropRow(above, dropOperation: .above)
+                return .move
+            }
+            guard let landing = landingRow(ids, in: section) else { return [] }
             tableView.setDropRow(landing, dropOperation: .above)
             return .move
         }
@@ -720,8 +726,9 @@ extension TaskListViewController: NSMenuItemValidation, NSMenuDelegate {
         let ids = info.draggingPasteboard.pasteboardItems?.compactMap { $0.string(forType: .wxTasks) } ?? []
         guard !ids.isEmpty else { return addDropped(info.draggingPasteboard) }
         if model.grouping != .ungrouped {
-            // The gap is in the section it was dropped on.
-            return section(dropAt: nil, above: row).map { move(ids, toSection: $0) } ?? false
+            // The gap is in the section it was dropped on: within its own, it moves there.
+            guard let section = section(dropAt: nil, above: row) else { return false }
+            return reordersWithin(ids, section) ? reorder(ids, inSection: section, droppedAbove: row) : move(ids, toSection: section)
         }
         return reorder(ids, droppedAbove: row)
     }
@@ -771,24 +778,50 @@ extension TaskListViewController: NSMenuItemValidation, NSMenuDelegate {
         return true
     }
 
+    /// Dragged to-dos all from this section, in a view where moving within a group is allowed.
+    func reordersWithin(_ ids: [String], _ section: String) -> Bool {
+        let smart: String? = if case .smart(let kind) = model.selection { kind.rawValue } else { nil }
+        return !ids.isEmpty && ids.allSatisfy { dragSections[$0] == section }
+            && GroupReorder.allowed(smart: smart, sort: currentSort, grouping: model.grouping)
+    }
+
+    /// Dragged to-dos dropped above row `row`, within their section: next to their neighbours there.
+    @discardableResult
+    func reorder(_ ids: [String], inSection section: String, droppedAbove row: Int) -> Bool {
+        let inSection = rows.indices.compactMap { i -> (row: Int, id: String)? in
+            if case .task(let t) = rows[i], !t.completed, t.section == section { (i, t.id) } else { nil }
+        }
+        let above = inSection.filter { $0.row < row }.count
+        guard let first = GroupReorder.placement(section: inSection.map(\.id), dragged: ids, above: above) else { return false }
+        place(ids, first)
+        return true
+    }
+
     /// Dragged items dropped above row `row` of the list (rows.count: at the end).
     @discardableResult
     func reorder(_ ids: [String], droppedAbove row: Int) -> Bool {
         let open = rows.compactMap { if case .task(let t) = $0, !t.completed { t.id } else { nil } }
         // Drop before the first open to-do at or after `row` that isn't being dragged.
         let target = open.dropFirst(min(row, open.count)).first { !ids.contains($0) }
-        let privately = currentSort == "manual"
-        let smart: Store.SmartList? = if case .smart(let kind) = model.selection { kind } else { nil }
+        place(ids, target.map { .before($0) } ?? .bottom)
+        return true
+    }
+
+    /// The first of these to-dos goes at `first`, each next one after the one before. Today and
+    /// Tomorrow order by position across lists; another smart list (grouped by list) moves it in
+    /// its list; a list sorted by me, in my own order.
+    func place(_ ids: [String], _ first: SyncEngine.Placement) {
+        let privately = currentSort == "manual" && { if case .list = model.selection { true } else { false } }()
+        let smart: Store.SmartList? = if case .smart(let kind) = model.selection, kind == .today || kind == .tomorrow { kind } else { nil }
         model.perform { engine in
             var previous: String?
             for id in ids {
-                let placement: SyncEngine.Placement = previous.map { .after($0) } ?? (target.map { .before($0) } ?? .bottom)
+                let placement: SyncEngine.Placement = previous.map { .after($0) } ?? first
                 if let smart { try await engine.reorderInSmartList(id, smart, placement) }
                 else if privately { try await engine.reorderTaskPrivately(id, placement) } else { try await engine.reorderTask(id, placement) }
                 previous = id
             }
         }
-        return true
     }
 }
 
