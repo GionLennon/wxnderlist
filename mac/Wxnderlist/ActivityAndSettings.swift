@@ -1109,7 +1109,7 @@ final class SettingsWindowController: NSWindowController {
             if let i = chipValues[key]?.firstIndex(of: value) { chip.selectedSegment = i }
         }
         refreshPush()
-        themeGrid.draw(selected: model.palette.appearance.theme.name, dark: model.palette.dark, font: model.palette.appearance.font)
+        themeGrid.draw(selected: model.palette.appearance.theme.name, dark: model.palette.dark)
         if let font = chips["font"] {
             font.setLabel(String(localized: "Theme (\(model.palette.appearance.theme.font.label))"), forSegment: 0)
         }

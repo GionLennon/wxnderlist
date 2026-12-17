@@ -208,18 +208,32 @@ final class HoverImageButton: NSButton {
 
 /// Star images: a soft filled star, or the ribbon (primary) with a star on it.
 enum StarImage {
-    private static func starPath(in rect: NSRect) -> NSBezierPath {
+    private static func starPath(in rect: NSRect, flipped: Bool = false) -> NSBezierPath {
         // The design's star on a 24 grid (y down).
         let pts: [(CGFloat, CGFloat)] = [(12, 2.8), (14.8, 8.6), (21.1, 9.5), (16.5, 13.9), (17.6, 20.2), (12, 17.2), (6.4, 20.2), (7.5, 13.9), (2.9, 9.5), (9.2, 8.6)]
         let s = rect.width / 24
         let path = NSBezierPath()
         for (i, (x, y)) in pts.enumerated() {
-            let pt = NSPoint(x: rect.minX + x * s, y: rect.maxY - y * s)
+            let pt = NSPoint(x: rect.minX + x * s, y: flipped ? rect.minY + y * s : rect.maxY - y * s)
             i == 0 ? path.move(to: pt) : path.line(to: pt)
         }
         path.close()
         path.lineJoinStyle = .round
         return path
+    }
+
+    /// The star as a row has it, filled and stroked with round joins, in a flipped view (a theme's card).
+    static func draw(in rect: NSRect, stroke: CGFloat, color: NSColor) {
+        let path = starPath(in: rect, flipped: true)
+        path.lineWidth = stroke
+        path.lineCapStyle = .round
+        color.setFill(); color.setStroke()
+        path.fill(); path.stroke()
+    }
+
+    /// A starred row's ribbon (WxCore's `RibbonPath.rowOutline`) filling `rect` in a flipped view.
+    static func rowRibbonPath(in rect: NSRect) -> NSBezierPath {
+        ribbonPath(RibbonPath.rowOutline, box: NSSize(width: RibbonPath.rowWidth, height: RibbonPath.rowHeight), flipped: true, in: rect)
     }
 
     static func drawRibbon(_ path: NSBezierPath, top: CGFloat, color: NSColor, room: CGFloat, motion: ActionMotion) {

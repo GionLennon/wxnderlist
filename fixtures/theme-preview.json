@@ -1,0 +1,54 @@
+{
+  "description": "The theme cards in Settings ▸ Appearance, in points: the same drawing on the Mac, the iPhone and the web (WxCore's ThemePreview, WxWeb.ThemePreview), in two sizes. `mac` is also the web's on a wide page, `phone` the web's on a narrow one. `box` is the preview, with the theme's name under it. `rows` are in the box; `checkbox`, `bars` (a to-do's title, one per row), `ribbon`, `ribbon_star` (the first row, starred) and `star` (the other two) are in their row. Colours are the theme's: the box bg.base, the title title, a row bg.raised, the checkbox and the plain star fill.base, a bar fg.primary at `bar_opacity`, the ribbon and the chosen card's ring ribbon, the star on it on.ribbon. `line` is the faint edge of a card that isn't chosen.",
+  "title_size": 14,
+  "title_baseline": 12,
+  "box_radius": 10,
+  "row_radius": 5,
+  "checkbox_radius": 3,
+  "bar_radius": 2,
+  "bar_opacity": 0.79,
+  "line_width": 1,
+  "line": { "light": "rgba(0,0,0,0.04)", "dark": "rgba(255,255,255,0.08)" },
+  "ring_width": 2,
+  "name_gap": 5,
+  "name_size": 12,
+  "grid_gap": 12,
+  "mac": {
+    "card": { "x": 0, "y": 0, "width": 118, "height": 120 },
+    "box": { "x": 0, "y": 0, "width": 118, "height": 100 },
+    "title": { "x": 8, "y": 8, "width": 68, "height": 14 },
+    "rows": [
+      { "x": 8, "y": 26, "width": 102, "height": 20 },
+      { "x": 8, "y": 49, "width": 102, "height": 20 },
+      { "x": 8, "y": 72, "width": 102, "height": 20 }
+    ],
+    "checkbox": { "x": 5, "y": 5, "width": 10, "height": 10 },
+    "bars": [
+      { "x": 22, "y": 8, "width": 44, "height": 4 },
+      { "x": 22, "y": 8, "width": 60, "height": 4 },
+      { "x": 22, "y": 8, "width": 36, "height": 4 }
+    ],
+    "ribbon": { "x": 87, "y": 0, "width": 11, "height": 17 },
+    "ribbon_star": { "x": 89, "y": 6, "width": 7, "height": 7 },
+    "star": { "x": 88, "y": 5, "width": 9, "height": 9 }
+  },
+  "phone": {
+    "card": { "x": 0, "y": 0, "width": 157, "height": 122 },
+    "box": { "x": 0, "y": 0, "width": 157, "height": 102 },
+    "title": { "x": 8, "y": 8, "width": 68, "height": 16 },
+    "rows": [
+      { "x": 8, "y": 28, "width": 141, "height": 20 },
+      { "x": 8, "y": 51, "width": 141, "height": 20 },
+      { "x": 8, "y": 74, "width": 141, "height": 20 }
+    ],
+    "checkbox": { "x": 5, "y": 5, "width": 10, "height": 10 },
+    "bars": [
+      { "x": 22, "y": 8, "width": 60, "height": 4 },
+      { "x": 22, "y": 8, "width": 84, "height": 4 },
+      { "x": 22, "y": 8, "width": 48, "height": 4 }
+    ],
+    "ribbon": { "x": 126, "y": 0, "width": 11, "height": 17 },
+    "ribbon_star": { "x": 128, "y": 6, "width": 7, "height": 7 },
+    "star": { "x": 127, "y": 5, "width": 9, "height": 9 }
+  }
+}

@@ -103,7 +103,10 @@ defmodule WxWeb.SettingsLive do
 
     # A failed write: redraw the controls (a new epoch) so a clicked value doesn't stick.
     socket = if match?({:error, _}, result), do: assign(socket, epoch: socket.assigns.epoch + 1), else: socket
-    {:noreply, socket |> assign(message: elem_message(result)) |> load()}
+    socket = socket |> assign(message: elem_message(result)) |> load()
+    # A new theme's sound, when completing makes one.
+    heard? = key == "theme" and not match?({:error, _}, result) and socket.assigns.settings["sounds"] == "true"
+    {:noreply, if(heard?, do: push_event(socket, "theme-sound", %{sound: Wx.Theme.get(value).sound}), else: socket)}
   end
 
   def handle_event("rename", %{"name" => name}, socket) do
@@ -431,9 +434,21 @@ defmodule WxWeb.SettingsLive do
     ~H"""
     <section>
       <.choice key="appearance" label="Appearance" options={Wx.Setting.options("appearance")} settings={@settings} />
-      <.choice key="theme" label="Theme" hint="Only you see it, on all your devices." options={Enum.map(Wx.Theme.names(), &{&1, &1})} settings={@settings} />
       <.choice key="font" label="Font" options={Wx.Setting.options("font")} settings={@settings} />
-      <.switch key="sounds" label="Sounds" settings={@settings} />
+    </section>
+    <section>
+      <form phx-change="set" id="set-theme" class="wx-theme-cards" style={WxWeb.ThemePreview.shared()}>
+        <input type="hidden" name="key" value="theme" />
+        <div class="wx-theme-grid" role="radiogroup" aria-label="Theme">
+          <WxWeb.ThemePreview.card :for={name <- Wx.Theme.names()} name={name} chosen={name == @settings["theme"]} appearance={@settings["appearance"]} />
+        </div>
+      </form>
+    </section>
+    <section>
+      <.switch key="sounds" label="Completion sound" settings={@settings}>
+        <button type="button" id="play-sound" class="wx-icon-button" aria-label="Play the completion sound"
+          phx-click={JS.dispatch("wx:play", detail: %{sound: Wx.Theme.get(@settings["theme"]).sound})}><.icon name="hero-play-circle" /></button>
+      </.switch>
     </section>
     """
   end
@@ -532,7 +547,11 @@ defmodule WxWeb.SettingsLive do
       <input type="hidden" name="key" value={@key} />
       <SettingsPage.setting label={@label} for={"setting-" <> @key} hint={@hint}>
         <select name="value" id={"setting-" <> @key} aria-describedby={@hint && "setting-#{@key}-hint"}>
-          <option :for={{label, value} <- @options} value={value} selected={@settings[@key] == value}>{label}</option>
+          <%= for {{label, value}, i} <- Enum.with_index(@options) do %>
+            <%!-- The theme's own font, then the others. --%>
+            <hr :if={@key == "font" and i == 1} />
+            <option value={value} selected={@settings[@key] == value}>{label}</option>
+          <% end %>
         </select>
       </SettingsPage.setting>
     </form>
@@ -543,6 +562,7 @@ defmodule WxWeb.SettingsLive do
   attr :label, :string, required: true
   attr :hint, :string, default: nil
   attr :settings, :map, required: true
+  slot :inner_block, doc: "Beside the switch."
 
   defp switch(assigns) do
     ~H"""
@@ -550,6 +570,7 @@ defmodule WxWeb.SettingsLive do
       <input type="hidden" name="key" value={@key} />
       <input type="hidden" name="value" value="false" />
       <SettingsPage.setting label={@label} for={"setting-" <> @key} hint={@hint}>
+        {render_slot(@inner_block)}
         <input type="checkbox" role="switch" class="wx-switch" name="value" value="true" id={"setting-" <> @key} checked={@settings[@key] == "true"} aria-describedby={@hint && "setting-#{@key}-hint"} />
       </SettingsPage.setting>
     </form>

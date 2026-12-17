@@ -31,6 +31,18 @@ defmodule WxWeb.SettingsMoreTest do
     assert {setting.("theme"), setting.("font")} == {"Notes", "mono"}
   end
 
+  test "themes: one group of radio buttons, the chosen one ticked; choosing plays its sound only when sounds are on", %{conn: conn} do
+    ann = user!("ann")
+    {:ok, view, _} = live(sign_in(conn, ann), "/app/settings/appearance")
+    assert has_element?(view, ~s([role=radiogroup][aria-label=Theme] input[value=Classic][checked]))
+    view |> form("#set-theme", %{"value" => "Mint"}) |> render_change()
+    assert has_element?(view, ~s(#set-theme input[value=Mint][checked])) and not has_element?(view, ~s(#set-theme input[value=Classic][checked]))
+    assert_push_event(view, "theme-sound", %{sound: "pop"})
+    render_change(view, "set", %{"key" => "sounds", "value" => "false"})
+    view |> form("#set-theme", %{"value" => "Ayu"}) |> render_change()
+    refute_push_event(view, "theme-sound", %{})
+  end
+
   test "calendar: make a URL that works, then turn it off", %{conn: conn} do
     ann = user!("ann")
     {:ok, view, _} = live(sign_in(conn, ann), "/app/settings/calendar")

@@ -222,6 +222,31 @@
 .wx-switch:checked::before { background: var(--main); } .wx-switch:checked::after { left: 21px; }
 @media (forced-colors: active) { .wx-switch::before { border: 1px solid ButtonText; } .wx-switch::after { background: ButtonText; } .wx-switch:checked::before { background: Highlight; forced-color-adjust: none; } }
 @media (prefers-reduced-motion: no-preference) { .wx-switch::before, .wx-switch::after { transition: left .12s, background .12s; } }
+/* The theme cards (WxWeb.ThemePreview): every part's place comes from fixtures/theme-preview.json as
+   custom properties, the Mac's size (--w…) where four fit in a row, else the iPhone's (--n…). */
+.wx-theme-cards { container-type: inline-size; border: 0; padding: 0; margin: 0; min-width: 0; }
+.wx-theme-grid { display: grid; grid-template-columns: repeat(4, max-content); gap: var(--tp-grid-gap); justify-content: center; }
+.wx-theme-cards :is(.wx-theme-card, .wx-theme-card [style]) { --x: var(--wx); --y: var(--wy); width: var(--ww); height: var(--wh); }
+.wx-theme-card { position: relative; display: block; cursor: pointer; border-radius: var(--tp-box-radius); }
+.wx-theme-preview { position: relative; display: block; border-radius: var(--tp-box-radius); background: var(--bg-base); overflow: hidden; }
+.wx-theme-preview::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 var(--tp-line-width) var(--tp-line); }
+.wx-theme-card:has(input:checked) .wx-theme-preview::after { box-shadow: inset 0 0 0 var(--tp-ring-width) var(--ribbon); }
+.wx-theme-preview [style] { position: absolute; left: var(--x); top: var(--y); }
+/* On its baseline, whatever the font's own ascent: an empty box as tall as the baseline is deep. */
+.wx-theme-preview b { display: flex; align-items: baseline; font: 700 var(--tp-title-size)/14px var(--font); color: var(--title); white-space: nowrap; }
+.wx-theme-preview b::before { content: ""; height: var(--tp-title-baseline); }
+.wx-theme-row { border-radius: var(--tp-row-radius); background: var(--bg-raised); }
+.wx-theme-checkbox { border-radius: var(--tp-checkbox-radius); background: var(--fill-base); }
+.wx-theme-bar { border-radius: var(--tp-bar-radius); background: var(--fg-primary); opacity: var(--tp-bar-opacity); }
+.wx-theme-name { display: block; margin-top: var(--tp-name-gap); font-size: var(--tp-name-size); line-height: 15px; text-align: center; white-space: nowrap; }
+.wx-theme-card:has(input:checked) .wx-theme-name { font-weight: 600; }
+.wx-settings .wx-theme-card:has(input:focus-visible) { outline: 2px solid var(--link); outline-offset: 3px; }
+@container (max-width: 507px) {
+  .wx-theme-grid { grid-template-columns: repeat(2, max-content); }
+  .wx-theme-cards :is(.wx-theme-card, .wx-theme-card [style]) { --x: var(--nx); --y: var(--ny); width: var(--nw); height: var(--nh); }
+}
+@container (max-width: 325px) { .wx-theme-grid { grid-template-columns: max-content; } }
+.wx-settings button.wx-icon-button { background: none; color: var(--link); padding: 4px; line-height: 0; } .wx-icon-button > span { width: 22px; height: 22px; }
 .wx-import { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 12px; align-items: center; } .wx-import button { grid-column: 2; justify-self: start; }
 .wx-import input[type=file] { max-width: 100%; } .wx-settings ::file-selector-button { background: var(--btn); color: var(--on-btn); border: 0; border-radius: 6px; padding: 5px 12px; margin-right: 10px; cursor: pointer; }
 .wx-settings .wx-hidden-input { display: block; position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }

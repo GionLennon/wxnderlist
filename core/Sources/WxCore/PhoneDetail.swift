@@ -225,3 +225,72 @@ extension RibbonPath {
     public static let rowPlainStar = 19.0
     public static let rowPlainStroke = 1.425
 }
+
+/// A theme's card in Settings ▸ Appearance: a small list in the theme's colours with its name
+/// under it. The Mac, the iPhone and the web draw these same places (fixtures/theme-preview.json),
+/// in points, y down; only the size differs.
+public struct ThemePreview: Codable, Equatable, Sendable {
+    public struct Box: Codable, Equatable, Sendable {
+        public let x, y, width, height: Double
+        public init(_ x: Double, _ y: Double, _ width: Double, _ height: Double) { (self.x, self.y, self.width, self.height) = (x, y, width, height) }
+    }
+
+    /// The whole card, its name included.
+    public let card: Box
+    /// The preview: `bg.base`.
+    public let box: Box
+    /// "Groceries", in the theme's font and its title colour.
+    public let title: Box
+    /// Three to-dos (`bg.raised`), in the box.
+    public let rows: [Box]
+    /// In a row: its empty checkbox, and its title as a bar (one per row).
+    public let checkbox: Box
+    public let bars: [Box]
+    /// In the first row, which is starred: the ribbon and the star on it.
+    public let ribbon, ribbonStar: Box
+    /// In the other two: the plain star (the box its 24 grid is drawn in).
+    public let star: Box
+
+    enum CodingKeys: String, CodingKey { case card, box, title, rows, checkbox, bars, ribbon, ribbonStar = "ribbon_star", star }
+
+    init(width: Double, height: Double, boxHeight: Double, titleHeight: Double, rows ys: [Double], bars: [Double]) {
+        let row = width - 16, column = row - 15
+        card = Box(0, 0, width, height)
+        box = Box(0, 0, width, boxHeight)
+        title = Box(8, 8, 68, titleHeight)
+        rows = ys.map { Box(8, $0, row, 20) }
+        checkbox = Box(5, 5, 10, 10)
+        self.bars = bars.map { Box(22, 8, $0, 4) }
+        ribbon = Box(column, 0, 11, 17)
+        ribbonStar = Box(column + 2, 6, 7, 7)
+        star = Box(column + 1, 5, 9, 9)
+    }
+
+    /// The Mac's, and a wide web page's.
+    public static let mac = ThemePreview(width: 118, height: 120, boxHeight: 100, titleHeight: 14, rows: [26, 49, 72], bars: [44, 60, 36])
+    /// The iPhone's, and a narrow web page's.
+    public static let phone = ThemePreview(width: 157, height: 122, boxHeight: 102, titleHeight: 16, rows: [28, 51, 74], bars: [60, 84, 48])
+
+    /// The title's words, size (bold) and baseline, down from the title's top.
+    public static let words = "Groceries"
+    public static let titleSize = 14.0
+    public static let titleBaseline = 12.0
+    public static let boxRadius = 10.0
+    public static let rowRadius = 5.0
+    public static let checkboxRadius = 3.0
+    public static let barRadius = 2.0
+    /// Of `fg.primary`.
+    public static let barOpacity = 0.79
+    /// A card that isn't chosen has a faint inner line, the same in every theme.
+    public static let lineWidth = 1.0
+    public static func line(dark: Bool) -> String { dark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.04)" }
+    /// The chosen card's inner ring, in the theme's `ribbon`.
+    public static let ringWidth = 2.0
+    public static let nameGap = 5.0
+    public static let nameSize = 12.0
+    /// Between cards, both ways.
+    public static let gridGap = 12.0
+    /// The stars' outlines, as on a list's rows, at these sizes.
+    public var ribbonStarStroke: Double { RibbonPath.rowStarStroke * ribbonStar.width / RibbonPath.rowStarSide }
+    public var starStroke: Double { RibbonPath.rowPlainStroke * star.width / RibbonPath.rowPlainStar }
+}
