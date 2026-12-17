@@ -13,6 +13,7 @@ How people's data is protected. The connection to the server is encrypted when i
 - Settings ▸ Account ▸ Add a Device shows a QR code and a link, with a code that does the same. They can be used once and expire after 15 minutes; using one ends them all. The QR code is made on the server or in the app, never by another service.
 - Asking whose a link is (only its email is said) and signing in with it are [rate limited](limits.md#rate-limits) by network. Links, tickets and codes aren't written to the log.
 - Device tokens expire after 90 days unused. Settings lists your devices and revokes any of them.
+- Signing in again on a device replaces its last sign-in, which stops working. The app or browser recognises itself by a random id it made, not by anything about the hardware: the iPhone app keeps it in the Keychain (it outlasts deleting the app), the Mac app in its own folder, a browser in a cookie. The id signs nobody in, and only replaces sign-ins of the account being signed in to. A sign-in without one (an older app, `wx`) stays until it's signed out or expires.
 - The session cookie is `Secure`, and HSTS is sent, when the server's address is https (`PHX_SCHEME`).
 - Each account has a security log in Settings: sign-ins, new devices, revoked tokens, agents, exports. A new device signing in also sends an email.
 

@@ -326,7 +326,7 @@ struct SignInView: View {
         guard let url = await address() else { return }
         let server = url.absoluteString
         do {
-            let (s, address) = try await EmailAuth.tryWithoutAccount(baseURL: url, device: ThisDevice.name)
+            let (s, address) = try await EmailAuth.tryWithoutAccount(baseURL: url, device: ThisDevice.name, deviceID: ThisDevice.id)
             try app.signedIn(Account(server: server, email: address, token: s.token, userID: s.userID))
         } catch let error as ApiError {
             message = UserFacingError.words(for: error)
@@ -350,7 +350,7 @@ struct SignInView: View {
             defer { busy = false }
             let signedIn: SignedIn
             do {
-                signedIn = try await EmailAuth.appleSignIn(baseURL: url, identityToken: token, secret: appleAsk?.secret ?? "", name: fullName, device: ThisDevice.name)
+                signedIn = try await EmailAuth.appleSignIn(baseURL: url, identityToken: token, secret: appleAsk?.secret ?? "", name: fullName, device: ThisDevice.name, deviceID: ThisDevice.id)
             } catch let error as ApiError {
                 return appleMessage = error.message ?? "Sign in with Apple didn't work. \(UserFacingError.words(for: error))"
             } catch {
@@ -382,7 +382,7 @@ struct SignInView: View {
                 code = started.devCode ?? ""
                 message = started.message ?? (started.devCode == nil ? "We emailed you a code." : "Development server: the code is filled in.")
             } else {
-                let signedIn = try await EmailAuth.verifyCode(baseURL: url, email: email, code: code, device: ThisDevice.name)
+                let signedIn = try await EmailAuth.verifyCode(baseURL: url, email: email, code: code, device: ThisDevice.name, deviceID: ThisDevice.id)
                 try app.signedIn(Account(server: server, email: email, token: signedIn.session.token, userID: signedIn.session.userID),
                                  askName: signedIn.newAccount ? signedIn.suggestedName : nil)
             }

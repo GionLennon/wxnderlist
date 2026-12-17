@@ -77,6 +77,7 @@ defmodule Wx.ApiToken do
     field :user_id, :binary_id
     field :token_hash, :binary
     field :name, :string
+    field :device_id, :binary_id
     field :last_used_at, :utc_datetime_usec
     timestamps(type: :utc_datetime_usec, inserted_at: :created_at, updated_at: false)
   end

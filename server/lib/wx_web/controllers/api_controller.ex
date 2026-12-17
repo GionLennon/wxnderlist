@@ -130,13 +130,15 @@ defmodule WxWeb.ApiController do
   def start_sign_in(conn, _), do: conn |> put_status(422) |> json(%{error: "email is required"})
 
   @doc """
-  Step two: the code for a token. `device` names this token. `new_account: true` in the reply:
+  Step two: the code for a token. `device` names this token; `device_id` is the random id the
+  app keeps, so signing in again there replaces its last sign-in (every way in takes both). `new_account: true` in the reply:
   a new account whose `name` is a guess, so the app asks "What should we call you?" once.
   (`name` in the request still names a new account: older app builds send one.)
   """
   def finish_sign_in(conn, %{"email" => email, "code" => code} = params) when is_binary(email) and is_binary(code) do
     case Wx.SignIn.finish(email, code, name: params["name"], device: params["device"], ip: WxWeb.ClientIP.from_conn(conn)) do
       {:ok, %{user: user, token: token, new_user: new?, new_account: guessed?}} ->
+        Wx.Accounts.put_device(token, params["device_id"])
         json(conn, %{token: token, user_id: user.id, new_user: new?, new_account: guessed?, name: user.name})
 
       {:error, {:wrong_code, left}} ->
@@ -177,6 +179,7 @@ defmodule WxWeb.ApiController do
   def sign_in_with_link(conn, %{"token" => token} = params) when is_binary(token) do
     with :ok <- Wx.Rates.check(:sign_in_link, network: WxWeb.ClientIP.from_conn(conn)),
          {:ok, %{user: user, token: token, new_user: new?, new_account: guessed?}} <- Wx.SignIn.finish_link(token, device: params["device"]) do
+      Wx.Accounts.put_device(token, params["device_id"])
       json(conn, %{token: token, user_id: user.id, email: user.email, new_user: new?, new_account: guessed?, name: user.name})
     else
       error -> sign_in_link_error(conn, error)
@@ -196,6 +199,7 @@ defmodule WxWeb.ApiController do
   def apple_sign_in(conn, %{"identity_token" => token} = params) do
     case Wx.AppleAuth.sign_in(token, name: params["name"], device: params["device"], secret: params["nonce_secret"]) do
       {:ok, %{user: user, token: token, new_user: new?, new_account: guessed?}} ->
+        Wx.Accounts.put_device(token, params["device_id"])
         json(conn, %{token: token, user_id: user.id, email: user.email, new_user: new?, new_account: guessed?, name: user.name})
 
       {:error, :no_email} ->
@@ -217,10 +221,14 @@ defmodule WxWeb.ApiController do
   The Mac app's last step of Apple's web sign-in: it trades the one-time code
   (from `WxWeb.AppleWebController.callback/2`) and its secret verifier for a device token.
   """
-  def apple_web_sign_in(conn, %{"code" => code, "verifier" => verifier}) when is_binary(code) and is_binary(verifier) do
+  def apple_web_sign_in(conn, %{"code" => code, "verifier" => verifier} = params) when is_binary(code) and is_binary(verifier) do
     case Wx.AppleAuth.on?() && WxWeb.AppleWebController.redeem(code, verifier) do
       false -> apple_off(conn)
-      {:ok, reply} -> json(conn, reply)
+
+      {:ok, reply} ->
+        Wx.Accounts.put_device(reply["token"], params["device_id"])
+        json(conn, reply)
+
       :error -> conn |> put_status(401) |> json(%{error: "invalid_code", message: "That sign-in took too long. Try again."})
     end
   end
@@ -267,6 +275,7 @@ defmodule WxWeb.ApiController do
   def try_without_account(conn, params) do
     case Wx.Guests.create(WxWeb.ClientIP.from_conn(conn), device: params["device"]) do
       {:ok, %{user: user, token: token}} ->
+        Wx.Accounts.put_device(token, params["device_id"])
         json(conn, %{token: token, user_id: user.id, email: user.email})
 
       {:error, :off} ->

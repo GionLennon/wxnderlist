@@ -52,7 +52,7 @@ enum Automation {
     static func signIn(_ app: AppState, email: String, name: String?) async {
         do {
             if email == "guest" {
-                let (s, address) = try await EmailAuth.tryWithoutAccount(baseURL: URL(string: server)!, device: ThisDevice.name)
+                let (s, address) = try await EmailAuth.tryWithoutAccount(baseURL: URL(string: server)!, device: ThisDevice.name, deviceID: ThisDevice.id)
                 return try app.signedIn(Account(server: server, email: address, token: s.token, userID: s.userID))
             }
             if email.hasPrefix("code:") {
@@ -62,7 +62,7 @@ enum Automation {
                 let started = try await EmailAuth.start(baseURL: url, email: address)
                 // WX_SIGN_IN_CODE: a real server's code (Settings ▸ Account ▸ Add a Device).
                 let code = env["WX_SIGN_IN_CODE"] ?? started.devCode ?? ""
-                let signedIn = try await EmailAuth.verifyCode(baseURL: url, email: address, code: code, device: ThisDevice.name)
+                let signedIn = try await EmailAuth.verifyCode(baseURL: url, email: address, code: code, device: ThisDevice.name, deviceID: ThisDevice.id)
                 return try app.signedIn(Account(server: server, email: address, token: signedIn.session.token, userID: signedIn.session.userID),
                                         askName: signedIn.newAccount ? signedIn.suggestedName : nil)
             }

@@ -874,7 +874,7 @@ final class SettingsWindowController: NSWindowController {
             tabs.addTabViewItem(item)
         }
         add(generalPane(), String(localized: "General"), "slider.horizontal.3")
-        add(listsPane(), String(localized: "Lists"), "checklist")
+        add(listsPane(), String(localized: "Lists"), "list.bullet")
         add(appearancePane(), String(localized: "Appearance"), "swatchpalette")
         add(notificationsPane(), String(localized: "Notifications"), "bell")
         // Your agents: Claude or ChatGPT as members of your lists, in a sidebar with + and −, the chosen

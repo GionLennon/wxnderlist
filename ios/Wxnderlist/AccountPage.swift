@@ -81,6 +81,27 @@ enum ThisDevice {
         let model = withUnsafeBytes(of: &system.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
         return Device.name(model: model)
     }()
+
+    /// This app's own (DeviceID), in the Keychain, which outlasts deleting the app. It stays on
+    /// this phone: one set up from its backup is another device.
+    static var id: String? { DeviceID.kept(read: readID, write: writeID) }
+
+    private static var item: [CFString: Any] {
+        [kSecClass: kSecClassGenericPassword, kSecAttrService: "device-id", kSecAttrAccount: Bundle.main.bundleIdentifier ?? ""]
+    }
+
+    private static func readID() -> String? {
+        var found: CFTypeRef?
+        guard SecItemCopyMatching(item.merging([kSecReturnData: true]) { $1 } as CFDictionary, &found) == errSecSuccess else { return nil }
+        return (found as? Data).map { String(decoding: $0, as: UTF8.self) }
+    }
+
+    private static func writeID(_ id: String) throws {
+        SecItemDelete(item as CFDictionary)
+        let new: [CFString: Any] = [kSecValueData: Data(id.utf8), kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
+        let status = SecItemAdd(item.merging(new) { $1 } as CFDictionary, nil)
+        guard status == errSecSuccess else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
+    }
 }
 
 /// This device, the others (each opens a page with Sign Out), another one, and the account's log.

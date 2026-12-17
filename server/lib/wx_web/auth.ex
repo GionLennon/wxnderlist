@@ -37,6 +37,8 @@ defmodule WxWeb.Auth do
     # A new account's first screen: where its to-dos are (the Welcome list; Wx.StartingPlace).
     to = if opts[:new_user] && to == "/app", do: starting_place(token), else: to
 
+    conn = put_device(conn, token)
+
     {conn, to} = if opts[:new_account], do: {put_session(conn, :after_name, to), "/welcome"}, else: {delete_session(conn, :after_name), to}
 
     conn
@@ -48,6 +50,16 @@ defmodule WxWeb.Auth do
     # (Devices, sign out, delete account) disconnects them like the apps' sockets.
     |> put_session(:live_socket_id, "token_socket:" <> WxWeb.UserSocket.token_id(token))
     |> redirect(to: to)
+  end
+
+  # A random id this browser keeps after the session ends, so signing in here again replaces its
+  # last sign-in in Settings ▸ Account. It signs nobody in. Browsers keep a cookie 400 days at most.
+  @device_cookie "_wx_device"
+  defp put_device(conn, token) do
+    kept = fetch_cookies(conn).cookies[@device_cookie]
+    id = if Wx.UUIDv7.valid?(kept), do: kept, else: Wx.UUIDv7.generate()
+    Wx.Accounts.put_device(token, id)
+    put_resp_cookie(conn, @device_cookie, id, max_age: 400 * 86_400, http_only: true, same_site: "Lax", secure: WxWeb.Endpoint.https?())
   end
 
   defp starting_place(token) do

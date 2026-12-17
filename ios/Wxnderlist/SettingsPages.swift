@@ -48,7 +48,7 @@ enum SettingsPage: Hashable {
     var symbol: String {
         switch self {
         case .general: "slider.horizontal.3"
-        case .lists: "checklist"
+        case .lists: "list.bullet"
         case .appearance: "swatchpalette"
         case .notifications: "bell"
         case .agents, .connectApp, .addAgent, .app, .agent: "link"

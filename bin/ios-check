@@ -810,8 +810,17 @@ def new_account_is_asked_its_name():
     r = launch("name-step-continue", actions="name-continue:Nora Named; wait:2000", email=f"code:{second}", fresh=True)
     expect(r["ask_name"] is None, f"still asking after Continue: {r['ask_name']!r}")
     expect(sql(f"select name from users where email = '{second}'") == "Nora Named", "Continue didn't save the name")
+    # The phone keeps its id (DeviceID, in the Keychain) through deleting the app, so
+    # signing in again replaces its last sign-in.
+    device = f"select string_agg(coalesce(device_id::text, 'none'), ' ') from api_tokens where user_id = (select id from users where email = '{second}')"
+    kept = sql(device)
+    reinstall()
+    global CHANNEL
+    CHANNEL = None
     r = launch("name-step-again", actions="wait:1000", email=f"code:{second}", fresh=True)
     expect(r["ask_name"] is None, f"an existing account was asked: {r['ask_name']!r}")
+    # (Its old sign-in was never signed out.)
+    expect(kept not in ["", "none"] and sql(device) == kept, f"this phone's sign-ins: {kept!r}, then {sql(device)!r}")
 
 
 def blocked_in_db(email, friend_email):

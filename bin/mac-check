@@ -2791,13 +2791,23 @@ def check_new_account_is_asked_its_name():
     local = f"namestep{TAG}"
     email = f"{local}@example.com"
     env = {"WX_SIGN_IN_WITH_CODE": "1", "WX_SIGN_IN_NAME_TYPE": "Nora Named", "WX_SIGN_IN_NAME_ANSWER": "Continue"}
-    r = run_app("name-step", "wait:2500", tempfile.mkdtemp(prefix="wx-mac-check-name-"), email, select="", extra_env=env)
+    home = tempfile.mkdtemp(prefix="wx-mac-check-name-")
+    r = run_app("name-step", "wait:2500", home, email, select="", extra_env=env)
     expect(r["sign_in_steps"] == [{"step": "name", "field": "", "pressed": "Continue"}], f"the name step: {r['sign_in_steps']}")
     expect(os.path.exists(os.path.join(OUT, "name-step-name-step.png")), "no picture of the name step")
     expect(r["dialogs"] == [] and r["alerts_or_sheets_seen"] == [], f"a sheet as well: {r['dialogs']} {r['alerts_or_sheets_seen']}")
     expect(sql(f"select name from users where email = '{email}'") == "Nora Named", f"the name saved: {sql(f'select name from users where email = {chr(39)}{email}{chr(39)}')!r}")
     expect(r["selection"] == "Welcome to Wxnderlist", f"a new account started on {r['selection']!r}, not its Welcome list")
-    r = run_app("name-step-again", "wait:1500", tempfile.mkdtemp(prefix="wx-mac-check-name-"), email, extra_env=env)
+    # Signed in again on the same Mac with the last sign-in never signed out: it's replaced
+    # (DeviceID), so Settings ▸ Account has this Mac once.
+    rows = f"select string_agg(coalesce(device_id::text, 'none'), ' ') from api_tokens where user_id = (select id from users where email = '{email}')"
+    device = sql(rows)
+    for name in os.listdir(home):
+        if name != "device-id":
+            path = os.path.join(home, name)
+            shutil.rmtree(path) if os.path.isdir(path) else os.remove(path)
+    r = run_app("name-step-again", "wait:1500", home, email, extra_env=env)
+    expect(device not in ["", "none"] and sql(rows) == device, f"this Mac's sign-ins: {device!r}, then {sql(rows)!r}")
     expect(r["sign_in_steps"] == [] and r["dialogs"] == [] and r["alerts_or_sheets_seen"] == [], f"an existing account was asked: {r['sign_in_steps']} {r['alerts_or_sheets_seen']}")
     # A plausible name is offered; Skip keeps the name the server gave it (whatever was typed).
     skip = f"nora.skip.{TAG}@example.com"
