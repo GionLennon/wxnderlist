@@ -324,8 +324,8 @@ struct ConnectAppView: View {
                 }
             }
         }
-        .task {
-            do { address = try await session.engine.mcpConnections().url } catch { self.error = "Needs a connection to the server." }
+        .task(id: session.version) {
+            do { address = try await session.engine.mcpConnections().url; error = nil } catch { self.error = "Needs a connection to the server." }
         }
     }
 }

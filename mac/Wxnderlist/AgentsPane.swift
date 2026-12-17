@@ -254,12 +254,12 @@ final class AgentsPaneController: NSViewController, NSTableViewDataSource, NSTab
         return view
     }
 
-    private func note(_ text: String, color: NSColor = .secondaryLabelColor) -> NSTextField {
+    private func note(_ text: String, color: NSColor = .secondaryLabelColor, width: CGFloat = detailWidth) -> NSTextField {
         let label = NSTextField(wrappingLabelWithString: text)
         label.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         label.textColor = color
-        label.preferredMaxLayoutWidth = Self.detailWidth
-        label.widthAnchor.constraint(lessThanOrEqualToConstant: Self.detailWidth).isActive = true
+        label.preferredMaxLayoutWidth = width
+        label.widthAnchor.constraint(lessThanOrEqualToConstant: width).isActive = true
         return label
     }
 
@@ -305,7 +305,7 @@ final class AgentsPaneController: NSViewController, NSTableViewDataSource, NSTab
         picker.widthAnchor.constraint(equalToConstant: Self.detailWidth).isActive = true
         add(picker, "assistant")
         for (i, step) in session.connecting.steps.enumerated() {
-            var under: [NSView] = step.text.map { [note(t($0))] } ?? []
+            var under: [NSView] = step.text.map { [note(t($0), width: Self.detailWidth - 24)] } ?? []
             if i == 0 {
                 let address = copyable(work?.connections?.url ?? String(localized: "Needs a connection"), part: "address")
                 let copy = button(String(localized: "Copy"), #selector(copyAddress))
@@ -586,10 +586,15 @@ final class AgentsPaneController: NSViewController, NSTableViewDataSource, NSTab
         reload()
     }
 
-    /// The nth row named `name` ("Claude#2"), app or agent.
+    /// The nth row named `name` ("Claude#2"): an app, an agent, Connect App or Add Agent.
     func choose(named name: String) {
         let parts = name.split(separator: "#")
-        let matches = rows.compactMap { if case .item(let item, let n, _) = $0, n == String(parts.first ?? "") { item } else { nil } }
+        let matches: [AgentsItem] = rows.compactMap {
+            switch $0 {
+            case .item(let item, let n, _), .adding(let item, let n): n == String(parts.first ?? "") ? item : nil
+            case .header: nil
+            }
+        }
         if let item = matches[safe: (parts.count > 1 ? Int(parts[1]) ?? 1 : 1) - 1] { choose(item) }
     }
 

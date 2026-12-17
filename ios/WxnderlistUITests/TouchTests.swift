@@ -1847,8 +1847,9 @@ final class TouchTests: XCTestCase {
         waitForHome(app)
         openAccount(app)
         let add = app.buttons["add-device"].firstMatch
-        XCTAssert(add.waitForExistence(timeout: 10), "no Add a Device:\n\(app.debugDescription)")
-        for _ in 0..<12 where !add.isHittable { app.swipeUp() }
+        // Below the devices already signed in (the form makes rows as they're scrolled to).
+        for _ in 0..<12 where !(add.waitForExistence(timeout: 1) && add.isHittable) { app.swipeUp() }
+        XCTAssert(add.exists, "no Add a Device:\n\(app.debugDescription)")
         add.tap()
         XCTAssert(app.images["QR code of the sign-in link"].firstMatch.waitForExistence(timeout: 10), "no QR code:\n\(app.debugDescription)")
         XCTAssert(app.buttons["Share the Link"].firstMatch.exists)

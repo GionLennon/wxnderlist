@@ -841,7 +841,7 @@ defmodule WxWeb.StateOracleTest do
 
   test "every section of Settings follows devices, agents, settings and renames made elsewhere", %{conn: conn, ann: ann} do
     sections = for {section, path} <- WxWeb.SettingsPage.routes(), section != :tip_jar, do: path
-    paths = ["/app/settings", "/app/settings/agents" | sections]
+    paths = ["/app/settings", "/app/settings/agents", "/app/settings/agents/connect", "/app/settings/agents/new" | sections]
     open = for path <- paths, do: {path, live(conn, path) |> elem(1)}
     _ = Wx.Accounts.issue_token(ann, "New iPad")
     Wx.Security.record(ann, :signed_in, device: "New iPad")

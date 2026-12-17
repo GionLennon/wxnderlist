@@ -859,7 +859,7 @@ enum Snapshot {
                     // Delete Agent (it asks in place; agentConfirm:delete answers).
                     SettingsWindowController.shared?.agentsPane.deletePressed()
                 case "agentChoose":
-                    // Clicks a row in the sidebar by name (the nth with that name: Claude#2), app or agent.
+                    // Clicks a row in the sidebar by name (the nth with that name: Claude#2), or Connect App or Add Agent.
                     if let pane = SettingsWindowController.shared?.agentsPane {
                         let before = pane.table.selectedRow
                         pane.choose(named: arg)

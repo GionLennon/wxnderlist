@@ -361,12 +361,10 @@ defmodule Wx.Accounts do
 
   @doc "Signs a device out: its token stops working."
   def revoke_token(token) when is_binary(token) do
-    case Repo.one(from t in ApiToken, where: t.token_hash == ^hash(token)) do
-      %ApiToken{user_id: user_id, name: name} -> Wx.Security.record(user_id, :signed_out, device: name)
-      nil -> :ok
-    end
-
+    row = Repo.one(from t in ApiToken, where: t.token_hash == ^hash(token))
     Repo.delete_all(where(ApiToken, token_hash: ^hash(token)))
+    # Recorded once it's gone: open Settings pages ask for the devices again at this.
+    if row, do: Wx.Security.record(row.user_id, :signed_out, device: row.name)
     WxWeb.UserSocket.disconnect_token(token)
     :ok
   end

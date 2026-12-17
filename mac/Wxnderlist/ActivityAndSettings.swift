@@ -824,6 +824,7 @@ final class SettingsWindowController: NSWindowController {
     var controls: [String: NSControl] = [:]
     /// Account: its parts, and what the server last said about the account (AccountPane).
     let account = AccountParts()
+    private var accountChanged: NSObjectProtocol?
     /// Lists: each smart list's icon, in the sidebar's colour.
     var smartIcons: [NSImageView] = []
     lazy var themeGrid = ThemeGrid(model: model)
@@ -890,6 +891,10 @@ final class SettingsWindowController: NSWindowController {
         NotificationCenter.default.addObserver(self, selector: #selector(reload), name: .storeDidChange, object: model)
         NotificationCenter.default.addObserver(self, selector: #selector(reload), name: .localPaletteChanged, object: model)
         NotificationCenter.default.addObserver(self, selector: #selector(agentsReload), name: Agents.didChange, object: nil)
+        // A device signed in or out, an email added: not in the store, so the server says so.
+        accountChanged = NotificationCenter.default.addObserver(forName: .wxAccountChanged, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { if self?.window?.isVisible == true { self?.loadAccount() } }
+        }
         NotificationCenter.default.addObserver(self, selector: #selector(settingsWillClose(_:)), name: NSWindow.willCloseNotification, object: window)
         // Push notifications: after a change here, and on coming back from System Settings.
         NotificationCenter.default.addObserver(self, selector: #selector(pushChanged), name: .pushDidChange, object: nil)

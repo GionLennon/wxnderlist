@@ -398,7 +398,8 @@ final class ScrollingPane: NSScrollView {
         hasVerticalScroller = true
         autohidesScrollers = true
         let whole = heightAnchor.constraint(equalTo: clip.heightAnchor)
-        whole.priority = .defaultHigh
+        // Below what a control asks for (750): a pane taller than this scrolls, and nothing in it is squeezed.
+        whole.priority = .init(700)
         NSLayoutConstraint.activate([
             content.topAnchor.constraint(equalTo: clip.topAnchor), content.bottomAnchor.constraint(equalTo: clip.bottomAnchor),
             content.leadingAnchor.constraint(equalTo: clip.leadingAnchor), content.trailingAnchor.constraint(equalTo: clip.trailingAnchor),

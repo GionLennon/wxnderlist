@@ -832,6 +832,39 @@ def state_theme_from_another_device():
     oracle("theme-remote", lambda cli: f"add:Milk; add:Bread; wait:1500; {cli('set', 'theme', 'Everforest')}; {cli('set', 'appearance', 'dark')}; {cli('set', 'font', 'serif')}; wait:3000", "select:Milk; wait:800")
 
 
+def state_settings_from_another_device():
+    # Each pane of Settings, open while another device changes what it shows.
+    changes = {
+        "General": ([("new_todo_position", "bottom"), ("smart_dates", "false"), ("start_week", "sunday")], "Bottom of list"),
+        "Lists": ([("smart_list.all", "show"), ("smart_list.today", "hide")], "Always"),
+        "Appearance": ([("theme", "Everforest"), ("appearance", "dark"), ("font", "mono"), ("sounds", "false")], "Dark"),
+        "Notifications": ([("email_notifications", "false"), ("notify_comments", "false"), ("badge", "overdue_today")], "Overdue and"),
+    }
+    for pane, (sets, shows) in changes.items():
+        name = f"settings-{pane.lower()}"
+        oracle(name, lambda cli: f"settings:{pane}; wait:1200; " + "; ".join(cli("set", key, value) for key, value in sets) + "; wait:2500",
+               f"settings:{pane}; wait:800")
+        dump = open(os.path.join(OUT, f"{name}.live.txt")).read()
+        expect(f'window "{pane}"' in dump and shows in dump, f"Settings ▸ {pane} isn't in the dump, or doesn't show {shows!r}:\n{dump[:1500]}")
+
+
+def state_account_and_agents_settings_from_another_device():
+    # Account while one device signs in and another signs out; Agents while a device makes an agent and signs it in.
+    def devices(cli):
+        home = tempfile.mkdtemp(prefix="wx-mac-check-devices-")
+        wx = f"run:WX_HOME={shlex.quote(home)} {shlex.quote(WX)}"
+        sign_in = f"{wx} login --dev --server {SERVER} --email maccheck-settings-account-{TAG}@example.com"
+        return f"{sign_in} -p second; {sign_in} -p third; {wx} logout -p third"
+    oracle("settings-account", lambda cli: f"settings:Account; wait:1500; {devices(cli)}; wait:2500", "settings:Account; wait:1500")
+    dump = open(os.path.join(OUT, "settings-account.live.txt")).read()
+    expect(dump.count('"Sign Out…"') == 3 and 'field "Check"' in dump, f"the device signed in elsewhere, or your name, isn't in Account:\n{dump}")
+    oracle("settings-agents", lambda cli: "; ".join([
+        "settings:Agents", "wait:1200", cli("agent", "create", "Claude"), cli("agent", "token", "Claude", "--save", "made"),
+        cli.sh('"$WX" agent queue -p made'), cli("agent", "token", "Claude", "--save", "made"), "wait:2500"]), "settings:Agents; wait:1500")
+    dump = open(os.path.join(OUT, "settings-agents.live.txt")).read()
+    expect("Claude" in dump and "A token" in dump, f"the agent made elsewhere isn't shown:\n{dump}")
+
+
 def state_subtasks_from_another_device():
     # Subtasks added and ticked on another device while the to-do is open.
     oracle("subtasks-remote", lambda cli: f"add:Milk; wait:1500; select:Milk; wait:600; "
@@ -3048,7 +3081,7 @@ SCENARIOS = [check_use_another_server, check_restored_server, check_add_a_device
              state_lists_from_another_device, check_emoji_list_icon, check_filter_pills_tags, check_filter_pills_scroll_sideways, check_group_pill, check_smart_list_pills, check_list_menu, check_group_by_person_and_agent, state_grouped_from_another_device, check_agents_smart_list, state_agents_from_another_device, check_drag_between_groups, check_group_by_agent_status_and_two_tags, state_two_tags_from_another_device, check_row_avatar_picture, check_row_avatar_picture_at_launch, check_narrow_sidebar_keeps_its_buttons, check_comment_mentions, check_add_field_link_card, state_smart_lists_from_another_device, state_tomorrow_comes_and_goes, check_add_in_today, check_tomorrow_smart_list, state_reminder_from_another_device,
              state_sharing_from_another_device, state_history_window_open, check_history_draws_like_activity, state_selected_list_renamed_from_another_device,
              state_selected_list_deleted_from_another_device, state_show_completed_toggle, state_title_focus_keeps_a_remote_rename, state_title_rename_with_return,
-             state_activity_open_while_others_comment, state_sharing_panel_follows_a_rename, state_theme_from_another_device,
+             state_activity_open_while_others_comment, state_sharing_panel_follows_a_rename, state_theme_from_another_device, state_settings_from_another_device, state_account_and_agents_settings_from_another_device,
              state_subtasks_from_another_device, state_subtasks_here,
              state_mixed_from_another_device, state_pills_only_for_open_items, state_command_bar_here,
              state_presence_of_a_friend, state_invite_link_here,

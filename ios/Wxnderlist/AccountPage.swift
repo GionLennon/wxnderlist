@@ -28,6 +28,10 @@ struct AccountSettings: View {
         }
         // Again when something of the account's changes while it's open.
         .task(id: session.version) { await session.reloadDevices() }
+        // A device signed in or out, an email added elsewhere: not in the store, so the server says so.
+        .onReceive(NotificationCenter.default.publisher(for: .wxAccountChanged).receive(on: RunLoop.main)) { _ in
+            Task { await session.reloadDevices(); await session.reloadAccountEmails() }
+        }
         .refreshable { await session.reloadDevices(); await session.reloadAccountEmails() }
     }
 }
