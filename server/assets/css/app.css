@@ -217,7 +217,7 @@
 /* What scrolls goes out of sight under a strip as tall as the ×. */
 .wx-settings-pane { box-sizing: border-box; min-width: 0; min-height: 0; height: 100%; padding-top: 46px; }
 .wx-settings-scroll { box-sizing: border-box; height: 100%; overflow-y: auto; overscroll-behavior: contain; padding: 4px 48px 56px; outline: none; -webkit-mask-image: linear-gradient(transparent, #000 12px); mask-image: linear-gradient(transparent, #000 12px); }
-.wx-settings button.wx-settings-close { position: absolute; top: 14px; right: 14px; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; background: none; color: var(--quiet); }
+.wx-settings button.wx-settings-close { position: absolute; z-index: 2; top: 14px; right: 14px; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; background: none; color: var(--quiet); }
 .wx-settings button.wx-settings-close:hover { background: var(--hover); color: var(--fg-primary); } .wx-settings-close > span { width: 20px; height: 20px; }
 dialog.wx-settings :is(.wx-quiet, .wx-hint, small) { color: var(--quiet); font-size: 13px; cursor: inherit; }
 .wx-settings .wx-link { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
