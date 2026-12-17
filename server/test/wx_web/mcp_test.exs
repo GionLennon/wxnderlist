@@ -296,7 +296,7 @@ defmodule WxWeb.MCPTest do
   @fixture "../../../fixtures/mcp_tools.json" |> Path.expand(__DIR__) |> File.read!() |> Jason.decode!()
   # What this fork adds to the answers (nested folders, shopping lists): the Swift `wx mcp` doesn't have them yet.
   @fork_keys %{"list" => ~w(shopping), "folder" => ~w(parent_id)}
-  @fork_tools ~w(folders update_folder)
+  @fork_tools ~w(folders update_folder delete_folder)
   @fork_changed ~w(lists list tasks task search add_task update_task update_list create_folder)
   defp shape(name), do: Enum.sort(@fixture["shapes"][name] ++ Map.get(@fork_keys, name, []))
   defp keys(map), do: map |> Map.keys() |> Enum.sort()

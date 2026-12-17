@@ -29,6 +29,14 @@ defmodule Wx.MCPForkTest do
 
     list = list!(user, "Pantry")
     assert {:ok, _} = MCP.call("update_list", %{"list" => list.id, "folder" => kitchen}, user)
+
+    # Deleting a folder keeps its lists and lifts its subfolders.
+    assert {:ok, %{folder: inner}} = MCP.call("create_folder", %{"title" => "Inner", "parent" => "Top"}, user)
+    assert {:ok, %{deleted: ^top}} = MCP.call("delete_folder", %{"folder" => "Top"}, user)
+    assert {:ok, %{folders: folders}} = MCP.call("folders", %{}, user)
+    refute Enum.any?(folders, &(&1.id == top))
+    assert Enum.find(folders, &(&1.id == inner)).parent_id == nil
+    assert {:error, _} = MCP.call("delete_folder", %{"folder" => "Top"}, user)
     assert {:ok, %{lists: lists}} = MCP.call("lists", %{}, user)
     assert %{folder: %{id: ^kitchen, parent_id: nil}} = Enum.find(lists, &(&1.id == list.id))
   end

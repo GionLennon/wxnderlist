@@ -287,6 +287,8 @@ defmodule Wx.MCP do
            %{title: str("Folder name."), shared: bool("Make a shared folder."), parent: str("A private folder to put it in: its id or exact title.")}, ["title"]),
       tool("update_folder", "Rename a private folder, or move it inside another private folder (parent) or back to the top (parent none). Its lists and subfolders go with it.",
            %{folder: str("The folder: its id or exact title."), title: str("New name."), parent: str("The private folder to put it in (id or exact title), or none for the top level.")}, ["folder"]),
+      tool("delete_folder", "Delete a private folder. Its lists stay (back at the top of the sidebar) and its subfolders move up one level. Shared folders aren't deleted here.",
+           %{folder: str("The folder: its id or exact title.")}, ["folder"]),
       tool("invite", "Invite someone by email to a list or shared folder. Give exactly one destination.",
            %{list: str("List id or title."), folder: str("Shared folder id."), email: str("Email address."), role: str("Role, default editor.")}, ["email"]),
       tool("remove_member", "Remove a member from a list or shared folder.",
@@ -537,6 +539,12 @@ defmodule Wx.MCP do
          params = if(parent, do: Map.put(params, "parent_id", parent.id), else: params),
          {:ok, %{object: folder}} <- Web.api(user, "POST", path, params),
          do: {:ok, %{folder: folder.id}}
+  end
+
+  def call("delete_folder", %{"folder" => ref}, user) do
+    with {:ok, folder} <- private_folder_ref(ref, user) |> found("No private folder matching \"#{ref}\" (see folders)."),
+         {:ok, _} <- Web.delete(user, Wx.PrivateFolder, "private_folders", folder.id),
+         do: {:ok, %{deleted: folder.id}}
   end
 
   def call("update_folder", %{"folder" => ref} = args, user) do
