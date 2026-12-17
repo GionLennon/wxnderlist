@@ -40,6 +40,7 @@ defmodule Wx.GroupingTest do
     for c <- @fixture["choices"] do
       assert Wx.Grouping.choices(c["smart"]) == c["choices"], inspect(c["smart"])
       assert Wx.Grouping.standard(c["smart"]) == c["standard"], inspect(c["smart"])
+      assert Wx.Grouping.standard(c["smart"], true) == c["standard_overdue"], inspect({c["smart"], :overdue})
     end
   end
 

@@ -528,6 +528,11 @@ final class Session {
 
     @ObservationIgnored private var actionStarts = ActionMotion.Starts()
 
+    /// Today groups by date while something in it is overdue (Grouping.standard); other views never ask.
+    func groupingOverdue(_ smart: Store.SmartList?) -> Bool {
+        smart == .today && Grouping.overdue((try? store.smartList(.today)) ?? [])
+    }
+
     func actionStart(_ action: ActionMotion.Action) -> Date? { actionStarts.start(action) }
 
     private func feedback(_ action: ActionMotion.Action) {

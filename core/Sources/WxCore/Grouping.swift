@@ -53,19 +53,26 @@ public enum Grouping: String, CaseIterable, Sendable {
     }
 
     /// What a view groups by until something else is picked: Starred, All and Assigned by
-    /// list (as they always have), Agents by status, the rest not at all.
-    public static func standard(smart: Store.SmartList?) -> Grouping {
+    /// list (as they always have), Agents by status, Today by date while something in it is
+    /// overdue (`overdue`: Overdue is then its first section), the rest not at all.
+    public static func standard(smart: Store.SmartList?, overdue: Bool = false) -> Grouping {
         switch smart {
         case .starred?, .all?, .assigned?: .list
         case .agents?: .status
+        case .today?: overdue ? .date : .ungrouped
         default: .ungrouped
         }
     }
 
     /// What's applied: the one picked if the view offers it, else the view's standard.
-    public static func applied(_ chosen: Grouping?, smart: Store.SmartList?) -> Grouping {
+    public static func applied(_ chosen: Grouping?, smart: Store.SmartList?, overdue: Bool = false) -> Grouping {
         if let chosen, choices(smart: smart).contains(chosen) { return chosen }
-        return standard(smart: smart)
+        return standard(smart: smart, overdue: overdue)
+    }
+
+    /// Whether any open to-do was due before `today` (for Today's `standard`).
+    public static func overdue(_ tasks: [TaskRecord], today: String = Store.localDate()) -> Bool {
+        tasks.contains { !$0.completed && ($0.dueDate.map { $0 < today } ?? false) }
     }
 
     /// Which rows show a selection of to-dos (`ids`) when one to-do can be in two sections
@@ -320,9 +327,9 @@ public struct GroupPill: Equatable, Sendable {
     public var accessibilityLabel: String { on ? "Grouped by \(applied.label.lowercased())" : "Group by" }
 
     /// The pill for a view, or nil for none: no pill row, or nothing to group by.
-    public static func make(pillRow: Bool, smart: Store.SmartList?, chosen: Grouping?) -> GroupPill? {
+    public static func make(pillRow: Bool, smart: Store.SmartList?, chosen: Grouping?, overdue: Bool = false) -> GroupPill? {
         let choices = Grouping.choices(smart: smart)
         guard pillRow, !choices.isEmpty else { return nil }
-        return GroupPill(applied: Grouping.applied(chosen, smart: smart), choices: choices)
+        return GroupPill(applied: Grouping.applied(chosen, smart: smart, overdue: overdue), choices: choices)
     }
 }

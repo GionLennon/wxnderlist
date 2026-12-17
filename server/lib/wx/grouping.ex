@@ -35,13 +35,15 @@ defmodule Wx.Grouping do
   def choices("completed"), do: []
   def choices(_smart), do: ~w(none list tag date added person agent status)
 
-  @doc "What a view groups by until something else is picked."
-  def standard(smart) when smart in ["starred", "all", "assigned"], do: "list"
-  def standard("agents"), do: "status"
-  def standard(_smart), do: "none"
+  @doc "What a view groups by until something else is picked: Today by date while something in it is overdue."
+  def standard(smart, overdue \\ false)
+  def standard(smart, _overdue) when smart in ["starred", "all", "assigned"], do: "list"
+  def standard("agents", _overdue), do: "status"
+  def standard("today", true), do: "date"
+  def standard(_smart, _overdue), do: "none"
 
   @doc "What's applied: the pick if the view offers it, else its standard."
-  def applied(chosen, smart), do: if(chosen in choices(smart), do: chosen, else: standard(smart))
+  def applied(chosen, smart, overdue \\ false), do: if(chosen in choices(smart), do: chosen, else: standard(smart, overdue))
 
   @doc """
   The sections `[{id, title, ids}]` for items (maps with id, title, list, list_title,

@@ -761,7 +761,7 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
     func drawGroupPill(pillRow: Bool) {
         let key = model.groupingKey
         guard let key, pendingInvitation == nil,
-              let pill = GroupPill.make(pillRow: pillRow, smart: model.groupingSmart, chosen: model.groupings[key]) else {
+              let pill = GroupPill.make(pillRow: pillRow, smart: model.groupingSmart, chosen: model.groupings[key], overdue: model.groupingOverdue) else {
             groupPill.isHidden = true
             return
         }

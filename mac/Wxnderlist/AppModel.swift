@@ -74,8 +74,11 @@ final class AppModel {
     /// What the open view is grouped by.
     var grouping: Grouping {
         guard let key = groupingKey else { return .ungrouped }
-        return Grouping.applied(groupings[key], smart: groupingSmart)
+        return Grouping.applied(groupings[key], smart: groupingSmart, overdue: groupingOverdue)
     }
+
+    /// Today groups by date while something in it is overdue (Grouping.standard).
+    var groupingOverdue: Bool { groupingSmart == .today && Grouping.overdue((try? store.smartList(.today)) ?? []) }
 
     /// The Agents smart list's switcher: my agents' to-dos or everyone's (session state).
     var agentsScope: AgentsList.Scope = .mine {

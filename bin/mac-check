@@ -222,6 +222,16 @@ def invite_an_address_with_no_account():
     expect(row == "Groceries|editor|t", f"the server's invitation: {row!r}")
 
 
+def starring_moves_the_row_at_once():
+    # Starring moves the row to the top right away, so starring several in a row never misses one
+    # (design feedback, Dec 17): each starred row is at the top 300 ms after its click.
+    r, _ = launch("star-moves", "add:one; add:two; add:three; add:four; wait:1500; tapStar:one; wait:300")
+    expect(r["row_lines"][:1] == ["one"], f"300 ms after starring one: {r['row_lines']}")
+    r, _ = launch("star-moves-fast", "add:one; add:two; add:three; add:four; wait:1500; tapStar:one; wait:150; tapStar:three; wait:150; tapStar:two; wait:300")
+    expect(sorted(r["row_lines"][:3]) == ["one", "three", "two"] and r["starred"] and len(r["starred"]) == 3,
+           f"starring three quickly: {r['row_lines']}, starred {r['starred']}")
+
+
 def critical_flows():
     # The flows that always have to work (the web's are server/test/wx_web/critical_flows_test.exs): make a
     # list, add to-dos, share it with someone who has an account (they accept and see the to-dos), with an

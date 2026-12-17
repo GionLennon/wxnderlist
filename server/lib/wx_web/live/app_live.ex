@@ -181,7 +181,9 @@ defmodule WxWeb.AppLive do
     users = Web.users_by_id(user)
 
     # Group by (nil in a search: results group by list).
-    grouping = grouping(socket.assigns.view, socket.assigns.groupings)
+    # Today groups by date while something in it is overdue (Wx.Grouping.standard/2): before the filter pills, as the apps.
+    overdue = socket.assigns.view == {:smart, "today"} and Enum.any?(all_tasks, &overdue?(&1, today))
+    grouping = grouping(socket.assigns.view, socket.assigns.groupings, overdue)
 
     # An invitation you haven't answered, for the list that's open: shown instead of its to-dos.
     invitation =
@@ -379,9 +381,10 @@ defmodule WxWeb.AppLive do
   defp grouping_key({:smart, kind}), do: "smart:" <> kind
   defp grouping_key(_), do: nil
 
-  defp grouping({:search, _}, _groupings), do: nil
-  defp grouping(nil, _groupings), do: nil
-  defp grouping(view, groupings), do: Wx.Grouping.applied(groupings[grouping_key(view)], smart_kind(view))
+  defp grouping(view, groupings, overdue \\ false)
+  defp grouping({:search, _}, _groupings, _overdue), do: nil
+  defp grouping(nil, _groupings, _overdue), do: nil
+  defp grouping(view, groupings, overdue), do: Wx.Grouping.applied(groupings[grouping_key(view)], smart_kind(view), overdue)
 
 
   defp title({:list, id}, lists) do
