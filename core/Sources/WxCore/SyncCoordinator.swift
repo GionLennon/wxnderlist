@@ -96,8 +96,10 @@ public actor SyncCoordinator {
             func count(_ attempt: Attempt) {
                 if case .ran(let error) = attempt { failures = error == nil ? 0 : failures + 1 }
             }
-            count(await self.syncOnce())
+            // Listening first: a change sent during the first sync waits for it (the engine queues
+            // live updates while it holds the network) instead of being missed until the next one.
             await self.engine.startLiveUpdates(from: self.transport)
+            count(await self.syncOnce())
             while !_Concurrency.Task.isCancelled {
                 // Wait for a nudge or the interval (after a failure, the retry), whichever comes first.
                 let wait = failures == 0 ? interval : SyncCoordinator.backoff(retry, failures: failures)

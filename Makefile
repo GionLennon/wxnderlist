@@ -95,10 +95,11 @@ mac-project:
 	cd mac && xcodegen generate
 
 mac: mac-project
-	@# Xcode adds the app's own packages (Sparkle) to the Swift package's lock file; put it back.
+	@# Xcode adds the app's own packages (Sparkle) to the Swift package's lock file; put it back, even when the build fails.
 	@cp core/Package.resolved $(LOCAL)/mac-Package.resolved
-	cd mac && xcodebuild -project Wxnderlist.xcodeproj -scheme Wxnderlist -configuration Debug -derivedDataPath .build $(MAC_SIGNING) build > $(LOGS)/mac-build.log 2>&1 || (grep -E "error:" $(LOGS)/mac-build.log | sort -u; exit 1)
-	@cp $(LOCAL)/mac-Package.resolved core/Package.resolved
+	cd mac && xcodebuild -project Wxnderlist.xcodeproj -scheme Wxnderlist -configuration Debug -derivedDataPath .build $(MAC_SIGNING) build > $(LOGS)/mac-build.log 2>&1; status=$$?; \
+	cp $(LOCAL)/mac-Package.resolved $(CURDIR)/core/Package.resolved; \
+	if [ $$status -ne 0 ]; then grep -E "error:" $(LOGS)/mac-build.log | sort -u; exit 1; fi
 	@# Finder and the Dock cache the icon by the bundle's date, which a rebuild doesn't change.
 	@touch $(MAC_APP)
 
@@ -106,8 +107,9 @@ mac: mac-project
 # Output in .build/logs/mac-test.log.
 mac-test: mac-project
 	@cp core/Package.resolved $(LOCAL)/mac-Package.resolved
-	cd mac && xcodebuild -project Wxnderlist.xcodeproj -scheme Wxnderlist -configuration Debug -derivedDataPath .build $(MAC_SIGNING) test > $(LOGS)/mac-test.log 2>&1 || (grep -E "error:|failed|Failing tests" $(LOGS)/mac-test.log | sort -u; exit 1)
-	@cp $(LOCAL)/mac-Package.resolved core/Package.resolved
+	cd mac && xcodebuild -project Wxnderlist.xcodeproj -scheme Wxnderlist -configuration Debug -derivedDataPath .build $(MAC_SIGNING) test > $(LOGS)/mac-test.log 2>&1; status=$$?; \
+	cp $(LOCAL)/mac-Package.resolved $(CURDIR)/core/Package.resolved; \
+	if [ $$status -ne 0 ]; then grep -E "error:|failed|Failing tests" $(LOGS)/mac-test.log | sort -u; exit 1; fi
 
 # A running copy is quit first (it syncs on its way out): `open` alone would
 # bring the old one to the front instead of starting the new build.

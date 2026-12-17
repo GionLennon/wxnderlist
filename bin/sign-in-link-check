@@ -73,7 +73,9 @@ try:
     check("--link says the server itself", code != 0 and "leave out --server" in said, said)
 
     log = os.path.expanduser(os.environ.get("WX_TEST_SERVER_HOME", "~/.wxnderlist/test-servers/" + re.sub(r"[^A-Za-z0-9]", "_", os.path.basename(repo)))) + "/server.log"
-    if len(sys.argv) == 1 and os.path.exists(log):
+    # The log is there when the server is this checkout's test server (the full run passes its URL).
+    ours = subprocess.run([repo + "/bin/test-server", "url"], capture_output=True, text=True).stdout.strip()
+    if server.rstrip("/") == ours.rstrip("/") and os.path.exists(log):
         text = open(log, errors="replace").read()
         secrets = [link.split("/")[-1], page.split("/")[-1], urllib.parse.parse_qs(urllib.parse.urlparse(ticket).query)["token"][0]]
         check("no token is in the server's log", len(text) > 0 and not any(s in text for s in secrets))

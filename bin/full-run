@@ -12,7 +12,8 @@ suites stay fast.
 Each run has its own server (bin/test-server on a free port, database wx_full_run),
 so it doesn't touch `make server` or the everyday test server. Results go to
 ~/.wxnderlist/full-runs/<time>-<sha>/ (summary.json, a log per step, the Mac
-checks' timings and failure screenshots), and nowhere else.
+checks' timings and failure screenshots), and nowhere else. A run that fails
+says so in a Mac notification. The newest 30 runs are kept (about two weeks).
 """
 import datetime, json, os, plistlib, shutil, subprocess, sys, threading, time
 
@@ -23,6 +24,7 @@ LABEL = "app.wxnderlist.full-run"
 PLIST = os.path.expanduser(f"~/Library/LaunchAgents/{LABEL}.plist")
 CHECKOUT = os.path.join(HOME, "full-run", "checkout")
 DB = "wx_full_run"
+KEEP = 30
 # Homebrew, Elixir and the Xcode tools: launchd starts with a bare PATH.
 PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 
@@ -182,7 +184,19 @@ def run():
     with open(os.path.join(r.dir, "summary.json"), "w") as f:
         json.dump(summary, f, indent=2)
     print(f"{'passed' if not r.failures else f'{len(r.failures)} failed'} in {summary['minutes']} min; {r.dir}", flush=True)
+    if r.failures:
+        steps = sorted({step for step, _ in r.failures})
+        said = f"{len(r.failures)} failed on {r.sha[:7]}, in {', '.join(steps)}"
+        subprocess.run(["osascript", "-e", f"display notification {json.dumps(said)} with title \"Full run\""], capture_output=True)
+    for old in old_runs(sorted(os.listdir(RUNS))):
+        shutil.rmtree(os.path.join(RUNS, old), ignore_errors=True)
     return 0 if not r.failures else 1
+
+
+def old_runs(names):
+    """The runs past the newest KEEP (folder names start with the time, so they sort by it)."""
+    runs = [n for n in names if n[:4].isdigit()]
+    return runs[:-KEEP] if len(runs) > KEEP else []
 
 
 if __name__ == "__main__":

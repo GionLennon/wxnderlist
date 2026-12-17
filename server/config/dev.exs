@@ -95,8 +95,12 @@ config :phoenix_live_view,
 # Development-only sign-in (POST /api/dev/session).
 config :wxnderlist, dev_auth: true
 config :wxnderlist, try_without_account: true
-# The app checks make many guests from one machine (Wx.Rates).
-config :wxnderlist, :rates, %{guest: %{network: %{seconds: 86_400, max: 1_000}}}
+# The app checks and `make converge` do from one machine what many people do (Wx.Rates):
+# guests, and invitations (converge shares and unshares all the time).
+config :wxnderlist, :rates, %{
+  guest: %{network: %{seconds: 86_400, max: 1_000}},
+  invitation: %{person: %{seconds: 3600, max: 100_000}, network: %{seconds: 3600, max: 100_000}}
+}
 
 # File storage: Garage, shared by every development server on this machine (bin/storage starts it).
 # check_running: without it, attaching a file says so.

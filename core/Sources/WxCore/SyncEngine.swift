@@ -551,7 +551,8 @@ public actor SyncEngine {
             _ = try TaskRecord.deleteOne(db, key: task.id)
         }
 
-        for type in [EntityType.listMembership, .note, .comment, .file, .subtask, .itemLink, .link, .page] {
+        // Everything in the list (`isListChild`; to-dos are done above) and who's in it.
+        for type in [.listMembership] + EntityType.allCases.filter({ $0.isListChild && $0 != .task }) {
             let ids = try String.fetchAll(db, sql: "SELECT id FROM \(type.table) WHERE list_id = ?", arguments: [listID])
             for id in ids where try Store.pending(db, type, id)?.kind != .delete {
                 try Store.clearPending(db, type, id)

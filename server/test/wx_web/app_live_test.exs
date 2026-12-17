@@ -373,6 +373,42 @@ defmodule WxWeb.AppLiveTest do
     assert eventually(fn -> render(view) =~ "Sunscreen" end)
   end
 
+  # The page's queries: a load is about 50, so none means it didn't load again.
+  defp page_queries(view, fun) do
+    me = self()
+    id = make_ref()
+    pid = view.pid
+    :telemetry.attach(id, [:wx, :repo, :query], fn _, _, _, _ -> if self() == pid, do: send(me, {:page_query, id}) end, nil)
+
+    try do
+      fun.()
+      Process.sleep(300)
+      render(view)
+      Stream.repeatedly(fn -> receive do {:page_query, ^id} -> 1 after 0 -> nil end end) |> Enum.take_while(& &1) |> length()
+    after
+      :telemetry.detach(id)
+    end
+  end
+
+  test "my change on the page loads it once; the same change from another device reloads it", %{conn: conn} do
+    ann = user!("ann")
+    list = list!(ann, "Trip")
+    [pack, socks] = for t <- ~w(Pack Socks), do: task!(ann, list, t)
+    {:ok, view, _} = live(sign_in(conn, ann), "/app/lists/#{list.id}")
+
+    # The click writes and loads; its own news of the change, arriving after, is already shown.
+    loaded_once = page_queries(view, fn -> render_click(view, "toggle_complete", %{"id" => pack.id}) end)
+    assert Repo.get!(Wx.Task, pack.id).completed
+
+    # The same kind of change from Ann's phone: a load, and it shows.
+    socks = Repo.get!(Wx.Task, socks.id)
+    from_phone = fn -> {:ok, _} = Wx.Api.Router.call("PUT", "tasks/#{socks.id}", %{"revision" => socks.revision, "completed" => true}, ann) end
+    reloaded = page_queries(view, from_phone)
+    # The click is its write and one load: less than two loads.
+    assert reloaded > 10 and loaded_once >= reloaded and loaded_once < 2 * reloaded
+    refute render(view) =~ ~s(id="t-#{socks.id}")
+  end
+
   test "starring moves a to-do to the top; unstarring puts it after the starred ones", %{conn: conn} do
     ann = user!("ann")
     list = list!(ann, "Trip")

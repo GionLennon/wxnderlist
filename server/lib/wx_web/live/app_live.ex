@@ -104,7 +104,9 @@ defmodule WxWeb.AppLive do
   defp load_all(socket) do
     # The user too (their name changes from other devices).
     user = Wx.Repo.get(Wx.User, socket.assigns.current_user.id) || socket.assigns.current_user
-    socket = assign(socket, current_user: user)
+    # Read before everything else: every change committed by now is in what's read below.
+    root_revision = Wx.Repo.one(from r in Wx.Root, where: r.id == ^user.root_id, select: r.revision)
+    socket = assign(socket, current_user: user, root_revision: root_revision)
     today = local_date(socket)
     theme = Web.setting(user, "theme", Wx.Theme.default_name())
     sidebar = Web.sidebar(user)
@@ -349,7 +351,14 @@ defmodule WxWeb.AppLive do
 
   # Live updates: coalesce bursts (a move touches many rows) into one reload.
   @impl true
-  def handle_info({:wx_change, _}, socket), do: {:noreply, queue_refresh(socket)}
+  # Each change in my tree bumps my root: one at or below the root revision the page
+  # last loaded with is already on it (my own write, which reloaded at once).
+  # Anything else, or a change outside the tree (no revisions), reloads.
+  def handle_info({:wx_change, payload}, socket) do
+    seen = socket.assigns[:root_revision]
+    shown? = is_integer(seen) and Enum.any?(payload[:revisions] || [], &(&1.type == "root" and &1.revision <= seen))
+    {:noreply, if(shown?, do: socket, else: queue_refresh(socket))}
+  end
   def handle_info({:link_preview, url}, socket) do
     if socket.assigns[:task_id], do: describe_links(socket.assigns.current_user, socket.assigns.task_id, url)
     # A long list's link rows each bring one: coalesced into one reload, like live changes.

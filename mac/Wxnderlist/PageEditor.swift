@@ -232,7 +232,9 @@ final class PageEditor: NSView, NSTextViewDelegate, NSTextStorageDelegate {
 
     /// The empty last line: the block set for it (while it follows the same
     /// block), else another line of the writing above it (a paragraph or a
-    /// list), else a new paragraph.
+    /// list), else a new paragraph. A new one is remembered (`trailing`), so every
+    /// read after this one gives the line the same block id: reading the lines
+    /// (`paragraphs()`) can set it.
     func finalInfo(_ paragraphs: [Paragraph]) -> ParagraphInfo? {
         let previous = paragraphs.count > 1 ? paragraphs[paragraphs.count - 2] : nil
         if storage.length == 0 { return trailing }

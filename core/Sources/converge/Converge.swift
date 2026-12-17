@@ -193,8 +193,8 @@ struct Harness {
                 let name = device.name
                 await device.engine.setLogger { print("      [\(name)] \($0)") }
             }
-            try await device.engine.sync()
             if live { await device.engine.startLiveUpdates(from: device.transport) }
+            try await device.engine.sync()
         }
 
         // User 0 shares a list with everyone; each user also has a private list.
@@ -309,8 +309,8 @@ struct Harness {
                 if offline {
                     await engine.stopLiveUpdates()
                 } else {
-                    try await engine.sync()
                     if live { await engine.startLiveUpdates(from: device.transport) }
+                    try await engine.sync()
                 }
             case 8..<26:
                 if let list = pick(lists) {
@@ -364,10 +364,16 @@ struct Harness {
                     log("\(device.name) renames list \(list.title) -> \(word.capitalized)")
                     try await engine.renameList(list.id, title: word.capitalized)
                 }
-            case 80..<92:
+            case 80..<86:
                 if !device.offline {
                     log("\(device.name) syncs")
                     try await engine.sync()
+                }
+            case 86..<92:
+                // As the apps do after an edit: send, and walk only if one is owed.
+                if !device.offline {
+                    log("\(device.name) sends (no walk)")
+                    try await engine.sync(walk: false)
                 }
             case 92..<96:
                 log("all online devices sync at once")
