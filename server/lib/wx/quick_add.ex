@@ -202,6 +202,39 @@ defmodule Wx.QuickAdd do
       else: next_weekday(today, wd, true)
   end
 
+  defp holiday(h) when h in ["silvester"], do: {12, 31}
+  defp holiday(h) when h in ["neujahr", "neujahrstag"], do: {1, 1}
+  defp holiday("halloween"), do: {10, 31}
+  defp holiday(_valentin), do: {2, 14}
+
+  # "6 Wochen vor dem 21. Juli": the first such day that isn't past, this year's or next year's.
+  defp around(today, n, unit, dir, month, day) do
+    days = if String.starts_with?(unit, "w"), do: 7 * n, else: n
+    days = if dir == "vor", do: -days, else: days
+
+    Enum.find_value([today.year, today.year + 1], fn y ->
+      d = y |> clamped(month, day) |> Date.add(days)
+      if Date.compare(d, today) != :lt, do: d
+    end)
+  end
+
+  # "dritter Freitag im Januar": the next one that isn't past. `n` is 1..4 or :last.
+  defp nth_weekday_upcoming(today, n, wd, month) do
+    iso = if wd == 1, do: 7, else: wd - 1
+
+    Enum.find_value([today.year, today.year + 1], fn y ->
+      first = Date.new!(y, month, 1)
+      last = Date.end_of_month(first)
+
+      d =
+        if n == :last,
+          do: Date.add(last, -rem(Date.day_of_week(last) - iso + 7, 7)),
+          else: Date.add(first, rem(iso - Date.day_of_week(first) + 7, 7) + 7 * (n - 1))
+
+      if Date.compare(d, today) != :lt, do: d
+    end)
+  end
+
   defp upcoming(today, month, day) do
     Enum.find_value([today.year, today.year + 1], fn y ->
       case clamped(y, month, day) do
@@ -311,6 +344,20 @@ defmodule Wx.QuickAdd do
              "year" -> Date.shift(today, year: n)
            end
            %{s | due: due}
+         end),
+         {nil, state} <- take(state, "(\\d{1,3})\\s+(tage|tagen|wochen)\\s+(vor|nach)\\s+(?:dem\\s+)?(\\d{1,2})\\.\\s*" <> @de_month_pattern) |> on(fn [n, u, dir, d, m], s ->
+           %{s | due: around(today, String.to_integer(n), u, dir, de_month_number(m), String.to_integer(d))}
+         end),
+         {nil, state} <- take(state, "(\\d{1,3})\\s+(tage|tagen|wochen)\\s+(vor|nach)\\s+(silvester|neujahrstag|neujahr|halloween|valentinstag|valentin)") |> on(fn [n, u, dir, h], s ->
+           {month, day} = holiday(h)
+           %{s | due: around(today, String.to_integer(n), u, dir, month, day)}
+         end),
+         {nil, state} <- take(state, "(silvester|neujahrstag|neujahr|halloween|valentinstag|valentin)") |> on(fn [h], s ->
+           {month, day} = holiday(h)
+           %{s | due: upcoming(today, month, day)}
+         end),
+         {nil, state} <- take(state, "(erst|zweit|dritt|viert|letzt)(?:e|er|en|em|es)\\s+(" <> @de_weekday_full <> ")\\s+im\\s+" <> @de_month_pattern) |> on(fn [n, wd, m], s ->
+           %{s | due: nth_weekday_upcoming(today, %{"erst" => 1, "zweit" => 2, "dritt" => 3, "viert" => 4, "letzt" => :last}[n], de_weekday_number(wd), de_month_number(m))}
          end),
          {nil, state} <- take(state, "(\\d{1,2})\\.(\\d{1,2})\\.(\\d{4})?") |> on(fn [d, m | rest], s ->
            %{s | due: german_date(today, String.to_integer(d), String.to_integer(m), List.first(rest) || "")}

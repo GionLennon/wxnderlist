@@ -61,6 +61,14 @@
     {"input": "Zahlen jeden 2., 15., 27.", "title": "Zahlen jeden 2., 15., 27."},
     {"input": "Check alle! 3 Stunden", "title": "Check alle! 3 Stunden"},
     {"input": "Üben jeden Tag bis 3. Aug", "title": "Üben jeden Tag bis 3. Aug"},
-    {"input": "Üben jeden Tag für 3 Wochen", "title": "Üben jeden Tag für 3 Wochen"}
+    {"input": "Üben jeden Tag für 3 Wochen", "title": "Üben jeden Tag für 3 Wochen"},
+    {"input": "Party dritter Freitag im Januar", "title": "Party", "due_date": "2027-01-15"},
+    {"input": "Termin letzter Freitag im Dezember", "title": "Termin", "due_date": "2026-12-25"},
+    {"input": "Plan erster Montag im März", "title": "Plan", "due_date": "2027-03-01"},
+    {"input": "Bericht 6 Wochen vor dem 21. Juli", "title": "Bericht", "due_date": "2027-06-09"},
+    {"input": "Kuchen 28 Tage nach dem 21. Juli", "title": "Kuchen", "due_date": "2027-08-18"},
+    {"input": "Geschenk 10 Tage vor Silvester", "title": "Geschenk", "due_date": "2026-12-21"},
+    {"input": "Geschenk 50 Tage vor Silvester", "title": "Geschenk", "due_date": "2027-11-11"},
+    {"input": "Party Silvester", "title": "Party", "due_date": "2026-12-31"}
   ]
 }
