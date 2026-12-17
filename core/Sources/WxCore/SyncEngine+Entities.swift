@@ -308,6 +308,26 @@ extension SyncEngine {
         try deleteEntity(ReminderRecord.self, existing.id)
     }
 
+    /// The When editor's due date: nil takes it off, and a repeat with it (nothing repeats without a date).
+    public func setDueDate(task taskID: String, _ day: String?) throws {
+        try updateTask(taskID) {
+            $0.dueDate = day
+            if day == nil { $0.recurrenceType = nil; $0.recurrenceInterval = nil }
+        }
+    }
+
+    /// The When editor's repeat ("week", 2; nil for Never). A to-do without a date becomes due
+    /// `today` (nothing repeats without a date).
+    public func setRepeat(task taskID: String, _ type: String?, _ interval: Int?, today: String = Store.localDate()) throws {
+        let undated = try self.task(taskID).dueDate == nil
+        let due: String? = type != nil && undated ? today : nil
+        try updateTask(taskID) {
+            $0.recurrenceType = type
+            $0.recurrenceInterval = interval
+            if let due { $0.dueDate = due }
+        }
+    }
+
     /// Clear all: the shared due date and repeat, and my reminder (nobody else's).
     public func clearSchedule(task taskID: String) throws {
         try updateTask(taskID) { $0.dueDate = nil; $0.recurrenceType = nil; $0.recurrenceInterval = nil }

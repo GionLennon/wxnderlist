@@ -111,4 +111,30 @@ import Testing
         fixed.mode = "fixed"
         #expect(ReminderRule.effectiveDate(fixed, due: "2026-12-21").map(ReminderRule.iso) == "2026-12-13T17:00:00Z")
     }
+
+    @Test func nothingRepeatsWithoutADate() async throws {
+        let store = try Store()
+        try store.setMeta("user_id", "me")
+        let engine = try SyncEngine(store: store, transport: NoServer(), userID: "me")
+        let list = try await engine.createList(title: "Home")
+        let task = try await engine.createTask(listID: list.id, title: "Water the plants")
+        // A repeat on an undated to-do makes it due today.
+        try await engine.setRepeat(task: task.id, "week", 2, today: "2026-12-17")
+        var saved = try #require(try store.fetch(TaskRecord.self, id: task.id))
+        #expect(saved.dueDate == "2026-12-17" && saved.recurrenceType == "week" && saved.recurrenceInterval == 2)
+        // Its date stays when the repeat changes; taking the date off takes the repeat with it.
+        try await engine.setDueDate(task: task.id, "2026-12-20")
+        try await engine.setRepeat(task: task.id, "day", nil, today: "2026-12-17")
+        saved = try #require(try store.fetch(TaskRecord.self, id: task.id))
+        #expect(saved.dueDate == "2026-12-20" && saved.recurrenceType == "day")
+        try await engine.setDueDate(task: task.id, nil)
+        saved = try #require(try store.fetch(TaskRecord.self, id: task.id))
+        #expect(saved.dueDate == nil && saved.recurrenceType == nil && saved.recurrenceInterval == nil)
+    }
+
+    @Test func aReminderSetInAnotherZoneSaysSo() {
+        let r = ReminderRecord(id: "r1", revision: 1, userID: "me", taskID: "t1", remindAt: "2026-12-17T14:00:00Z", timeZone: "America/New_York")
+        #expect(When.zoneNote(r, here: TimeZone(identifier: "Europe/Berlin")!) == "New York time · 15:00 in Berlin")
+        #expect(When.zoneNote(r, here: TimeZone(identifier: "America/New_York")!) == nil)
+    }
 }

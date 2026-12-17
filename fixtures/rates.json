@@ -2,6 +2,10 @@
   "oauth": {"network": {"seconds": 60, "max": 300}},
   "oauth_token": {"network": {"seconds": 60, "max": 3000}},
   "agent_sign_in": {"network": {"seconds": 3600, "max": 100}},
+  "guest": {
+    "network": {"seconds": 86400, "max": 5},
+    "everyone": {"seconds": 86400, "max": 2000}
+  },
   "agent_sign_in_code": {"person": {"seconds": 3600, "max": 100}},
   "invitation": {
     "person": {"seconds": 3600, "max": 50},

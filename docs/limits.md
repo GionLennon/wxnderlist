@@ -67,6 +67,7 @@ These stop abuse, and are far above what anyone does by hand. These are the defa
 | Sign-in links opened in an app or with `wx login --link`: asking whose it is, and signing in (`sign_in_link`) | – | 100 an hour |
 | Sign-in codes typed in, right or wrong (`sign_in_code`) | – | 200 an hour |
 | Add a Device: a code for another device (`device_code`) | 5 an hour | – |
+| Trying it without an account (`guest`; also 2,000 a day from everyone) | – | 5 a day |
 | Sign-in emails (and "add an email" links, counted before saying whether an address is on another account) | 5 per address in 10 minutes; "add an email": 30 an hour a person | 30 an hour |
 
 - **Changing them:** `RATE_LIMITS` in the server's environment, as JSON shaped like `fixtures/rates.json` with only what's different: `{"comment": {"person": {"max": 100}}}`. `max` is how many, `seconds` how long the window is. The server reads it when it starts, and doesn't start with a mistake in it (the log says what's wrong). Size limits and wrong sign-in codes aren't in it.

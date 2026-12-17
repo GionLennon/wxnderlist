@@ -7,11 +7,6 @@ defmodule Wx.GuestsTest do
   alias Wx.{Accounts, Guests, Repo, SignIn, User, UUIDv7}
   alias Wx.Api.Router
 
-  setup do
-    Guests.clear()
-    on_exit(fn -> Guests.clear() end)
-  end
-
   defp guest!(ip \\ {10, 1, 1, System.unique_integer([:positive]) |> rem(250)}) do
     {:ok, %{user: user, token: token}} = Guests.create(ip, device: "iPhone")
     {user, token}
@@ -39,14 +34,20 @@ defmodule Wx.GuestsTest do
   end
 
   describe "not too many" do
+    # Tests make many guests from few addresses, so the suite has room (config/test.exs); here, the real five.
+    setup do
+      rates = Application.get_env(:wxnderlist, :rates)
+      Application.put_env(:wxnderlist, :rates, Map.put(rates, :guest, %{network: %{seconds: 86_400, max: 5}}))
+      on_exit(fn -> Application.put_env(:wxnderlist, :rates, rates) end)
+    end
+
     test "five a day from one network, counted separately for others", %{conn: conn} do
       ask = fn ip -> %{conn | remote_ip: ip} |> post("/api/try", %{}) |> Map.get(:status) end
       assert Enum.map(1..6, fn _ -> ask.({1, 2, 3, 4}) end) == [200, 200, 200, 200, 200, 429]
       assert ask.({1, 2, 3, 5}) == 200
       # IPv6: a home has a whole /64.
       assert Enum.map(1..6, fn n -> ask.({0x2001, 1, 2, 3, 0, 0, 0, n}) end) == [200, 200, 200, 200, 200, 429]
-      Guests.clear()
-      assert ask.({1, 2, 3, 4}) == 200
+      assert Wx.Rates.all().guest.everyone.max == 2000
     end
 
     test "the visitor's address comes from a header only when the server was told to trust it", %{conn: conn} do
@@ -59,7 +60,7 @@ defmodule Wx.GuestsTest do
 
     test "no address is kept, even in memory" do
       guest!({77, 66, 55, 44})
-      refute inspect(:ets.tab2list(:wx_new_guests), limit: :infinity) =~ "77, 66, 55, 44"
+      refute inspect(:ets.tab2list(:wx_rates), limit: :infinity) =~ "77, 66, 55, 44"
     end
   end
 

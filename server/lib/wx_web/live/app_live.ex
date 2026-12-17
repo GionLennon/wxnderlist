@@ -1229,7 +1229,7 @@ defmodule WxWeb.AppLive do
     with %Wx.Subtask{deleted_at: nil} = s <- Wx.Repo.get(Wx.Subtask, id),
          %Wx.Task{} = parent <- Wx.Repo.get(Wx.Task, s.task_id) do
       params =
-        %{"id" => Web.new_id(), "list_id" => parent.list_id, "title" => Wx.Task.fit_title(s.title), "position" => Web.position_after(parent.list_id, parent.id)}
+        %{"id" => Web.new_id(), "list_id" => parent.list_id, "title" => Wx.Task.fit_title(s.title), "position" => Wx.Tasks.position_after(parent.list_id, parent.id)}
         |> then(&if(s.completed, do: Map.put(&1, "completed", true), else: &1))
 
       with {:ok, _} <- Web.api(user, "POST", "tasks", params) do

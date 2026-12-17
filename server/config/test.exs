@@ -63,6 +63,7 @@ config :wxnderlist, :link_preview_fetch, false
 # suite; Wx.RatesTest reads the numbers rather than assuming them.
 config :wxnderlist, :rates, %{
   agent_sign_in: %{network: %{seconds: 3600, max: 10_000}},
+  guest: %{network: %{seconds: 86_400, max: 100_000}},
   oauth: %{network: %{seconds: 60, max: 1_000}},
   oauth_token: %{network: %{seconds: 60, max: 1_000}},
   sign_in_email: %{email: %{seconds: 600, max: 1_000}, network: %{seconds: 3600, max: 100_000}},

@@ -131,6 +131,8 @@ defmodule Wx.Notify do
   def too_old?(%Oban.Job{inserted_at: %DateTime{} = at}), do: DateTime.diff(DateTime.utc_now(), at) > 24 * 60 * 60
   def too_old?(_job), do: false
 
+  # The email for one event, from the database as it is now. The push for the same event is
+  # `Wx.Push.note/1`: they check the same things, so change both.
   @doc false
   def build(%{"kind" => "invited_list", "membership_id" => id}) do
     with %Wx.ListMembership{status: "pending", deleted_at: nil} = m <- Repo.get(Wx.ListMembership, id),

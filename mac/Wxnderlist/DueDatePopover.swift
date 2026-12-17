@@ -410,7 +410,7 @@ final class DueDatePopover: NSViewController, NSPopoverDelegate {
         timePicker.textColor = palette.fgPrimary
         timePicker.font = palette.font(13, .regular)
 
-        let zone = reminder.flatMap { r in Self.zoneNote(r, here: .current) }
+        let zone = reminder.flatMap { r in When.zoneNote(r, here: .current) }
         zoneLine.isHidden = zone == nil
         zoneNote.stringValue = zone ?? ""
         zoneNote.textColor = palette.fgSecondary
@@ -473,10 +473,7 @@ final class DueDatePopover: NSViewController, NSPopoverDelegate {
         let id = taskID
         let value: String? = task?.dueDate == day ? nil : day
         shownMonth = nil
-        edit { try await $0.updateTask(id) {
-            $0.dueDate = value
-            if value == nil { $0.recurrenceType = nil; $0.recurrenceInterval = nil }
-        } }
+        edit { try await $0.setDueDate(task: id, value) }
     }
 
     func browse(to first: String) {
@@ -514,13 +511,8 @@ final class DueDatePopover: NSViewController, NSPopoverDelegate {
         let parts = value.split(separator: ":")
         let type: String? = parts.first.map(String.init)
         let interval: Int? = parts.count > 1 ? Int(parts[1]) : nil
-        let id = taskID
-        let due: String? = type != nil && task?.dueDate == nil ? today : nil
-        edit { try await $0.updateTask(id) {
-            $0.recurrenceType = type
-            $0.recurrenceInterval = interval
-            if let due { $0.dueDate = due }
-        } }
+        let id = taskID, today = today
+        edit { try await $0.setRepeat(task: id, type, interval, today: today) }
     }
 
     /// A menu's title: its words, then ⌃⌄, in one colour.
@@ -535,17 +527,6 @@ final class DueDatePopover: NSViewController, NSPopoverDelegate {
             title.append(NSAttributedString(attachment: attachment))
         }
         return title
-    }
-
-    /// "New York time · 00:00 in Berlin" when the reminder was set in another zone than `here`.
-    static func zoneNote(_ r: ReminderRecord, here: TimeZone) -> String? {
-        guard let id = r.timeZone, let set = TimeZone(identifier: id), set.identifier != here.identifier,
-              let at = ReminderRule.parseInstant(r.remindAt) else { return nil }
-        let f = DateFormatter()
-        f.timeZone = here
-        f.dateFormat = "HH:mm"
-        func city(_ z: TimeZone) -> String { (z.identifier.split(separator: "/").last.map(String.init) ?? z.identifier).replacingOccurrences(of: "_", with: " ") }
-        return String(localized: "\(city(set)) time · \(f.string(from: at)) in \(city(here))")
     }
 
     /// The day menu: a day before the due date at the same time, or Custom (fixed where it is now).

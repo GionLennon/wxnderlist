@@ -948,35 +948,19 @@ defmodule Wx.Web do
   positions that change, through the API, so every device follows.
   """
   def sort_sidebar(%User{} = user) do
-    memberships = Reads.memberships_for_user(user) |> Enum.filter(&(&1.status == "accepted"))
-    lists = Map.new(readable_lists(user), &{&1.id, &1})
-    private = Reads.private_folders(user)
-    private_ids = MapSet.new(private, & &1.id)
-
-    top =
-      for(m <- memberships, l = lists[m.list_id], l != nil, is_nil(l.shared_folder_id), not l.is_inbox,
-          is_nil(m.private_folder_id) or not MapSet.member?(private_ids, m.private_folder_id),
-          do: {l.title, m.sidebar_position, {Wx.ListMembership, "list_memberships", m.id}}) ++
-        for(f <- private, do: {f.title, f.sidebar_position, {Wx.PrivateFolder, "private_folders", f.id}}) ++
-        for(fm <- Reads.folder_memberships_for_user(user), fm.status == "accepted", f = Repo.get(Wx.SharedFolder, fm.shared_folder_id), f && is_nil(f.deleted_at),
-          do: {f.title, fm.sidebar_position, {Wx.FolderMembership, "folder_memberships", fm.id}})
-
-    inside =
-      for f <- private do
-        for m <- memberships, m.private_folder_id == f.id, l = lists[m.list_id], l != nil,
-            do: {l.title, m.sidebar_position, {Wx.ListMembership, "list_memberships", m.id}}
-      end
-
-    for group <- [top | inside], do: place_a_to_z(user, group)
-    :ok
+    user
+    |> sidebar_entries()
+    |> Enum.reject(&match?({:shared, _}, &1.group))
+    |> Enum.group_by(& &1.group)
+    |> Enum.each(fn {_, group} -> place_a_to_z(user, group) end)
   end
 
-  defp place_a_to_z(user, items) do
-    sorted = Enum.sort_by(items, fn {title, _, {_, _, id}} -> {sort_key(title), id} end)
-
-    Enum.reduce(sorted, nil, fn {_, current, {schema, path, id}}, previous ->
+  defp place_a_to_z(user, entries) do
+    entries
+    |> Enum.sort_by(fn %{title: title, ref: {_, id}} -> {sort_key(title), id} end)
+    |> Enum.reduce(nil, fn %{key: current, write: {schema, path, id, field}}, previous ->
       key = Wx.FractionalIndex.key_between!(previous, nil)
-      if key != current, do: update(user, schema, path, id, %{"sidebar_position" => key})
+      if key != current, do: update(user, schema, path, id, %{field => key})
       key
     end)
   end
@@ -1026,7 +1010,7 @@ defmodule Wx.Web do
   defp movable(%{ref: {"list", _}, group: {:private, _}}, %{group: :top}), do: {:ok, true}
   defp movable(_, _), do: {:error, "It can't go there."}
 
-  # Every sidebar row that moves: its ref, its group, its key, and the row a move writes.
+  # Every sidebar row that moves: its ref, its group, its key, its title, and the row a move writes.
   defp sidebar_entries(user) do
     memberships = Reads.memberships_for_user(user) |> Enum.filter(&(&1.status == "accepted"))
     lists = Map.new(readable_lists(user), &{&1.id, &1})
@@ -1036,18 +1020,18 @@ defmodule Wx.Web do
     mine =
       for m <- memberships, l = lists[m.list_id], l != nil, is_nil(l.shared_folder_id), not l.is_inbox do
         group = if m.private_folder_id && MapSet.member?(private_ids, m.private_folder_id), do: {:private, m.private_folder_id}, else: :top
-        %{ref: {"list", l.id}, group: group, key: m.sidebar_position, write: {Wx.ListMembership, "list_memberships", m.id, "sidebar_position"}}
+        %{ref: {"list", l.id}, group: group, key: m.sidebar_position, title: l.title, write: {Wx.ListMembership, "list_memberships", m.id, "sidebar_position"}}
       end
 
     folders =
       for f <- private,
-          do: %{ref: {"private_folder", f.id}, group: :top, key: f.sidebar_position, write: {Wx.PrivateFolder, "private_folders", f.id, "sidebar_position"}}
+          do: %{ref: {"private_folder", f.id}, group: :top, key: f.sidebar_position, title: f.title, write: {Wx.PrivateFolder, "private_folders", f.id, "sidebar_position"}}
 
     shared =
       for fm <- Reads.folder_memberships_for_user(user), fm.status == "accepted", f = Repo.get(Wx.SharedFolder, fm.shared_folder_id), f && is_nil(f.deleted_at) do
-        [%{ref: {"shared_folder", f.id}, group: :top, key: fm.sidebar_position, write: {Wx.FolderMembership, "folder_memberships", fm.id, "sidebar_position"}}] ++
+        [%{ref: {"shared_folder", f.id}, group: :top, key: fm.sidebar_position, title: f.title, write: {Wx.FolderMembership, "folder_memberships", fm.id, "sidebar_position"}}] ++
           for l <- Map.values(lists), l.shared_folder_id == f.id,
-              do: %{ref: {"list", l.id}, group: {:shared, f.id}, key: l.position, write: {Wx.List, "lists", l.id, "position"}}
+              do: %{ref: {"list", l.id}, group: {:shared, f.id}, key: l.position, title: l.title, write: {Wx.List, "lists", l.id, "position"}}
       end
 
     mine ++ folders ++ List.flatten(shared)
@@ -1120,18 +1104,6 @@ defmodule Wx.Web do
   end
 
   defp space_apart([]), do: []
-
-  @doc "The position that puts a new to-do right after `after_id` in its list's shared order (at the end if it's gone)."
-  def position_after(list_id, after_id) do
-    ordered =
-      from(t in Wx.Task, where: t.list_id == ^list_id and is_nil(t.deleted_at), order_by: [t.position, t.id], select: {t.id, t.position})
-      |> Repo.all()
-
-    case Enum.find_index(ordered, fn {id, _} -> id == after_id end) do
-      nil -> Wx.FractionalIndex.key_between!(ordered |> List.last() |> then(&(&1 && elem(&1, 1))), nil)
-      i -> between(elem(Enum.at(ordered, i), 1), ordered |> Enum.at(i + 1) |> then(&(&1 && elem(&1, 1))))
-    end
-  end
 
   # Equal neighbours can't be split; go just after them.
   defp between(a, nil), do: Wx.FractionalIndex.key_between!(a, nil)

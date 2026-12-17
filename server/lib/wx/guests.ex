@@ -5,22 +5,18 @@ defmodule Wx.Guests do
   an email or Apple ID turns it into a full account, with everything still in it.
 
   A guest works alone: no inviting, joining or invite links until then. At most a
-  few new guests a day from one network (kept in memory, hashed, for a day), and
-  some in all. Guests nobody has used for 90 days are deleted.
+  few new guests a day from one network, and some in all (`guest` in
+  fixtures/rates.json, counted by Wx.Rates). Guests nobody has used for 90 days are deleted.
 
   On when `TRY_WITHOUT_ACCOUNT` is `on` (development and tests: always), and never on a
   self-hosted server (Wx.SelfHosted).
   """
 
-  use GenServer
   import Ecto.Query
   alias Wx.{Accounts, ApiToken, Repo, SignIn, User}
   alias Wx.Sync.{Result, Tree}
 
   @domain "@guests.wxnderlist.invalid"
-  @per_network 5
-  @per_day 2_000
-  @table :wx_new_guests
   @name "Me"
 
   def on?, do: Application.get_env(:wxnderlist, :try_without_account, false) and not Wx.SelfHosted.on?()
@@ -142,42 +138,7 @@ defmodule Wx.Guests do
 
   # ── Not too many ─────────────────────────────────────────────────────────
 
-  def start_link(_), do: GenServer.start_link(__MODULE__, nil, name: __MODULE__)
-
-  @impl true
-  def init(nil) do
-    :ets.new(@table, [:named_table, :public, :set])
-    {:ok, :crypto.strong_rand_bytes(32), {:continue, :salt}}
-  end
-
-  # A new salt each start: what's kept can't be turned back into an address.
-  @impl true
-  def handle_continue(:salt, salt) do
-    :ets.insert(@table, {:salt, salt})
-    Process.send_after(self(), :day, 86_400_000)
-    {:noreply, salt}
-  end
-
-  @impl true
-  def handle_info(:day, salt) do
-    clear()
-    Process.send_after(self(), :day, 86_400_000)
-    {:noreply, salt}
-  end
-
-  @doc false
-  def clear, do: :ets.select_delete(@table, [{{{:"$1", :"$2"}, :_}, [], [true]}])
-
-  defp room?(ip) do
-    [{:salt, salt}] = :ets.lookup(@table, :salt)
-    network = :crypto.hash(:sha256, [salt, :erlang.term_to_binary(Wx.Rates.network(ip))])
-    mine = :ets.update_counter(@table, {:network, network}, 1, {{:network, network}, 0})
-    all = if mine <= per_network(), do: :ets.update_counter(@table, {:all, :day}, 1, {{:all, :day}, 0}), else: 0
-    mine <= per_network() and all <= @per_day
-  end
-
-  # Development raises it, for the app checks.
-  defp per_network, do: Application.get_env(:wxnderlist, :guests_per_network, @per_network)
+  defp room?(ip), do: Wx.Rates.check(:guest, network: ip, everyone: :all) == :ok
 
   # ── Abandoned ones ───────────────────────────────────────────────────────
 

@@ -143,6 +143,17 @@ public enum When {
         }
     }
 
+    /// "New York time · 00:00 in Berlin" when the reminder was set in another zone than `here`.
+    public static func zoneNote(_ r: ReminderRecord, here: TimeZone) -> String? {
+        guard let id = r.timeZone, let set = TimeZone(identifier: id), set.identifier != here.identifier,
+              let at = ReminderRule.parseInstant(r.remindAt) else { return nil }
+        let f = DateFormatter()
+        f.timeZone = here
+        f.dateFormat = "HH:mm"
+        func city(_ z: TimeZone) -> String { (z.identifier.split(separator: "/").last.map(String.init) ?? z.identifier).replacingOccurrences(of: "_", with: " ") }
+        return "\(city(set)) time · \(f.string(from: at)) in \(city(here))"
+    }
+
     /// A stored reminder as a `Summary`, its fixed day and time read in `zone` (the device's).
     public static func summary(of reminder: ReminderRecord?, zone: TimeZone = .current) -> Summary {
         guard let reminder else { return .off }

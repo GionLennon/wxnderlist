@@ -221,7 +221,7 @@ struct DuePlanView: View {
                             .frame(maxWidth: .infinity)
                             .id(Self.pickerID)
                     }
-                    let zone = reminder.flatMap { Self.zoneNote($0, here: .current) }
+                    let zone = reminder.flatMap { When.zoneNote($0, here: .current) }
                     let words = problem ?? (notificationsDenied ? "Notifications are off for Wxnderlist, so this reminder won't alert you." : nil)
                     if zone != nil || words != nil {
                         VStack(alignment: .leading, spacing: 4) {
@@ -414,22 +414,13 @@ struct DuePlanView: View {
     func setDue(_ day: String?) {
         let id = taskID
         problem = nil
-        // Nothing repeats without a date.
-        session.perform { try await $0.updateTask(id) {
-            $0.dueDate = day
-            if day == nil { $0.recurrenceType = nil; $0.recurrenceInterval = nil }
-        } }
+        session.perform { try await $0.setDueDate(task: id, day) }
     }
 
     /// Repeat to-do: picked and saved. Nothing repeats without a date: an undated to-do becomes due today.
     func setRepeat(_ type: String?, _ interval: Int?) {
         let id = taskID
-        let due: String? = type != nil && session.task(taskID)?.dueDate == nil ? Store.localDate() : nil
-        session.perform { try await $0.updateTask(id) {
-            $0.recurrenceType = type
-            $0.recurrenceInterval = interval
-            if let due { $0.dueDate = due }
-        } }
+        session.perform { try await $0.setRepeat(task: id, type, interval) }
     }
 
     /// A time: a relative reminder keeps its offset, a fixed one its day.
@@ -487,17 +478,6 @@ struct DuePlanView: View {
 
     /// "week:2", or "" for Never.
     static func repeatValue(_ type: String?, _ interval: Int?) -> String { type.map { "\($0):\(interval ?? 1)" } ?? "" }
-
-    /// "New York time · 00:00 in Berlin" when the reminder was set in another zone than `here`.
-    static func zoneNote(_ r: ReminderRecord, here: TimeZone) -> String? {
-        guard let id = r.timeZone, let set = TimeZone(identifier: id), set.identifier != here.identifier,
-              let at = ReminderRule.parseInstant(r.remindAt) else { return nil }
-        let f = DateFormatter()
-        f.timeZone = here
-        f.dateFormat = "HH:mm"
-        func city(_ z: TimeZone) -> String { (z.identifier.split(separator: "/").last.map(String.init) ?? z.identifier).replacingOccurrences(of: "_", with: " ") }
-        return "\(city(set)) time · \(f.string(from: at)) in \(city(here))"
-    }
 
     static func spoken(_ day: String) -> String { date(day: day).formatted(date: .complete, time: .omitted) }
 

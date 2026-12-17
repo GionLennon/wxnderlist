@@ -174,7 +174,8 @@ defmodule Wx.Push do
   @doc """
   The notification for one event, from the database as it is now (a deleted
   comment or a declined invitation sends nothing): `%{kind, title, body,
-  task_id, list_id, thread, collapse, user_id}`, or nil.
+  task_id, list_id, thread, collapse, user_id}`, or nil. The email for the same
+  event is `Wx.Notify.build/1`: they check the same things, so change both.
   """
   def note(%{"kind" => "invited_list", "membership_id" => id, "to" => to}) do
     with %Wx.ListMembership{status: "pending", deleted_at: nil, user_id: ^to} = m <- Repo.get(Wx.ListMembership, id),

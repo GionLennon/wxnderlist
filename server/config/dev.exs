@@ -94,7 +94,9 @@ config :phoenix_live_view,
 
 # Development-only sign-in (POST /api/dev/session).
 config :wxnderlist, dev_auth: true
-config :wxnderlist, try_without_account: true, guests_per_network: 1_000
+config :wxnderlist, try_without_account: true
+# The app checks make many guests from one machine (Wx.Rates).
+config :wxnderlist, :rates, %{guest: %{network: %{seconds: 86_400, max: 1_000}}}
 
 # File storage: Garage, shared by every development server on this machine (bin/storage starts it).
 # check_running: without it, attaching a file says so.

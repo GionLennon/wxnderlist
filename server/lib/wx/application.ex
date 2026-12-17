@@ -25,8 +25,6 @@ defmodule Wx.Application do
       Wx.LinkPreview,
       # Apple's Sign in with Apple keys, fetched hourly so a sign-in never waits on Apple.
       Wx.AppleKeys,
-      # How many guests each network has made today (Wx.Guests).
-      Wx.Guests,
       # Rate limits against abuse: counts in Mnesia, old windows swept (Wx.Rates).
       Wx.Rates,
       # Who has a list open, and which item (Wx.Presence).

@@ -6,7 +6,7 @@
 - **Adding an email or Apple ID** (Settings) keeps the same account and everything in it. After that it's an ordinary account.
 - **Sharing needs an email**: inviting, joining and invite links. So do agents: a guest can't make one.
 - **An email that already has an account** can't be added. Only someone who reads that address's mail is told.
-- **Limits**: 5 new ones a day from one network, 2,000 a day in all. Networks are counted in memory, hashed with a throwaway key, for a day. No address is stored.
+- **Limits**: 5 new ones a day from one network, 2,000 a day in all (`guest` in `fixtures/rates.json`). They're counted like the other [rate limits](limits.md): in memory, hashed. No address is stored.
 - **Abandoned ones** (no device for 90 days) are deleted.
 
 On with `TRY_WITHOUT_ACCOUNT=on`; otherwise off, and always off on a [self-hosted server](self-hosting.md#people). Behind a proxy, set `CLIENT_IP_HEADER` to the header it puts the visitor's address in, and only if the proxy replaces one a visitor sends (Fly does with `fly-client-ip`). Without it, everyone behind the proxy counts as one network.

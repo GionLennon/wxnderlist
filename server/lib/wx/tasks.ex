@@ -224,17 +224,24 @@ defmodule Wx.Tasks do
     end
   end
 
-  @doc "A position right after the to-do `id` in its list (before whatever follows it, done or not)."
+  @doc """
+  A position right after the to-do `id` in its list (before whatever follows it, done or not).
+  If it's gone from the list, at the end.
+  """
   def position_after(list_id, id) do
-    previous = Repo.one!(from t in Task, where: t.id == ^id, select: t.position)
+    case Repo.one(from t in Task, where: t.id == ^id and t.list_id == ^list_id and is_nil(t.deleted_at), select: t.position) do
+      nil ->
+        FractionalIndex.key_between!(elem(live_and_last(list_id), 1), nil)
 
-    next =
-      Task
-      |> where([t], t.list_id == ^list_id and is_nil(t.deleted_at) and fragment("? COLLATE \"C\" > ? COLLATE \"C\"", t.position, ^previous))
-      |> select([t], fragment("min(? COLLATE \"C\")", t.position))
-      |> Repo.one()
+      previous ->
+        next =
+          Task
+          |> where([t], t.list_id == ^list_id and is_nil(t.deleted_at) and fragment("? COLLATE \"C\" > ? COLLATE \"C\"", t.position, ^previous))
+          |> select([t], fragment("min(? COLLATE \"C\")", t.position))
+          |> Repo.one()
 
-    FractionalIndex.key_between!(previous, next)
+        FractionalIndex.key_between!(previous, next)
+    end
   end
 
   defp live_and_last(list_id) do
