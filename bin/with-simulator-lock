@@ -11,7 +11,10 @@ import fcntl, os, subprocess, sys
 
 if len(sys.argv) < 2:
     sys.exit(__doc__.strip())
-path = os.path.expanduser("~/.wxnderlist/simulator.lock")
+# A lock per simulator: another one (WX_SIMULATOR) runs beside it.
+name = os.environ.get("WX_SIMULATOR", "")
+path = os.path.expanduser("~/.wxnderlist/simulator.lock" if not name or name == "Wx Test iPhone"
+                          else f"~/.wxnderlist/simulator-{''.join(c if c.isalnum() else '-' for c in name)}.lock")
 os.makedirs(os.path.dirname(path), exist_ok=True)
 with open(path, "w") as lock:
     try:

@@ -287,7 +287,6 @@ defmodule Wx.Api.Router do
     case Wx.Agents.make_list_for(agent, params["for"], params["title"]) do
       {:ok, %{list: list, for: person, invited: invited}} -> {:ok, %{object: Json.encode(list), for: person.name, invited: invited}}
       {:error, message} when is_binary(message) -> {:error, 422, %{error: "invalid", message: message}}
-      error -> write(error)
     end
   end
 
