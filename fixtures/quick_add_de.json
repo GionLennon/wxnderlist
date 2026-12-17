@@ -19,7 +19,7 @@
     {"input": "Probe nächsten Donnerstag", "title": "Probe", "due_date": "2026-12-03"},
     {"input": "Bericht übermorgen", "title": "Bericht", "due_date": "2026-11-28"},
     {"input": "Anruf in 3 Tagen", "title": "Anruf", "due_date": "2026-11-29"},
-    {"input": "Auto waschen heute Abend", "title": "Auto waschen", "due_date": "2026-11-26", "remind_at": "2026-11-26T20:00:00Z"},
+    {"input": "Auto waschen heute Abend", "title": "Auto waschen", "due_date": "2026-11-26", "remind_at": "2026-11-26T19:00:00Z"},
     {"input": "Geburtstag 5.12.", "title": "Geburtstag", "due_date": "2026-12-05"},
     {"input": "Steuern 31. März", "title": "Steuern", "due_date": "2027-03-31"},
     {"input": "Müll jeden Montag", "title": "Müll", "due_date": "2026-11-30", "recurrence_type": "week", "recurrence_interval": 1},
@@ -36,6 +36,14 @@
     {"input": "Kino nächster Dienstag", "title": "Kino", "due_date": "2026-12-01"},
     {"input": "Kino nächsten Donnerstag", "title": "Kino", "due_date": "2026-12-03"},
     {"input": "Kino nächsten Sonntag", "title": "Kino", "due_date": "2026-12-06"},
-    {"input": "Kino Freitag", "title": "Kino", "due_date": "2026-11-27"}
+    {"input": "Kino Freitag", "title": "Kino", "due_date": "2026-11-27"},
+    {"input": "Anruf morgen früh", "title": "Anruf", "due_date": "2026-11-27", "remind_at": "2026-11-27T09:00:00Z"},
+    {"input": "Anruf mor morgens", "title": "Anruf", "due_date": "2026-11-27", "remind_at": "2026-11-27T09:00:00Z"},
+    {"input": "Anruf mor am Abend", "title": "Anruf", "due_date": "2026-11-27", "remind_at": "2026-11-27T19:00:00Z"},
+    {"input": "Anruf mor Abend", "title": "Anruf", "due_date": "2026-11-27", "remind_at": "2026-11-27T19:00:00Z"},
+    {"input": "Anruf mor in der Nacht", "title": "Anruf", "due_date": "2026-11-27", "remind_at": "2026-11-27T22:00:00Z"},
+    {"input": "Anruf mor Nacht", "title": "Anruf", "due_date": "2026-11-27", "remind_at": "2026-11-27T22:00:00Z"},
+    {"input": "Anruf abends", "title": "Anruf", "due_date": "2026-11-26", "remind_at": "2026-11-26T19:00:00Z"},
+    {"input": "Abendessen planen", "title": "Abendessen planen"}
   ]
 }

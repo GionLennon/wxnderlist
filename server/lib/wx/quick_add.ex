@@ -270,7 +270,7 @@ defmodule Wx.QuickAdd do
   defp dates(%{due: due} = state, _today) when not is_nil(due), do: state
 
   defp dates(state, today) do
-    with {nil, state} <- take(state, "heute?\\s+abend") |> on(fn _, s -> %{s | due: today, time: {20, 0}} end),
+    with {nil, state} <- take(state, "heute?\\s+abend") |> on(fn _, s -> %{s | due: today, time: {19, 0}} end),
          {nil, state} <- take(state, "(?:heute?|heu)") |> on(fn _, s -> %{s | due: today} end),
          {nil, state} <- take(state, "(?:übermorgen|uebermorgen)") |> on(fn _, s -> %{s | due: Date.add(today, 2)} end),
          {nil, state} <- take(state, "(?:morgen|mor)") |> on(fn _, s -> %{s | due: Date.add(today, 1)} end),
@@ -333,6 +333,9 @@ defmodule Wx.QuickAdd do
 
   defp times(state) do
     with {nil, state} <- take(state, "(?:noon|mittags?)") |> on(fn _, s -> %{s | time: {12, 0}} end),
+         {nil, state} <- take(state, "(morgens|früh|abends?|nachts?|in\\s+der\\s+nacht)") |> on(fn [w], s ->
+           %{s | time: if(String.starts_with?(w, "abend"), do: {19, 0}, else: if(w in ["morgens", "früh"], do: {9, 0}, else: {22, 0}))}
+         end),
          {nil, state} <- take(state, "(\\d{1,2})\\s*uhr(?:\\s*(\\d{2}))?") |> on(fn [h | rest], s ->
            # A group at the end that didn't match isn't in the list at all.
            m = if rest in [[], [""]], do: 0, else: String.to_integer(hd(rest))
