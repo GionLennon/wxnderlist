@@ -9,14 +9,14 @@ import Foundation
 public enum Aisles {
     /// `(id, label)` in walking order.
     public static let all: [(id: String, label: String)] = [
-        ("produce", "Obst & Gemüse"), ("bakery", "Brot & Backwaren"), ("dairy", "Milch & Eier"),
-        ("meat", "Fleisch & Fisch"), ("frozen", "Tiefkühl"), ("pantry", "Vorrat"), ("drinks", "Getränke"),
-        ("household", "Haushalt"), ("personal", "Körperpflege"), ("other", "Andere"),
+        ("produce", String(localized: "Produce")), ("bakery", String(localized: "Bakery")), ("dairy", String(localized: "Dairy & eggs")),
+        ("meat", String(localized: "Meat & fish")), ("frozen", String(localized: "Frozen")), ("pantry", String(localized: "Pantry")), ("drinks", String(localized: "Drinks")),
+        ("household", String(localized: "Household")), ("personal", String(localized: "Personal care")), ("other", String(localized: "Other")),
     ]
 
     public static var ids: [String] { all.map(\.id) }
     public static func isValid(_ id: String?) -> Bool { id.map { ids.contains($0) } ?? false }
-    public static func label(_ id: String?) -> String { all.first { $0.id == id }?.label ?? "Andere" }
+    public static func label(_ id: String?) -> String { all.first { $0.id == id }?.label ?? String(localized: "Other") }
     /// Walking order (the last, "other", for what isn't an aisle).
     public static func rank(_ id: String?) -> Int { all.firstIndex { $0.id == id } ?? all.count - 1 }
 

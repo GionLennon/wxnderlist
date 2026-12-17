@@ -796,7 +796,7 @@ defmodule Wx.Web do
   def activity(%User{} = user, limit \\ 50) do
     lists = readable_lists(user)
     list_ids = Enum.map(lists, & &1.id)
-    list_titles = Map.new(lists, &{&1.id, if(&1.is_inbox, do: "Inbox", else: &1.title)})
+    list_titles = Map.new(lists, &{&1.id, if(&1.is_inbox, do: gettext("Inbox"), else: &1.title)})
     on_task = fn t, extra -> Map.merge(%{task: t, task_id: t && t.id, list_id: t && t.list_id, task_title: t && t.title}, extra) end
 
     created =

@@ -12,25 +12,26 @@ defmodule Wx.Aisles do
   accents and spaces ignored): "2 Liter Vollmilch" and "Bio Rüebli" are found, "Kaffeerahm"
   as a whole word is not (it isn't on the list).
   """
+  use Gettext, backend: WxWeb.Gettext
   import Ecto.Query
 
   @aisles [
-    {"produce", "Obst & Gemüse"},
-    {"bakery", "Brot & Backwaren"},
-    {"dairy", "Milch & Eier"},
-    {"meat", "Fleisch & Fisch"},
-    {"frozen", "Tiefkühl"},
-    {"pantry", "Vorrat"},
-    {"drinks", "Getränke"},
-    {"household", "Haushalt"},
-    {"personal", "Körperpflege"},
-    {"other", "Andere"}
+    {"produce", gettext_noop("Produce")},
+    {"bakery", gettext_noop("Bakery")},
+    {"dairy", gettext_noop("Dairy & eggs")},
+    {"meat", gettext_noop("Meat & fish")},
+    {"frozen", gettext_noop("Frozen")},
+    {"pantry", gettext_noop("Pantry")},
+    {"drinks", gettext_noop("Drinks")},
+    {"household", gettext_noop("Household")},
+    {"personal", gettext_noop("Personal care")},
+    {"other", gettext_noop("Other")}
   ]
 
   @ids Enum.map(@aisles, &elem(&1, 0))
 
   def ids, do: @ids
-  def label(id), do: Enum.find_value(@aisles, "Andere", fn {i, l} -> i == id && l end)
+  def label(id), do: Gettext.gettext(WxWeb.Gettext, Enum.find_value(@aisles, "Other", fn {i, l} -> i == id && l end))
   def rank(id), do: Enum.find_index(@ids, &(&1 == id)) || length(@ids) - 1
   def valid?(id), do: id in @ids
 

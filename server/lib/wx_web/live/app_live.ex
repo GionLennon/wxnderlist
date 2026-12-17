@@ -473,7 +473,7 @@ defmodule WxWeb.AppLive do
   defp add_people(user, users, {:list, list_id}) do
     on = for m <- members(user, list_id), m.status == "accepted", m.user_id != user.id, do: m.user_id
     agents = if only_yours?(user, list_id, on), do: for(a <- Wx.Agents.list(user), a.id not in on, do: {a.id, a.name}), else: []
-    [{user.id, "Me"}] ++ Enum.map(on, &{&1, member_of(users, &1).plain}) ++ for({id, n} <- agents, do: {id, member_of(users, id, n, user).plain})
+    [{user.id, gettext("Me")}] ++ Enum.map(on, &{&1, member_of(users, &1).plain}) ++ for({id, n} <- agents, do: {id, member_of(users, id, n, user).plain})
   end
 
   defp add_people(_user, _users, _view), do: []
@@ -3705,7 +3705,7 @@ defmodule WxWeb.AppLive do
 
   # A day's spoken words: "Monday, December 14, 2026", with today and due.
   defp day_words(d, today, due) do
-    [WxWeb.DateText.strftime(d, "%A, %B %-d, %Y"), d == today && "today", d == due && "due"] |> Enum.filter(& &1) |> Enum.join(", ")
+    [WxWeb.DateText.strftime(d, "%A, %B %-d, %Y"), d == today && gettext("today"), d == due && gettext("due")] |> Enum.filter(& &1) |> Enum.join(", ")
   end
 
   defp when_local(r, zone) do
@@ -3810,7 +3810,7 @@ defmodule WxWeb.AppLive do
 
   @doc "The Who chip's words: Who, Me, or their name."
   def who_label(nil, _me, _users), do: gettext("Who")
-  def who_label(id, %{id: id}, _users), do: "Me"
+  def who_label(id, %{id: id}, _users), do: gettext("Me")
   def who_label(id, _me, users), do: name(users, id)
 
   # A text block on the detail page: its own textarea keyed by the block's id

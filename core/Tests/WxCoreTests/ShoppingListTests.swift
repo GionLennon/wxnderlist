@@ -66,7 +66,7 @@ struct ShoppingListTests {
         #expect(Grouping.applied(nil, smart: nil) == .ungrouped)
         let tasks = try store.sortedTasks(inList: list.id)
         let sections = try #require(try store.sections(tasks, by: .aisle))
-        #expect(sections.map(\.title) == ["Obst & Gemüse", "Brot & Backwaren", "Milch & Eier", "Körperpflege", "Andere"])
+        #expect(sections.map(\.title) == ["Produce", "Bakery", "Dairy & eggs", "Personal care", "Other"])
         #expect(sections.map { $0.tasks.map(\.title) } == [["Rüebli"], ["Brot"], ["Milch"], ["Zahnpasta"], ["Dingsbums"]])
     }
 

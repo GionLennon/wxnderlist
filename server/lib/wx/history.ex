@@ -14,6 +14,8 @@ defmodule Wx.History do
     everywhere, and it shows up in history too.
   """
 
+  use Gettext, backend: WxWeb.Gettext
+
   import Ecto.Query
   alias Wx.{Repo, Task, User}
   alias Wx.Api.Router
@@ -189,7 +191,7 @@ defmodule Wx.History do
           list_id: e.list_id,
           at: e.created_at,
           actor_id: e.actor_id,
-          actor: ((e.actor_id && get_in(names, [e.actor_id, Access.key(:name)])) || "Someone") <> via_label(e.via),
+          actor: ((e.actor_id && get_in(names, [e.actor_id, Access.key(:name)])) || gettext("Someone")) <> via_label(e.via),
           via: e.via,
           action: action(before, e.data),
           changes: changes,
@@ -232,7 +234,7 @@ defmodule Wx.History do
 
       list_title =
         case lists[e.list_id] do
-          {_, true} -> "Inbox"
+          {_, true} -> gettext("Inbox")
           {title, _} -> title
           nil -> nil
         end
@@ -266,68 +268,83 @@ defmodule Wx.History do
     |> Enum.sort_by(&Enum.find_index(~w(title plain_text text completed starred due_date recurrence_type recurrence_interval assignee_id list_id), fn f -> f == &1.field end))
   end
 
-  defp text(entity, "created", _changes, data), do: "created#{thing(entity, data)}"
-  defp text(entity, "deleted", _changes, data), do: "deleted#{thing(entity, data)}"
-  defp text(entity, "restored", _changes, data), do: "brought back#{thing(entity, data)}"
+  defp text(entity, "created", _changes, data), do: gettext("created %{thing}", thing: thing(entity, data))
+  defp text(entity, "deleted", _changes, data), do: gettext("deleted %{thing}", thing: thing(entity, data))
+  defp text(entity, "restored", _changes, data), do: gettext("brought back %{thing}", thing: thing(entity, data))
 
   defp text(entity, "updated", changes, data) do
     changes
     |> Enum.map(fn
-      %{field: "title", from: f, to: t} -> "renamed #{noun(entity)} from “#{f}” to “#{t}”"
-      %{field: "completed", to: true} -> "completed#{quoted(entity, data)}"
-      %{field: "completed", to: false} -> "reopened#{quoted(entity, data)}"
-      %{field: "starred", to: true} -> "starred#{quoted(entity, data)}"
-      %{field: "starred", to: false} -> "unstarred#{quoted(entity, data)}"
-      %{field: "due_date", to: nil} -> "removed the due date"
-      %{field: "due_date", to: d} -> "set the due date to #{d}"
-      %{field: "recurrence_type", to: nil} -> "stopped it repeating"
+      %{field: "title", from: f, to: t} -> gettext("renamed %{noun} from “%{from}” to “%{to}”", noun: noun(entity), from: f, to: t)
+      %{field: "completed", to: true} -> with_quoted(gettext("completed"), gettext("completed %{what}", what: quoted(entity, data)), entity, data)
+      %{field: "completed", to: false} -> with_quoted(gettext("reopened"), gettext("reopened %{what}", what: quoted(entity, data)), entity, data)
+      %{field: "starred", to: true} -> with_quoted(gettext("starred"), gettext("starred %{what}", what: quoted(entity, data)), entity, data)
+      %{field: "starred", to: false} -> with_quoted(gettext("unstarred"), gettext("unstarred %{what}", what: quoted(entity, data)), entity, data)
+      %{field: "due_date", to: nil} -> gettext("removed the due date")
+      %{field: "due_date", to: d} -> gettext("set the due date to %{date}", date: d)
+      %{field: "recurrence_type", to: nil} -> gettext("stopped it repeating")
+      %{field: "recurrence_type", to: "day"} -> gettext("made it repeat every day")
+      %{field: "recurrence_type", to: "week"} -> gettext("made it repeat every week")
+      %{field: "recurrence_type", to: "month"} -> gettext("made it repeat every month")
+      %{field: "recurrence_type", to: "year"} -> gettext("made it repeat every year")
       %{field: "recurrence_type", to: t} -> "made it repeat every #{t}"
       %{field: "recurrence_interval"} -> nil
-      %{field: "assignee_id", to: nil} -> "unassigned it"
-      %{field: "assignee_id"} -> "assigned it"
-      %{field: "list_id"} -> "moved it to another list"
-      %{field: "kind", to: "todo"} -> "turned it into a to-do"
+      %{field: "assignee_id", to: nil} -> gettext("unassigned it")
+      %{field: "assignee_id"} -> gettext("assigned it")
+      %{field: "list_id"} -> gettext("moved it to another list")
+      %{field: "kind", to: "todo"} -> gettext("turned it into a to-do")
       # Entries from before page items were called pages say "note".
-      %{field: "kind", to: k} when k in ["page", "note"] -> "turned it into a page"
+      %{field: "kind", to: k} when k in ["page", "note"] -> gettext("turned it into a page")
+      %{field: "kind", to: "link"} -> gettext("turned it into a link")
+      %{field: "kind", to: "file"} -> gettext("turned it into a file")
       %{field: "kind", to: k} -> "turned it into a #{k}"
-      %{field: "url"} -> "changed the link"
-      %{field: "mixed", to: true} -> "made it a mixed list"
-      %{field: "mixed", to: false} -> "made it a to-do list"
-      %{field: "shopping", to: true} -> "made it a shopping list"
-      %{field: "shopping", to: false} -> "made it an ordinary list"
-      %{field: "plain_text"} -> if(entity == "page", do: "edited the page", else: "edited a note")
-      %{field: "text"} -> "edited a comment"
+      %{field: "url"} -> gettext("changed the link")
+      %{field: "mixed", to: true} -> gettext("made it a mixed list")
+      %{field: "mixed", to: false} -> gettext("made it a to-do list")
+      %{field: "shopping", to: true} -> gettext("made it a shopping list")
+      %{field: "shopping", to: false} -> gettext("made it an ordinary list")
+      %{field: "plain_text"} -> if(entity == "page", do: gettext("edited the page"), else: gettext("edited a note"))
+      %{field: "text"} -> gettext("edited a comment")
       %{field: f} -> "changed #{f}"
     end)
     |> Enum.reject(&is_nil/1)
     |> Enum.join(", ")
   end
 
-  # " the subtask “milk”" names its kind already; " a file “plan.pdf”", " the to-do “pack”".
+  defp with_quoted(plain, named, entity, data), do: if(quoted(entity, data) == "", do: plain, else: named)
+
+  # "the subtask “milk”" names its kind already; "a file “plan.pdf”", "the to-do “pack”".
   defp thing(entity, data) when entity in ~w(subtask link) do
     case quoted(entity, data) do
-      "" -> " " <> noun(entity)
+      "" -> noun(entity)
       q -> q
     end
   end
 
-  defp thing(entity, data), do: " #{noun(entity)}#{quoted(entity, data)}"
+  defp thing(entity, data) do
+    case {entity, data} do
+      {"task", %{"title" => t}} -> gettext("the to-do “%{title}”", title: t)
+      {"list", %{"title" => t}} -> gettext("the list “%{title}”", title: t)
+      {"file", %{"name" => n}} -> gettext("a file “%{name}”", name: n)
+      _ -> noun(entity)
+    end
+  end
 
-  defp noun("task"), do: "the to-do"
-  defp noun("list"), do: "the list"
-  defp noun("note"), do: "a note"
-  defp noun("comment"), do: "a comment"
-  defp noun("file"), do: "a file"
-  defp noun("subtask"), do: "a subtask"
-  defp noun("link"), do: "a link"
-  defp noun("page"), do: "the page"
+  defp noun("task"), do: gettext("the to-do")
+  defp noun("list"), do: gettext("the list")
+  defp noun("note"), do: gettext("a note")
+  defp noun("comment"), do: gettext("a comment")
+  defp noun("file"), do: gettext("a file")
+  defp noun("subtask"), do: gettext("a subtask")
+  defp noun("link"), do: gettext("a link")
+  defp noun("page"), do: gettext("the page")
 
-  defp quoted("task", %{"title" => t}), do: " “#{t}”"
-  defp quoted("list", %{"title" => t}), do: " “#{t}”"
-  defp quoted("file", %{"name" => n}), do: " “#{n}”"
-  defp quoted("subtask", %{"title" => t}), do: " the subtask “#{t}”"
-  defp quoted("link", %{"title" => t}) when is_binary(t) and t != "", do: " the link “#{t}”"
-  defp quoted("link", %{"url" => u}), do: " the link #{u}"
+  defp quoted("task", %{"title" => t}), do: gettext("“%{title}”", title: t)
+  defp quoted("list", %{"title" => t}), do: gettext("“%{title}”", title: t)
+  defp quoted("file", %{"name" => n}), do: gettext("“%{title}”", title: n)
+  defp quoted("subtask", %{"title" => t}), do: gettext("the subtask “%{title}”", title: t)
+  defp quoted("link", %{"title" => t}) when is_binary(t) and t != "", do: gettext("the link “%{title}”", title: t)
+  defp quoted("link", %{"url" => u}), do: gettext("the link %{url}", url: u)
   defp quoted(_, _), do: ""
 
   # ── Restoring ────────────────────────────────────────────────────────────

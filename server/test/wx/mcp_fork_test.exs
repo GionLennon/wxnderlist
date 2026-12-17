@@ -58,7 +58,7 @@ defmodule Wx.MCPForkTest do
     assert {:ok, %{added: %{id: other}}} = MCP.call("add_task", %{"list" => list.id, "title" => "Milch", "add_anyway" => true}, user)
     assert other != id
 
-    assert {:ok, %{updated: %{aisle: "household", aisle_name: "Haushalt"}}} = MCP.call("update_task", %{"task" => id, "aisle" => "household"}, user)
+    assert {:ok, %{updated: %{aisle: "household", aisle_name: "Household"}}} = MCP.call("update_task", %{"task" => id, "aisle" => "household"}, user)
     assert {:error, _} = MCP.call("update_task", %{"task" => id, "aisle" => "moon"}, user)
 
     # An ordinary list adds twice, and shows no aisle; the Inbox can't be a shopping list.

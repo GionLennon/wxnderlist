@@ -63,50 +63,52 @@ defmodule Wx.Security do
 
   @doc "What an event says, in words."
   def describe(%Event{kind: kind, detail: d}) do
-    device = d["device"] || "a device"
+    device = d["device"] || gettext("a device")
 
     case kind do
       # A browser's name has its own "on": "Safari on iPhone".
-      "signed_in" -> "Signed in #{if WxWeb.Browser.name?(device), do: "with", else: "on"} #{device}" <> if(d["method"] in [nil, "email"], do: "", else: ", with #{String.capitalize(d["method"])}")
-      "account_kept" -> "Added an email to this account"
-      "signed_out" -> "Signed out #{if WxWeb.Browser.name?(device), do: "in", else: "on"} #{device}"
-      "device_revoked" -> "Signed out #{device} from another device"
-      "mcp_url_created" -> "Made a connector URL for “#{d["name"]}”"
-      "agent_connector" -> "Made a new connector URL for “#{d["name"]}”"
-      "mcp_url_first_used" -> "The MCP URL for “#{d["name"]}” was used for the first time"
-      "mcp_url_revoked" -> "Revoked the MCP URL for “#{d["name"]}”"
-      "calendar_url_created" -> "Made a new calendar feed URL"
-      "calendar_url_revoked" -> "Turned off the calendar feed"
-      "mail_url_created" -> "Made a new mail-in URL"
-      "agent_created" -> "Made the agent “#{d["name"]}”"
-      "agent_signed_in" -> "Signed #{d["device"]} in as the agent “#{d["name"]}”"
-      "agent_signed_out" -> "Signed #{d["device"]} out of the agent “#{d["name"]}”"
-      "agent_token" -> "Made a new token for the agent “#{d["name"]}”"
-      "agent_deleted" -> "Deleted the agent “#{d["name"]}”"
-      "exported" -> "Exported all data"
-      "invite_link_created" -> "Made an invite link for “#{d["title"]}”"
-      "invite_link_turned_off" -> "Turned off the invite link for “#{d["title"]}”"
-      "joined_by_link" -> "Joined “#{d["title"]}” with an invite link"
-      "someone_joined_by_link" -> "#{d["name"]} joined “#{d["title"]}” with your invite link"
+      "signed_in" ->
+        (if WxWeb.Browser.name?(device), do: gettext("Signed in with %{device}", device: device), else: gettext("Signed in on %{device}", device: device)) <>
+          if(d["method"] in [nil, "email"], do: "", else: ", " <> gettext("with %{method}", method: String.capitalize(d["method"])))
+      "account_kept" -> gettext("Added an email to this account")
+      "signed_out" -> if(WxWeb.Browser.name?(device), do: gettext("Signed out in %{device}", device: device), else: gettext("Signed out on %{device}", device: device))
+      "device_revoked" -> gettext("Signed out %{device} from another device", device: device)
+      "mcp_url_created" -> gettext("Made a connector URL for “%{name}”", name: d["name"])
+      "agent_connector" -> gettext("Made a new connector URL for “%{name}”", name: d["name"])
+      "mcp_url_first_used" -> gettext("The MCP URL for “%{name}” was used for the first time", name: d["name"])
+      "mcp_url_revoked" -> gettext("Revoked the MCP URL for “%{name}”", name: d["name"])
+      "calendar_url_created" -> gettext("Made a new calendar feed URL")
+      "calendar_url_revoked" -> gettext("Turned off the calendar feed")
+      "mail_url_created" -> gettext("Made a new mail-in URL")
+      "agent_created" -> gettext("Made the agent “%{name}”", name: d["name"])
+      "agent_signed_in" -> gettext("Signed %{device} in as the agent “%{agent}”", device: d["device"], agent: d["name"])
+      "agent_signed_out" -> gettext("Signed %{device} out of the agent “%{agent}”", device: d["device"], agent: d["name"])
+      "agent_token" -> gettext("Made a new token for the agent “%{name}”", name: d["name"])
+      "agent_deleted" -> gettext("Deleted the agent “%{name}”", name: d["name"])
+      "exported" -> gettext("Exported all data")
+      "invite_link_created" -> gettext("Made an invite link for “%{title}”", title: d["title"])
+      "invite_link_turned_off" -> gettext("Turned off the invite link for “%{title}”", title: d["title"])
+      "joined_by_link" -> gettext("Joined “%{title}” with an invite link", title: d["title"])
+      "someone_joined_by_link" -> gettext("%{name} joined “%{title}” with your invite link", name: d["name"], title: d["title"])
       # A self-hosted server's people (Wx.People): what an admin did, then what was done to you.
-      "person_added" -> "Added #{who(d)} to this server"
-      "person_link" -> "Made a sign-in link for #{who(d)}"
-      "person_signed_out" -> "Signed #{who(d)} out everywhere"
-      "person_made_admin" -> "Made #{who(d)} an admin of this server"
-      "person_made_member" -> "Made #{who(d)} a member of this server"
-      "person_removed" -> "Removed #{who(d)} from this server"
-      "added_to_server" -> "#{by(d)} added you to this server"
-      "sign_in_link" -> "#{by(d)} made a sign-in link for your account"
-      "signed_out_everywhere" -> "#{by(d)} signed you out everywhere"
-      "made_admin" -> "#{by(d)} made you an admin of this server"
-      "made_member" -> "#{by(d)} made you a member of this server"
+      "person_added" -> gettext("Added %{who} to this server", who: who(d))
+      "person_link" -> gettext("Made a sign-in link for %{who}", who: who(d))
+      "person_signed_out" -> gettext("Signed %{who} out everywhere", who: who(d))
+      "person_made_admin" -> gettext("Made %{who} an admin of this server", who: who(d))
+      "person_made_member" -> gettext("Made %{who} a member of this server", who: who(d))
+      "person_removed" -> gettext("Removed %{who} from this server", who: who(d))
+      "added_to_server" -> gettext("%{by} added you to this server", by: by(d))
+      "sign_in_link" -> gettext("%{by} made a sign-in link for your account", by: by(d))
+      "signed_out_everywhere" -> gettext("%{by} signed you out everywhere", by: by(d))
+      "made_admin" -> gettext("%{by} made you an admin of this server", by: by(d))
+      "made_member" -> gettext("%{by} made you a member of this server", by: by(d))
       other -> String.replace(other, "_", " ")
     end
   end
 
   defp who(%{"name" => name, "email" => email}) when is_binary(email), do: "#{name} (#{email})"
   defp who(d), do: d["name"]
-  defp by(d), do: d["by"] || "Whoever runs this server"
+  defp by(d), do: d["by"] || gettext("Whoever runs this server")
 
   # ── Devices ──────────────────────────────────────────────────────────────
 

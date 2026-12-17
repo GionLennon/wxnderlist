@@ -8,6 +8,8 @@ defmodule Wx.QuickAdd do
   only, not in the Swift port. They pass `fixtures/quick_add_de.json`.
   """
 
+  use Gettext, backend: WxWeb.Gettext
+
   defstruct title: "", due_date: nil, remind_at: nil, recurrence_type: nil, recurrence_interval: nil, starred: false, tags: []
 
   @weekdays ~w(sunday monday tuesday wednesday thursday friday saturday)
@@ -106,8 +108,6 @@ defmodule Wx.QuickAdd do
     end
   end
 
-  @months_short ~w(Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec)
-  @every %{"day" => "Daily", "week" => "Weekly", "month" => "Monthly", "year" => "Yearly"}
 
   @doc """
   The suggestion's words: "Today", "Tomorrow", "Friday" (this week), "Dec 12" (", 2027" in another
@@ -119,10 +119,10 @@ defmodule Wx.QuickAdd do
     day =
       with d when is_binary(d) <- quick.due_date, {:ok, date} <- Date.from_iso8601(d) do
         case Date.diff(date, today) do
-          0 -> "Today"
-          1 -> "Tomorrow"
-          n when n in 2..6 -> Calendar.strftime(date, "%A")
-          _ -> "#{Enum.at(@months_short, date.month - 1)} #{date.day}" <> if(date.year == today.year, do: "", else: ", #{date.year}")
+          0 -> gettext("Today")
+          1 -> gettext("Tomorrow")
+          n when n in 2..6 -> WxWeb.DateText.strftime(date, "%A")
+          _ -> if(date.year == today.year, do: WxWeb.DateText.strftime(date, "%b %-d"), else: WxWeb.DateText.strftime(date, "%b %-d, %Y"))
         end
       else
         _ -> nil
@@ -131,10 +131,14 @@ defmodule Wx.QuickAdd do
     time =
       with at when is_binary(at) <- quick.remind_at, {:ok, utc, _} <- DateTime.from_iso8601(at) do
         local = DateTime.add(utc, offset_seconds)
-        h = rem(local.hour, 12)
-        h = if h == 0, do: 12, else: h
-        clock = if local.minute == 0, do: "#{h}", else: "#{h}:#{String.pad_leading("#{local.minute}", 2, "0")}"
-        clock <> if(local.hour < 12, do: " AM", else: " PM")
+        if Gettext.get_locale(WxWeb.Gettext) == "de" do
+          "#{String.pad_leading("#{local.hour}", 2, "0")}:#{String.pad_leading("#{local.minute}", 2, "0")}"
+        else
+          h = rem(local.hour, 12)
+          h = if h == 0, do: 12, else: h
+          clock = if local.minute == 0, do: "#{h}", else: "#{h}:#{String.pad_leading("#{local.minute}", 2, "0")}"
+          clock <> if(local.hour < 12, do: " AM", else: " PM")
+        end
       else
         _ -> nil
       end
@@ -142,16 +146,15 @@ defmodule Wx.QuickAdd do
     when_ =
       case {day, time} do
         {nil, nil} -> nil
-        {nil, t} -> "At " <> t
+        {nil, t} -> gettext("At %{time}", time: t)
         {d, nil} -> d
-        {d, t} -> d <> " at " <> t
+        {d, t} -> gettext("%{day} at %{time}", day: d, time: t)
       end
 
     every =
       case {quick.recurrence_type, quick.recurrence_interval || 1} do
         {nil, _} -> nil
-        {type, 1} -> Map.get(@every, type, "Every " <> type)
-        {type, n} -> "Every #{n} #{type}s"
+        {type, n} -> Wx.When.repeat_label(type, n)
       end
 
     [when_, every] |> Enum.reject(&is_nil/1) |> Enum.join(" · ")

@@ -16,7 +16,7 @@ import Testing
 
     @Test func aislesAreInWalkingOrder() {
         #expect(Aisles.ids.first == "produce" && Aisles.ids.last == "other")
-        #expect(Aisles.label("other") == "Andere" && Aisles.label(nil) == "Andere")
+        #expect(Aisles.label("other") == "Other" && Aisles.label(nil) == "Other")
         #expect(Aisles.rank("dairy") < Aisles.rank("meat") && Aisles.rank("nonsense") == Aisles.rank("other"))
     }
 

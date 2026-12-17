@@ -24,6 +24,8 @@ defmodule Wx.ActivityFeed do
   shared with WxCore.
   """
 
+  use Gettext, backend: WxWeb.Gettext
+
   @window 10 * 60
   @max_lines 3
   @list_places [:created, :completed, :assigned, :joined, :invited, :deleted, :changed]
@@ -100,20 +102,20 @@ defmodule Wx.ActivityFeed do
     }
   end
 
-  defp verb(:created, 1), do: "added to"
-  defp verb(:created, n), do: "added #{n} in"
-  defp verb(:completed, 1), do: "completed in"
-  defp verb(:completed, n), do: "completed #{n} in"
-  defp verb(:assigned, 1), do: "assigned you in"
-  defp verb(:assigned, n), do: "assigned you #{n} in"
-  defp verb(:deleted, 1), do: "deleted from"
-  defp verb(:deleted, n), do: "deleted #{n} in"
-  defp verb(:changed, 1), do: "made a change in"
-  defp verb(:changed, n), do: "made #{n} changes in"
-  defp verb(:commented, _), do: "commented"
-  defp verb(:mentioned, _), do: "mentioned you"
-  defp verb(:joined, _), do: "joined"
-  defp verb(:invited, _), do: "invited you to"
+  defp verb(:created, 1), do: gettext("added to")
+  defp verb(:created, n), do: gettext("added %{n} in", n: n)
+  defp verb(:completed, 1), do: gettext("completed in")
+  defp verb(:completed, n), do: gettext("completed %{n} in", n: n)
+  defp verb(:assigned, 1), do: gettext("assigned you in")
+  defp verb(:assigned, n), do: gettext("assigned you %{n} in", n: n)
+  defp verb(:deleted, 1), do: gettext("deleted from")
+  defp verb(:deleted, n), do: gettext("deleted %{n} in", n: n)
+  defp verb(:changed, 1), do: gettext("made a change in")
+  defp verb(:changed, n), do: gettext("made %{n} changes in", n: n)
+  defp verb(:commented, _), do: gettext("commented")
+  defp verb(:mentioned, _), do: gettext("mentioned you")
+  defp verb(:joined, _), do: gettext("joined")
+  defp verb(:invited, _), do: gettext("invited you to")
 
   @doc """
   `Wx.History` entries (newest first) as items for `build/3`: a to-do added,

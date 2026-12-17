@@ -68,7 +68,7 @@ defmodule Wx.AislesTest do
 
   test "the ten aisles are in walking order and each word is in one only" do
     assert hd(Aisles.ids()) == "produce" and List.last(Aisles.ids()) == "other"
-    assert Aisles.label("other") == "Andere"
+    assert Aisles.label("other") == "Other"
   end
 
   describe "in a shopping list" do
@@ -128,7 +128,7 @@ defmodule Wx.AislesTest do
     ]
 
     assert Wx.Grouping.sections(items, "aisle", "2026-12-17") ==
-             [{"aisle:produce", "Obst & Gemüse", ["2"]}, {"aisle:bakery", "Brot & Backwaren", ["4"]}, {"aisle:dairy", "Milch & Eier", ["1"]}, {"aisle:other", "Andere", ["3"]}]
+             [{"aisle:produce", "Produce", ["2"]}, {"aisle:bakery", "Bakery", ["4"]}, {"aisle:dairy", "Dairy & eggs", ["1"]}, {"aisle:other", "Other", ["3"]}]
 
     assert Wx.Grouping.change(%{title: "x"}, "aisle", "aisle:other", "aisle:pantry", "2026-12-17") == %{"aisle" => "pantry"}
     assert Wx.Grouping.change(%{title: "x"}, "aisle", "aisle:other", "aisle:moon", "2026-12-17") == nil
