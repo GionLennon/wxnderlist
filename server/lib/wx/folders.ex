@@ -255,6 +255,7 @@ defmodule Wx.Folders do
           _ -> {:error, :id_taken}
         end
       end)
+      |> Wx.InviteLinks.or_email(inviter, :shared_folder_id, params)
     end
   end
 

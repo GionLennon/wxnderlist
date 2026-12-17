@@ -84,6 +84,33 @@ defmodule WxWeb.AppLiveMoreTest do
     assert is_nil(Repo.get!(Wx.Task, a.id).deleted_at) and is_nil(Repo.get!(Wx.Task, b.id).deleted_at)
   end
 
+  test "after completing, Undo opens the to-dos again: one, or the selection's", %{conn: conn, list: list, tasks: [a, b, c | _]} do
+    {:ok, view, _} = live(conn, "/app/lists/#{list.id}")
+    render_click(view, "toggle_complete", %{"id" => a.id})
+    assert Repo.get!(Wx.Task, a.id).completed
+    assert render(view) =~ "Completed “#{a.title}”"
+    render_click(view, "undo_complete", %{})
+    refute Repo.get!(Wx.Task, a.id).completed
+    refute has_element?(view, "#undo-complete")
+
+    # Reopening by hand takes the message away.
+    render_click(view, "toggle_complete", %{"id" => a.id})
+    render_click(view, "toggle_complete", %{"id" => a.id})
+    refute Repo.get!(Wx.Task, a.id).completed
+    refute has_element?(view, "#undo-complete")
+
+    # The selection's Complete: Undo opens only the ones it completed.
+    render_click(view, "toggle_complete", %{"id" => c.id})
+    render_click(view, "row_click", %{"id" => a.id, "meta" => true})
+    render_click(view, "row_click", %{"id" => b.id, "meta" => true})
+    render_click(view, "row_click", %{"id" => c.id, "meta" => true})
+    render_click(view, "bulk", %{"action" => "complete"})
+    assert render(view) =~ "Completed 2 to-dos"
+    render_click(view, "undo_complete", %{})
+    refute Repo.get!(Wx.Task, a.id).completed or Repo.get!(Wx.Task, b.id).completed
+    assert Repo.get!(Wx.Task, c.id).completed
+  end
+
   test "drag between two to-dos with one position: they're spaced apart, and it lands between them", %{conn: conn, ann: ann, list: list, tasks: [a, b, c, d]} do
     # Two devices adding at the end at once give two to-dos one position; nothing fits between
     # equal keys, so the drop went after both.

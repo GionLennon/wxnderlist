@@ -132,6 +132,8 @@ extension NSHostingView: DumpDescribed, DumpLeaf where Content == SharingSheetVi
     var inviting = false
     /// To:'s tokens when Invite People opens (then it keeps its own draft).
     var invitePrefill: [InviteTokens.Token] = []
+    /// Who was just emailed an invitation (they had no account), said under the people (session state, like a toast).
+    var emailed: String?
     /// The confirmation showing, if any.
     var confirming: Confirmation?
 
@@ -349,10 +351,12 @@ extension NSHostingView: DumpDescribed, DumpLeaf where Content == SharingSheetVi
         (try? model.store.inviteSuggestions(for: target.inviteTarget, agents: agents.map(\.user))) ?? []
     }
 
-    /// Invites everyone in To:, one by one. What failed comes back, with what to say.
+    /// Invites everyone in To:, one by one. What failed comes back, with what to say; who had no
+    /// account and was emailed a link goes in `emailed`.
     func invite(_ tokens: [InviteTokens.Token], role: String) async -> [(token: InviteTokens.Token, message: String)] {
         let engine = model.engine, target = target.inviteTarget
         var failed: [(token: InviteTokens.Token, message: String)] = []
+        var emailedTo: [String] = []
         for token in tokens {
             do {
                 switch (token, target) {
@@ -364,8 +368,8 @@ extension NSHostingView: DumpDescribed, DumpLeaf where Content == SharingSheetVi
                         continue
                     }
                     switch target {
-                    case .list(let l): _ = try await engine.invite(email: email, toList: l, role: role)
-                    case .folder(let f): _ = try await engine.inviteToFolder(email: email, folderID: f, role: role)
+                    case .list(let l): if case .emailed(let to) = try await engine.invite(email: email, toList: l, role: role) { emailedTo.append(to) }
+                    case .folder(let f): if case .emailed(let to) = try await engine.inviteToFolder(email: email, folderID: f, role: role) { emailedTo.append(to) }
                     }
                 }
             } catch {
@@ -373,6 +377,7 @@ extension NSHostingView: DumpDescribed, DumpLeaf where Content == SharingSheetVi
             }
         }
         await model.coordinator.nudge()
+        emailed = InviteTokens.emailedNote(emailedTo)
         return failed
     }
 
@@ -437,7 +442,10 @@ struct SharingSheetView: View {
                 } header: {
                     Text(sheet.heading)
                 } footer: {
-                    if let note = sheet.note { Text(note).foregroundStyle(.secondary) }
+                    VStack(alignment: .leading, spacing: 4) {
+                        if let emailed = state.emailed { Text(emailed).foregroundStyle(.secondary).accessibilityIdentifier("emailedNote") }
+                        if let note = sheet.note { Text(note).foregroundStyle(.secondary) }
+                    }
                 }
                 if sheet.managesLink { linkSection }
             }
@@ -485,7 +493,8 @@ struct SharingSheetView: View {
         // A person is 51 points (a 26-point picture with the Form's row insets), a picker row 39.
         h += 32 + CGFloat(sheet.rows.count + (sheet.adding == .none ? 0 : 1)) * 51 + 16
         if sheet.note != nil { h += 22 }
-        if sheet.managesLink { h += 32 + (state.anyoneCanJoin ? 3 : 1) * 39 + 16 + (state.linkProblem == nil ? 0 : 22) }
+        if state.emailed != nil { h += 36 }
+        if sheet.managesLink { h += 32 + (state.anyoneCanJoin ? 2 : 1) * 39 + 16 + (state.linkProblem == nil && !state.anyoneCanJoin ? 0 : 22) }
         return min(max(h, 240), 720)
     }
 
@@ -505,11 +514,16 @@ struct SharingSheetView: View {
 
     @ViewBuilder var linkSection: some View {
         Section {
-            Picker(String(localized: "Who Can Join"), selection: Binding(get: { state.anyoneCanJoin }, set: { state.setAnyoneCanJoin($0) })) {
-                Text(String(localized: "People You Invite")).tag(false)
-                Text(String(localized: "Anyone with the Link")).tag(true)
+            // No link: say who can join now, and one button that makes the link (then Copy Link is right there).
+            if case .some(nil) = state.link {
+                HStack(spacing: 8) {
+                    Text(String(localized: "Only people you invite can join.")).foregroundStyle(.secondary)
+                    Spacer(minLength: 8)
+                    Button(String(localized: "Make Link")) { state.setAnyoneCanJoin(true) }
+                        .disabled(state.linkBusy)
+                        .accessibilityIdentifier("makeLink")
+                }
             }
-            .disabled(state.link == nil || state.linkBusy)
             if let link = state.link ?? nil {
                 Picker(String(localized: "People Who Join Can"), selection: Binding(get: { link.role }, set: { state.setLinkRole($0) })) {
                     ForEach(SharingSheet.linkRoles + (SharingSheet.linkRoles.contains(link.role) ? [] : [link.role]), id: \.self) { role in
@@ -526,6 +540,7 @@ struct SharingSheetView: View {
                     Button(state.copied ? String(localized: "Copied") : String(localized: "Copy Link")) { state.copyLink() }
                     Menu {
                         Button(String(localized: "Reset Link…")) { confirming = .resetLink }
+                        Button(String(localized: "Turn Off Link")) { state.setAnyoneCanJoin(false) }
                     } label: { Image(systemName: "ellipsis") }
                         .menuStyle(.button).buttonStyle(.borderless).menuIndicator(.hidden).fixedSize()
                         .accessibilityLabel(String(localized: "More"))
@@ -539,6 +554,7 @@ struct SharingSheetView: View {
             }
         } footer: {
             if let problem = state.linkProblem { Text(problem).foregroundStyle(.red) }
+            else if state.anyoneCanJoin { Text(String(localized: "Anyone with the link can join. Send it in a message or an email.")).foregroundStyle(.secondary) }
         }
     }
 

@@ -602,6 +602,8 @@ defmodule Wx.Api.Router do
     {:ok, %{object: Json.encode(result.value), changes: Enum.map(result.changes, &Json.encode/1)}}
   end
 
+  # An invitation emailed to an address with no account (Wx.InviteLinks.or_email/4): no row to sync.
+  defp write({:ok, {:emailed, email}}), do: {:ok, %{emailed: email}}
   defp write({:error, reason}), do: error(reason)
 
   defp notify(result) do
@@ -619,6 +621,7 @@ defmodule Wx.Api.Router do
   def error_reply(reason), do: error(reason)
 
   defp error(:not_found), do: {:error, 404, %{error: "not_found"}}
+  defp error({:no_account, _}), do: error(:not_found)
   defp error(:forbidden), do: {:error, 403, %{error: "forbidden"}}
   defp error(:id_taken), do: {:error, 422, %{error: "id_taken"}}
   defp error(:already_member), do: {:error, 422, %{error: "already_member"}}

@@ -485,6 +485,24 @@ defmodule Wx.Emails do
     """)
   end
 
+  @doc "To an address with no account: who invited them, and their own link (it works once, for 30 days)."
+  def emailed_invitation(email, from_name, title, kind, link) do
+    new()
+    |> to(email)
+    |> from(from())
+    |> subject("#{from_name} invited you to “#{title}” on Wxnderlist")
+    |> text_body("""
+    #{from_name} invited you to the #{kind} “#{title}” on Wxnderlist, a list app for sharing lists.
+
+    Open this link to join. You'll make an account if you don't have one yet:
+    #{link}
+
+    The link is only for you. It works once, for 30 days.
+
+    If you don't know #{from_name}, you can ignore this email.
+    """)
+  end
+
   def invitation(user, from_name, title, kind) do
     new()
     |> to_user(user)

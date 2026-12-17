@@ -184,7 +184,9 @@ struct BlocksIntegrationTests {
         try await bob.engine.sync()
         #expect(try !bob.store.myMemberships().contains { $0.listID == list.id })
         #expect(try bob.store.blocks().map(\.blockedName) == ["ann"])
-        await #expect(throws: ApiError.self) { try await ann.engine.invite(email: bobEmail, toList: list.id) }
+        let blocked = try await ann.engine.invite(email: bobEmail, toList: list.id)
+        guard case .emailed(let address) = blocked else { Issue.record("expected the answer for an address with no account"); return }
+        #expect(address == bobEmail)
 
         try await bob.engine.unblock(block)
         _ = try await ann.engine.invite(email: bobEmail, toList: list.id)

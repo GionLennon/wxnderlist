@@ -19,6 +19,7 @@ defmodule Wx.Memberships do
           _ -> {:error, :id_taken}
         end
       end)
+      |> Wx.InviteLinks.or_email(inviter, :list_id, params)
     end
   end
 

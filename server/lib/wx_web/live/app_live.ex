@@ -38,7 +38,7 @@ defmodule WxWeb.AppLive do
      |> assign(reporting: nil)
      # The add field's date to tap ({label, quick}) and the one tapped (it's what the add uses).
      |> assign(add_suggestion: nil, add_accepted: nil, add_dates: [], add_typed: false, add_starred: false, add_assignee: nil)
-     |> assign(selected: MapSet.new(), last_clicked: nil, undo_ids: [], confirm_delete: nil, activity_open: false, activity_expanded: MapSet.new(), help_open: false, history: nil)
+     |> assign(selected: MapSet.new(), last_clicked: nil, undo_ids: [], undo_completed: [], confirm_delete: nil, activity_open: false, activity_expanded: MapSet.new(), help_open: false, history: nil)
      # Settings: what its address shows (SettingsPage.at/2; nil when it's closed), its sections,
      # and how often this page has read everything again, which is when Settings does too.
      |> assign(settings: nil, settings_nav: [], loads: 0)
@@ -589,6 +589,9 @@ defmodule WxWeb.AppLive do
 
       task ->
         result = Web.update(socket.assigns.current_user, Wx.Task, "tasks", id, %{"completed" => not task.completed})
+        # Completed: a message with Undo (it reopens it). Reopened: that message goes.
+        undo = if task.completed, do: socket.assigns.undo_completed -- [id], else: [id]
+        socket = if match?({:ok, _}, result), do: assign(socket, undo_completed: undo, undo_ids: []), else: socket
         action_write(socket, result, id, !task.completed && "complete")
     end
   end
@@ -629,8 +632,9 @@ defmodule WxWeb.AppLive do
         # Only to-dos complete: pages, links and files in the selection stay as they are.
         tasks = Enum.filter(tasks, &(&1.kind == "todo"))
         done = Enum.any?(tasks, &(not &1.completed))
-        Enum.each(tasks, &Web.update(user, Wx.Task, "tasks", &1.id, %{"completed" => done}))
-        {:noreply, socket |> assign(selected: MapSet.new()) |> load()}
+        changed = for t <- tasks, t.completed != done, match?({:ok, _}, Web.update(user, Wx.Task, "tasks", t.id, %{"completed" => done})), do: t.id
+        undo = if done, do: changed, else: socket.assigns.undo_completed -- changed
+        {:noreply, socket |> assign(selected: MapSet.new(), undo_completed: undo, undo_ids: if(done, do: [], else: socket.assigns.undo_ids)) |> load()}
 
       "star" ->
         starred = Enum.any?(tasks, &(not &1.starred))
@@ -706,7 +710,14 @@ defmodule WxWeb.AppLive do
     {:noreply, socket |> assign(undo_ids: []) |> load()}
   end
 
-  def handle_event("dismiss_undo", _, socket), do: {:noreply, assign(socket, undo_ids: [])}
+  def handle_event("dismiss_undo", _, socket), do: {:noreply, assign(socket, undo_ids: [], undo_completed: [])}
+
+  # Undo after completing: the to-dos it completed open again.
+  def handle_event("undo_complete", _, socket) do
+    user = socket.assigns.current_user
+    results = for id <- socket.assigns.undo_completed, do: Web.update(user, Wx.Task, "tasks", id, %{"completed" => false})
+    write(assign(socket, undo_completed: []), Enum.find(results, {:ok, nil}, &match?({:error, _}, &1)))
+  end
 
   # The answer to "Delete …?" (asked by ⌘⌫): the to-dos it named go (with Undo), or nothing does.
   def handle_event("confirm_delete", _, socket) do
@@ -1632,8 +1643,11 @@ defmodule WxWeb.AppLive do
 
     # Someone who isn't on this self-hosted server, and an admin inviting: a way to add them (Wx.People).
     not_here = for {who, {:error, message}} <- problems, message == Wx.SelfHosted.not_here_admin(), do: who
+    # An address with no account: the server emailed them a link of their own (Wx.InviteLinks.or_email/4).
+    emailed = for {_who, {:ok, %{emailed: email}}} <- problems, do: email
     problems = for {who, {:error, message}} <- problems, do: invite_problem(who, message)
     socket = assign(socket, invite_not_here: not_here)
+    socket = if emailed == [], do: socket, else: put_flash(socket, :info, "Emailed an invitation to #{Enum.join(emailed, ", ")}. They join with the link in it.")
 
     cond do
       emails == [] and agents == [] -> {:noreply, socket}
@@ -1724,7 +1738,7 @@ defmodule WxWeb.AppLive do
     user = socket.assigns.current_user
     deleted = for id <- ids, match?({:ok, _}, Web.delete(user, Wx.Task, "tasks", id)), do: id
     socket = if socket.assigns.task_id in deleted, do: push_patch(socket, to: app_path(socket, task: nil)), else: socket
-    {:noreply, socket |> assign(selected: MapSet.new(), undo_ids: deleted) |> load()}
+    {:noreply, socket |> assign(selected: MapSet.new(), undo_ids: deleted, undo_completed: []) |> load()}
   end
 
   defp move_selection(socket, [], _), do: {:noreply, socket}
@@ -1763,6 +1777,16 @@ defmodule WxWeb.AppLive do
 
   # Only the initiating client celebrates a successful action. The list row may be
   # removed in this very patch, so give it its exit transition before patching.
+  # "Completed “Paint the door”", or how many.
+  defp completed_words([id], tasks) do
+    case Enum.find(tasks, &(&1.id == id)) do
+      nil -> "Completed 1 to-do"
+      t -> "Completed “#{t.title}”"
+    end
+  end
+
+  defp completed_words(ids, _), do: "Completed #{length(ids)} to-dos"
+
   defp action_write(socket, {:ok, _} = result, id, action) when is_binary(action) do
     socket = if action == "complete", do: push_event(socket, "completing", %{id: id}, dispatch: :before), else: socket
     socket = if action != "star" and socket.assigns.sounds, do: push_event(socket, "sound", %{name: "complete"}), else: socket
@@ -2707,7 +2731,6 @@ defmodule WxWeb.AppLive do
   defp agent_name(users, id), do: (users[id] && users[id].name) || "Your agent"
 
   # Under To:, when an invitation didn't go out.
-  defp invite_problem(who, "That's gone."), do: "Nobody uses #{who} for Wxnderlist yet. Ask them to sign up first, or send them the invite link."
   defp invite_problem(who, "They're already in it."), do: "#{who} is already on it."
   defp invite_problem(who, message), do: "#{who}: #{message}"
 
@@ -3069,6 +3092,11 @@ defmodule WxWeb.AppLive do
           <span id="confirm-delete-ask">{delete_question(@confirm_delete, @open ++ @done)}</span>
           <button phx-click="cancel_delete" id="confirm-delete-no" class="wx-quiet">Cancel</button>
           <button phx-click="confirm_delete" id="confirm-delete-yes" class="wx-danger" phx-mounted={JS.focus()}>Delete</button>
+        </div>
+        <div :if={@undo_completed != [] and @undo_ids == []} class="wx-toast" id="undo-complete">
+          {completed_words(@undo_completed, @open ++ @done)}
+          <button phx-click="undo_complete">Undo</button>
+          <button phx-click="dismiss_undo" class="wx-quiet">✕</button>
         </div>
         <div :if={@undo_ids != []} class="wx-toast">
           Deleted {length(@undo_ids)} to-do{if length(@undo_ids) == 1, do: "", else: "s"}
@@ -4257,15 +4285,11 @@ defmodule WxWeb.AppLive do
     <%= if @share.sheet.manages_link and @share.link != :none do %>
       <h3 class="wx-share-heading">Link</h3>
       <div class="wx-share-group wx-invite-link" aria-label={"Invite link for this #{@kind}"}>
-        <form class="wx-share-row" phx-change="who_can_join">
-          <input type="hidden" name="key" value={@share.key} /><input type="hidden" name="target" value={@share.id} />
-          <input type="hidden" name="link" value={@share.link && @share.link.id} />
-          <label class="wx-grow" for={"who-#{@share.id}"}>Who can join</label>
-          <select name="anyone" id={"who-#{@share.id}"}>
-            <option value="false" selected={is_nil(@share.link)}>People you invite</option>
-            <option value="true" selected={is_map(@share.link)}>Anyone with the link</option>
-          </select>
-        </form>
+        <%!-- No link: who can join now, and one button that makes it (then Copy link is right there). --%>
+        <div :if={is_nil(@share.link)} class="wx-share-row">
+          <span class="wx-grow">Only people you invite can join.</span>
+          <button type="button" id={"make-link-#{@share.id}"} phx-click="who_can_join" phx-value-anyone="true" phx-value-key={@share.key} phx-value-target={@share.id}>Make link</button>
+        </div>
         <%= if @share.link do %>
           <form class="wx-share-row" phx-change="link_role">
             <input type="hidden" name="link" value={@share.link.id} />
@@ -4279,9 +4303,12 @@ defmodule WxWeb.AppLive do
             <button type="button" id={"copy-link-#{@share.id}"} data-copied="Copied" phx-click={JS.dispatch("wx:copy", to: "#link-url-#{@share.id}")}>Copy link</button>
             <button type="button" class="wx-quiet" phx-click="make_link" phx-value-key={@share.key} phx-value-id={@share.id} phx-value-role={@share.link.role}
                     data-confirm="Reset the invite link? The current link stops working and a new one takes its place. People who already joined stay.">Reset link…</button>
+            <button type="button" class="wx-quiet" id={"turn-off-link-#{@share.id}"} phx-click="who_can_join" phx-value-anyone="false" phx-value-key={@share.key}
+                    phx-value-target={@share.id} phx-value-link={@share.link.id}>Turn off link</button>
           </div>
         <% end %>
       </div>
+      <p :if={@share.link} class="wx-share-note">Anyone with the link can join. Send it in a message or an email.</p>
     <% end %>
 
     <footer class="wx-share-foot">

@@ -501,11 +501,12 @@ defmodule WxWeb.StateOracleTest do
     assert Wx.Presence.list(Wx.Presence.topic(list.id)) == %{}
   end
 
-  test "invite links: anyone with the link can join, as a role; reset; off again; the page equals a fresh load", %{conn: conn, list: list, path: path} do
+  test "invite links: Make link, then anyone with it can join, as a role; reset; turned off; the page equals a fresh load", %{conn: conn, list: list, path: path} do
     {:ok, view, _} = live(conn, path)
     ui = [{"open_sharing", %{}}]
-    assert render_click(view, "open_sharing", %{}) =~ ~r(<option value="false" selected[^>]*>People you invite)
-    html = render_change(view, "who_can_join", %{"anyone" => "true", "key" => "list_id", "target" => list.id, "link" => ""})
+    assert render_click(view, "open_sharing", %{}) =~ "Only people you invite can join."
+    html = view |> element("#make-link-#{list.id}") |> render_click()
+    assert html =~ "Anyone with the link can join." and html =~ "Copy link"
     link = Wx.InviteLinks.json(Repo.one!(from l in Wx.InviteLink, where: l.list_id == ^list.id and is_nil(l.revoked_at)))
     assert link.role == "viewer" and html =~ "/join/" <> link.token
     render_change(view, "link_role", %{"link" => link.id, "role" => "commenter"})
@@ -515,9 +516,9 @@ defmodule WxWeb.StateOracleTest do
     assert reset.token != link.token and reset.role == "commenter"
     html = assert_fresh(view, conn, path, ui)
     assert html =~ reset.token and not (html =~ link.token)
-    render_change(view, "who_can_join", %{"anyone" => "false", "key" => "list_id", "target" => list.id, "link" => reset.id})
+    view |> element("#turn-off-link-#{list.id}") |> render_click()
     html = assert_fresh(view, conn, path, ui)
-    assert html =~ ~r(<option value="false" selected[^>]*>People you invite) and not (html =~ "/join/")
+    assert html =~ "Only people you invite can join." and not (html =~ "/join/")
   end
 
   test "a link's preview: arriving while it's open draws what a fresh load draws", %{conn: conn, ann: ann, list: list, path: path} do
@@ -550,12 +551,14 @@ defmodule WxWeb.StateOracleTest do
     refute view |> replay([{"open_invite", %{"kind" => "list"}}]) |> render() =~ ~s(aria-label="Add bob")
   end
 
-  test "Invite People: an address nobody uses stays in To: with why; the others go out", %{conn: conn, list: list, path: path} do
+  test "Invite People: an address nobody uses is emailed a link of its own; the others are invited", %{conn: conn, list: list, path: path} do
     cy = user!("cy")
     {:ok, view, _} = live(conn, path)
     replay(view, [{"open_sharing", %{}}, {"open_invite", %{"kind" => "list"}}])
     html = render_submit(view, "invite_people", %{"emails" => "nobody@example.com, #{cy.email}", "role" => "viewer"})
-    assert html =~ "Nobody uses nobody@example.com for Wxnderlist yet."
+    assert html =~ "Emailed an invitation to nobody@example.com."
+    refute html =~ "Nobody uses"
+    assert [%{role: "viewer", email: "nobody@example.com", used_at: nil}] = Repo.all(from l in Wx.InviteLink, where: l.list_id == ^list.id and not is_nil(l.email))
     assert [%{role: "viewer", status: "pending"}] = Repo.all(from m in Wx.ListMembership, where: m.list_id == ^list.id and m.user_id == ^cy.id)
   end
 
@@ -567,7 +570,7 @@ defmodule WxWeb.StateOracleTest do
     {:ok, _} = Router.call("PUT", "invite_links/#{link.id}", %{"role" => "commenter"}, ann)
     assert assert_fresh(view, conn, path, [{"open_sharing", %{}}]) =~ ~s(value="commenter" selected)
     {:ok, _} = Router.call("DELETE", "invite_links/#{link.id}", %{}, ann)
-    assert assert_fresh(view, conn, path, [{"open_sharing", %{}}]) =~ ~r(<option value="false" selected[^>]*>People you invite)
+    assert assert_fresh(view, conn, path, [{"open_sharing", %{}}]) =~ "Only people you invite can join."
   end
 
   test "opening an invite link: signed out, sign in first; signed in, asked, then join and land in the list", %{ann: ann, list: list} do

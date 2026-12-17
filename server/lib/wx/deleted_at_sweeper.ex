@@ -267,6 +267,8 @@ defmodule Wx.DeletedAtSweeper do
   defp tidy do
     Repo.delete_all(from r in Wx.SignIn.Request, where: r.expires_at < ^ago(1))
     Repo.delete_all(from r in Wx.AccountDeletion.Request, where: r.expires_at < ^ago(1))
+    # Emailed invitations hold an address and stop working after 30 days (Wx.InviteLinks.or_email/4).
+    Repo.delete_all(from l in Wx.InviteLink, where: not is_nil(l.email) and l.created_at < ^ago(@days))
     Repo.delete_all(from e in Swept, where: e.swept_at < ^ago(365))
   end
 
