@@ -312,6 +312,9 @@ dialog.wx-settings :is(.wx-quiet, .wx-hint, small) { color: var(--quiet); font-s
 .wx-agent-swatch:has(input:focus-visible) { outline: 2px solid var(--fg-primary); outline-offset: 1px; }
 .wx-agent-head { align-items: center; gap: 12px; }
 .wx-agent-head form { margin: 0; }
+.wx-setting > .wx-segmented { align-self: center; }
+.wx-settings .wx-agent-new-name { margin: 8px 0 28px; }
+.wx-settings h3 + .wx-theme-cards { margin-top: 12px; }
 .wx-segmented { display: inline-flex; border-radius: 9px; background: var(--btn); padding: 2px; align-self: flex-start; }
 .wx-segmented label { cursor: pointer; }
 .wx-segmented input { position: absolute; opacity: 0; pointer-events: none; }

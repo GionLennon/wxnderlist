@@ -492,6 +492,7 @@ defmodule WxWeb.SettingsPane do
       <.choice key="font" label="Font" options={Wx.Setting.options("font")} settings={@settings} />
     </section>
     <section>
+      <h3>Theme</h3>
       <form phx-change="set" phx-target="#settings-pane" id="set-theme" class="wx-theme-cards" style={WxWeb.ThemePreview.shared()}>
         <input type="hidden" name="key" value="theme" />
         <div class="wx-theme-grid" role="radiogroup" aria-label="Theme">
