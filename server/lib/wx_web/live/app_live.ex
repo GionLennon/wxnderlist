@@ -414,10 +414,24 @@ defmodule WxWeb.AppLive do
     not in_folder and Enum.all?(others, &MapSet.member?(mine, &1))
   end
 
-  # How the add field reads dates: only the suggestion tapped (nil: none).
+  # How the add field reads dates, with the text it adds: the date tapped, or else the one
+  # offered for the words (Enter takes it, its words leave the title). Smart dates off: none.
   # ⌘K's quick add reads them from the words (there's no suggestion to tap).
-  defp tapped(%{assigns: %{cmd_reading: true}}), do: :read
-  defp tapped(socket), do: {:tapped, socket.assigns.add_accepted && elem(socket.assigns.add_accepted, 1)}
+  defp add_reading(%{assigns: %{cmd_reading: true}}, text), do: {text, :read}
+  defp add_reading(%{assigns: %{add_accepted: {_, quick}}}, text), do: {text, {:tapped, quick}}
+
+  defp add_reading(socket, text) do
+    now = DateTime.utc_now()
+    offset = socket.assigns.tz_offset
+
+    with true <- Web.setting(socket.assigns.current_user, "smart_dates", "true") != "false",
+         "todo" <- Wx.MixedAdd.parse(text, now, offset, {:tapped, nil}).kind,
+         {_label, quick} <- Wx.QuickAdd.suggestion(text, now, offset) do
+      {quick.title, {:tapped, quick}}
+    else
+      _ -> {text, {:tapped, nil}}
+    end
+  end
 
   # ── Events ───────────────────────────────────────────────────────────────
 
@@ -436,7 +450,8 @@ defmodule WxWeb.AppLive do
         {:noreply, socket}
 
       text ->
-        m = Wx.MixedAdd.parse(text, DateTime.utc_now(), socket.assigns.tz_offset, tapped(socket))
+        {text, dates} = add_reading(socket, text)
+        m = Wx.MixedAdd.parse(text, DateTime.utc_now(), socket.assigns.tz_offset, dates)
         q = m.quick || %Wx.QuickAdd{}
         chosen = {socket.assigns.add_starred, socket.assigns.add_assignee}
         socket = clear_add(socket)

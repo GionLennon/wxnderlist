@@ -177,13 +177,14 @@ defmodule WxWeb.AppLiveTest do
     refute starred =~ "call mom"  # completed to-dos leave smart lists
   end
 
-  test "a date not tapped stays in the title (no due date); a dropped one too", %{conn: conn} do
+  test "Enter takes the date offered for the words; a dropped one stays dropped", %{conn: conn} do
     ann = user!("ann")
     {:ok, view, _} = live(sign_in(conn, ann), "/app")
     view |> form("#add-form", %{"title" => "buy milk tomorrow"}) |> render_change()
     assert has_element?(view, "#add-suggestion")
     view |> form("#add-form", %{"title" => "buy milk tomorrow"}) |> render_submit()
-    assert %{due_date: nil} = Repo.get_by!(Wx.Task, title: "buy milk tomorrow")
+    assert %{due_date: due} = Repo.get_by!(Wx.Task, title: "buy milk")
+    assert due == Date.add(Date.utc_today(), 1)
 
     view |> form("#add-form", %{"title" => "walk dog friday"}) |> render_change()
     view |> element("#add-suggestion") |> render_click()
