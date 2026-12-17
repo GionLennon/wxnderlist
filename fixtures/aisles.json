@@ -1,0 +1,176 @@
+{
+ "cases": [
+  {
+   "title": "Rüebli",
+   "aisle": "produce"
+  },
+  {
+   "title": "2 Liter Vollmilch",
+   "aisle": "dairy"
+  },
+  {
+   "title": "Kaffeerahm",
+   "aisle": "dairy"
+  },
+  {
+   "title": "2 Liter MILCH",
+   "aisle": "dairy"
+  },
+  {
+   "title": "  bio  gipfeli ",
+   "aisle": "bakery"
+  },
+  {
+   "title": "Poulet",
+   "aisle": "meat"
+  },
+  {
+   "title": "Zahnpasta",
+   "aisle": "personal"
+  },
+  {
+   "title": "Dingsbums",
+   "aisle": null
+  },
+  {
+   "title": "Ruebli",
+   "aisle": "produce"
+  },
+  {
+   "title": "Bio-Rüebli 1 kg",
+   "aisle": "produce"
+  },
+  {
+   "title": "Peperoni rot",
+   "aisle": "produce"
+  },
+  {
+   "title": "Zucchetti",
+   "aisle": "produce"
+  },
+  {
+   "title": "Nüsslisalat",
+   "aisle": "produce"
+  },
+  {
+   "title": "Tomaten",
+   "aisle": "produce"
+  },
+  {
+   "title": "Äpfel",
+   "aisle": "produce"
+  },
+  {
+   "title": "Aepfel",
+   "aisle": "produce"
+  },
+  {
+   "title": "Poulet Brüstli",
+   "aisle": "meat"
+  },
+  {
+   "title": "Pouletbrust",
+   "aisle": "meat"
+  },
+  {
+   "title": "Cervelat 4 Stück",
+   "aisle": "meat"
+  },
+  {
+   "title": "Leberwurst",
+   "aisle": "meat"
+  },
+  {
+   "title": "Gipfeli",
+   "aisle": "bakery"
+  },
+  {
+   "title": "Vollkornbrot",
+   "aisle": "bakery"
+  },
+  {
+   "title": "Käsekuchen",
+   "aisle": "bakery"
+  },
+  {
+   "title": "Halbrahm",
+   "aisle": "dairy"
+  },
+  {
+   "title": "Buttermilch",
+   "aisle": "dairy"
+  },
+  {
+   "title": "Fruchtjoghurt",
+   "aisle": "dairy"
+  },
+  {
+   "title": "Eier",
+   "aisle": "dairy"
+  },
+  {
+   "title": "Raclettekäse",
+   "aisle": "dairy"
+  },
+  {
+   "title": "Hörnli",
+   "aisle": "pantry"
+  },
+  {
+   "title": "Hoernli",
+   "aisle": "pantry"
+  },
+  {
+   "title": "Milchreis",
+   "aisle": "pantry"
+  },
+  {
+   "title": "Kokosmilch",
+   "aisle": "pantry"
+  },
+  {
+   "title": "Guetzli",
+   "aisle": "pantry"
+  },
+  {
+   "title": "Sojasauce",
+   "aisle": "pantry"
+  },
+  {
+   "title": "Vanilleglace",
+   "aisle": "frozen"
+  },
+  {
+   "title": "Glace Vanille",
+   "aisle": "frozen"
+  },
+  {
+   "title": "Mineralwasser 6 Fl.",
+   "aisle": "drinks"
+  },
+  {
+   "title": "Apfelsaft",
+   "aisle": "drinks"
+  },
+  {
+   "title": "Hafermilch",
+   "aisle": "drinks"
+  },
+  {
+   "title": "WC-Papier",
+   "aisle": "household"
+  },
+  {
+   "title": "Küchenpapier",
+   "aisle": "household"
+  },
+  {
+   "title": "Spülmaschinentabs",
+   "aisle": "household"
+  },
+  {
+   "title": "Feuchttücher",
+   "aisle": "personal"
+  }
+ ]
+}

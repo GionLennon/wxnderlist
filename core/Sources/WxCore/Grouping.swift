@@ -14,6 +14,8 @@ import Foundation
 ///     then earlier years (on the person's day).
 ///   * person: by who it's assigned to (people and agents, by name), then "Unassigned".
 ///   * agent: to-dos assigned to agents, by agent, then "No agent".
+///   * aisle: a shopping list's aisles in the order you walk a shop (`Aisles`); a shopping list
+///     groups by it until something else is picked.
 ///   * status ("Agent status"): agents' to-dos by where the agent is with them (Working,
 ///     Queued, Quiet), then "No agent" for the rest. The Agents smart list's standard.
 ///
@@ -23,7 +25,7 @@ import Foundation
 public enum Grouping: String, CaseIterable, Sendable {
     /// Not grouped ("none" in fixtures and on the web; not `.none`, which Optional has too).
     case ungrouped = "none"
-    case list, tag, date, added, person, agent, status
+    case list, tag, date, added, person, agent, status, aisle
 
     /// The pill's word when it's on, and the menu's.
     public var label: String {
@@ -36,6 +38,7 @@ public enum Grouping: String, CaseIterable, Sendable {
         case .person: "Person"
         case .agent: "Agent"
         case .status: "Agent status"
+        case .aisle: "Aisle"
         }
     }
 
@@ -43,8 +46,9 @@ public enum Grouping: String, CaseIterable, Sendable {
     public var pill: String { self == .ungrouped ? "Group by" : "By \(label.lowercased())" }
 
     /// Where the pill is: a list (nil) or a smart list.
-    public static func choices(smart: Store.SmartList?) -> [Grouping] {
+    public static func choices(smart: Store.SmartList?, shopping: Bool = false) -> [Grouping] {
         switch smart {
+        case nil where shopping: [.aisle, .ungrouped, .tag, .date, .added, .person, .agent, .status]
         case nil: [.ungrouped, .tag, .date, .added, .person, .agent, .status]
         case .agents?: [.status, .agent, .list, .date, .added, .person, .tag, .ungrouped]
         case .completed?: []
@@ -54,8 +58,9 @@ public enum Grouping: String, CaseIterable, Sendable {
 
     /// What a view groups by until something else is picked: Starred, All and Assigned by
     /// list (as they always have), Agents by status, the rest not at all.
-    public static func standard(smart: Store.SmartList?) -> Grouping {
+    public static func standard(smart: Store.SmartList?, shopping: Bool = false) -> Grouping {
         switch smart {
+        case nil where shopping: .aisle
         case .starred?, .all?, .assigned?: .list
         case .agents?: .status
         default: .ungrouped
@@ -63,9 +68,9 @@ public enum Grouping: String, CaseIterable, Sendable {
     }
 
     /// What's applied: the one picked if the view offers it, else the view's standard.
-    public static func applied(_ chosen: Grouping?, smart: Store.SmartList?) -> Grouping {
-        if let chosen, choices(smart: smart).contains(chosen) { return chosen }
-        return standard(smart: smart)
+    public static func applied(_ chosen: Grouping?, smart: Store.SmartList?, shopping: Bool = false) -> Grouping {
+        if let chosen, choices(smart: smart, shopping: shopping).contains(chosen) { return chosen }
+        return standard(smart: smart, shopping: shopping)
     }
 
     /// Which rows show a selection of to-dos (`ids`) when one to-do can be in two sections
@@ -122,12 +127,14 @@ public enum Grouping: String, CaseIterable, Sendable {
         public var assigneeIsAgent: Bool
         /// An agent's to-do: "working", "queued" or "quiet" (AgentsList.section).
         public var agentStatus: String?
+        /// The aisle stored on it (a shopping list's to-do); nil when none is, which the name then guesses.
+        public var aisle: String?
 
         public init(id: String, title: String, listID: String = "", listTitle: String = "", listRank: Int = 0, dueDate: String? = nil, addedDay: String? = nil,
-                    assigneeID: String? = nil, assigneeName: String? = nil, assigneeIsAgent: Bool = false, agentStatus: String? = nil) {
+                    assigneeID: String? = nil, assigneeName: String? = nil, assigneeIsAgent: Bool = false, agentStatus: String? = nil, aisle: String? = nil) {
             self.id = id; self.title = title; self.listID = listID; self.listTitle = listTitle; self.listRank = listRank
             self.dueDate = dueDate; self.addedDay = addedDay; self.assigneeID = assigneeID; self.assigneeName = assigneeName
-            self.assigneeIsAgent = assigneeIsAgent; self.agentStatus = agentStatus
+            self.assigneeIsAgent = assigneeIsAgent; self.agentStatus = agentStatus; self.aisle = aisle
         }
     }
 
@@ -183,6 +190,9 @@ public enum Grouping: String, CaseIterable, Sendable {
                 guard item.assigneeIsAgent, let who = item.assigneeID else { return ("agent", "No agent", ["1"]) }
                 let name = item.assigneeName ?? ""
                 return ("agent:\(who)", name, ["0", name.lowercased(), who])
+            case .aisle:
+                let aisle = Aisles.shown(item.aisle, title: item.title)
+                return ("aisle:\(aisle)", Aisles.label(aisle), [String(format: "%02d", Aisles.rank(aisle))])
             case .status:
                 switch item.agentStatus {
                 case "working": return ("status:working", "Working", ["0"])
@@ -236,7 +246,7 @@ extension Store {
                 : nil
             return Grouping.Item(id: t.id, title: t.title, listID: t.listID, listTitle: titles[t.listID] ?? "", listRank: rank[t.listID] ?? Int.max / 2,
                                  dueDate: t.dueDate, addedDay: Store.addedDay(t), assigneeID: t.assigneeID, assigneeName: assignee?.name, assigneeIsAgent: assignee?.agent ?? false,
-                                 agentStatus: status)
+                                 agentStatus: status, aisle: t.aisle)
         }
     }
 
@@ -320,9 +330,9 @@ public struct GroupPill: Equatable, Sendable {
     public var accessibilityLabel: String { on ? "Grouped by \(applied.label.lowercased())" : "Group by" }
 
     /// The pill for a view, or nil for none: no pill row, or nothing to group by.
-    public static func make(pillRow: Bool, smart: Store.SmartList?, chosen: Grouping?) -> GroupPill? {
-        let choices = Grouping.choices(smart: smart)
+    public static func make(pillRow: Bool, smart: Store.SmartList?, chosen: Grouping?, shopping: Bool = false) -> GroupPill? {
+        let choices = Grouping.choices(smart: smart, shopping: shopping)
         guard pillRow, !choices.isEmpty else { return nil }
-        return GroupPill(applied: Grouping.applied(chosen, smart: smart), choices: choices)
+        return GroupPill(applied: Grouping.applied(chosen, smart: smart, shopping: shopping), choices: choices)
     }
 }

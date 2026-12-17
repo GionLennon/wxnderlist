@@ -187,6 +187,17 @@ public final class Store: Sendable {
         migrator.registerMigration("v28 agent colours") { db in
             try db.alter(table: "users") { t in t.add(column: "agent_color", .text) }
         }
+        migrator.registerMigration("v29 shopping lists") { db in
+            try db.alter(table: "lists") { $0.add(column: "shopping", .boolean) }
+            try db.alter(table: "tasks") { $0.add(column: "aisle", .text) }
+            // The server has had both for a while: fetch every list and to-do once more so what it holds comes
+            // in (a list it says is a shopping list, an item's aisle), apart from what has a change waiting.
+            try db.execute(sql: "UPDATE roots SET revision = -1")
+            for table in ["lists", "tasks"] {
+                try db.execute(sql: "UPDATE \(table) SET revision = -1 WHERE id NOT IN (SELECT entity_id FROM pending WHERE entity_type = ?)",
+                               arguments: [table == "lists" ? EntityType.list.rawValue : EntityType.task.rawValue])
+            }
+        }
         return migrator
     }
 

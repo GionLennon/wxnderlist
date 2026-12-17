@@ -368,6 +368,8 @@ extension SyncEngine {
             try edit(TaskRecord.self, task.id) {
                 $0.kind = parsed.kind
                 $0.url = parsed.url
+                // Only a to-do has an aisle (the server sets none on a page, link or file).
+                if parsed.kind != .todo { $0.aisle = nil }
                 if let assignee { $0.assigneeID = assignee }
             }
         }

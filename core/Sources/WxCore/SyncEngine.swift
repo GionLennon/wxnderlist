@@ -206,9 +206,16 @@ public actor SyncEngine {
                 let last = try String.fetchOne(db, sql: "SELECT MAX(position) FROM tasks WHERE list_id = ?", arguments: [listID])
                 position = try FractionalIndex.keyAfter(last)
             }
-            let task = TaskRecord(
+            var task = TaskRecord(
                 id: id ?? UUIDv7.generate(), revision: 0, listID: listID, title: TaskRecord.fit(title),
                 position: position, starred: starred, dueDate: dueDate, createdByID: userID)
+            // In a shopping list: the aisle its name suggests (what the server does for a to-do sent without one).
+            if try ListRecord.fetchOne(db, key: listID)?.shopping == true {
+                let key = Aisles.key(task.title)
+                let same = try TaskRecord.fetchAll(db, sql: "SELECT * FROM tasks WHERE list_id = ?", arguments: [listID])
+                    .first { $0.kind == .todo && Aisles.key($0.title) == key && Aisles.isValid($0.aisle) }
+                task.aisle = same?.aisle ?? Aisles.guess(task.title) ?? "other"
+            }
             try task.insert(db)
             try Store.markPending(db, .task, task.id, .create)
             return task

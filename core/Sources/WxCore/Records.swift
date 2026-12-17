@@ -119,7 +119,7 @@ public struct UserRecord: SyncRecord {
 public struct ListRecord: SyncRecord {
     public static let entityType = EntityType.list
     public static let databaseTableName = "lists"
-    public static let editableFields = ["title", "position"]
+    public static let editableFields = ["title", "position", "shopping"]
     public var id: String
     public var revision: Int
     /// When the server made it and last changed it (its clock, ISO 8601; never edited here).
@@ -129,6 +129,14 @@ public struct ListRecord: SyncRecord {
     public var title: String
     public var position: String
     public var isInbox: Bool
+    /// Stored optional: nil on rows saved before shopping lists (and from servers that don't send it).
+    var shoppingValue: Bool?
+    /// A shopping list: its items are grouped by aisle, and what was ticked is kept as its catalogue
+    /// (typing the name again brings it back). The server's `lists.shopping`.
+    public var shopping: Bool {
+        get { shoppingValue ?? false }
+        set { shoppingValue = newValue }
+    }
     public var sharedFolderID: String?
     public var createdByID: String?
 
@@ -148,6 +156,7 @@ public struct ListRecord: SyncRecord {
         case updatedAt = "updated_at"
         case id, revision, title, position
         case isInbox = "is_inbox"
+        case shoppingValue = "shopping"
         case sharedFolderID = "shared_folder_id"
         case createdByID = "created_by_id"
     }
@@ -187,7 +196,7 @@ public struct TaskRecord: SyncRecord {
     public static let isLeaf = true
     public static let editableFields = [
         "list_id", "title", "position", "starred", "due_date", "recurrence_type", "recurrence_interval",
-        "completed", "assignee_id", "kind", "url",
+        "completed", "assignee_id", "kind", "url", "aisle",
     ]
     public var id: String
     public var revision: Int
@@ -223,6 +232,8 @@ public struct TaskRecord: SyncRecord {
     }
     /// A link item's address.
     public var url: String?
+    /// The aisle in a shopping list (`Aisles` ids); nil elsewhere, and until the server has set one.
+    public var aisle: String?
 
     public enum Kind: String, Sendable, CaseIterable, Codable {
         case todo, page, link, file
@@ -291,6 +302,7 @@ public struct TaskRecord: SyncRecord {
         case createdByID = "created_by_id"
         case kindValue = "kind"
         case url
+        case aisle
     }
 }
 

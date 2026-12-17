@@ -10,6 +10,8 @@ public enum GroupChange: Equatable, Sendable {
     /// Who it's assigned to (nil: nobody).
     case assignee(String?)
     case list(String)
+    /// A shopping list's aisle (`Aisles` id).
+    case aisle(String)
 }
 
 extension Grouping {
@@ -37,6 +39,7 @@ extension Grouping {
         case .person: return to == "person" ? .assignee(nil) : after("person:").map { .assignee($0) }
         case .agent: return to == "agent" ? .assignee(nil) : after("agent:").map { .assignee($0) }
         case .status: return to == "status" ? .assignee(nil) : nil
+        case .aisle: return after("aisle:").flatMap { Aisles.isValid($0) ? .aisle($0) : nil }
         }
     }
 
@@ -85,6 +88,7 @@ extension SyncEngine {
             case .due(let day): try updateTask(id) { $0.dueDate = day }
             case .assignee(let who): try updateTask(id) { $0.assigneeID = who }
             case .list(let list): try await moveTask(id, toList: list)
+            case .aisle(let aisle): try updateTask(id) { $0.aisle = aisle }
             }
         }
     }

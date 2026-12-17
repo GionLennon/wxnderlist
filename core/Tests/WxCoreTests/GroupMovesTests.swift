@@ -36,6 +36,7 @@ struct GroupMovesTests {
             case .due(let d)?: json("due", d)
             case .assignee(let a)?: json("assignee", a)
             case .list(let l)?: json("list", l)
+            case .aisle(let a)?: json("aisle", a)
             }
             #expect(got == c.change, "\(c.name)")
         }
