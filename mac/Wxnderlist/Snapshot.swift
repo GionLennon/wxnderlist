@@ -44,8 +44,8 @@ import WxCore
     func wait(atMost limit: TimeInterval, arrivedAfter mark: Int?, root: RootRecord? = nil) async {
         let start = Date()
         while Date().timeIntervalSince(start) < limit {
-            let idle: Bool = { if case .idle = model.syncStatus { true } else { false } }()
-            let sent = !((try? model.store.hasPending()) ?? true)
+            let idle: Bool = { if case .idle = model.syncStatus { true } else { Self.noServer } }()
+            let sent = Self.noServer || !((try? model.store.hasPending()) ?? true)
             let reached = root.map { root in ((try? model.store.revision(of: .root, id: root.id)) ?? nil).map { $0 >= root.revision } ?? false } ?? true
             let arrived = (mark.map { changes > $0 } ?? true) && reached
             let ready = idle && sent && arrived && Deferred.count == 0
@@ -58,7 +58,8 @@ import WxCore
         }
     }
 
-    static let noServer = ProcessInfo.processInfo.environment["WX_SNAPSHOT_OFFLINE"] == "1"
+    /// No server to wait for: changes stay here. WX_SNAPSHOT_OFFLINE=1, or after the step `offline`.
+    static var noServer = ProcessInfo.processInfo.environment["WX_SNAPSHOT_OFFLINE"] == "1"
 
     /// After each step: what the step started has run (the main queue's work it queued,
     /// layout), nothing the app put off is left (Deferred), and sync is idle with nothing
@@ -74,7 +75,7 @@ import WxCore
             case .offline: Self.noServer
             default: false
             }
-            let sent = !((try? model.store.hasPending()) ?? true)
+            let sent = Self.noServer || !((try? model.store.hasPending()) ?? true)
             if idle, sent, Deferred.count == 0 { break }
             if Date().timeIntervalSince(start) >= limit - 0.01 {
                 // Never expected: says what held the step up.
@@ -216,6 +217,8 @@ enum Snapshot {
                 case "add":
                     // As typed in the add field with no date clicked.
                     model.addTask(arg, dates: .tapped(nil))
+                    // With a server, sending it is what the step waits for. Offline, the to-do itself.
+                    if Settle.noServer { _ = await settle.until { model.visibleTasks().0.contains { $0.title == arg } ? true : nil } }
                 case "dropFile":
                     // A file dropped on the list (a path): a to-do with it attached, or a file item in a mixed list.
                     controller.tasks.addFiles([URL(fileURLWithPath: arg)])
@@ -1294,6 +1297,10 @@ enum Snapshot {
                     let root = awaitingRun == nil ? nil : try? await model.engine.serverRoot()
                     await settle.wait(atMost: Double(Int(arg) ?? 300) / 1000, arrivedAfter: awaitingRun, root: root)
                     awaitingRun = nil
+                case "offline":
+                    // From here on nothing is sent or fetched, for checks of what the app does by itself.
+                    await model.engine.setOffline(true)
+                    Settle.noServer = true
                 case "sleep":
                     try? await Task.sleep(for: .milliseconds(Int(arg) ?? 300))
                 case "acceptInvitation": controller.tasks.acceptInvitation()

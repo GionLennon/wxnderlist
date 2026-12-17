@@ -2404,7 +2404,7 @@ EDITING_RULES = [
     ("return-at-end-of-subtask-line", "pageType:[ ]\\sPack\\n; pageType:^", ["subtask:[ ] Pack", "subtask:[ ] ^"], ""),
     ("return-at-end-of-empty-prefix", "pageType:Intro\\n[ ]; pageReturn; pageType:^", ["text:Intro", "text:^"], ""),
     ("return-in-a-heading", "pageType:#\\sTitle; pageReturn; pageType:^", ["heading:Title", "text:^"], ""),
-    ("undo-a-subtask-delete", "pageType:[ ]\\sBuy milk\\n\\n; pageSelect:Buy milk; pageDelete; wait:600; pageUndo; wait:600",
+    ("undo-a-subtask-delete", "pageType:[ ]\\sBuy milk\\n\\n; wait:600; pageSelect:Buy milk; pageDelete; wait:600; pageUndo; wait:600",
      ["subtask:[ ] Buy milk"], ""),
     # A selection with blocks in it: one Backspace deletes it all, the rows too.
     ("backspace-selection-across-subtask", "pageType:Buy eggs\\n[ ]\\sMilk\\n\\nOats later; pageSelectWords:eggs…Oat; pageDelete; pageType:^",
@@ -2415,9 +2415,10 @@ EDITING_RULES = [
 
 
 def check_page_editing_rules():
-    # One launch for all of them (a launch each took minutes), every rule on a to-do of its own.
-    steps = "; ".join(f"add:{name}; wait:200; select:{name}; wait:300; {steps}; wait:300; pageNow:{name}; pageLeave" for name, steps, _, _ in EDITING_RULES)
-    r, _ = launch("page-rules", f"{PAGE}; {steps}")
+    # One launch for all of them, every rule on a to-do of its own, and offline: a launch each, and
+    # waiting for the server after every step, took minutes.
+    steps = "; ".join(f"add:{name}; select:{name}; {steps}; pageNow:{name}; pageLeave" for name, steps, _, _ in EDITING_RULES)
+    r, _ = launch("page-rules", f"{PAGE}; offline; {steps}")
     seen = {page["name"]: page for page in r["pages_seen"]}
     expect(list(seen) == [name for name, _, _, _ in EDITING_RULES], f"not every rule ran: {list(seen)}")
     failed = [f"{name}: draws {seen[name].get('blocks')} selected {seen[name].get('selected')!r} (expected {blocks} selected {selected!r})"
