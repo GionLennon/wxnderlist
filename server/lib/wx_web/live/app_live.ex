@@ -4174,7 +4174,7 @@ defmodule WxWeb.AppLive do
   defp sidebar_emoji(list), do: list.title |> Wx.ListTitle.split() |> elem(0)
   defp sidebar_name(list), do: list.title |> Wx.ListTitle.split() |> elem(1)
 
-  @doc "A smart list's icon (the sidebar's; Settings ▸ Lists shows the same)."
+  @doc "A smart list's icon (the sidebar's; Settings ▸ Smart lists shows the same)."
   def smart_icon("assigned"), do: "hero-user"
   def smart_icon("starred"), do: "hero-star"
   def smart_icon("today"), do: "hero-calendar"

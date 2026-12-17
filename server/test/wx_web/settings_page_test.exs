@@ -17,7 +17,7 @@ defmodule WxWeb.SettingsPageTest do
   end
 
   test "the sections: a tip jar only where it's on, people and the server only for an admin of a self-hosted server" do
-    everyone = ["General", "Lists", "Appearance", "Notifications", "Agents", "Account"]
+    everyone = ["General", "Smart lists", "Appearance", "Notifications", "Agents", "Account"]
     assert names(SettingsPage.nav(user!("ann"))) == everyone
     self_host()
     assert names(SettingsPage.nav(person!("Ben"))) == everyone

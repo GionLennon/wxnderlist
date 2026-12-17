@@ -258,7 +258,7 @@ dialog.wx-settings :is(.wx-quiet, .wx-hint, small) { color: var(--quiet); font-s
 @media (prefers-reduced-motion: no-preference) { .wx-switch::before, .wx-switch::after { transition: left .12s, background .12s; } }
 /* The theme cards (WxWeb.ThemePreview): every part's place comes from fixtures/theme-preview.json as
    custom properties, the Mac's size (--w…) where four fit in a row, else the iPhone's (--n…). */
-.wx-theme-cards { container-type: inline-size; border: 0; padding: 0; margin: 0; min-width: 0; }
+.wx-theme-cards { container-type: inline-size; padding: 0 0 20px; margin: 0; min-width: 0; }
 .wx-theme-grid { display: grid; grid-template-columns: repeat(4, max-content); gap: var(--tp-grid-gap); }
 .wx-theme-cards :is(.wx-theme-card, .wx-theme-card [style]) { --x: var(--wx); --y: var(--wy); width: var(--ww); height: var(--wh); }
 .wx-theme-card { position: relative; display: block; cursor: pointer; border-radius: var(--tp-box-radius); }
@@ -316,7 +316,6 @@ dialog.wx-settings :is(.wx-quiet, .wx-hint, small) { color: var(--quiet); font-s
 .wx-agent-head form { margin: 0; }
 .wx-setting > .wx-segmented { align-self: center; }
 .wx-settings .wx-agent-new-name { margin: 8px 0 28px; }
-.wx-settings h3 + .wx-theme-cards { margin-top: 12px; }
 .wx-segmented { display: inline-flex; border-radius: 9px; background: var(--btn); padding: 2px; align-self: flex-start; }
 .wx-segmented label { cursor: pointer; }
 .wx-segmented input { position: absolute; opacity: 0; pointer-events: none; }

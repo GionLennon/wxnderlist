@@ -17,7 +17,7 @@ defmodule WxWeb.SettingsPage do
     {nil,
      [
        {:general, :settings, "/general", "General", "hero-adjustments-horizontal"},
-       {:lists, :settings, "/lists", "Lists", "hero-list-bullet"},
+       {:lists, :settings, "/lists", "Smart lists", "hero-list-bullet"},
        {:appearance, :settings, "/appearance", "Appearance", "hero-swatch"},
        {:notifications, :settings, "/notifications", "Notifications", "hero-bell"},
        {:agents, :agents, "/agents", "Agents", "hero-link"},

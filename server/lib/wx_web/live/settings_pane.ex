@@ -431,7 +431,6 @@ defmodule WxWeb.SettingsPane do
   defp section(:lists, assigns) do
     ~H"""
     <section id="smart-lists">
-      <h3>Smart lists in the sidebar</h3>
       <.choice :for={kind <- smart()} key={"smart_list.#{kind}"} label={Web.smart_title(kind)} icon={WxWeb.AppLive.smart_icon(kind)} options={Wx.Setting.options("smart_list.#{kind}")} settings={@settings} />
     </section>
     <p class="wx-quiet wx-section-note">Automatic shows a list only when it has to-dos.</p>
@@ -490,17 +489,13 @@ defmodule WxWeb.SettingsPane do
     <section>
       <.segments key="appearance" label="Appearance" options={Wx.Setting.options("appearance")} icons={%{"system" => "hero-computer-desktop", "light" => "hero-sun", "dark" => "hero-moon"}} settings={@settings} />
       <.choice key="font" label="Font" options={Wx.Setting.options("font")} settings={@settings} />
-    </section>
-    <section>
-      <h3>Theme</h3>
       <form phx-change="set" phx-target="#settings-pane" id="set-theme" class="wx-theme-cards" style={WxWeb.ThemePreview.shared()}>
         <input type="hidden" name="key" value="theme" />
-        <div class="wx-theme-grid" role="radiogroup" aria-label="Theme">
+        <div class="wx-setting"><span class="wx-setting-words" id="theme-label">Theme</span></div>
+        <div class="wx-theme-grid" role="radiogroup" aria-labelledby="theme-label">
           <WxWeb.ThemePreview.card :for={name <- Wx.Theme.names()} name={name} chosen={name == @settings["theme"]} font={@settings["font"]} appearance={@settings["appearance"]} />
         </div>
       </form>
-    </section>
-    <section>
       <.switch key="sounds" label="Completion sound" settings={@settings}>
         <button type="button" id="play-sound" class="wx-icon-button" aria-label="Play the completion sound"
           phx-click={JS.dispatch("wx:play", detail: %{sound: Wx.Theme.get(@settings["theme"]).sound})}><.icon name="hero-play-circle" /></button>
