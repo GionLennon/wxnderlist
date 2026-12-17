@@ -183,7 +183,7 @@ struct LookPickerSheet: View {
             ZStack {
                 RoundedRectangle(cornerRadius: 12, style: .continuous).fill(tint.opacity(0.15))
                 if let icon { ListIconView(name: icon, color: tint, size: 28) }
-                else { Image(systemName: "list.bullet").font(.title3).foregroundStyle(tint) }
+                else { Image(systemName: target.kind == "list" ? "list.bullet" : "folder").font(.title3).foregroundStyle(tint) }
             }
             .frame(width: 52, height: 52)
             VStack(alignment: .leading, spacing: 2) {
