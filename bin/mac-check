@@ -2018,6 +2018,33 @@ def state_folder_closed_while_scrolled():
            f"after closing the folder the sidebar shows {r['sidebar_in_view']}; a fresh launch scrolled the same way {f['sidebar_in_view']}")
 
 
+def state_todo_moved_away_from_a_short_list():
+    # Five to-dos, one dragged onto another list in the sidebar (design feedback, Dec 17: "3 shown
+    # instead of 4 until I switched away and back"): the list draws the other four, as a fresh launch
+    # does. The first, a middle and the last one; the drop's move landing before the drag ends, and after.
+    name = "short-move"
+    email = f"maccheck-{name}-{TAG}@example.com"
+    me = other(email, name)
+    titles = [f"Item {i}" for i in range(1, 6)]
+    setup = [me("list", "add", "Short"), me("list", "add", "Other")] + [me("add", "Short", t) for t in titles]
+    subprocess.run(" && ".join(c[len("run:"):] for c in setup), shell=True, capture_output=True)
+    order = lambda r: [k for _, k in sorted((v["index"], k) for k, v in r["rows"].items())]
+    for i, t in enumerate(["Item 5", "Item 3", "Item 1"]):
+        for how, steps in [("drop, then the drag ends", f"dragStart:{t}; hideRows:{t}; dropOnList:{t}|Other; dragEnded"),
+                           ("both at once", f"dragStart:{t}; hideRows:{t}; dropOnList:{t}|Other|end"),
+                           # AppKit hiding the drag's row by its place after the drag ended (and the move).
+                           ("a late hide", f"dragStart:{t}; hideRows:{t}; dropOnList:{t}|Other|end; wait:1500; hideRowAt:{5 - int(t[-1])}")]:
+            home = tempfile.mkdtemp(prefix=f"wx-mac-check-{name}-")
+            r = run_app(f"{name}.{i}.{len(how)}.live", f"watched; show:Short; wait:800; sleep:300; {steps}; wait:1500; sleep:1000", home, email, select="Short")
+            f = run_app(f"{name}.{i}.{len(how)}.fresh", "watched; show:Short; wait:800; sleep:100", home, email, select="Short")
+            what = f"{t} dragged to Other ({how})"
+            expect(r["tasks_undrawn"] == [], f"{what}: to-dos the list didn't draw: {r['tasks_undrawn']} (drawn: {r['tasks_in_view']})")
+            expect(order(r) == order(f) and len(order(f)) == 4, f"{what}: the list's rows {order(r)}; a fresh launch's {order(f)}")
+            expect(r["tasks_in_view"] == f["tasks_in_view"], f"{what}: the list shows {r['tasks_in_view']}; a fresh launch {f['tasks_in_view']}")
+            # Put it back for the next case.
+            subprocess.run(me("move", t, "Short")[len("run:"):], shell=True, capture_output=True)
+
+
 def state_todo_moved_away_while_scrolled():
     # A to-do dragged from a long list onto another list in the sidebar (and moved by its menu, ⌘K,
     # or dragged within the list): the list then draws every to-do in view where it is, the same
@@ -3125,7 +3152,7 @@ def check_use_another_server():
     expect("Try it without an account" in d, f"the typed server's answer isn't shown:\n{d}")
 
 
-SCENARIOS = [check_use_another_server, check_restored_server, check_add_a_device, check_sign_in_window, check_sign_in_window_follows_the_server, check_sign_in_link, check_invitation_is_a_list, check_a_closed_folder_stays_closed, check_scroller_at_the_window_edge, check_folder_invitation_in_the_window, check_leave_a_list_in_a_shared_folder, check_sort_lists_a_to_z, state_folder_closed_while_scrolled, state_todo_moved_away_while_scrolled, check_switch_to_an_empty_list, check_switching_lists_fades, check_new_list_starts_empty, complete_then_reopen, undo_a_checkbox_complete, undo_a_star_click, quitting_keeps_the_last_words, complete_shows_done, cancelled_tick_writes_nothing, keyboard_complete_then_reopen,
+SCENARIOS = [check_use_another_server, check_restored_server, check_add_a_device, check_sign_in_window, check_sign_in_window_follows_the_server, check_sign_in_link, check_invitation_is_a_list, check_a_closed_folder_stays_closed, check_scroller_at_the_window_edge, check_folder_invitation_in_the_window, check_leave_a_list_in_a_shared_folder, check_sort_lists_a_to_z, state_folder_closed_while_scrolled, state_todo_moved_away_from_a_short_list, state_todo_moved_away_while_scrolled, check_switch_to_an_empty_list, check_switching_lists_fades, check_new_list_starts_empty, complete_then_reopen, undo_a_checkbox_complete, undo_a_star_click, quitting_keeps_the_last_words, complete_shows_done, cancelled_tick_writes_nothing, keyboard_complete_then_reopen,
              state_comment_here, state_comment_from_another_device, state_page_from_another_device, state_link_from_another_device,
              state_edits_from_another_device, state_complete_from_another_device, state_complete_from_another_device_while_typing, state_delete_open_todo_from_another_device,
              state_lists_from_another_device, check_emoji_list_icon, check_filter_pills_tags, check_filter_pills_scroll_sideways, check_group_pill, check_smart_list_pills, check_list_menu, check_group_by_person_and_agent, state_grouped_from_another_device, check_agents_smart_list, state_agents_from_another_device, check_drag_between_groups, check_group_by_agent_status_and_two_tags, state_two_tags_from_another_device, check_row_avatar_picture, check_row_avatar_picture_at_launch, check_narrow_sidebar_keeps_its_buttons, check_comment_mentions, check_add_field_link_card, state_smart_lists_from_another_device, state_tomorrow_comes_and_goes, check_add_in_today, check_tomorrow_smart_list, state_reminder_from_another_device,

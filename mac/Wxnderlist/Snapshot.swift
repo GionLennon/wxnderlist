@@ -1146,6 +1146,9 @@ enum Snapshot {
                     let titles = Set(arg.split(separator: ",").map(String.init))
                     let rows = controller.tasks.rows
                     controller.tasks.table.hideRows(at: IndexSet(rows.indices.filter { if case .task(let t) = rows[$0] { titles.contains(t.title) } else { false } }), withAnimation: [])
+                case "hideRowAt":
+                    // AppKit hiding a row by its place (the drag's row, "2"), late: after the drag ended.
+                    if let i = Int(arg), i < controller.tasks.table.numberOfRows { controller.tasks.table.hideRows(at: IndexSet(integer: i), withAnimation: []) }
                 case "dragEnded":
                     // A drag from the list ends (dropped anywhere, or let go).
                     controller.tasks.draggingEnded()
