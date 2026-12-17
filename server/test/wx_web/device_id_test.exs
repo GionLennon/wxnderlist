@@ -1,5 +1,5 @@
 defmodule WxWeb.DeviceIdTest do
-  @moduledoc "Signing in again on a device replaces its last sign-in (Wx.Accounts.put_device/2), by every way in."
+  @moduledoc "Signing in again on a device replaces its last sign-in (Wx.Accounts.put_device/2), when the app sends its id."
   use WxWeb.ConnCase, async: true
 
   import Ecto.Query
@@ -60,28 +60,5 @@ defmodule WxWeb.DeviceIdTest do
     assert build_conn() |> post("/api/sign_in/link", %{token: token, device: "iPhone", device_id: id}) |> json_response(200)
     assert names(ann) == ["iPhone"]
     assert Accounts.user_for_token(old) == nil
-  end
-
-  test "a browser keeps its own in a cookie that outlasts the session" do
-    ann = user!("ann")
-
-    web = fn conn ->
-      {:ok, %{code: code}} = SignIn.start(ann.email)
-      post(conn, "/sign_in/verify", %{"email" => ann.email, "code" => code})
-    end
-
-    first = web.(build_conn())
-    cookie = first.resp_cookies["_wx_device"]
-    assert UUIDv7.valid?(cookie.value) and cookie.http_only and cookie.max_age > 300 * 86_400
-
-    # The browser was quit: its session is gone, the cookie isn't.
-    again = build_conn() |> put_req_cookie("_wx_device", cookie.value) |> web.()
-    assert again.resp_cookies["_wx_device"].value == cookie.value
-    assert length(Security.devices(ann)) == 1
-    assert Accounts.user_for_token(Plug.Conn.get_session(first, :token)) == nil
-    assert Accounts.user_for_token(Plug.Conn.get_session(again, :token)).id == ann.id
-
-    web.(build_conn())
-    assert length(Security.devices(ann)) == 2
   end
 end

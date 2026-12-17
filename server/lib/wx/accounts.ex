@@ -360,10 +360,10 @@ defmodule Wx.Accounts do
   end
 
   @doc """
-  Says which device a new token is on: `device_id` is the random id the app or browser keeps
+  Says which device a new token is on: `device_id` is the random id the app keeps
   (a UUID; anything else is ignored). The same person's last sign-in there ends, so a device
   is in their list once. Called once the sign-in is made: the old one ends only when there's
-  a new one. A sign-in with no id (an older app, `wx`, an agent) stays as it is.
+  a new one. A sign-in with no id (a browser, an older app, `wx`, an agent) stays as it is.
   """
   def put_device(token, device_id) when is_binary(token) and is_binary(device_id) do
     with {:ok, device_id} <- Ecto.UUID.cast(device_id),
