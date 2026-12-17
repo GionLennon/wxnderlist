@@ -2,29 +2,31 @@ import Foundation
 import Testing
 @testable import WxCore
 
-/// A page item's mark showing what's on its page (fixtures/page_preview.json).
+/// How much is on a page, as its item's mark shows it (fixtures/page_preview.json).
 struct PagePreviewTests {
     struct Fixture: Decodable {
-        struct Line: Decodable { let bars: [[Int]]; let dim: Bool? }
-        struct Case: Decodable { let name: String; let text: String; let title: String; let lines: [Line] }
+        struct Case: Decodable { let name: String; let text: String; let title: String; let length: Int; let lines: [[Int]?] }
         let cases: [Case]
     }
 
-    @Test func theFixtureCasesDrawTheirBars() throws {
+    @Test func theFixtureCasesFillTheirLines() throws {
         for c in try Fixtures.load("page_preview.json", as: Fixture.self).cases {
-            let expected = c.lines.map { PagePreview.Line($0.bars.map { PagePreview.Bar($0[0], $0[1]) }, dim: $0.dim ?? false) }
-            #expect(PagePreview.lines(c.text, title: c.title) == expected, "\(c.name)")
+            #expect(PagePreview.length(c.text, title: c.title) == c.length, "\(c.name)")
+            #expect(PagePreview.lines(c.text, title: c.title) == c.lines.map { $0.map { PagePreview.Bar($0[0], $0[1]) } }, "\(c.name)")
         }
     }
 
-    @Test func noPageHasTheTitlesBarAlone() {
-        #expect(PagePreview.lines(nil, title: "Anything") == [PagePreview.Line([PagePreview.Bar(0, 4)])] + Array(repeating: PagePreview.Line([]), count: 3))
+    @Test func noPageHasTheTitlesLineAlone() {
+        #expect(PagePreview.lines(nil, title: "Anything") == [PagePreview.Bar(0, 18), nil, nil, nil])
     }
 
-    @Test func everyBarStaysOnItsLine() throws {
-        let text = (1...8).map { "Line \($0) with some words of many different lengths in it" }.joined(separator: "\n")
-        for (line, width) in zip(PagePreview.lines(text, title: ""), PagePreview.widths) {
-            for bar in line.bars { #expect(bar.x >= 0 && bar.width >= 2 && bar.x + bar.width <= width) }
+    @Test func moreTextNeverEmptiesALine() {
+        var last = [0, 0, 0, 0]
+        for n in stride(from: 0, through: 700, by: 7) {
+            let widths = PagePreview.lines(String(repeating: "x", count: n), title: "").map { $0?.width ?? 0 }
+            #expect(zip(widths, last).allSatisfy { $0 >= $1 }, "\(n)")
+            #expect(zip(widths, PagePreview.widths).allSatisfy { $0 <= $1 }, "\(n)")
+            last = widths
         }
     }
 }

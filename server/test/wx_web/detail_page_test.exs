@@ -419,15 +419,15 @@ defmodule WxWeb.DetailPageTest do
     refute render(view) =~ "▤"
   end
 
-  test "a page item's mark shows its page: a bar per word in the text colour, a done subtask dim", %{conn: conn, ann: ann, list: list} do
-    item = item!(ann, list, "Studio", "page")
-    {:ok, _} = Wx.Pages.create(ann, item.id, [Wx.PageBlocks.text_block("Call the framer\n[x] Book the room")])
+  test "a page item's mark shows how much is on its page: the title's line, then the lines fill", %{conn: conn, ann: ann, list: list} do
+    item = item!(ann, list, "Framer", "page")
+    {:ok, _} = Wx.Pages.create(ann, item.id, [Wx.PageBlocks.text_block("Call the framer about the big print")])
     {:ok, view, _} = live(conn, "/app/lists/#{list.id}")
     mark = view |> element(".wx-task .wx-kind-page svg.wx-page-lines") |> render()
-    # The title's bar first (y 0), "Call the framer": three bars (y 5/18 of 20), "[x] Book the room": a dot and three words, dim.
-    assert Regex.scan(~r/class="wx-page-ink"[^>]*y="0.0"/, mark) |> length() == 1
-    assert Regex.scan(~r/class="wx-page-ink"[^>]*y="5.56"/, mark) |> length() == 3
-    assert Regex.scan(~r/class="wx-page-dim"[^>]*y="11.11"/, mark) |> length() == 4
+    # The title's line whole (y 0); 35 characters of 50 fill 12/18 of the second (y 5/18 of 20); the rest bare.
+    assert mark =~ ~r/class="wx-page-ink" x="0.0" y="0.0" width="20.0"/
+    assert mark =~ ~r/class="wx-page-ink" x="0.0" y="5.56" width="13.33"/
+    assert Regex.scan(~r/class="wx-page-ink"/, mark) |> length() == 2
   end
 
   test "a note item opens as its page: no checkbox or tile, When and Who, and writing on it makes its page", %{conn: conn, ann: ann, list: list} do

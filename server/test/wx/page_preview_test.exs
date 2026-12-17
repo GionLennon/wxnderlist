@@ -1,17 +1,17 @@
 defmodule Wx.PagePreviewTest do
-  @moduledoc "A page item's mark showing what's on its page: the same bars as WxCore's PagePreview (fixtures/page_preview.json)."
+  @moduledoc "How much is on a page, as its item's mark shows it: the same as WxCore's PagePreview (fixtures/page_preview.json)."
   use ExUnit.Case, async: true
 
   @fixture Path.expand("../../../fixtures/page_preview.json", __DIR__) |> File.read!() |> Jason.decode!()
 
-  test "the fixture cases draw their bars" do
+  test "the fixture cases fill their lines" do
     for c <- @fixture["cases"] do
-      expected = Enum.map(c["lines"], &%{bars: Enum.map(&1["bars"], fn [x, w] -> {x, w} end), dim: &1["dim"] || false})
-      assert Wx.PagePreview.lines(c["text"], c["title"]) == expected, c["name"]
+      assert Wx.PagePreview.length(c["text"], c["title"]) == c["length"], c["name"]
+      assert Wx.PagePreview.lines(c["text"], c["title"]) == Enum.map(c["lines"], &(&1 && List.to_tuple(&1))), c["name"]
     end
   end
 
-  test "no page has the title's bar alone" do
-    assert Wx.PagePreview.lines(nil, "Anything") == [%{bars: [{0, 4}], dim: false} | List.duplicate(%{bars: [], dim: false}, 3)]
+  test "no page has the title's line alone" do
+    assert Wx.PagePreview.lines(nil, "Anything") == [{0, 18}, nil, nil, nil]
   end
 end

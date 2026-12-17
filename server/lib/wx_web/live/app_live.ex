@@ -4133,20 +4133,20 @@ defmodule WxWeb.AppLive do
 
   # A page item's mark where a to-do's checkbox is: four lines in the checkbox's colour, in its 20 box,
   # 2 high and rounded, 5/18 of the box apart, the last 13/18 long (the apps' PageLines). Over them,
-  # in the text colour, the title's bar and the page's first three lines (Wx.PagePreview, in 18ths of the box); a done subtask's dim.
+  # in the text colour: the title's line, then how much is on the page (Wx.PagePreview, in 18ths of the box).
   def page_lines(assigns) do
     assigns = assign(assigns, rules: Enum.with_index(Wx.PagePreview.widths()), ink: ink_bars(assigns.preview))
 
     ~H"""
     <svg class="wx-page-lines" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
       <rect :for={{width, i} <- @rules} x="0" y={eighteenths(i * 5)} width={eighteenths(width)} height="2" rx="1" />
-      <rect :for={{x, y, width, dim} <- @ink} class={if dim, do: "wx-page-dim", else: "wx-page-ink"} x={eighteenths(x)} y={eighteenths(y)} width={eighteenths(width)} height="2" rx="1" />
+      <rect :for={{x, y, width} <- @ink} class="wx-page-ink" x={eighteenths(x)} y={eighteenths(y)} width={eighteenths(width)} height="2" rx="1" />
     </svg>
     """
   end
 
   defp ink_bars(preview) do
-    for {line, i} <- Enum.with_index(preview || []), {x, width} <- line.bars, do: {x, i * 5, width, line.dim}
+    for {{x, width}, i} <- Enum.with_index(preview || []), do: {x, i * 5, width}
   end
 
   # A length in 18ths of the box, in the 20 box's units.

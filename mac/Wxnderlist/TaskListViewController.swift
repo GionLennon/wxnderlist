@@ -2073,9 +2073,9 @@ final class KindTile: NSView {
     private var ink: NSColor = .labelColor
     /// A page's lines: the checkbox's colour (the theme's "checkbox", else fill.base).
     private var lines: NSColor = .quaternaryLabelColor
-    /// Over them, in the text colour, the title's bar and the page's first lines (`PagePreview`); a done subtask's dim.
-    private var preview: [PagePreview.Line] = []
-    private var pageInk: (text: NSColor, dim: NSColor) = (.labelColor, .tertiaryLabelColor)
+    /// Over them, in the text colour: the title's line, then how much is on the page (`PagePreview`).
+    private var preview: [PagePreview.Bar?] = []
+    private var pageInk: NSColor = .labelColor
     enum Glyph { case none, page }
     /// Its corner radius (the detail's header icon is rounded as its checkbox, 5.83).
     var radius: CGFloat = 5 { didSet { layer?.cornerRadius = radius } }
@@ -2121,7 +2121,7 @@ final class KindTile: NSView {
         layer?.backgroundColor = palette.bgSelected.cgColor
         ink = palette.buttons
         lines = palette.emptyCheckbox
-        pageInk = (palette.fgPrimary, palette.fgTertiary)
+        pageInk = palette.fgPrimary
         preview = []
         glyph = .none
         image.image = nil
@@ -2222,18 +2222,15 @@ enum PageLines {
     }
 
     /// The page's bars (`PagePreview`, in the box's units, which are points here), each on its line.
-    static func rects(_ preview: [PagePreview.Line], in bounds: NSRect, flipped: Bool) -> [(rect: NSRect, dim: Bool)] {
-        let lines = rects(in: bounds, flipped: flipped)
-        return zip(lines, preview).flatMap { line, bars in
-            bars.bars.map { (NSRect(x: line.minX + CGFloat($0.x), y: line.minY, width: CGFloat($0.width), height: 2), bars.dim) }
+    static func rects(_ preview: [PagePreview.Bar?], in bounds: NSRect, flipped: Bool) -> [NSRect] {
+        zip(rects(in: bounds, flipped: flipped), preview).compactMap { line, bar in
+            bar.map { NSRect(x: line.minX + CGFloat($0.x), y: line.minY, width: CGFloat($0.width), height: 2) }
         }
     }
 
-    static func draw(_ preview: [PagePreview.Line], in bounds: NSRect, ink: (text: NSColor, dim: NSColor), flipped: Bool) {
-        for (r, dim) in rects(preview, in: bounds, flipped: flipped) {
-            (dim ? ink.dim : ink.text).setFill()
-            NSBezierPath(roundedRect: r, xRadius: 1, yRadius: 1).fill()
-        }
+    static func draw(_ preview: [PagePreview.Bar?], in bounds: NSRect, ink: NSColor, flipped: Bool) {
+        ink.setFill()
+        for r in rects(preview, in: bounds, flipped: flipped) { NSBezierPath(roundedRect: r, xRadius: 1, yRadius: 1).fill() }
     }
 }
 
