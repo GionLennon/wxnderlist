@@ -50,6 +50,14 @@ public enum ItemFilter: Hashable, Sendable {
         }
     }
 
+    /// The title a new to-do gets with this filter picked: a tag picked adds its "#tag" at the
+    /// end, unless the title has it already (in any letters); any other filter leaves it as it
+    /// is (fixtures/item_filters.json "adding"; the web's is `Wx.Web.adding_with_filter`).
+    public func adding(_ title: String) -> String {
+        guard case .tag(let tag) = self, !QuickAdd.hashtags(in: title).contains(tag) else { return title }
+        return title.isEmpty ? "#" + tag : title + " #" + tag
+    }
+
     /// A filter of the kinds (not a tag, not All).
     var isType: Bool {
         switch self {

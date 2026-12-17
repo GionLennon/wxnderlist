@@ -62,6 +62,9 @@ public struct SignInServer: Equatable, Sendable {
     /// The server used before, offered while the field is empty.
     public var offersLastUsed: String? { showsField && trimmed.isEmpty ? lastUsed : nil }
 
+    /// The address shown has said what it offers (the screen won't change again for it).
+    public var hasAnswered: Bool { answers[key] != nil }
+
     /// Which ways of signing in show.
     public func offer(builtInApple: Bool) -> SignInOffer {
         let answer = answers[key] ?? (showsField ? held.flatMap { answers[$0] } : nil)

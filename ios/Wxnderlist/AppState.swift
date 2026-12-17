@@ -748,10 +748,10 @@ final class Session {
     /// In a smart list (`smart`), it gets what that list shows. `dates`: the add field's are only
     /// the date tapped (Siri's are read from the words); `starred` and `assigneeID`: its Star and Assign chips.
     func addTask(_ text: String, to listID: String?, smart: Store.SmartList? = nil, dates: QuickAdd.Dates,
-                 starred: Bool = false, assigneeID: String? = nil) {
+                 starred: Bool = false, assigneeID: String? = nil, filter: ItemFilter? = nil) {
         guard let listID = listID ?? inbox?.id else { return }
         perform { engine in
-            let item = try await engine.addItem(text, toList: listID, dates: dates, starred: starred, assigneeID: assigneeID, smart: smart)
+            let item = try await engine.addItem(text, toList: listID, dates: dates, starred: starred, assigneeID: assigneeID, smart: smart, filter: filter)
             // A bare address takes its page's title once it's read.
             Task { await engine.titleLinkItemFromPage(item.id) }
         }

@@ -191,6 +191,27 @@ def complete_then_reopen():
     expect(stored(email, "reopen me").startswith("f|"), f"server: {stored(email, 'reopen me')!r}")
 
 
+def undo_a_checkbox_complete():
+    # Edit ▸ Undo after ticking a checkbox: open again, on the server too; in the pause, nothing
+    # written; Redo completes it again.
+    r, email = launch("undo-tick", "add:undo me; wait:1200; showCompleted; tap:undo me; wait:1500; undo; wait:1500")
+    expect(state(r["rows"].get("undo me")) == OPEN, f"undone, the row shows {r['rows'].get('undo me')}")
+    expect(stored(email, "undo me").startswith("f|"), f"undone, the server has {stored(email, 'undo me')!r}")
+    r, email = launch("undo-tick-paused", "add:quick undo; wait:1200; showCompleted; tap:quick undo; undo; wait:1500")
+    expect(state(r["rows"].get("quick undo")) == OPEN, f"undone in the pause, the row shows {r['rows'].get('quick undo')}")
+    r, email = launch("redo-tick", "add:redo me; wait:1200; showCompleted; tap:redo me; wait:1500; undo; wait:1500; redo; wait:1500")
+    expect(state(r["rows"].get("redo me")) == DONE, f"redone, the row shows {r['rows'].get('redo me')}")
+    expect(stored(email, "redo me").startswith("t|"), f"redone, the server has {stored(email, 'redo me')!r}")
+
+
+def undo_a_star_click():
+    # Edit ▸ Undo after clicking a row's star: unstarred again, on the server too; Redo stars it.
+    r, email = launch("undo-star", "add:star me; wait:1200; tapStar:star me; wait:1500; undo; wait:1500")
+    expect("star me" not in r["starred"], f"undone, starred: {r['starred']}")
+    r, email = launch("redo-star", "add:star me too; wait:1200; tapStar:star me too; wait:1500; undo; wait:1500; redo; wait:1500")
+    expect("star me too" in r["starred"], f"redone, starred: {r['starred']}")
+
+
 def complete_shows_done():
     r, email = launch("complete", "add:finish me; wait:1200; showCompleted; tap:finish me; wait:1500")
     row = r["rows"].get("finish me")
@@ -200,7 +221,7 @@ def complete_shows_done():
 
 def cancelled_tick_writes_nothing():
     # A second click before the write unticks it, and nothing is written.
-    r, email = launch("cancel", "add:changed my mind; wait:1200; showCompleted; tap:changed my mind; tap:changed my mind; wait:1500")
+    r, email = launch("cancel", "add:changed my mind; wait:1200; showCompleted; tapTwice:changed my mind; wait:1500")
     row = r["rows"].get("changed my mind")
     expect(state(row) == OPEN, f"cancelled tick shows {row}")
     expect(stored(email, "changed my mind") == "f|t", f"a cancelled tick was written: {stored(email, 'changed my mind')!r}")
@@ -378,6 +399,9 @@ def check_filter_pills_tags():
     # 26 high, 12 point.
     expect(bar["height"] == 26 and bar["font"] == 12, f"the pills' size: {bar}")
     expect("Call Sam" not in str(r["rows"]) and "Bread" in str(r["rows"]), f"#shop picked, the rows: {r['rows']}")
+    # Added with #shop picked: it gets the tag, so it's in view under the pill.
+    r, _ = launch("pills-tags-add", "add:Bread #shop; add:Call Sam; wait:1500; filter:tag:shop; wait:300; add:Eggs; wait:1500")
+    expect("Eggs #shop" in str(r["rows"]) and "Call Sam" not in str(r["rows"]), f"added with #shop picked, the rows: {r['rows']}")
     page = lambda cli: f"add:Bread #shop; add:Call Sam; wait:1500; {cli('item', 'add', 'Inbox', 'Measurements' + BS + 'nWall: 3.2 m')}; wait:2500"
     r, _ = launch("pills-tags-menu", page)
     expect(r["filter_bar"]["pills"] == ["All tags  3 ▾", "#shop  1"], f"tags and kinds: {r['filter_bar']}")
@@ -1674,7 +1698,7 @@ def check_agents_settings_inline():
     expect(pane["signed_in"] == [] and pane["copied"] == "Copied the prompt." and pane["errors"] == [], f"the new agent: {pane}")
     clip = r["clipboard"]
     expect(pane["copy_above_prompt"], "Copy isn't above the prompt")
-    for part in ["wx login -p agent-claude --agent ", f" --server {SERVER}`", "wx skill install", "wx watch -p agent-claude --only assigned,comment --others --exit-on-event --json"]:
+    for part in ["wx login -p agent-claude --agent ", f" --server {SERVER}`", "wx skill install", "wx watch -p agent-claude --only assigned,comment,mentioned --assignee me --others --exit-on-event --json"]:
         expect(part in clip, f"the copied prompt lacks {part!r}: {clip}")
     expect("--token" not in clip and clip == pane["prompt"], "the prompt holds a token, or isn't the one shown")
     expect(r["settings_fits"] is True, "Settings ▸ Agents on a new agent doesn't fit its window")
@@ -3101,7 +3125,7 @@ def check_use_another_server():
     expect("Try it without an account" in d, f"the typed server's answer isn't shown:\n{d}")
 
 
-SCENARIOS = [check_use_another_server, check_restored_server, check_add_a_device, check_sign_in_window, check_sign_in_window_follows_the_server, check_sign_in_link, check_invitation_is_a_list, check_a_closed_folder_stays_closed, check_scroller_at_the_window_edge, check_folder_invitation_in_the_window, check_leave_a_list_in_a_shared_folder, check_sort_lists_a_to_z, state_folder_closed_while_scrolled, state_todo_moved_away_while_scrolled, check_switch_to_an_empty_list, check_switching_lists_fades, check_new_list_starts_empty, complete_then_reopen, quitting_keeps_the_last_words, complete_shows_done, cancelled_tick_writes_nothing, keyboard_complete_then_reopen,
+SCENARIOS = [check_use_another_server, check_restored_server, check_add_a_device, check_sign_in_window, check_sign_in_window_follows_the_server, check_sign_in_link, check_invitation_is_a_list, check_a_closed_folder_stays_closed, check_scroller_at_the_window_edge, check_folder_invitation_in_the_window, check_leave_a_list_in_a_shared_folder, check_sort_lists_a_to_z, state_folder_closed_while_scrolled, state_todo_moved_away_while_scrolled, check_switch_to_an_empty_list, check_switching_lists_fades, check_new_list_starts_empty, complete_then_reopen, undo_a_checkbox_complete, undo_a_star_click, quitting_keeps_the_last_words, complete_shows_done, cancelled_tick_writes_nothing, keyboard_complete_then_reopen,
              state_comment_here, state_comment_from_another_device, state_page_from_another_device, state_link_from_another_device,
              state_edits_from_another_device, state_complete_from_another_device, state_complete_from_another_device_while_typing, state_delete_open_todo_from_another_device,
              state_lists_from_another_device, check_emoji_list_icon, check_filter_pills_tags, check_filter_pills_scroll_sideways, check_group_pill, check_smart_list_pills, check_list_menu, check_group_by_person_and_agent, state_grouped_from_another_device, check_agents_smart_list, state_agents_from_another_device, check_drag_between_groups, check_group_by_agent_status_and_two_tags, state_two_tags_from_another_device, check_row_avatar_picture, check_row_avatar_picture_at_launch, check_narrow_sidebar_keeps_its_buttons, check_comment_mentions, check_add_field_link_card, state_smart_lists_from_another_device, state_tomorrow_comes_and_goes, check_add_in_today, check_tomorrow_smart_list, state_reminder_from_another_device,

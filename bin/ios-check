@@ -1215,7 +1215,7 @@ def agents_settings_inline():
     r = launch("agents-pane", route="settings:agents", actions="; ".join([
         "agents-pane:add=claude", "agents-pane:copy-watch", "wait:300"]))
     pane = r["agents_pane"]
-    for part in ["wx login -p agent-claude --agent ", f" --server {SERVER}`", "wx skill install", "--only assigned,comment --others --exit-on-event --json"]:
+    for part in ["wx login -p agent-claude --agent ", f" --server {SERVER}`", "wx skill install", "--only assigned,comment,mentioned --assignee me --others --exit-on-event --json"]:
         expect(part in pane["clipboard"], f"the copied prompt lacks {part!r}: {pane['clipboard']}")
     expect("--token" not in pane["clipboard"] and pane["copied"] == "Copied the prompt." and pane["setup_open"], f"copying the prompt: {pane}")
     r = launch("agents-pane-all", route="settings:agents", actions="; ".join([

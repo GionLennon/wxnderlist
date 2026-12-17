@@ -342,9 +342,12 @@ extension SyncEngine {
     /// `starred` and `assigneeID`: what the add field's Star and Assign chips chose.
     /// `smart`: added in a smart list, it gets what that list shows, whatever its kind:
     /// Today and Tomorrow a due date (unless one was typed), Starred a star, Assigned you.
+    /// `filter`: the list's filter pill; a tag picked gives the new item that tag
+    /// (ItemFilter.adding), so it stays in view. Not a link: its title is its page's, later.
     @discardableResult
     public func addItem(_ text: String, toList listID: String, now: Date = Date(), dates: QuickAdd.Dates = .read,
-                        starred: Bool = false, assigneeID: String? = nil, smart: Store.SmartList? = nil) throws -> TaskRecord {
+                        starred: Bool = false, assigneeID: String? = nil, smart: Store.SmartList? = nil,
+                        filter: ItemFilter? = nil) throws -> TaskRecord {
         var parsed = MixedAdd.parse(text, now: now, dates: dates)
         parsed.starred = parsed.starred || starred || smart == .starred
         if parsed.kind == .todo, dates == .read, (try? store.setting("smart_dates")) == "false" {
@@ -360,6 +363,7 @@ extension SyncEngine {
             parsed.title = found.title
             assignee = found.assigneeID
         }
+        if let filter, parsed.kind != .link { parsed.title = filter.adding(parsed.title) }
         if smart == .assigned, assignee == nil { assignee = try store.currentUserID() }
         if let assigneeID { assignee = assigneeID }
         var task = try createTask(listID: listID, title: parsed.title, starred: parsed.starred,

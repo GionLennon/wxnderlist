@@ -62,7 +62,8 @@ extension Store {
         public let snippet: String
     }
 
-    /// To-dos matching every word of `query` (each as a prefix), best first.
+    /// To-dos matching every word of `query` (each as a prefix): open ones first, then
+    /// completed ones (as the web's search), each best first.
     public func search(_ query: String, limit: Int = 50) throws -> [SearchHit] {
         let words = query.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
         guard !words.isEmpty else { return [] }
@@ -73,7 +74,7 @@ extension Store {
             let rows = try Row.fetchAll(db, sql: """
                 SELECT s.kind, s.task_id, snippet(search, 3, '[', ']', '…', 8) AS snippet
                 FROM search s JOIN tasks t ON t.id = s.task_id
-                WHERE search MATCH ? AND s.kind != 'note' ORDER BY rank LIMIT ?
+                WHERE search MATCH ? AND s.kind != 'note' ORDER BY t.completed, rank LIMIT ?
                 """, arguments: [match, limit * 3])
             var seen = Set<String>()
             var hits: [SearchHit] = []

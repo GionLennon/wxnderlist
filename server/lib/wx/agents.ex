@@ -187,7 +187,7 @@ defmodule Wx.Agents do
     2. Sign in as #{name}: `wx login -p #{profile} --agent #{id} --server #{server}`
        I allow it in my browser; there's no password or token to ask me for. Run it in the background and read what it prints: a link and a code. Show me both right away, in case the page didn't open, then wait for it to finish (it gives up after 15 minutes). If I'm on another computer than you, add --no-browser.
     3. Install the wx skill: `wx skill install`
-    4. Run this in the background, with no time limit (Bash with run_in_background): `wx watch -p #{profile} --only assigned,comment --others --exit-on-event --json`
+    4. Run this in the background, with no time limit (Bash with run_in_background): `wx watch -p #{profile} --only assigned,comment,mentioned --assignee me --others --exit-on-event --json`
        It waits, and exits when something happens, which wakes you: one JSON line per event. Each time, start it again first, then do step 5. It starts where it stopped, so nothing in between is missed.
     5. See what's waiting for you and why: `wx agent queue -p #{profile} --json`. Do it now, each time the watch wakes you, and after each to-do you finish, until it's empty.
        Work each to-do in it as the skill describes: a comment that you're on it, the work, a closing comment, then `wx done -p #{profile} <id>` (or assign it back if a person should check). Use `-p #{profile}` with every wx command.

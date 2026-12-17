@@ -50,7 +50,7 @@ struct ClaudeAgent: AsyncParsableCommand {
                 print("     \(profile.mcpURL ?? "")")
                 print(oauth ? "   Choose OAuth, then As an agent, named \(agent.name)." : "   Choose No sign-in. Keep this legacy URL secret.")
                 print("3. Then assign it a to-do and ask in a chat, give a scheduled task its prompt,")
-                print("   or keep a Claude Code session watching:  wx watch -p \(save) --only assigned,comment --others --json")
+                print("   or keep a Claude Code session watching:  wx watch -p \(save) --only assigned,comment,mentioned --assignee me --others --json")
                 print("   (wx skill show explains; Settings ▸ Agents ▸ Copy a prompt has one for each)")
             }
         }

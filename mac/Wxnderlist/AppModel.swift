@@ -425,6 +425,15 @@ final class AppModel {
         return actionStarts.start(.star(id))
     }
 
+    /// Stars or unstars, and with `undo` (the window's) Edit ▸ Undo takes it back, with Redo:
+    /// the row's star, the detail's and the menus all the same.
+    func changeStars(_ ids: [String], to value: Bool, undo: UndoManager?) {
+        changeStars(ids, to: value)
+        guard let undo else { return }
+        undo.registerUndo(withTarget: self) { $0.changeStars(ids, to: !value, undo: undo) }
+        undo.setActionName(value ? String(localized: "Star") : String(localized: "Unstar"))
+    }
+
     func changeStars(_ ids: [String], to value: Bool) {
         let changed = value ? ids.filter { task($0)?.starred == false } : []
         singleStarID = ids.count == 1 ? changed.first : nil
@@ -463,17 +472,33 @@ final class AppModel {
         perform { engine in for id in ids { try await engine.completeTask(id, false) } }
     }
 
-    /// A tap on one to-do's checkbox: tick, untick a tick not written yet, or reopen.
+    /// A tap on one to-do's checkbox: tick, untick a tick not written yet, or reopen. With
+    /// `undo` (the window's), Edit ▸ Undo takes back a tick or a reopen, as for ⌘D.
     @discardableResult
-    func tapComplete(_ task: TaskRecord, pause: TimeInterval) -> CompletionTap {
+    func tapComplete(_ task: TaskRecord, pause: TimeInterval, undo: UndoManager? = nil) -> CompletionTap {
         let tap = CompletionTap(task: task, pending: pendingCompletions)
         switch tap {
-        case .complete: beginCompleting([task.id], pause: pause)
+        case .complete:
+            beginCompleting([task.id], pause: pause)
+            registerCompletionUndo([task.id], done: true, with: undo)
         case .cancel: pendingCompletions.end(task.id)
-        case .reopen: reopen([task.id])
+        case .reopen:
+            reopen([task.id])
+            registerCompletionUndo([task.id], done: false, with: undo)
         case .notATodo: break
         }
         return tap
+    }
+
+    /// Undo for completing (`done`) or reopening these to-dos, and its redo, however it was
+    /// done: the checkbox, ⌘D, a menu. Undone, a tick still in its pause is simply dropped.
+    func registerCompletionUndo(_ ids: [String], done: Bool, with undo: UndoManager?) {
+        guard let undo else { return }
+        undo.registerUndo(withTarget: self) { model in
+            if done { model.reopen(ids) } else { model.beginCompleting(ids, pause: 0) }
+            model.registerCompletionUndo(ids, done: !done, with: undo)
+        }
+        undo.setActionName(done ? String(localized: "Complete") : String(localized: "Uncomplete"))
     }
 
     func present(_ error: Error) {

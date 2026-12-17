@@ -21,7 +21,7 @@ defmodule Wx.AgentPromptsTest do
       p = c["profile"]
       assert prompt =~ "`wx login -p #{p} --agent #{c["id"]} --server #{c["server"]}`"
       assert prompt =~ "`wx skill install`"
-      assert prompt =~ "`wx watch -p #{p} --only assigned,comment --others --exit-on-event --json`"
+      assert prompt =~ "`wx watch -p #{p} --only assigned,comment,mentioned --assignee me --others --exit-on-event --json`"
       assert prompt =~ "`wx agent queue -p #{p} --json`"
       assert prompt =~ "README"
       # No fixed host: only the server it was given.

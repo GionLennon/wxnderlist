@@ -9,8 +9,10 @@ extension AppModel {
     func addTask(_ text: String, dates: QuickAdd.Dates, starred tapped: Bool = false, assigneeID chosen: String? = nil) {
         guard let listID = listForNewTasks else { return }
         let smart: Store.SmartList? = if case .smart(let kind)? = selection { kind } else { nil }
+        // A tag pill picked: the new item gets the tag, so it stays in view.
+        let filter = filterItems().map { ItemFilter.applied(itemFilter, for: $0, store: store) }
         perform { engine in
-            let item = try await engine.addItem(text, toList: listID, dates: dates, starred: tapped, assigneeID: chosen, smart: smart)
+            let item = try await engine.addItem(text, toList: listID, dates: dates, starred: tapped, assigneeID: chosen, smart: smart, filter: filter)
             // A bare address takes its page's title once it's read.
             Task { await engine.titleLinkItemFromPage(item.id) }
         }
@@ -2006,7 +2008,7 @@ final class TaskCell: NSTableCellView, ThemeDrawn {
     @objc func toggleCompleted() {
         guard let content else { return }
         let task = model.task(content.id) ?? content.task
-        if model.tapComplete(task, pause: Motion.completionPause) == .complete { Sounds.play(.complete) }
+        if model.tapComplete(task, pause: Motion.completionPause, undo: window?.undoManager) == .complete { Sounds.play(.complete) }
         // The pending notification can synchronously reconfigure or reuse this cell.
         // Never reapply the content captured before the tap.
         check.state = self.content?.state.checked == true ? .on : .off
@@ -2017,7 +2019,7 @@ final class TaskCell: NSTableCellView, ThemeDrawn {
     @objc func toggleStarred() {
         guard let content else { return }
         let (id, value) = (content.id, !content.task.starred)
-        model.changeStars([id], to: value)
+        model.changeStars([id], to: value, undo: window?.undoManager)
     }
 }
 

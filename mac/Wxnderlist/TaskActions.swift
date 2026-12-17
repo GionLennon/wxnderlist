@@ -67,9 +67,8 @@ extension TaskListViewController: NSMenuItemValidation, NSMenuDelegate {
     }
 
     func setCompleted(_ ids: [String], _ done: Bool) {
-        undoManager?.registerUndo(withTarget: self) { $0.setCompleted(ids, !done) }
-        undoManager?.setActionName(done ? "Complete" : "Uncomplete")
         if done { model.beginCompleting(ids, pause: Motion.completionPause) } else { model.reopen(ids) }
+        model.registerCompletionUndo(ids, done: done, with: undoManager)
     }
 
     /// To-Do ▸ Show History.
@@ -108,9 +107,7 @@ extension TaskListViewController: NSMenuItemValidation, NSMenuDelegate {
     }
 
     func setStarred(_ ids: [String], _ value: Bool) {
-        undoManager?.registerUndo(withTarget: self) { $0.setStarred(ids, !value) }
-        undoManager?.setActionName(value ? "Star" : "Unstar")
-        model.changeStars(ids, to: value)
+        model.changeStars(ids, to: value, undo: undoManager)
     }
 
     @objc func dueToday(_ sender: Any?) { setDue(Store.localDate(), sender) }

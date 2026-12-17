@@ -84,5 +84,15 @@
       "pills": [["all", "All", 2], ["tag:sam-and-jo", "#sam-and-jo", 1]],
       "selected": "all", "switchable": false, "tags": true
     }
+  ],
+  "adding_about": "Adding with a filter picked (WxCore ItemFilter.adding, Wx.Web.adding_with_filter): the title the add field makes (dates and stars already read) gets the picked tag's #tag at its end, unless it has it already (in any letters); otherwise it is unchanged.",
+  "adding": [
+    {"name": "a tag picked: its tag added", "chosen": "tag:home", "title": "Fix the fence", "adds": "Fix the fence #home"},
+    {"name": "the tag already typed: not twice", "chosen": "tag:home", "title": "Fix the #home fence", "adds": "Fix the #home fence"},
+    {"name": "typed in other letters: the same tag", "chosen": "tag:home", "title": "Fix the fence #Home", "adds": "Fix the fence #Home"},
+    {"name": "another tag typed: both", "chosen": "tag:home", "title": "Buy paint #shop", "adds": "Buy paint #shop #home"},
+    {"name": "a longer tag isn't it", "chosen": "tag:home", "title": "Sweep #homework", "adds": "Sweep #homework #home"},
+    {"name": "All: as typed", "chosen": "all", "title": "Fix the fence", "adds": "Fix the fence"},
+    {"name": "a kind picked: as typed", "chosen": "pages", "title": "Fix the fence", "adds": "Fix the fence"}
   ]
 }

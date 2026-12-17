@@ -8,7 +8,7 @@ import WxCore
 /// JSON object. The events and filters are WxCore's `WatchEvent` / `WatchFilter`.
 ///
 ///   wx watch Collab --only new-task --by Sam --json
-///   wx watch --only assigned --assignee me --exit-on-event --json
+///   wx watch --only assigned,comment,mentioned --assignee me --others --exit-on-event --json
 struct Watch: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         abstract: "Print what happens in your lists as it happens: one line per event (--json: one JSON object). Ctrl-C to stop.",

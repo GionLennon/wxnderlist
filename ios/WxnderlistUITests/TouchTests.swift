@@ -131,6 +131,20 @@ final class TouchTests: XCTestCase {
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS '/page'")).firstMatch.exists, "added with \"/page\" in its title")
     }
 
+    /// With a tag pill on, what's added gets the tag, so it stays in view under the pill.
+    @MainActor func testAddingWithATagPillAddsTheTag() {
+        let app = launch(then: "add-to:Errands=Bread #shop")
+        let pill = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '#shop'")).firstMatch
+        XCTAssert(pill.waitForExistence(timeout: 10), "no #shop pill:\n\(app.debugDescription)")
+        pill.tap()
+        let field = element(app, "addField")
+        field.tap()
+        XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 5), "no keyboard:\n\(app.debugDescription)")
+        app.typeText("Eggs\n")
+        XCTAssert(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Eggs #shop'")).firstMatch.waitForExistence(timeout: 10),
+                  "not added with the tag, or not in view:\n\(app.debugDescription)")
+    }
+
     /// Return with the cursor in the middle of what's typed adds it whole.
     @MainActor func testReturnInTheMiddleAdds() {
         let app = launch()
@@ -1300,13 +1314,17 @@ final class TouchTests: XCTestCase {
         XCTAssertEqual(setup.value as? String, "open", "a new agent's Setup prompt isn't open:\n\(app.debugDescription)")
         setup.tap()
         XCTAssertEqual(setup.value as? String, "closed", "a tap didn't close the Setup prompt:\n\(app.debugDescription)")
-        XCTAssertFalse(app.buttons["agent-copy-watch-prompt"].exists, "Copy Prompt shows with the Setup prompt closed:\n\(app.debugDescription)")
+        XCTAssertFalse(app.buttons["agent-copy-watch-prompt"].exists, "Copy shows with the Setup prompt closed:\n\(app.debugDescription)")
         for _ in 0..<4 { guard !setup.isHittable else { break }; form.swipeUp() }
         setup.tap()
         XCTAssertEqual(setup.value as? String, "open", "a tap didn't open the Setup prompt again:\n\(app.debugDescription)")
-        XCTAssert(shows("Copy Prompt"), "no prompt to copy under Setup prompt:\n\(app.debugDescription)")
-        XCTAssert(shows("It can't sign in? Make a token instead"), "no way to make a token instead:\n\(app.debugDescription)")
+        // Copy is above the prompt.
+        let copy = app.buttons["agent-copy-watch-prompt"].firstMatch, prompt = app.staticTexts["agent-watch-prompt"].firstMatch
+        for _ in 0..<4 { guard !(copy.exists && copy.isHittable && prompt.exists) else { break }; form.swipeUp() }
+        XCTAssertEqual(copy.label, "Copy", "no Copy under Setup prompt:\n\(app.debugDescription)")
+        XCTAssertLessThanOrEqual(copy.frame.maxY, prompt.frame.minY, "Copy isn't above the prompt")
         shot("agent-setup")
+        XCTAssert(shows("It can't sign in? Make a token instead"), "no way to make a token instead:\n\(app.debugDescription)")
         XCTAssertEqual(app.state, .runningForeground, "the app quit")
     }
 

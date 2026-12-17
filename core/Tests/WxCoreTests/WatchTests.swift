@@ -88,6 +88,22 @@ import Testing
         ])
     }
 
+    /// A comment that @mentions me is a comment and a mention; the mention gets past
+    /// --assignee (it's of me, whoever the to-do is for), the plain comment doesn't.
+    @Test func aCommentMentioningMeIsAMention() {
+        var t = task("t1", "A lawyer reads the terms")
+        t.assigneeID = "nathan"
+        let old = WatchSnapshot(tasks: [t], comments: [])
+        let new = WatchSnapshot(tasks: [t], comments: [comment("c1", on: "t1", by: "nathan", "@Claude for Wx have a look")], mentioningMe: ["c1"])
+        let events = WatchEvent.between(old, new)
+        #expect(events.map(\.kind) == [.comment, .mentioned])
+        let mine = WatchFilter(kinds: [.assigned, .comment, .mentioned], notByID: "claude", assigneeIDs: ["claude"])
+        #expect(events.filter(mine.matches).map(\.kind) == [.mentioned])
+        // Not mentioned: nothing for that watch.
+        let plain = WatchSnapshot(tasks: [t], comments: [comment("c1", on: "t1", by: "nathan", "looks fine")])
+        #expect(WatchEvent.between(old, plain).filter(mine.matches).isEmpty)
+    }
+
     /// `wx watch --exit-on-event` keeps a mark between runs: read back from disk, it finds exactly
     /// what comparing the snapshots themselves finds, for every kind of event.
     @Test func aSavedMarkFindsTheSameEvents() throws {
@@ -134,6 +150,25 @@ import Testing
 /// before the server's copy does, so the row must already say who did it: an
 /// assignment kept naming whoever assigned it last (or nobody), a completion
 /// nobody, and the watcher woke for its own `wx edit --assign`.
+/// The store's snapshot finds the comments that @mention me (by my name, as Activity does),
+/// on any to-do, and never my own.
+@Suite struct WatchMentionTests {
+    @Test func theSnapshotKnowsWhichCommentsMentionMe() throws {
+        let store = try Store()
+        try store.setMeta("user_id", "claude")
+        try store.write { db in
+            try UserRecord(id: "claude", revision: 1, rootID: nil, name: "Claude for Wx", email: "claude@x", avatarKey: nil, kind: "agent", ownerID: "nathan").insert(db)
+            try ListRecord(id: "l1", revision: 1, title: "App Store").insert(db)
+            try TaskRecord(id: "t1", revision: 1, listID: "l1", title: "A lawyer reads the terms", position: "a0").insert(db)
+            for (id, by, text) in [("c1", "nathan", "@Claude for Wx did you have a look?"), ("c2", "nathan", "Claude is busy"),
+                                   ("c3", "claude", "@Claude for Wx note to self"), ("c4", "ann", "(@claude for wx) when you can")] {
+                try db.execute(sql: "INSERT INTO comments (id, revision, task_id, list_id, author_id, text) VALUES (?, 1, 't1', 'l1', ?, ?)", arguments: [id, by, text])
+            }
+        }
+        #expect(try store.watchSnapshot().mentioningMe == ["c1", "c4"])
+    }
+}
+
 @Suite struct WatchOthersTests {
     func engine() async throws -> (SyncEngine, Store, TaskRecord) {
         let store = try Store()

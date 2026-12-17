@@ -101,7 +101,14 @@ import WxCore
             // Nothing is saved: the picture quits before Continue.
             controller.signedIn(Account(server: "", email: "nora@example.com", token: "", userID: ""), askName: "Nora")
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+        // Drawn once the server has said what it offers (a slow machine takes longer than 1.5 s), or after 10 s.
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(500))
+            for _ in 0..<40 {
+                guard !controller.server.hasAnswered else { break }
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+            try? await Task.sleep(for: .milliseconds(500))
             guard let view = controller.window?.contentView?.superview ?? controller.window?.contentView,
                   let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { exit(1) }
             view.cacheDisplay(in: view.bounds, to: rep)

@@ -54,7 +54,9 @@ struct SidebarCellTests {
         let digit = inkMidX(counted, hiding: [counted.textField!, counted.imageView!])
         let plus = inkMidX(hovered, hiding: [hovered.textField!, hovered.imageView!])
         #expect(digit > 0 && plus > 0)
-        #expect(abs(plus - digit) <= 0.5, "+ at \(plus), digit at \(digit)")
+        // Within a pixel of this screen: half a point at 2x, a point at 1x (a Mac with no monitor).
+        let pixel = 1 / (counted.window?.backingScaleFactor ?? 2)
+        #expect(abs(plus - digit) <= pixel, "+ at \(plus), digit at \(digit)")
     }
 
     @Test func aClosedFolderShowsItsCountNotThePlus() throws {
