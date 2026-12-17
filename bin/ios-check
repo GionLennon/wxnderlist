@@ -1180,16 +1180,6 @@ def agents_as_members():
     expect(status == "accepted", f"agent membership: {status!r}")
     assignee = sql(f"select u.kind from tasks t join users u on u.id = t.assignee_id where t.title = 'pick a campsite' and t.list_id in (select l.id from lists l join users o on o.id = l.created_by_id where o.email = '{ANN}')")
     expect(assignee == "agent", f"assignee: {assignee!r}")
-    # Run it with a cloud model through Ollama, when Ollama is up; it replies in a comment.
-    if subprocess.run(["curl", "-sf", "localhost:11434/api/version"], capture_output=True).returncode != 0:
-        print("  (Ollama isn't running; skipping the model run)")
-        return
-    wx("ann", "agent", "token", "Helper", "--save", "helper")
-    run(WX, "agent", "run", "-p", "helper", "--once", "--model", os.environ.get("WX_AGENT_MODEL", "gpt-oss:120b-cloud"), env={"WX_HOME": CLI_HOME})
-    r = launch("agent-replied", route="task:pick a campsite", actions="wait:1500")
-    replies = sql(f"select count(*) from comments c join users u on u.id = c.author_id join users o on o.id = u.owner_id where o.email = '{ANN}'")
-    expect(replies != "0", "the agent didn't reply")
-    expect(len(r["comments"]) > 0, "the agent's reply isn't on the phone")
 
 
 def uuid7():

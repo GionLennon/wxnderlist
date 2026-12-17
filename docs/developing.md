@@ -121,12 +121,11 @@ With the profiles from "Try it from the CLI", say where they are: `claude mcp ad
 
 ## Agents as list members
 
-An agent is an AI member you own; members see whose agent it is. Make one in Settings or with the CLI, add it to lists or a shared folder, then assign it to-dos or mention it ("@Helper plan the snacks" in the add field, or in a comment). It picks up work from you only, unless you say anyone in its lists (`wx agent pickup Helper anyone`). One without an assistant can run on your machine with your model:
+An agent is an AI member you own; members see whose agent it is. Make one in Settings or with the CLI, add it to lists or a shared folder, then assign it to-dos or mention it ("@Helper plan the snacks" in the add field, or in a comment). It picks up work from you only, unless you say anyone in its lists (`wx agent pickup Helper anyone`).
 
 ```bash
-$WX agent create -p laptop "Helper"           # saves a profile "helper" for running it
+$WX agent create -p laptop "Helper"           # saves a profile "helper" for it
 $WX agent invite -p laptop helper Groceries
-$WX agent run -p helper --model gpt-oss:120b-cloud   # Ollama at localhost:11434 (OLLAMA_HOST)
 ```
 
 The Mac and iPhone sharing panels have Add Agent. To sign `wx` in as an agent: `wx login -p helper --agent Helper --server <address>`, then allow it in your browser (`--no-browser` prints a link and code for another device).
