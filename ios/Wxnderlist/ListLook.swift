@@ -78,8 +78,8 @@ struct LookTarget: Identifiable, Equatable {
     var query = ""
 }
 
-/// Icon and colour for a list or folder. The choice shows in the preview at once; Done saves it,
-/// Cancel leaves it. The search finds icons by English or German words and forgives slips.
+/// Icon and colour for a list or folder. Every choice is saved at once: a colour stays open (an icon may
+/// still be wanted), an icon or "Remove" saves and closes. The search finds icons by English or German words and forgives slips.
 struct LookPickerSheet: View {
     @Environment(Session.self) var session
     @Environment(\.dismiss) private var dismiss
@@ -100,7 +100,8 @@ struct LookPickerSheet: View {
         _results = State(initialValue: ListIcons.search(target.query))
     }
 
-    private var changed: Bool { icon != target.icon || color != target.color }
+    /// Saves what is chosen now.
+    private func commit() { save(icon, color) }
     private let columns = [GridItem(.adaptive(minimum: 52, maximum: 64), spacing: 6)]
 
     var body: some View {
@@ -145,9 +146,9 @@ struct LookPickerSheet: View {
             .sensoryFeedback(.selection, trigger: icon)
             .sensoryFeedback(.selection, trigger: color)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { if changed { save(icon, color) }; dismiss() }.fontWeight(.semibold)
+                    Button { dismiss() } label: { Image(systemName: "xmark") }
+                        .accessibilityLabel(Text("Close"))
                 }
             }
         }
@@ -192,7 +193,7 @@ struct LookPickerSheet: View {
             }
             Spacer()
             if icon != nil || color != nil {
-                Button("Remove", role: .destructive) { icon = nil; color = nil }
+                Button("Remove", role: .destructive) { icon = nil; color = nil; commit(); dismiss() }
                     .font(.subheadline).buttonStyle(.bordered)
             }
         }
@@ -211,7 +212,7 @@ struct LookPickerSheet: View {
     }
 
     private func swatchButton(key: String?, fill: Color, label: String) -> some View {
-        Button { color = key } label: {
+        Button { color = key; commit() } label: {
             ZStack {
                 Circle().fill(fill)
                 if key == nil { Image(systemName: "slash.circle").foregroundStyle(.secondary) }
@@ -229,7 +230,7 @@ struct LookPickerSheet: View {
     private func grid(_ icons: [ListIcons.Icon], tint: Color) -> some View {
         LazyVGrid(columns: columns, spacing: 6) {
             ForEach(icons, id: \.name) { i in
-                Button { icon = (icon == i.name) ? nil : i.name } label: {
+                Button { icon = i.name; commit(); dismiss() } label: {
                     ListIconView(name: i.name, color: icon == i.name ? tint : .primary, size: 26)
                         .frame(maxWidth: .infinity, minHeight: 48)
                         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(icon == i.name ? tint.opacity(0.18) : Color.secondary.opacity(0.08)))
