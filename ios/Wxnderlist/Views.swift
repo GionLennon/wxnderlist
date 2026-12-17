@@ -41,6 +41,7 @@ struct RootView: View {
                         if let id = SpotlightIndex.taskID(from: activity) { session.open(taskID: id) }
                     }
                     .overlay(alignment: .bottom) { ToastOverlay().environment(session).animation(.default, value: session.toast?.message) }
+                    .shakeToUndo()
                     #if DEBUG
                     // Checks (WX_NO_ANIMATIONS): SwiftUI's animations off too (Automation turns off UIKit's),
                     // so what's drawn once automation says so is the screen, not a frame of a movement.

@@ -9428,6 +9428,26 @@
         }
       }
     },
+    "Undo Delete?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Löschen rückgängig machen?"
+          }
+        }
+      }
+    },
+    "“%@” comes back.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» kommt zurück."
+          }
+        }
+      }
+    },
     "Clear search": {
       "localizations": {
         "de": {
