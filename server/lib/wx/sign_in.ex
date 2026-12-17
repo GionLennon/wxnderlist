@@ -146,7 +146,7 @@ defmodule Wx.SignIn do
   @doc "Whether asking for a code gets one: the server sends email (or shows the code)."
   def email_codes?, do: Wx.Mailer.on?() or show_codes?()
 
-  def show_codes?, do: Application.get_env(:wxnderlist, :dev_auth, false) or Application.get_env(:wxnderlist, :show_sign_in_codes, false)
+  def show_codes?, do: Application.get_env(:wxnderlist, :dev_auth, false)
 
   @no_email "This server doesn't send email. Enter a code from a device you're signed in on (Settings on the web), or ask whoever runs the server for a sign-in link."
   def no_email_message, do: @no_email

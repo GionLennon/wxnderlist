@@ -104,9 +104,6 @@ if config_env() == :prod do
       config :wxnderlist, Wx.Mailer, adapter: Swoosh.Adapters.Logger, level: :info
   end
 
-  # Show sign-in codes on the sign-in page (only for a private server, e.g. behind Tailscale).
-  config :wxnderlist, :show_sign_in_codes, System.get_env("SHOW_SIGN_IN_CODES") in ~w(true 1)
-
   # deleted_at sweeping: permanently deleting what was deleted long enough ago (Wx.DeletedAtSweeper). Off: it only counts, in the log.
   config :wxnderlist, :sweep_deleted_at, System.get_env("SWEEP_DELETED_AT") == "on"
 
@@ -137,7 +134,7 @@ if config_env() == :prod do
 
   # Where storage is, as clients reach it (they upload to it straight): STORAGE_PUBLIC_URL
   # (https://files.example.com, http://my-mac.ts.net:9000) says it all at once; otherwise
-  # STORAGE_SCHEME, STORAGE_HOST and STORAGE_PORT.
+  # https at STORAGE_HOST and STORAGE_PORT.
   storage_endpoint =
     case System.get_env("STORAGE_PUBLIC_URL") do
       url when url not in [nil, ""] ->
@@ -150,7 +147,7 @@ if config_env() == :prod do
 
       _ ->
         [
-          scheme: System.get_env("STORAGE_SCHEME", "https") <> "://",
+          scheme: "https://",
           host: System.fetch_env!("STORAGE_HOST"),
           port: String.to_integer(System.get_env("STORAGE_PORT", "443"))
         ]
@@ -241,26 +238,13 @@ if config_env() == :prod do
   hosts = [host | System.get_env("PHX_OTHER_HOSTS", "") |> String.split(",", trim: true) |> Enum.map(&String.trim/1)]
   config :wxnderlist, :hosts, hosts
 
-  # The address it listens on: every interface (IPv6 and IPv4) unless LISTEN_ADDRESS names one
-  # (127.0.0.1 behind a proxy or `tailscale serve`, or a Tailscale address).
-  listen_ip =
-    case System.get_env("LISTEN_ADDRESS") do
-      address when address not in [nil, ""] ->
-        case :inet.parse_address(String.to_charlist(String.trim(address))) do
-          {:ok, ip} -> ip
-          {:error, _} -> raise "LISTEN_ADDRESS must be an IP address, like 127.0.0.1"
-        end
-
-      _ ->
-        {0, 0, 0, 0, 0, 0, 0, 0}
-    end
-
   config :wxnderlist, WxWeb.Endpoint,
     url: [host: host, port: url_port, scheme: scheme],
     # Browsers and sockets are let in from PHX_HOST and PHX_OTHER_HOSTS (a server reached by
-    # several names lists them there). CHECK_ORIGIN=false lets in any origin: development only.
-    check_origin: if(System.get_env("CHECK_ORIGIN") == "false", do: false, else: Enum.map(hosts, &("//" <> &1))),
-    http: [ip: listen_ip],
+    # several names lists them there).
+    check_origin: Enum.map(hosts, &("//" <> &1)),
+    # Every interface, IPv6 and IPv4.
+    http: [ip: {0, 0, 0, 0, 0, 0, 0, 0}],
     secret_key_base: secret_key_base
 end
 
