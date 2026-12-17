@@ -29,7 +29,7 @@ defmodule WxWeb.AppLive do
      # The When popover's session state: the month browsed (nil: the due month or this one),
      # and a refused reminder time's message.
      |> assign(when_month: nil, when_problem: nil)
-     |> assign(tz_offset: offset * 60, show_completed: false, error: nil, sharing: nil, renaming: nil, refresh_queued: false)
+     |> assign(tz_offset: offset * 60, show_completed: false, shop_notice: nil, error: nil, sharing: nil, renaming: nil, refresh_queued: false)
      |> assign(folder_sharing: nil, moving: nil, page_pending: MapSet.new(), inviting: nil, invite_problems: [], invite_not_here: [])
      # Report or block (WxWeb.Reporting): what's being reported, nil when the dialog is closed.
      |> assign(reporting: nil)
@@ -394,6 +394,75 @@ defmodule WxWeb.AppLive do
   end
 
   # The add field's chips forgotten (added, or emptied).
+  defp add_item(socket, text, force) do
+    user = socket.assigns.current_user
+    list_id = list_for_new(socket)
+
+    case String.trim(text) do
+      "" ->
+        {:noreply, socket}
+
+      _ when is_nil(list_id) ->
+        {:noreply, socket}
+
+      text ->
+        {text, dates} = add_reading(socket, text)
+        m = Wx.MixedAdd.parse(text, DateTime.utc_now(), socket.assigns.tz_offset, dates)
+        q = m.quick || %Wx.QuickAdd{}
+        chosen = {socket.assigns.add_starred, socket.assigns.add_assignee}
+        socket = clear_add(socket)
+        id = Web.new_id()
+        view = socket.assigns.view
+        todo = m.kind == "todo"
+        # "@Helper plan the snacks" assigns a to-do to the member (an agent works it).
+        {title, mentioned} = if todo, do: Wx.Mention.for_list(user, list_id, m.title), else: {m.title, nil}
+        again = if todo and not force and shopping?(socket, list_id), do: Wx.Reuse.find(list_id, title)
+
+        if again do
+          reuse_item(socket, again, text)
+        else
+          create_item(socket, user, list_id, m, q, chosen, id, view, title, mentioned)
+        end
+    end
+  end
+
+  # Already in the shopping list: a ticked one comes back, an open one is pointed at.
+  defp reuse_item(socket, %{completed: true} = task, _text) do
+    case Web.update(socket.assigns.current_user, Wx.Task, "tasks", task.id, %{"completed" => false}) do
+      {:ok, _} -> write(assign(socket, shop_notice: %{kind: :back, title: task.title, text: nil}), {:ok, nil})
+      error -> write(socket, error)
+    end
+  end
+
+  defp reuse_item(socket, task, text), do: {:noreply, assign(socket, shop_notice: %{kind: :open, title: task.title, text: text})}
+
+  defp shopping?(socket, list_id), do: match?(%{shopping: true}, socket.assigns.lists[list_id])
+
+  defp create_item(socket, user, list_id, m, q, chosen, id, view, title, mentioned) do
+
+        starred = m.starred or elem(chosen, 0) or view == {:smart, "starred"}
+
+        params =
+          %{"id" => id, "list_id" => list_id, "title" => Wx.Task.fit_title(title), "kind" => m.kind, "url" => m.url,
+            "starred" => starred,
+            "due_date" => q.due_date || smart_due(socket, view),
+            "recurrence_type" => q.recurrence_type, "recurrence_interval" => q.recurrence_interval,
+            "assignee_id" => elem(chosen, 1) || mentioned || if(view == {:smart, "assigned"}, do: user.id),
+            # The add field is at the top: new items go there (after the starred ones) unless the setting says bottom.
+            "position" => Wx.Tasks.new_position(user, list_id, starred)}
+          |> Enum.reject(fn {_, v} -> is_nil(v) end)
+          |> Map.new()
+
+        with {:ok, _} <- Web.api(user, "POST", "tasks", params) do
+          # A page item's text is its page (every item's detail is its page).
+          if m.page, do: Wx.Pages.create(user, id, [%{"id" => Web.new_id(), "kind" => "text", "text" => m.page}])
+          if q.remind_at, do: Web.api(user, "POST", "reminders", %{"id" => Web.new_id(), "task_id" => id, "remind_at" => q.remind_at})
+          write(socket, {:ok, nil})
+        else
+          error -> write(socket, error)
+        end
+  end
+
   defp clear_add(socket), do: assign(socket, add_suggestion: nil, add_accepted: nil, add_dates: [], add_typed: false, add_starred: false, add_assignee: nil)
 
   # Who Assign offers for a new to-do in this list: you, the list's people, and, in a list that's
@@ -438,52 +507,17 @@ defmodule WxWeb.AppLive do
   @impl true
   # What's typed (Wx.MixedAdd): a to-do, a page item or a link ("/todo" keeps it a to-do). In a
   # smart list, whatever its kind, it gets what that list shows (a due date, a star, you).
-  def handle_event("add", %{"title" => text}, socket) do
-    user = socket.assigns.current_user
-    list_id = list_for_new(socket)
+  def handle_event("add", %{"title" => text}, socket), do: add_item(assign(socket, shop_notice: nil), text, false)
 
-    case String.trim(text) do
-      "" ->
-        {:noreply, socket}
-
-      _ when is_nil(list_id) ->
-        {:noreply, socket}
-
-      text ->
-        {text, dates} = add_reading(socket, text)
-        m = Wx.MixedAdd.parse(text, DateTime.utc_now(), socket.assigns.tz_offset, dates)
-        q = m.quick || %Wx.QuickAdd{}
-        chosen = {socket.assigns.add_starred, socket.assigns.add_assignee}
-        socket = clear_add(socket)
-        id = Web.new_id()
-        view = socket.assigns.view
-        todo = m.kind == "todo"
-        # "@Helper plan the snacks" assigns a to-do to the member (an agent works it).
-        {title, mentioned} = if todo, do: Wx.Mention.for_list(user, list_id, m.title), else: {m.title, nil}
-
-        starred = m.starred or elem(chosen, 0) or view == {:smart, "starred"}
-
-        params =
-          %{"id" => id, "list_id" => list_id, "title" => Wx.Task.fit_title(title), "kind" => m.kind, "url" => m.url,
-            "starred" => starred,
-            "due_date" => q.due_date || smart_due(socket, view),
-            "recurrence_type" => q.recurrence_type, "recurrence_interval" => q.recurrence_interval,
-            "assignee_id" => elem(chosen, 1) || mentioned || if(view == {:smart, "assigned"}, do: user.id),
-            # The add field is at the top: new items go there (after the starred ones) unless the setting says bottom.
-            "position" => Wx.Tasks.new_position(user, list_id, starred)}
-          |> Enum.reject(fn {_, v} -> is_nil(v) end)
-          |> Map.new()
-
-        with {:ok, _} <- Web.api(user, "POST", "tasks", params) do
-          # A page item's text is its page (every item's detail is its page).
-          if m.page, do: Wx.Pages.create(user, id, [%{"id" => Web.new_id(), "kind" => "text", "text" => m.page}])
-          if q.remind_at, do: Web.api(user, "POST", "reminders", %{"id" => Web.new_id(), "task_id" => id, "remind_at" => q.remind_at})
-          write(socket, {:ok, nil})
-        else
-          error -> write(socket, error)
-        end
+  # "Add anyway" in a shopping list that has the name already.
+  def handle_event("add_anyway", _, socket) do
+    case socket.assigns.shop_notice do
+      %{text: text} -> add_item(assign(socket, shop_notice: nil), text, true)
+      _ -> {:noreply, socket}
     end
   end
+
+  def handle_event("dismiss_shop_notice", _, socket), do: {:noreply, assign(socket, shop_notice: nil)}
 
   # Typing in the add field: chips to tap, as Reminders' quick bar (WxCore AddChoices). Only what
   # applies is a chip (a date in the words, smart dates on; the date, star and who once chosen);
@@ -2919,6 +2953,13 @@ defmodule WxWeb.AppLive do
           </div>
         </header>
         <p :if={@error} class="wx-error" phx-click="dismiss_error">{@error}</p>
+        <%!-- A shopping list that has the name already: a ticked one came back, or an open one is pointed at. --%>
+        <p :if={@shop_notice} class="wx-shop-notice" id="shop-notice" role="status">
+          <span :if={@shop_notice.kind == :back}>“{@shop_notice.title}” is back on the list.</span>
+          <span :if={@shop_notice.kind == :open}>“{@shop_notice.title}” is already on the list.</span>
+          <button :if={@shop_notice.kind == :open} type="button" phx-click="add_anyway" id="shop-add-anyway">Add anyway</button>
+          <button type="button" phx-click="dismiss_shop_notice" class="wx-quiet" aria-label="Dismiss">✕</button>
+        </p>
         <div :if={@invitation} class="wx-invitation" id="invitation">
           <p class="wx-invitation-ask">{name(@users, elem(@invitation, 0).invited_by_id)} invited you to this list.</p>
           <p class="wx-quiet">You'd join as {elem(@invitation, 0).role}.</p>
@@ -2935,7 +2976,10 @@ defmodule WxWeb.AppLive do
               <.icon name="hero-plus" class="wx-add-plus" />
             </button>
             <.icon :if={!@mixed} name="hero-plus" class="wx-add-plus" />
-            <input name="title" placeholder={if @mixed, do: "Add a to-do, page, link, or file", else: "Add a to-do…"} autocomplete="off" aria-label="Add a to-do" />
+            <input name="title" placeholder={if @mixed, do: "Add a to-do, page, link, or file", else: "Add a to-do…"} autocomplete="off" aria-label="Add a to-do" list={@open_list && @open_list.shopping && "shopping-catalogue"} />
+            <datalist :if={@open_list && @open_list.shopping} id="shopping-catalogue">
+              <option :for={title <- Wx.Reuse.catalogue(@open_list.id)} value={title} />
+            </datalist>
           </form>
           <%!-- Chips to tap (as Reminders' quick bar): only what applies (a date typed is offered,
                not taken; the date, star and who once chosen), then a … menu with every choice

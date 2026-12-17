@@ -1509,3 +1509,8 @@ html:has(#wx-signin) { background: var(--bg-base); }
 @media (max-height: 500px) and (pointer: coarse) {
   .wx-app .wx-detail-sticky:not(:has(.wx-chip[open])) { position: relative; top: 0; }
 }
+
+/* Shopping list: the name was there already (a ticked one came back, or an open one is pointed at). */
+.wx-app .wx-shop-notice { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; font-size: 13px; color: var(--text-secondary, inherit); }
+.wx-app .wx-shop-notice button { font: inherit; padding: 2px 8px; border-radius: 6px; border: 1px solid var(--border-subtle, rgba(0,0,0,.15)); background: transparent; cursor: pointer; }
+.wx-app .wx-shop-notice button.wx-quiet { border: 0; padding: 2px 4px; }
