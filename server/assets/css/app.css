@@ -234,6 +234,7 @@ dialog.wx-settings :is(.wx-quiet, .wx-hint, small) { color: var(--quiet); font-s
 .wx-section-body :is(section, .wx-agent) > * + * { margin-top: 12px; }
 /* A group's title, what it's for, and a line before its rows. After the last row there's only room. */
 .wx-heading { display: flex; flex-direction: column; gap: 2px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.wx-heading:not(:has(h3)) { margin-top: -10px; }
 .wx-section-body :is(section, .wx-agent, form) > * + :is(.wx-heading, .wx-people-part) { margin-top: 40px; }
 /* One setting: what it is on the left, its control on the right, a line between two. */
 .wx-setting { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 8px 0; box-sizing: border-box; } .wx-setting-words { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
@@ -331,7 +332,7 @@ dialog.wx-settings :is(.wx-quiet, .wx-hint, small) { color: var(--quiet); font-s
 .wx-settings .wx-danger { background: var(--btn) !important; color: var(--danger) !important; } .wx-settings .wx-danger:hover { background: var(--btn-hover) !important; }
 .wx-settings .wx-agent > button.wx-link-danger { margin-top: 40px; } .wx-settings button.wx-link-danger { color: var(--danger); align-self: flex-start; } .wx-settings :is(.wx-row, .wx-setting) > button.wx-link-danger { align-self: center; }
 .wx-agent-head select { margin-top: 6px; max-width: 100%; }
-#add-agent-form { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; } #add-agent-form > label { align-self: stretch; }
+#add-agent-form { display: flex; flex-direction: column; align-items: flex-start; } #add-agent-form > :is(label, .wx-heading) { align-self: stretch; }
 .wx-agent-new-name { border: 1px solid #ddd; border-radius: 6px; padding: 6px 10px; width: 280px; max-width: 100%; }
 .wx-settings .wx-agent-name { max-width: 320px; } .wx-agent-name { font-size: 22px; font-weight: 600; border: 0; background: none; padding: 0; width: 100%; color: inherit; }
 .wx-agent-places { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -1526,7 +1527,7 @@ html[data-platform=mac] .wx-mod-other, html:not([data-platform=mac]) .wx-mod-mac
   .wx-settings-scroll { mask-image: none; -webkit-mask-image: none; padding: 0 max(16px, env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
   .wx-settings button.wx-settings-close { top: max(8px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right)); width: 44px; height: 44px; } .wx-settings-close > span { width: 24px; height: 24px; }
   .wx-settings .wx-back-link { position: sticky; top: 0; z-index: 1; display: flex; box-sizing: border-box; min-height: 48px; margin: 0 -16px 4px; padding: max(8px, env(safe-area-inset-top)) 16px 0 12px; font-size: 16px; background: var(--bg-raised); } .wx-back-link > span { width: 20px; height: 20px; } .wx-settings .wx-phone-back { display: flex; }
-  .wx-section > header { margin-bottom: 12px; }
+  .wx-section > header { margin-bottom: 12px; } .wx-heading:not(:has(h3)) { margin-top: -4px; }
   .wx-sections-group { gap: 0; } .wx-sections-group h2 { font-size: 13px; margin: 0; }
   .wx-section-link { min-height: 52px; padding: 5px 0; border-radius: 0; font-size: 16px; color: var(--fg-primary); } .wx-section-link + .wx-section-link { border-top: 1px solid var(--line); } .wx-section-link > span:first-child { width: 20px; height: 20px; color: var(--quiet); }
   .wx-section-link::after { content: "›"; margin-left: auto; padding: 0 4px; color: var(--quiet); font-size: 20px; } .wx-section-link:hover, .wx-section-link.wx-on { background: none; }
