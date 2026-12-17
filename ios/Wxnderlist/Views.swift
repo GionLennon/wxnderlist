@@ -1785,11 +1785,10 @@ struct TasksView: View {
         return addChoices.chips(for: newTask, smartDates: (try? session.store.setting("smart_dates")) != "false", canAssign: assignListID != nil)
     }
 
-    /// Who Assign offers: you, then the list's people and your agents (Store.assignChoices).
+    /// Who Assign offers: you, then the list's people.
     var assignPeople: [String] {
         guard let listID = assignListID else { return [] }
-        let mine = ((try? session.store.fetchAll(UserRecord.self)) ?? []).filter { $0.isAgent && $0.ownerID == session.me }.map(\.id)
-        let choices = (try? session.store.assignChoices(inList: listID, ownAgents: mine)) ?? []
+        let choices = (try? session.store.people(inList: listID)) ?? []
         return [session.me] + choices.filter { $0 != session.me }
     }
 

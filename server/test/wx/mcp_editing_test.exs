@@ -128,7 +128,9 @@ defmodule Wx.MCPEditingTest do
   test "a claim with no comment or link is working until handed back" do
     u = user!("Ann")
     {:ok, a} = Wx.Agents.create_identity(u, "Bot", nil)
-    task = task!(u, list!(u))
+    list = list!(u)
+    task = task!(u, list)
+    {:ok, _} = Wx.Api.Router.call("POST", "list_memberships", %{"id" => Wx.UUIDv7.generate(), "list_id" => list.id, "agent_id" => a.id}, u)
     {:ok, _} = Wx.Web.update(u, Wx.Task, "tasks", task.id, %{"assignee_id" => a.id})
     [item] = Wx.AgentWork.waiting(a)
     {:ok, _} = MCP.call("claim", %{"task" => task.id, "trigger" => item.trigger}, a)
@@ -147,6 +149,7 @@ defmodule Wx.MCPEditingTest do
     assert {:ok, _} = MCP.call("update_task", %{"task" => task.id, "assignee" => "me"}, u)
     assert reload(task).assignee_id == u.id
 
+    {:ok, _} = Wx.Api.Router.call("POST", "list_memberships", %{"id" => Wx.UUIDv7.generate(), "list_id" => list.id, "agent_id" => a.id}, u)
     {:ok, _} = Wx.Web.update(u, Wx.Task, "tasks", task.id, %{"assignee_id" => a.id})
     assert {:ok, _} = MCP.call("update_task", %{"task" => task.id, "assignee" => "@Me"}, a)
     assert reload(task).assignee_id == a.id

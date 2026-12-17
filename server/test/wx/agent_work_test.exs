@@ -301,46 +301,26 @@ defmodule Wx.AgentWorkTest do
     assert {:ok, %{added: %{kind: "link", url: "https://example.com"}}} = MCP.call("add_item", %{"list" => house.id, "kind" => "link", "title" => "Example", "url" => "https://example.com"}, ann)
   end
 
-  test "your own Claude can be assigned anywhere you are, Inbox too: assigning adds it to the list" do
+  test "your own Claude is assigned only where it's on the list: it's never added by being assigned" do
     ann = user!("ann")
-    bob = user!("bob")
     claude = agent!(ann)
     inbox = inbox!(ann)
     task = task!(ann, inbox, "Plan the week")
+    garden = list!(ann, "Garden")
 
-    {:ok, _} = Router.call("PUT", "tasks/#{task.id}", %{"revision" => reload(task).revision, "assignee_id" => claude.id}, ann)
-    assert reload(task).assignee_id == claude.id
-    assert [%{task: %{id: id}}] = AgentWork.waiting(claude)
-    assert id == task.id
+    # Not on the list: refused, and it isn't added (nothing is shared with it by accident).
+    assert {:error, 422, _} = Router.call("PUT", "tasks/#{task.id}", %{"revision" => reload(task).revision, "assignee_id" => claude.id}, ann)
+    assert {:error, 422, _} = Router.call("POST", "tasks", %{"id" => Wx.UUIDv7.generate(), "list_id" => garden.id, "title" => "Plant bulbs", "assignee_id" => claude.id}, ann)
+    refute Wx.Repo.exists?(from m in Wx.ListMembership, where: m.user_id == ^claude.id and m.list_id in ^[inbox.id, garden.id])
+    assert AgentWork.waiting(claude) == []
+    refute Enum.any?(Wx.Web.task_detail(ann, task.id).assignable, fn {id, _} -> id == claude.id end)
 
-    # A new to-do made assigned to it, in a list it isn't on yet.
-    list = list!(ann, "Garden")
+    # Added to the list first: then it can be.
+    {:ok, _} = Router.call("POST", "list_memberships", %{"id" => Wx.UUIDv7.generate(), "list_id" => garden.id, "agent_id" => claude.id}, ann)
     tid = Wx.UUIDv7.generate()
-    assert {:ok, _} = Router.call("POST", "tasks", %{"id" => tid, "list_id" => list.id, "title" => "Plant bulbs", "assignee_id" => claude.id}, ann)
+    assert {:ok, _} = Router.call("POST", "tasks", %{"id" => tid, "list_id" => garden.id, "title" => "Plant bulbs", "assignee_id" => claude.id}, ann)
     assert Wx.Repo.get!(Wx.Task, tid).assignee_id == claude.id
-
-    # Nobody else can drop your Claude into their lists, nor their Inbox open to other people.
-    bobs = task!(bob, inbox!(bob), "Bob's")
-    assert {:error, 422, _} = Router.call("PUT", "tasks/#{bobs.id}", %{"revision" => reload(bobs).revision, "assignee_id" => claude.id}, bob)
-    assert {:error, 403, _} = Router.call("POST", "list_memberships", %{"id" => Wx.UUIDv7.generate(), "list_id" => inbox.id, "email" => bob.email}, ann)
-
-    # The web's picker offers it before it's a member.
-    other = task!(ann, list!(ann, "Other"), "x")
-    assert {claude.id, claude.name} in Wx.Web.task_detail(ann, other.id).assignable
-
-    # Not in a shared folder: there only the folder's people (it would join the whole folder).
-    {:ok, %{object: folder}} = Router.call("POST", "shared_folders", %{"id" => Wx.UUIDv7.generate(), "title" => "Wx", "membership_id" => Wx.UUIDv7.generate()}, ann)
-    {:ok, %{object: collab}} = Router.call("POST", "lists", %{"id" => Wx.UUIDv7.generate(), "title" => "Collab", "shared_folder_id" => folder.id}, ann)
-    in_folder = task!(ann, collab, "y")
-    refute Enum.any?(Wx.Web.task_detail(ann, in_folder.id).assignable, fn {id, _} -> id == claude.id end)
-
-    # Nor in a list shared on its own: its members only (Bob would see an agent nobody added).
-    together = list!(ann, "Together")
-    share!(ann, together, bob)
-    shared_task = task!(ann, together, "z")
-    ids = Enum.map(Wx.Web.task_detail(ann, shared_task.id).assignable, &elem(&1, 0))
-    assert bob.id in ids
-    refute claude.id in ids
+    assert {claude.id, nil} in Wx.Web.task_detail(ann, tid).assignable
   end
 
   test "the to-do and work queue tools come with a card (MCP Apps)" do

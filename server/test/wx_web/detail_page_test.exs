@@ -872,12 +872,16 @@ defmodule WxWeb.DetailPageTest do
       assert has_element?(view, "#who-chip summary", "Who")
     end
 
-    test "the Who popover draws an agent as its hexagon, your own one not on the list yet too", %{conn: conn, ann: ann, path: path} do
+    test "the Who popover offers an agent once it's on the list, drawn as its hexagon", %{conn: conn, ann: ann, list: list, path: path} do
       {:ok, %{agent: claude}} = Wx.Agents.create(ann, "Claude")
       claude = Repo.update!(Ecto.Changeset.change(claude, agent_color: "teal"))
-      {:ok, view, _} = live(conn, path)
-      # Not a member yet (assigning adds it): its hexagon in its colour, not "C" in a circle.
       row = "#who-chip .wx-assign-row[phx-value-assignee='#{claude.id}']"
+      # Not on the list: not offered (nothing is shared with it by accident).
+      {:ok, view, _} = live(conn, path)
+      refute has_element?(view, row)
+      {:ok, _} = Wx.Api.Router.call("POST", "list_memberships", %{"id" => Wx.UUIDv7.generate(), "list_id" => list.id, "agent_id" => claude.id}, ann)
+      {:ok, view, _} = live(conn, path)
+      # Its hexagon in its colour, not "C" in a circle.
       assert has_element?(view, "#{row} svg.wx-agent-avatar path[style='fill:var(--agent-teal)']")
       assert has_element?(view, "#{row} svg.wx-agent-avatar rect.wx-agent-eye")
       refute has_element?(view, "#{row} .wx-initials")

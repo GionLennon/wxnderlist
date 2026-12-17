@@ -2006,6 +2006,12 @@ extension Snapshot {
                 }() as Any,
                 // What the empty last line shows (a line made something, nothing typed on it yet).
                 "empty_mark": PageEditor.emptyLineMark(page.lastLineInfo).map { "\($0)" } ?? "", "exists": stored != nil, "stored": stored?.plainText ?? "",
+                // The caret's top on screen (points, y up), in whichever of the page's views has it: how far Return moves it.
+                "caret_y": { () -> Double? in
+                    let view: NSTextView = page.window?.firstResponder === page.endView ? page.endView : page.textView
+                    guard page.window?.firstResponder === view else { return nil }
+                    return Double(view.firstRect(forCharacterRange: view.selectedRange(), actualRange: nil).maxY)
+                }() as Any,
                 // Where the caret is, if the page's text has it: whether it's in view in the detail's scroll.
                 "caret_in_view": { () -> Bool? in
                     let view: NSTextView = page.window?.firstResponder === page.endView ? page.endView : page.textView

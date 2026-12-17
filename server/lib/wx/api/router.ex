@@ -549,24 +549,8 @@ defmodule Wx.Api.Router do
   defp route("PUT", ["folder_memberships", id], params, user), do: write(Folders.update_membership(user, id, params))
   defp route("DELETE", ["folder_memberships", id], params, user), do: write(Folders.delete_membership(user, id, params))
 
-  defp route("POST", ["tasks"], params, user) do
-    Wx.Agents.join_if_assigned(user, params, params["list_id"])
-    write(Tasks.create(user, params))
-  end
-
-  defp route("PUT", ["tasks", id], params, user) do
-    # Only an assignment needs the to-do's list (an agent assigned joins it): other changes skip the read.
-    if is_binary(params["assignee_id"]) do
-      list_id =
-        params["list_id"] ||
-          case Wx.UUIDv7.valid?(id) && Wx.Repo.get(Wx.Task, id) do
-            %Wx.Task{list_id: list_id} -> list_id
-            _ -> nil
-          end
-      Wx.Agents.join_if_assigned(user, params, list_id)
-    end
-    write(Tasks.update(user, id, params))
-  end
+  defp route("POST", ["tasks"], params, user), do: write(Tasks.create(user, params))
+  defp route("PUT", ["tasks", id], params, user), do: write(Tasks.update(user, id, params))
   defp route("DELETE", ["tasks", id], params, user), do: write(Tasks.delete(user, id, params))
   defp route("POST", ["tasks", id, "restore"], _params, user), do: write(Tasks.restore(user, id))
 

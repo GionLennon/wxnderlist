@@ -426,22 +426,6 @@ defmodule Wx.Agents do
     end
   end
 
-  @doc """
-  Assigning a to-do to your own agent in a list it isn't on (your Inbox, a
-  list of yours) adds it to that list first, as an editor, so it can see and
-  work the to-do. Only your own agents, only where you could add them anyway.
-  """
-  def join_if_assigned(%User{} = user, %{"assignee_id" => agent_id}, list_id) when is_binary(agent_id) and is_binary(list_id) do
-    with {:ok, _agent} <- owned(user, agent_id),
-         false <- Wx.Repo.exists?(from m in Wx.ListMembership, where: m.list_id == ^list_id and m.user_id == ^agent_id and m.status == "accepted" and is_nil(m.deleted_at)) do
-      Wx.Api.Router.call("POST", "list_memberships", %{"id" => Wx.UUIDv7.generate(), "list_id" => list_id, "agent_id" => agent_id}, user)
-    end
-
-    :ok
-  end
-
-  def join_if_assigned(_user, _params, _list_id), do: :ok
-
   @doc "Deletes an agent: it leaves every list and its tokens stop working."
   def delete(%User{} = owner, id) do
     with {:ok, agent} <- owned(owner, id), :ok <- Accounts.delete_account(agent) do

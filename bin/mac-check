@@ -2114,6 +2114,22 @@ def check_detail_page_empty():
     expect(r["detail_check_hit"] == "checkbox", f"a click on the detail's checkbox lands on {r['detail_check_hit']!r}")
 
 
+def check_detail_page_return_spacing():
+    # Return moves the caret down one line and the space between lines, never two lines: after each kind of
+    # line, in the middle of a page, and on the empty line under a link at the page's end (design feedback, Dec 17).
+    def moved(r):
+        ys = [p.get("caret_y") for p in r["pages_seen"]]
+        return [None if a is None or b is None else round(a - b) for a, b in zip(ys, ys[1:])]
+    steps = "; ".join(["pageType:Plain words", "pageNow:a", "pageType:\\n", "pageNow:b", "pageType:#\\sA\\sheading", "pageNow:c", "pageType:\\n", "pageNow:d",
+                       "pageType:-\\sone", "pageNow:e", "pageType:\\n", "pageNow:f", "pageType:\\n", "pageType:[\\s]\\sBook", "pageNow:g", "pageType:\\n", "pageNow:h"])
+    r, _ = launch("page-return-spacing", f"{PAGE}; add:Spacing; wait:1200; select:Spacing; wait:800; {steps}")
+    after_text, _, after_heading, _, after_bullet, _, after_subtask = moved(r)[:7]
+    expect([after_text, after_heading, after_bullet, after_subtask] == [29, 30, 25, 26], f"Return moved the caret {[after_text, after_heading, after_bullet, after_subtask]} (writing, heading, list, subtask)")
+    r, _ = launch("page-return-under-link", f"{PAGE}; add:Spacing; wait:1200; select:Spacing; wait:800; pageType:Words\\n; pagePaste:https://example.com/hotel; wait:600; "
+                  "pageLeave; wait:2500; pageFocusEnd; pageNow:end; pageType:\\n; pageNow:one; pageType:\\n; pageNow:two")
+    expect(moved(r) == [29, 29], f"Return under a link moved the caret {moved(r)}")
+
+
 # Typing "[ ] title" then Return makes a subtask and starts a "[ ] " line for the next; Return on a bare "[ ] " ends them.
 WRITTEN = ("pageType:Flights first, then the hotel.\\n[ ] Book flights\\nBook hotel\\n\\nAsk Sam about dates.\\n; "
            "pagePaste:https://example.com/hotel; wait:600; pageType:Bring a book.")
@@ -3048,7 +3064,7 @@ SCENARIOS = [check_use_another_server, check_restored_server, check_add_a_device
              check_settings_fit_each_pane, check_choosing_a_theme_keeps_the_font, check_a_refused_theme_says_why, check_settings_clicks_land_where_aimed, check_windows_follow_the_appearance_setting, check_agents_sidebar, check_agents_settings_inline, check_empty_is_ruled_lines, check_command_bar, check_due_month_grid, check_links_on_a_todo, check_capture_email_and_page, check_inbox_has_one_manual_order,
              check_click_to_deselect, check_comment_box_grows, check_comment_links,
              check_detail_page_empty, check_file_item_page, check_drag_picture_shows, check_drag_look_follows_the_place, check_list_holds_still_while_dragging, check_list_drag_only_reorders, check_detail_page_format_bar, state_format_bar_here, check_detail_page_file_quick_look, check_detail_page_drops_fit, check_detail_page_writes_in_order, check_detail_page_saves_once_while_typing, check_detail_page_delete_and_undo,
-             check_detail_page_backspace_selects_then_deletes, check_detail_page_right_click_delete, check_detail_page_typing_makes_blocks, check_detail_page_hint_on_the_caret_line, check_detail_page_empty_line_marks, check_detail_page_subtask_at_once, check_detail_page_untitled_subtask_draws_at_once, check_detail_page_subtask_rows_drawn_whole, check_detail_page_subtasks_added_elsewhere, check_detail_page_subtask_box_pointer, check_detail_page_subtask_title_keeps_its_space, check_detail_page_slash_on_an_empty_page, check_detail_page_blank_line_before_a_list, check_detail_page_move_a_block, check_detail_page_end_places_what_is_above,
+             check_detail_page_backspace_selects_then_deletes, check_detail_page_right_click_delete, check_detail_page_typing_makes_blocks, check_detail_page_hint_on_the_caret_line, check_detail_page_empty_line_marks, check_detail_page_return_spacing, check_detail_page_subtask_at_once, check_detail_page_untitled_subtask_draws_at_once, check_detail_page_subtask_rows_drawn_whole, check_detail_page_subtasks_added_elsewhere, check_detail_page_subtask_box_pointer, check_detail_page_subtask_title_keeps_its_space, check_detail_page_slash_on_an_empty_page, check_detail_page_blank_line_before_a_list, check_detail_page_move_a_block, check_detail_page_end_places_what_is_above,
              check_detail_page_leftovers, check_detail_page_write_around_an_attachment, check_page_editing_rules, state_detail_page_from_another_device, check_detail_matches_latest,
              check_try_without_an_account, check_new_account_is_asked_its_name,
              check_report_an_invitation, check_block_from_the_sidebar_and_activity, check_report_a_comment_and_a_person, check_report_needs_a_connection, check_diagnostic_report, check_activity_tears_off, check_quick_capture_previews_the_link, check_sent_comment_scrolls_into_view]

@@ -721,7 +721,7 @@ extension TaskListViewController: NSMenuItemValidation, NSMenuDelegate {
     /// What dropping these to-dos on a section changes (none: it doesn't take them).
     func changes(_ ids: [String], toSection section: String) -> [(id: String, change: GroupChange)] {
         let dragged = ids.compactMap { id in model.task(id).flatMap { t in dragSections[id].map { (task: t, from: $0) } } }
-        return (try? model.store.groupDrop(dragged, on: section, by: model.grouping, ownAgents: (Agents.shared?.agents ?? []).map(\.user.id))) ?? []
+        return (try? model.store.groupDrop(dragged, on: section, by: model.grouping)) ?? []
     }
 
     /// The row a drop on a section lands at: where the list's order puts it there (last, when it

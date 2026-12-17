@@ -396,23 +396,13 @@ defmodule WxWeb.AppLive do
   # The add field's chips forgotten (added, or emptied).
   defp clear_add(socket), do: assign(socket, add_suggestion: nil, add_accepted: nil, add_dates: [], add_typed: false, add_starred: false, add_assignee: nil)
 
-  # Who Assign offers for a new to-do in this list: you, the list's people, and, in a list that's
-  # only yours, your agents not on it yet (WxCore's Store.assignChoices), as `{id, name}`.
+  # Who Assign offers for a new to-do in this list: you, then the list's people, as `{id, name}`.
   defp add_people(user, users, {:list, list_id}) do
     on = for m <- members(user, list_id), m.status == "accepted", m.user_id != user.id, do: m.user_id
-    agents = if only_yours?(user, list_id, on), do: for(a <- Wx.Agents.list(user), a.id not in on, do: {a.id, a.name}), else: []
-    [{user.id, "Me"}] ++ Enum.map(on, &{&1, member_of(users, &1).plain}) ++ for({id, n} <- agents, do: {id, member_of(users, id, n, user).plain})
+    [{user.id, "Me"}] ++ Enum.map(on, &{&1, member_of(users, &1).plain})
   end
 
   defp add_people(_user, _users, _view), do: []
-
-  # A list only you (and your own agents) are in, not in a shared folder: where Assign offers
-  # your other agents too (assigning adds them).
-  defp only_yours?(user, list_id, others) do
-    in_folder = Wx.Repo.one(from l in Wx.List, where: l.id == ^list_id, select: l.shared_folder_id) != nil
-    mine = MapSet.new(Wx.Agents.list(user), & &1.id)
-    not in_folder and Enum.all?(others, &MapSet.member?(mine, &1))
-  end
 
   # How the add field reads dates: only the suggestion tapped (nil: none).
   # ⌘K's quick add reads them from the words (there's no suggestion to tap).
@@ -3075,7 +3065,7 @@ defmodule WxWeb.AppLive do
                 <span :if={@detail.task.assignee_id not in [nil, @current_user.id]}><.member m={member_of(@users, @detail.task.assignee_id)} /></span>
               </summary>
               <div class="wx-chip-menu wx-who-menu" id="who-menu" phx-mounted={JS.ignore_attributes(["popover"])}>
-                <.assign_control task={@detail.task} assignable={@detail.assignable} users={@users} own_agents={@detail[:own_agents] || %{}} current_user={@current_user} />
+                <.assign_control task={@detail.task} assignable={@detail.assignable} users={@users} current_user={@current_user} />
               </div>
             </details>
           </div>
@@ -3594,14 +3584,13 @@ defmodule WxWeb.AppLive do
   attr :assignable, :list, required: true
   attr :users, :map, required: true
   attr :current_user, :map, default: nil
-  attr :own_agents, :map, default: %{}, doc: "Your agents not on the list yet, by id: drawn as their hexagon too."
 
   def assign_control(assigns) do
     ~H"""
     <div class="wx-assign" role="group" aria-label="Assign to">
       <button :for={{id, agent_name} <- @assignable} type="button" class={["wx-assign-row", id == @task.assignee_id && "wx-on"]}
               phx-click="assign" phx-value-assignee={if id == @task.assignee_id, do: "", else: id} aria-pressed={to_string(id == @task.assignee_id)}>
-        <.avatar user={@users[id] || @own_agents[id]} users={@users} size={24} />
+        <.avatar user={@users[id]} users={@users} size={24} />
         <span class="wx-grow"><.member m={member_of(@users, id, agent_name, @current_user)} /></span>
         <svg :if={id == @task.assignee_id} class="wx-assign-check" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.9 2.9 6.1-6.6" /></svg>
       </button>
