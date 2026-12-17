@@ -143,7 +143,7 @@ extension Snapshot {
             SecurityWindowController.show(model: model)
             guard let security = SecurityWindowController.open, let window = security.window else { return false }
             security.addButton.performClick(nil)
-            for _ in 0..<40 where security.qrView.image == nil { try? await Task.sleep(for: .milliseconds(250)) }
+            for _ in 0..<40 { guard security.qrView.image == nil else { break }; try? await Task.sleep(for: .milliseconds(250)) }
             await Settle.drain()
             if security.qrView.image != nil { writeWindow(window, to: picturePath.replacingOccurrences(of: ".png", with: "-add-device.png")) }
         case "addEmail":
