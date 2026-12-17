@@ -227,6 +227,25 @@ struct ListSettings: View {
     }
 }
 
+/// The theme cards in the middle of their settings card, as far from its top and bottom as from
+/// its sides (`ThemePreview.phoneGridEdge`), whatever the phone's width.
+private struct EvenEdges: ViewModifier {
+    func body(content: Content) -> some View { Edges { content } }
+
+    private struct Edges: Layout {
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            let width = proposal.width ?? ThemePreview.phoneGridWidth
+            return CGSize(width: width, height: subviews[0].sizeThatFits(grid).height + 2 * ThemePreview.phoneGridEdge(in: width))
+        }
+
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            subviews[0].place(at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center, proposal: grid)
+        }
+
+        private var grid: ProposedViewSize { ProposedViewSize(width: ThemePreview.phoneGridWidth, height: nil) }
+    }
+}
+
 struct AppearanceSettings: View {
     @Environment(Session.self) var session
 
@@ -247,9 +266,8 @@ struct AppearanceSettings: View {
                         .buttonStyle(.plain)
                     }
                 }
-                .frame(maxWidth: .infinity)
-                // As far from the card's top and bottom as from each other; centred across.
-                .listRowInsets(EdgeInsets(top: ThemePreview.gridGap, leading: 0, bottom: ThemePreview.gridGap, trailing: 0))
+                .modifier(EvenEdges())
+                .listRowInsets(EdgeInsets())
             }
             SettingsCard("Sound") {
                 SettingToggle(title: "Completion sound", key: "sounds")

@@ -36,4 +36,12 @@ import Testing
             for v in [b.x, b.y, b.width, b.height] { #expect(v == v.rounded()) }
         }
     }
+
+    /// On an iPhone the cards are as far from their settings card's top as from its sides.
+    @Test func theSameRoomAboveAsAtTheSides() {
+        #expect(ThemePreview.phoneGridWidth == 326)
+        for width in [343.0, 370, 408] { #expect(ThemePreview.phoneGridEdge(in: width) * 2 + ThemePreview.phoneGridWidth == width) }
+        #expect(ThemePreview.phoneGridEdge(in: 300) == 0)
+        #expect(ThemePreview.phoneGridEdge(in: 800) == 44)
+    }
 }

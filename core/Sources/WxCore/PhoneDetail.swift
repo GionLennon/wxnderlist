@@ -290,6 +290,11 @@ public struct ThemePreview: Codable, Equatable, Sendable {
     public static let nameSize = 12.0
     /// Between cards, both ways.
     public static let gridGap = 12.0
+    /// Two of the iPhone's cards beside each other.
+    public static let phoneGridWidth = phone.card.width * 2 + gridGap
+    /// The room around those two in a settings card this wide: the same above and below as at the
+    /// sides. On an iPad, where the sides are far away, no more than 44 above and below.
+    public static func phoneGridEdge(in width: Double) -> Double { min(44, max(0, (width - phoneGridWidth) / 2)) }
     /// The stars' outlines, as on a list's rows, at these sizes.
     public var ribbonStarStroke: Double { RibbonPath.rowStarStroke * ribbonStar.width / RibbonPath.rowStarSide }
     public var starStroke: Double { RibbonPath.rowPlainStroke * star.width / RibbonPath.rowPlainStar }
