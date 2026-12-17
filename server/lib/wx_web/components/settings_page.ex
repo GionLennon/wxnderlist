@@ -82,21 +82,23 @@ defmodule WxWeb.SettingsPage do
     ~H"""
     <Layouts.flash_group flash={@flash} />
     <main class="wx-settings" id={@id} data-screen={@screen}>
-      <.link navigate="/app" class="wx-back-link" id="back-to-lists">← Back to your lists</.link>
-      <h1>Settings</h1>
       <div class="wx-sections">
-        <nav class="wx-sections-nav" aria-label="Settings">
-          <div :for={{heading, sections} <- @nav} class="wx-sections-group" role="group" aria-label={heading || "You"}>
-            <h2 :if={heading} aria-hidden="true">{heading}</h2>
-            <.link :for={s <- sections} {if(s.view == @view, do: %{patch: s.path}, else: %{navigate: s.path})} id={"nav-" <> Atom.to_string(s.key)}
-              class={["wx-section-link", s.key == @section && "wx-on"]} aria-current={s.key == @section && "page"}>
-              <.icon name={s.icon} />
-              <span>{s.name}<small :if={s.note} id={"nav-#{s.key}-note"}>{s.note}</small></span>
-            </.link>
-          </div>
-          <%!-- Which commit this server runs (deploys pass it in; a local server has none). --%>
-          <p :if={Wx.Build.commit()} class="wx-hint" id="server-commit">Server version {Wx.Build.commit()}</p>
-        </nav>
+        <div>
+          <.link navigate="/app" class="wx-back-link" id="back-to-lists">← Back to your lists</.link>
+          <h1>Settings</h1>
+          <nav class="wx-sections-nav" aria-label="Settings">
+            <div :for={{heading, sections} <- @nav} class="wx-sections-group" role="group" aria-label={heading || "You"}>
+              <h2 :if={heading} aria-hidden="true">{heading}</h2>
+              <.link :for={s <- sections} {if(s.view == @view, do: %{patch: s.path}, else: %{navigate: s.path})} id={"nav-" <> Atom.to_string(s.key)}
+                class={["wx-section-link", s.key == @section && "wx-on"]} aria-current={s.key == @section && "page"}>
+                <.icon name={s.icon} />
+                <span>{s.name}<small :if={s.note} id={"nav-#{s.key}-note"}>{s.note}</small></span>
+              </.link>
+            </div>
+            <%!-- Which commit this server runs (deploys pass it in; a local server has none). --%>
+            <p :if={Wx.Build.commit()} class="wx-hint" id="server-commit">Server version {Wx.Build.commit()}</p>
+          </nav>
+        </div>
         <div class="wx-section" id={"section-" <> Atom.to_string(@section)}>
           <.link :if={@up} patch={@up} class="wx-back-link" id="back-to-section">← {name(@section)}</.link>
           <.link :if={!@up} navigate="/app/settings" class="wx-back-link wx-phone-back" id="back-to-settings">← Settings</.link>

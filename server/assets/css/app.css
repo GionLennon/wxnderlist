@@ -210,6 +210,8 @@
 .wx-section-link > span:first-child { flex: none; width: 18px; height: 18px; opacity: .7; } .wx-section-link small { display: block; line-height: 1.2; }
 .wx-section-link:hover { background: var(--hover); } .wx-section-link.wx-on { background: var(--chosen); font-weight: 600; }
 .wx-section { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+/* The section's name is level with "Back to your lists" beside it (a line of 21px, in a header of 34). */
+.wx-section > header { margin-top: -6.5px; }
 .wx-section > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 34px; } .wx-section > header h2 { font-size: 20px; }
 /* One setting: what it is on the left, its control on the right, a line between two. */
 .wx-setting { display: flex; align-items: center; gap: 8px; min-height: 34px; } .wx-setting-words { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
@@ -1496,11 +1498,11 @@ html[data-platform=mac] .wx-mod-other, html:not([data-platform=mac]) .wx-mod-mac
   .wx-settings { margin: 0 auto; padding: max(8px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); font-size: 16px; overflow-wrap: anywhere; }
   .wx-settings .wx-back-link { display: inline-flex; align-items: center; min-height: 44px; font-size: 16px; }
   .wx-settings h1 { margin: 4px 0 14px; }
-  .wx-sections { grid-template-columns: minmax(0, 1fr); }
+  .wx-sections { grid-template-columns: minmax(0, 1fr); } .wx-settings[data-screen=detail] .wx-sections { gap: 0; }
   .wx-settings[data-screen=list] .wx-section, .wx-settings[data-screen=detail] :is(.wx-sections-nav, #back-to-lists) { display: none; }
   /* The page is still Settings to a screen reader. */
   .wx-settings[data-screen=detail] h1 { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
-  .wx-section > header h2 { font-size: 24px; } .wx-section > .wx-back-link { margin-bottom: -10px; }
+  .wx-section > header { margin-top: 0; } .wx-section > header h2 { font-size: 24px; } .wx-section > .wx-back-link { margin-bottom: -10px; }
   .wx-sections-group { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 4px; } .wx-sections-group h2 { font-size: 13px; margin: 6px 12px 0; }
   .wx-section-link { font-size: 16px; padding: 5px 12px; } .wx-section-link::after { content: "›"; margin-left: auto; color: var(--quiet); font-size: 18px; } .wx-settings[data-screen=list] .wx-section-link.wx-on { background: none; font-weight: 400; }
   .wx-settings .wx-quiet, .wx-settings .wx-hint, .wx-settings small { font-size: 14px; }
