@@ -37,6 +37,25 @@ struct AddChoicesTests {
         #expect(labels(choices.menu(for: "buy milk friday", smartDates: false, canAssign: false, now: now, timeZone: utc)) == ["Today", "Tomorrow", "☆"])
     }
 
+    /// Return takes the date offered for the words (as the web does), its words leave the title;
+    /// a date tapped wins; smart dates off and pages read none. German words read like English.
+    @Test func returnTakesTheOfferedDate() {
+        let none = AddChoices()
+        let a = none.reading("Testtask heu 18:30", smartDates: true, now: now, timeZone: utc)
+        #expect(a.text == "Testtask")
+        #expect(a.dates == .tapped(QuickAdd.suggestion(for: "Testtask heu 18:30", now: now, timeZone: utc)?.quick))
+        let milk = none.reading("buy milk", smartDates: true, now: now, timeZone: utc)
+        #expect(milk.text == "buy milk" && milk.dates == .tapped(nil))
+        let off = none.reading("buy milk friday", smartDates: false, now: now, timeZone: utc)
+        #expect(off.text == "buy milk friday" && off.dates == .tapped(nil))
+        // Tapped: that date, the field's words as they are.
+        var tapped = AddChoices()
+        let tomorrow = AddChoices.quickDates(for: "buy milk", now: now, timeZone: utc)[1]
+        _ = tapped.tap(.date(tomorrow, set: false), text: "buy milk")
+        let t = tapped.reading("buy milk", smartDates: true, now: now, timeZone: utc)
+        #expect(t.text == "buy milk" && t.dates == .tapped(tomorrow.quick))
+    }
+
     @Test func tappingSetsEachAndAddingUsesThem() {
         var choices = AddChoices()
         var text = "call mom monday"

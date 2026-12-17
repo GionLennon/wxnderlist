@@ -97,6 +97,18 @@ public struct AddChoices: Equatable, Sendable {
         }
     }
 
+    /// What Return adds, as the web's add field does: the date tapped, or else the one offered for
+    /// the words (its words leave the title). Smart dates off, or a page or link: none is read.
+    /// Returns the text to add and how its dates are read.
+    public func reading(_ text: String, smartDates: Bool, now: Date = Date(), timeZone: TimeZone = .current) -> (text: String, dates: QuickAdd.Dates) {
+        if let date { return (text, .tapped(date.quick)) }
+        if smartDates, MixedAdd.parse(text, now: now, timeZone: timeZone, dates: .tapped(nil)).kind == .todo,
+           let found = QuickAdd.suggestion(for: text, now: now, timeZone: timeZone) {
+            return (found.quick.title, .tapped(found.quick))
+        }
+        return (text, .tapped(nil))
+    }
+
     /// What's added: the words as typed (a star mark and tags read) with what was tapped.
     public func adding(_ text: String, now: Date = Date(), timeZone: TimeZone = .current) -> QuickAdd {
         var quick = QuickAdd.adding(text, accepted: date?.quick, now: now, timeZone: timeZone)

@@ -1766,12 +1766,13 @@ struct TasksView: View {
         let text = newTask.trimmingCharacters(in: .whitespaces)
         guard !text.isEmpty else { return }
         let choices = addChoices
-        let dates = QuickAdd.Dates.tapped(choices.date?.quick)
+        // The date tapped, or else the one offered for the words (as in the web): Return takes it.
+        let (addText, dates) = choices.reading(text, smartDates: (try? session.store.setting("smart_dates")) != "false")
         addChoices = AddChoices()
         newTask = ""
         switch selection {
-        case .list(let id): session.addTask(text, to: id, dates: dates, starred: choices.starred, assigneeID: choices.assigneeID)
-        case .smart(let kind): session.addTask(text, to: nil, smart: kind, dates: dates, starred: choices.starred)
+        case .list(let id): session.addTask(addText, to: id, dates: dates, starred: choices.starred, assigneeID: choices.assigneeID)
+        case .smart(let kind): session.addTask(addText, to: nil, smart: kind, dates: dates, starred: choices.starred)
         }
         adding = keepTyping
     }
@@ -1850,19 +1851,24 @@ struct TasksView: View {
     @ViewBuilder func chipView(_ chip: AddChoices.Chip) -> some View {
         let swatch = session.swatch
         let look: (title: String, symbol: String, set: Bool, label: String) = switch chip {
-        case .date(let s, let set): (s.label, set ? "checkmark" : "plus", set, set ? "Remove the date \(s.label)" : "Set the date \(s.label)")
+        case .date(let s, let set): (s.label, set ? "checkmark" : "calendar", set, set ? "Remove the date \(s.label)" : "Set the date \(s.label)")
         case .star(let on): (on ? String(localized: "Starred") : String(localized: "Star"), on ? "star.fill" : "plus", on, on ? "Don't star it" : "Star it")
         case .assign(let who): (who.map(personName) ?? String(localized: "Assign"), who != nil ? "person.crop.circle.fill" : "plus", who != nil, who.map { "Assigned to \(personName($0))" } ?? "Assign it")
         }
+        // A date in the words is taken by Return (as in the web), so it looks like a chosen one: filled,
+        // with a calendar (✓ once tapped, which also takes its words out of the field). A clear
+        // outline would let the rows scrolling under the bar show through.
+        let isDate: Bool = switch chip { case .date: true; default: false }
+        let filled = look.set || isDate
         let label = Label { Text(look.title) } icon: { Image(systemName: look.symbol) }
             .font(.subheadline.weight(.medium))
-            // Chosen (it will happen): filled, in the color's own ink, ✓. Offered (it won't unless
-            // tapped): a dashed outline, dimmer, +.
-            .foregroundStyle(look.set ? swatch.onButtons : swatch.fgSecondary)
+            // Chosen or taken (it will happen): filled, in the color's own ink. Offered (it won't
+            // unless tapped): a dashed outline, dimmer, +.
+            .foregroundStyle(filled ? swatch.onButtons : swatch.fgSecondary)
             .padding(.horizontal, 16)
             .frame(height: 32)
-            .background(look.set ? AnyShapeStyle(swatch.buttons) : AnyShapeStyle(.clear), in: Capsule())
-            .overlay { if !look.set { Capsule().strokeBorder(swatch.fgTertiary, style: StrokeStyle(lineWidth: 1, dash: [3, 2])) } }
+            .background(filled ? AnyShapeStyle(swatch.buttons) : AnyShapeStyle(.clear), in: Capsule())
+            .overlay { if !filled { Capsule().strokeBorder(swatch.fgTertiary, style: StrokeStyle(lineWidth: 1, dash: [3, 2])) } }
         if case .assign(let who) = chip {
             Menu { assignItems(who) } label: { label }
             .accessibilityLabel(look.label)
