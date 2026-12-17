@@ -1906,7 +1906,7 @@ final class TaskCell: NSTableCellView, ThemeDrawn {
         tileInset.isActive = preview
         kindTile.radius = preview ? LinkRowMark.radius : 5
         kindTile.frame.size = NSSize(width: side, height: side)
-        kindTile.draw(task: task, fileType: fileType, palette: palette, model: model) { [weak self] in
+        kindTile.draw(task: task, fileType: fileType, palette: palette, model: model, pageMark: content.pageMark) { [weak self] in
             // A thumbnail arrived: redraw if this cell still shows the same item.
             if let self, let content = self.content, content.id == task.id { self.configure(content) }
         }
@@ -2117,7 +2117,9 @@ final class KindTile: NSView {
     private var pictureEdge = false
 
     /// Draws the tile for an item; `loaded` runs if an image's thumbnail had to be fetched.
-    func draw(task: TaskRecord, fileType: String?, palette: Palette, model: AppModel, loaded: @escaping @MainActor () -> Void) {
+    /// `pageMark`: a page's mark as its row worked it out (`TaskRowContent.pageMark`); without it, read from the store.
+    func draw(task: TaskRecord, fileType: String?, palette: Palette, model: AppModel, pageMark: [PagePreview.Bar?]? = nil,
+              loaded: @escaping @MainActor () -> Void) {
         layer?.backgroundColor = palette.bgSelected.cgColor
         ink = palette.buttons
         lines = palette.emptyCheckbox
@@ -2136,7 +2138,7 @@ final class KindTile: NSView {
             name = String(localized: "To-do")
         case .page:
             glyph = .page
-            preview = PagePreview.lines(task, store: model.store)
+            preview = pageMark ?? PagePreview.lines(task, store: model.store)
             // No tile: the lines stand where a to-do's checkbox would.
             layer?.backgroundColor = nil
             name = String(localized: "Page")

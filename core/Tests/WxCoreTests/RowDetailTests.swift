@@ -31,6 +31,13 @@ import Testing
         #expect(try detail("file")?.hasPrefix("PDF · " + ByteCountFormatter.string(fromByteCount: 2_400_000, countStyle: .file)) == true)
         #expect(try detail("note") == "Wall 3.40 m · window 1.20 m")
         #expect(try detail("todo") == nil)
+        // A page item's row also carries its mark, from the same text; other kinds have none.
+        func row(_ id: String) throws -> TaskRowContent {
+            TaskRowContent.make(try #require(try store.fetch(TaskRecord.self, id: id)), store: store, pending: PendingCompletions(), showList: false)
+        }
+        #expect(try row("note").pageMark == PagePreview.lines("Measurements\nWall 3.40 m\n\nwindow 1.20 m", title: "Measurements"))
+        #expect(try row("note").pageMark?[1] == PagePreview.Bar(0, 8))
+        #expect(try row("todo").pageMark == nil)
     }
 }
 

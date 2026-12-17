@@ -133,6 +133,8 @@ public struct TaskRowContent: Equatable, Sendable {
     /// The second text after the title: a link's host, a file's type and size
     /// ("PDF · 2.4 MB"), a page item's text after its title. Nil for to-dos.
     public let detail: String?
+    /// A page item's mark: the title's line and how much is on its page (`PagePreview`). Nil for other kinds.
+    public let pageMark: [PagePreview.Bar?]?
     /// The local day this was computed for: due labels and tones depend on it.
     public let today: String
     /// The section it's drawn in when grouped (Grouping.Section.id), nil when not. Grouped by
@@ -199,8 +201,10 @@ public struct TaskRowContent: Equatable, Sendable {
 
     public init(task: TaskRecord, state: TaskRowState, listName: String?, subtasksDone: Int, subtasksTotal: Int,
                 comments: Int, unreadComments: Int, today: String, detail: String? = nil, links: Int = 0,
-                agentStatus: AgentWorkStatus? = nil, agent: AgentFace? = nil, listDay: String? = nil, reminder: Bool = false) {
+                agentStatus: AgentWorkStatus? = nil, agent: AgentFace? = nil, listDay: String? = nil, reminder: Bool = false,
+                pageMark: [PagePreview.Bar?]? = nil) {
         self.reminder = reminder
+        self.pageMark = pageMark
         self.agentStatus = agentStatus
         self.agent = agent
         self.listDay = listDay
@@ -218,6 +222,11 @@ public struct TaskRowContent: Equatable, Sendable {
 
     /// The second text for an item (see `detail`).
     public static func detail(_ task: TaskRecord, store: Store) -> String? {
+        detail(task, store: store, pageText: task.kind == .page ? (try? store.pageText(forTask: task.id)) ?? nil : nil)
+    }
+
+    /// The same, with a page item's text already read.
+    static func detail(_ task: TaskRecord, store: Store, pageText: String?) -> String? {
         switch task.kind {
         case .todo: return nil
         case .link:
@@ -228,7 +237,7 @@ public struct TaskRowContent: Equatable, Sendable {
             let ext = (file.name as NSString).pathExtension.uppercased()
             return "\(ext.isEmpty ? "FILE" : ext) · \(ByteCountFormatter.string(fromByteCount: Int64(file.byteSize), countStyle: .file))"
         case .page:
-            guard let text = (try? store.pageText(forTask: task.id)) ?? nil else { return nil }
+            guard let text = pageText else { return nil }
             var lines = text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
             if lines.first == task.title.trimmingCharacters(in: .whitespaces) { lines.removeFirst() }
             return lines.isEmpty ? nil : lines.joined(separator: " · ")
@@ -242,6 +251,8 @@ public struct TaskRowContent: Equatable, Sendable {
         let progress = (try? store.subtaskProgress(forTask: task.id)) ?? (done: 0, total: 0)
         let work = (try? store.agentWorkState(for: task, now: now)) ?? nil
         let status = work?.status
+        // A page item's text, read once for its second text and its mark.
+        let pageText = task.kind == .page ? (try? store.pageText(forTask: task.id)) ?? nil : nil
         return TaskRowContent(
             task: task,
             state: TaskRowState(task: task, pending: pending, now: now),
@@ -251,12 +262,13 @@ public struct TaskRowContent: Equatable, Sendable {
             comments: ((try? store.comments(forTask: task.id)) ?? []).count,
             unreadComments: (try? store.unreadCount(forTask: task.id)) ?? 0,
             today: Store.localDate(now),
-            detail: detail(task, store: store),
+            detail: detail(task, store: store, pageText: pageText),
             links: ((try? store.links(forTask: task.id)) ?? []).count,
             agentStatus: status,
             agent: store.agentFace(for: task.assigneeID, status: status, liveUntil: work?.liveUntil),
             listDay: smart?.dueDate(today: Store.localDate(now)),
-            reminder: ((try? store.reminder(forTask: task.id)) ?? nil) != nil
+            reminder: ((try? store.reminder(forTask: task.id)) ?? nil) != nil,
+            pageMark: task.kind == .page ? PagePreview.lines(pageText, title: task.title) : nil
         )
     }
 }
