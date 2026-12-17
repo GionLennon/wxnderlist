@@ -698,6 +698,46 @@ enum Snapshot {
                     Prompt.automatedAnswer = true
                     if let item = item as? ClosureMenuItem { item.fire() } else if let action = item.action { NSApp.sendAction(action, to: item.target, from: item) }
                     Prompt.automatedAnswer = nil
+                case "menuBar":
+                    // The menu bar, as a click goes: each menu made (menuNeedsUpdate) and validated on the
+                    // way. "To-Do>Move to List>Groceries" chooses that item; "To-Do" (a menu) records its
+                    // items in menus["bar:To-Do"], a disabled one in brackets.
+                    // Whoever takes an item without a target: the window's first responder on up, as AppKit
+                    // looks when the window is key (it needn't be here), and whether it's enabled.
+                    @MainActor func taker(_ item: NSMenuItem) -> AnyObject? {
+                        guard let action = item.action else { return nil }
+                        if let target = item.target { return target }
+                        var responder = controller.window?.firstResponder
+                        while let r = responder, !r.responds(to: action) { responder = r.nextResponder }
+                        if let responder { return responder }
+                        return [controller.window, controller.window?.delegate, controller, NSApp.delegate].compactMap { $0 as AnyObject? }.first { $0.responds(to: action) }
+                    }
+                    @MainActor func enabled(_ item: NSMenuItem) -> Bool {
+                        if item.hasSubmenu { return true }
+                        guard let to = taker(item) else { return false }
+                        return (to as? NSMenuItemValidation)?.validateMenuItem(item) ?? true
+                    }
+                    @MainActor func made(_ menu: NSMenu) -> [NSMenuItem] {
+                        menu.delegate?.menuNeedsUpdate?(menu)
+                        return menu.items.filter { !$0.isSeparatorItem && !$0.isHidden }
+                    }
+                    var menu = NSApp.mainMenu, chosen: NSMenuItem?
+                    for name in arg.split(separator: ">").map(String.init) {
+                        guard let open = menu else { chosen = nil; break }
+                        // Validated first: it can change a title (Complete or Uncomplete).
+                        chosen = made(open).first { item in _ = enabled(item); return item.title == name }
+                        menu = chosen?.submenu
+                    }
+                    if chosen == nil {
+                        Snapshot.unhandled.append(step)
+                    } else if let menu {
+                        // Validation sets some titles (Complete or Uncomplete), so it comes first.
+                        Snapshot.menus["bar:" + arg] = made(menu).map { item in enabled(item) ? item.title : "(\(item.title))" }
+                    } else if let chosen, enabled(chosen), let action = chosen.action {
+                        NSApp.sendAction(action, to: taker(chosen), from: chosen)
+                    } else {
+                        Snapshot.unhandled.append(step)
+                    }
                 case "rowMenu":
                     // Right-clicks a row (by title) and chooses from its menu ("Move to List>Groceries" for a
                     // submenu), as NSMenu does: menuNeedsUpdate, validation, menuDidClose, then the action.

@@ -140,7 +140,7 @@ A report is an email to the server's `SUPPORT_EMAIL`. It says who reported (the 
 |---|---|---|
 | Themes | Mac · iPhone · web | Eight, each with light and dark colours, a font and a sound. Follows the system's appearance, or always light or dark. Synced for each person. |
 | Sounds | Mac · iPhone · web | On or off. |
-| Keyboard shortcuts | Mac · web · iPad with a keyboard | Listed in Settings. |
+| Keyboard shortcuts | Mac · web · iPad with a keyboard | Listed in Settings. On the Mac, the menu bar's To-Do menu has everything a row's right-click menu has, for the selection (Assign To, Move to List and Search Tag included); Move… (⌘⇧M) picks the list by typing its name, Copy Link is ⌘⌃C. |
 | Start week on | Mac · iPhone · web | Monday, Sunday or Saturday, in the calendars. Other date formats follow the system. |
 
 The apps are in English.

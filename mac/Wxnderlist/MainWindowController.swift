@@ -509,6 +509,7 @@ extension MainWindowController: NSMenuItemValidation {
         switch item.action {
         case #selector(goBack(_:)): model.canGoBack
         case #selector(goForward(_:)): model.canGoForward
+        case #selector(showMoveTo(_:)): model.selectedTaskIDs.count == 1
         default: true
         }
     }
@@ -517,6 +518,12 @@ extension MainWindowController: NSMenuItemValidation {
 extension MainWindowController {
     @objc func goBack(_ sender: Any?) { model.goBack() }
     @objc func goForward(_ sender: Any?) { model.goForward() }
+
+    /// To-Do ▸ Move… (⇧⌘M): the command bar's Move to, for the selected to-do (type a list's name).
+    @objc func showMoveTo(_ sender: Any?) {
+        if CommandBarPanel.current?.isVisible != true { CommandBarPanel.toggle(self) }
+        CommandBarPanel.current?.open(drill: "move")
+    }
 
     /// Back and forward end the sidebar's row; with the sidebar hidden they start the list's side
     /// (left in the sidebar's, they go into the toolbar's » menu).

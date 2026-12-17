@@ -235,6 +235,18 @@ extension TaskListViewController: NSMenuItemValidation, NSMenuDelegate {
             return hasSelection
         case #selector(removeDueDate(_:)):
             return selectedTasks.contains { $0.dueDate != nil }
+        case #selector(turnIntoTodos(_:)):
+            let count = selectedTasks.filter { $0.kind != .todo }.count
+            item.title = count > 1 ? String(localized: "Turn Into To-Dos") : String(localized: "Turn Into To-Do")
+            return count > 0
+        case #selector(turnIntoPages(_:)):
+            let count = openTodos(selectedTasks).count
+            item.title = count > 1 ? String(localized: "Turn Into Pages") : String(localized: "Turn Into Page")
+            return count > 0
+        case #selector(copyLink(_:)):
+            return hasSelection
+        case #selector(refreshLinkDetails(_:)):
+            return selectedTasks.count == 1 && selectedTasks[0].isWebLink
         case #selector(dueToday(_:)), #selector(dueTomorrow(_:)), #selector(deleteTasks(_:)),
              #selector(copy(_:)), #selector(moveToList(_:)):
             return hasSelection
@@ -327,32 +339,16 @@ extension TaskListViewController: NSMenuItemValidation, NSMenuDelegate {
             menu.addItem(withTitle: title, action: action, keyEquivalent: "").target = self
         }
         // Assign To (when they're all in one list: its people are the choices).
-        let tasks = selectedTasks
-        if let listID = tasks.first?.listID, tasks.allSatisfy({ $0.listID == listID }) {
+        let people = NSMenu()
+        if fillAssign(people, for: selectedTasks) {
             let assign = NSMenuItem(title: String(localized: "Assign To"), action: nil, keyEquivalent: "")
-            let people = NSMenu()
-            for person in TaskDetailViewController.assignable(inList: listID, model: model) {
-                let item = people.addItem(withTitle: person.name, action: #selector(assignSelected(_:)), keyEquivalent: "")
-                item.attributedTitle = person.member.owner == nil ? nil : person.member.attributed(font: .menuFont(ofSize: 0), color: .labelColor, ownerColor: .secondaryLabelColor)
-                item.representedObject = person.id
-                item.target = self
-                item.state = tasks.allSatisfy({ $0.assigneeID == person.id }) ? .on : .off
-            }
-            if tasks.contains(where: { $0.assigneeID != nil }) {
-                people.addItem(.separator())
-                people.addItem(withTitle: String(localized: "Unassign"), action: #selector(assignSelected(_:)), keyEquivalent: "").target = self
-            }
             assign.submenu = people
             menu.addItem(assign)
         }
         menu.addItem(.separator())
         let move = NSMenuItem(title: String(localized: "Move to List"), action: nil, keyEquivalent: "")
         let lists = NSMenu()
-        for list in (try? model.store.lists()) ?? [] {
-            let item = lists.addItem(withTitle: list.isInbox ? "Inbox" : list.title, action: #selector(moveToList(_:)), keyEquivalent: "")
-            item.representedObject = list.id
-            item.target = self
-        }
+        fillMove(lists)
         move.submenu = lists
         menu.addItem(move)
         menu.addItem(withTitle: String(localized: "Copy"), action: #selector(copy(_:)), keyEquivalent: "").target = self
@@ -361,13 +357,46 @@ extension TaskListViewController: NSMenuItemValidation, NSMenuDelegate {
         if selectedTasks.count == 1, selectedTasks[0].isWebLink {
             menu.addItem(withTitle: String(localized: "Refresh Link Details"), action: #selector(refreshLinkDetails(_:)), keyEquivalent: "").target = self
         }
-        for tag in tags(of: selectedTasks) {
+        fillTags(menu, for: selectedTasks)
+        menu.addItem(.separator())
+        menu.addItem(withTitle: RowMenuTarget.deleteTitle(kinds: selectedTasks.map(\.kind)), action: #selector(deleteTasks(_:)), keyEquivalent: "").target = self
+    }
+
+    // The row menu's Assign To, Move to List and Search #tag; the menu bar's To-Do menu fills its
+    // own from these, for the selection (SelectionSubmenus).
+
+    /// The people of the list these to-dos are all in (false, nothing added: they're in several).
+    @discardableResult
+    func fillAssign(_ people: NSMenu, for tasks: [TaskRecord]) -> Bool {
+        guard let listID = tasks.first?.listID, tasks.allSatisfy({ $0.listID == listID }) else { return false }
+        for person in TaskDetailViewController.assignable(inList: listID, model: model) {
+            let item = people.addItem(withTitle: person.name, action: #selector(assignSelected(_:)), keyEquivalent: "")
+            item.attributedTitle = person.member.owner == nil ? nil : person.member.attributed(font: .menuFont(ofSize: 0), color: .labelColor, ownerColor: .secondaryLabelColor)
+            item.representedObject = person.id
+            item.target = self
+            item.state = tasks.allSatisfy({ $0.assigneeID == person.id }) ? .on : .off
+        }
+        if tasks.contains(where: { $0.assigneeID != nil }) {
+            people.addItem(.separator())
+            people.addItem(withTitle: String(localized: "Unassign"), action: #selector(assignSelected(_:)), keyEquivalent: "").target = self
+        }
+        return true
+    }
+
+    func fillMove(_ lists: NSMenu) {
+        for list in (try? model.store.lists()) ?? [] {
+            let item = lists.addItem(withTitle: list.isInbox ? "Inbox" : list.title, action: #selector(moveToList(_:)), keyEquivalent: "")
+            item.representedObject = list.id
+            item.target = self
+        }
+    }
+
+    func fillTags(_ menu: NSMenu, for tasks: [TaskRecord]) {
+        for tag in tags(of: tasks) {
             let item = menu.addItem(withTitle: "Search #\(tag)", action: #selector(searchTag(_:)), keyEquivalent: "")
             item.representedObject = tag
             item.target = self
         }
-        menu.addItem(.separator())
-        menu.addItem(withTitle: RowMenuTarget.deleteTitle(kinds: selectedTasks.map(\.kind)), action: #selector(deleteTasks(_:)), keyEquivalent: "").target = self
     }
 
     // MARK: Drag and drop
