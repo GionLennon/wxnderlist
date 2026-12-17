@@ -9,8 +9,10 @@ extension AppModel {
     func addTask(_ text: String, dates: QuickAdd.Dates, starred tapped: Bool = false, assigneeID chosen: String? = nil) {
         guard let listID = listForNewTasks else { return }
         let smart: Store.SmartList? = if case .smart(let kind)? = selection { kind } else { nil }
+        // A tag pill picked: the new item gets the tag, so it stays in view.
+        let filter = filterItems().map { ItemFilter.applied(itemFilter, for: $0, store: store) }
         perform { engine in
-            let item = try await engine.addItem(text, toList: listID, dates: dates, starred: tapped, assigneeID: chosen, smart: smart)
+            let item = try await engine.addItem(text, toList: listID, dates: dates, starred: tapped, assigneeID: chosen, smart: smart, filter: filter)
             // A bare address takes its page's title once it's read.
             Task { await engine.titleLinkItemFromPage(item.id) }
         }

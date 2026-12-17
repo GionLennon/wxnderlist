@@ -386,6 +386,23 @@ defmodule Wx.Web do
   def item_pills?(_), do: false
 
   @doc """
+  The title a new item gets with the pill `filter` (an id) on: a tag picked adds its
+  "#tag" at the end, unless the title has it already (in any letters); otherwise as it is.
+  WxCore's ItemFilter.adding (fixtures/item_filters.json "adding").
+  """
+  def adding_with_filter(title, "tag:" <> tag) do
+    tag = String.downcase(tag)
+
+    cond do
+      tag in hashtags(title) -> title
+      String.trim(title) == "" -> "#" <> tag
+      true -> title <> " #" <> tag
+    end
+  end
+
+  def adding_with_filter(title, _filter), do: title
+
+  @doc """
   The filter pills above a list (WxCore's `ItemFilter.bar`, `fixtures/item_filters.json`),
   from its open items. A list whose items have tags: All, then one per tag ("#home").
   Otherwise: All, then To-dos, Pages, Links when there are some, then one per file type

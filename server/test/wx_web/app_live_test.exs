@@ -126,6 +126,20 @@ defmodule WxWeb.AppLiveTest do
     refute has_element?(view, "#empty-state")
   end
 
+  test "with a tag pill on, a new to-do gets the tag and stays in view; a link doesn't", %{conn: conn} do
+    ann = user!("ann")
+    {:ok, view, _} = live(sign_in(conn, ann), "/app")
+    view |> form("#add-form", %{"title" => "Fix the fence #home"}) |> render_submit()
+    view |> form("#add-form", %{"title" => "Buy milk #shop"}) |> render_submit()
+    render_click(view, "filter", %{"id" => "tag:home"})
+    view |> form("#add-form", %{"title" => "Paint the door"}) |> render_submit()
+    view |> form("#add-form", %{"title" => "Sweep #Home"}) |> render_submit()
+    view |> form("#add-form", %{"title" => "https://example.com/hinge"}) |> render_submit()
+    titles = Wx.Repo.all(Wx.Task) |> Enum.map(& &1.title) |> Enum.sort()
+    assert "Paint the door #home" in titles and "Sweep #Home" in titles and "example.com" in titles, inspect(titles)
+    assert render(view) =~ "Paint the door"
+  end
+
   test "in a smart list, an address makes a link that shows there; /todo keeps it a to-do", %{conn: conn} do
     ann = user!("ann")
     {:ok, view, _} = live(sign_in(conn, ann), "/app/smart/today")

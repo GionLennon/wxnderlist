@@ -378,6 +378,9 @@ def check_filter_pills_tags():
     # 26 high, 12 point.
     expect(bar["height"] == 26 and bar["font"] == 12, f"the pills' size: {bar}")
     expect("Call Sam" not in str(r["rows"]) and "Bread" in str(r["rows"]), f"#shop picked, the rows: {r['rows']}")
+    # Added with #shop picked: it gets the tag, so it's in view under the pill.
+    r, _ = launch("pills-tags-add", "add:Bread #shop; add:Call Sam; wait:1500; filter:tag:shop; wait:300; add:Eggs; wait:1500")
+    expect("Eggs #shop" in str(r["rows"]) and "Call Sam" not in str(r["rows"]), f"added with #shop picked, the rows: {r['rows']}")
     page = lambda cli: f"add:Bread #shop; add:Call Sam; wait:1500; {cli('item', 'add', 'Inbox', 'Measurements' + BS + 'nWall: 3.2 m')}; wait:2500"
     r, _ = launch("pills-tags-menu", page)
     expect(r["filter_bar"]["pills"] == ["All tags  3 ▾", "#shop  1"], f"tags and kinds: {r['filter_bar']}")

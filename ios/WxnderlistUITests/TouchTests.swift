@@ -131,6 +131,20 @@ final class TouchTests: XCTestCase {
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS '/page'")).firstMatch.exists, "added with \"/page\" in its title")
     }
 
+    /// With a tag pill on, what's added gets the tag, so it stays in view under the pill.
+    @MainActor func testAddingWithATagPillAddsTheTag() {
+        let app = launch(then: "add-to:Errands=Bread #shop")
+        let pill = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '#shop'")).firstMatch
+        XCTAssert(pill.waitForExistence(timeout: 10), "no #shop pill:\n\(app.debugDescription)")
+        pill.tap()
+        let field = element(app, "addField")
+        field.tap()
+        XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 5), "no keyboard:\n\(app.debugDescription)")
+        app.typeText("Eggs\n")
+        XCTAssert(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Eggs #shop'")).firstMatch.waitForExistence(timeout: 10),
+                  "not added with the tag, or not in view:\n\(app.debugDescription)")
+    }
+
     /// Return with the cursor in the middle of what's typed adds it whole.
     @MainActor func testReturnInTheMiddleAdds() {
         let app = launch()

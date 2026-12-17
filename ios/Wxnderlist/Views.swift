@@ -1829,9 +1829,13 @@ struct TasksView: View {
         let dates = QuickAdd.Dates.tapped(choices.date?.quick)
         addChoices = AddChoices()
         newTask = ""
+        // A tag pill picked: the new item gets the tag, so it stays in view.
+        let shown = tasks
+        let filter = ItemFilter.filters(smart: smartKind)
+            ? ItemFilter.applied(session.itemFilters[selection.filterKey] ?? .all, for: shown.open + shown.done, store: session.store) : nil
         switch selection {
-        case .list(let id): session.addTask(text, to: id, dates: dates, starred: choices.starred, assigneeID: choices.assigneeID)
-        case .smart(let kind): session.addTask(text, to: nil, smart: kind, dates: dates, starred: choices.starred)
+        case .list(let id): session.addTask(text, to: id, dates: dates, starred: choices.starred, assigneeID: choices.assigneeID, filter: filter)
+        case .smart(let kind): session.addTask(text, to: nil, smart: kind, dates: dates, starred: choices.starred, filter: filter)
         }
         adding = keepTyping
     }

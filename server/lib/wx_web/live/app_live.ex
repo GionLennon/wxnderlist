@@ -435,6 +435,8 @@ defmodule WxWeb.AppLive do
         todo = m.kind == "todo"
         # "@Helper plan the snacks" assigns a to-do to the member (an agent works it).
         {title, mentioned} = if todo, do: Wx.Mention.for_list(user, list_id, m.title), else: {m.title, nil}
+        # A tag pill on: the new item gets the tag, so it stays in view (not a link: its title is its page's, later).
+        title = if m.kind == "link", do: title, else: Web.adding_with_filter(title, socket.assigns[:filter_on] || "all")
 
         starred = m.starred or elem(chosen, 0) or view == {:smart, "starred"}
 
