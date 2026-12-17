@@ -867,7 +867,7 @@ final class SettingsWindowController: NSWindowController {
             build(&rows)
             let grid = NSGridView(views: rows)
             grid.column(at: 0).xPlacement = .trailing
-            // A label sits on its control's line ("Start the week on:" level with "Monday"), not
+            // A label sits on its control's line ("Week starts on:" level with "Monday"), not
             // at the top of a taller pop-up or button.
             grid.rowAlignment = .firstBaseline
             grid.rowSpacing = 10
@@ -898,11 +898,11 @@ final class SettingsWindowController: NSWindowController {
             controls[key] = box
             rows.append([label.map { NSTextField(labelWithString: $0 + ":") } ?? NSGridCell.emptyContentView, box])
         }
-        func popup(_ rows: inout [[NSView]], _ key: String, _ title: String, _ options: [(String, String)]) {
+        func popup(_ rows: inout [[NSView]], _ key: String, _ title: String, _ options: [SettingOptions.Option]) {
             let p = NSPopUpButton()
-            for (label, value) in options {
-                p.addItem(withTitle: label)
-                p.lastItem?.representedObject = value
+            for option in options {
+                p.addItem(withTitle: String(localized: String.LocalizationValue(option.label)))
+                p.lastItem?.representedObject = option.value
             }
             p.identifier = .init(key)
             p.target = self
@@ -938,10 +938,10 @@ final class SettingsWindowController: NSWindowController {
             checkbox(&rows, "notify_comments", String(localized: "Comments and mentions"))
             checkbox(&rows, "notify_activity", String(localized: "Activity in shared lists"))
             note(&rows, String(localized: "Reminders, comments and activity choose what pushes and emails tell you. Emails come only when none of your devices is open."))
-            popup(&rows, "start_week", String(localized: "Start the week on"), [(String(localized: "Monday"), "monday"), (String(localized: "Sunday"), "sunday"), (String(localized: "Saturday"), "saturday")])
+            popup(&rows, "start_week", String(localized: "Week starts on"), SettingOptions.weekStart)
             // The add field is at the top, so new to-dos go there unless you say otherwise.
-            popup(&rows, "new_todo_position", String(localized: "New to-dos go"), [(String(localized: "At the top"), "top"), (String(localized: "At the bottom"), "bottom")])
-            popup(&rows, "badge", String(localized: "Dock badge"), [(String(localized: "Overdue and today"), "overdue_today"), (String(localized: "Inbox"), "inbox"), (String(localized: "Off"), "off")])
+            popup(&rows, "new_todo_position", String(localized: "New to-dos"), SettingOptions.newTodos)
+            popup(&rows, "badge", String(localized: "Dock badge"), SettingOptions.badge)
             // This Mac only: the keys that capture what's selected in the app you're in.
             let hotKey = NSPopUpButton()
             for choice in GlobalHotKey.choices {
@@ -967,7 +967,7 @@ final class SettingsWindowController: NSWindowController {
         }
         pane(String(localized: "Lists"), "list.bullet") { rows in
             for kind in Store.SmartList.allCases {
-                popup(&rows, "smart_list.\(kind.rawValue)", kind.title, [(String(localized: "Show"), "show"), (String(localized: "When not empty"), "auto"), (String(localized: "Hide"), "hide")])
+                popup(&rows, "smart_list.\(kind.rawValue)", kind.title, SettingOptions.smartList)
             }
             note(&rows, String(localized: "Which smart lists show in the sidebar."))
         }

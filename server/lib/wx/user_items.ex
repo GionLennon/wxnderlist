@@ -5,9 +5,15 @@ defmodule Wx.Setting do
   # Keys and allowed values come from the shared fixtures/settings.json (read at compile time).
   @spec_path Path.expand("../../../fixtures/settings.json", __DIR__)
   @external_resource @spec_path
-  @allowed @spec_path |> File.read!() |> Jason.decode!() |> Map.fetch!("settings")
+  @spec_json @spec_path |> File.read!() |> Jason.decode!()
+  @allowed Map.fetch!(@spec_json, "settings")
+  @labels Map.new(Map.fetch!(@spec_json, "labels"), fn {key, options} -> {key, Enum.map(options, &List.to_tuple/1)} end)
 
   def allowed, do: @allowed
+
+  @doc "What Settings calls a setting's values: `{label, value}`, in order (WxCore's `SettingOptions`)."
+  def options("smart_list." <> _), do: Map.fetch!(@labels, "smart_list")
+  def options(key), do: Map.fetch!(@labels, key)
 
   @doc "What a setting is when it was never written (WxCore's `settingDefaults`)."
   def default("smart_list.today"), do: "show"

@@ -396,7 +396,7 @@ defmodule WxWeb.SettingsLive do
     ~H"""
     <section>
       <p class="wx-quiet">Which ones show beside your lists.</p>
-      <.choice :for={kind <- smart()} key={"smart_list.#{kind}"} label={Web.smart_title(kind)} options={[{"Show", "show"}, {"When not empty", "auto"}, {"Hide", "hide"}]} settings={@settings} />
+      <.choice :for={kind <- smart()} key={"smart_list.#{kind}"} label={Web.smart_title(kind)} options={Wx.Setting.options("smart_list.#{kind}")} settings={@settings} />
     </section>
     """
   end
@@ -419,10 +419,10 @@ defmodule WxWeb.SettingsLive do
   defp section(:general, assigns) do
     ~H"""
     <section>
-      <.choice key="new_todo_position" label="New to-dos go" options={[{"At the top", "top"}, {"At the bottom", "bottom"}]} settings={@settings} />
+      <.choice key="new_todo_position" label="New to-dos" options={Wx.Setting.options("new_todo_position")} settings={@settings} />
       <.switch key="smart_dates" label="Read dates from new to-dos" hint="“Call Ben tomorrow” is due tomorrow." settings={@settings} />
-      <.choice key="start_week" label="Start the week on" options={[{"Monday", "monday"}, {"Sunday", "sunday"}, {"Saturday", "saturday"}]} settings={@settings} />
-      <.choice key="badge" label="App badge" hint="The number on the app's icon, on your iPhone, iPad and Mac." options={[{"Overdue and today", "overdue_today"}, {"Inbox", "inbox"}, {"Off", "off"}]} settings={@settings} />
+      <.choice key="start_week" label="Week starts on" options={Wx.Setting.options("start_week")} settings={@settings} />
+      <.choice key="badge" label="App badge" hint="The number on the app's icon, on your iPhone, iPad and Mac." options={Wx.Setting.options("badge")} settings={@settings} />
     </section>
     """
   end
@@ -430,9 +430,9 @@ defmodule WxWeb.SettingsLive do
   defp section(:appearance, assigns) do
     ~H"""
     <section>
-      <.choice key="appearance" label="Appearance" options={[{"System", "system"}, {"Light", "light"}, {"Dark", "dark"}]} settings={@settings} />
+      <.choice key="appearance" label="Appearance" options={Wx.Setting.options("appearance")} settings={@settings} />
       <.choice key="theme" label="Theme" hint="Only you see it, on all your devices." options={Enum.map(Wx.Theme.names(), &{&1, &1})} settings={@settings} />
-      <.choice key="font" label="Font" options={[{"The theme's", "theme"}, {"Rounded", "rounded"}, {"Serif", "serif"}, {"Mono", "mono"}, {"Grotesk", "grotesk"}]} settings={@settings} />
+      <.choice key="font" label="Font" options={Wx.Setting.options("font")} settings={@settings} />
       <.switch key="sounds" label="Sounds" settings={@settings} />
     </section>
     """

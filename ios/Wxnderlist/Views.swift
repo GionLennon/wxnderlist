@@ -2299,23 +2299,18 @@ struct SettingsView: View {
                 Section(heading: "Smart lists") {
                     ForEach(Store.SmartList.allCases, id: \.self) { kind in
                         Picker(kind.title, selection: binding("smart_list.\(kind.rawValue)")) {
-                            Text("Show").tag("show")
-                            Text("When not empty").tag("auto")
-                            Text("Hide").tag("hide")
+                            options(SettingOptions.smartList)
                         }
                     }
                     Picker("App badge", selection: binding("badge")) {
-                        Text("Overdue and today").tag("overdue_today")
-                        Text("Inbox").tag("inbox")
-                        Text("Off").tag("off")
+                        options(SettingOptions.badge)
                     }
                 }
                 Section(heading: "General") {
                     toggle("smart_dates", "Read dates from new to-dos")
                     // The add field is at the top, so new to-dos go there unless you say otherwise.
-                    Picker("New to-dos go", selection: binding("new_todo_position")) {
-                        Text("At the top").tag("top")
-                        Text("At the bottom").tag("bottom")
+                    Picker("New to-dos", selection: binding("new_todo_position")) {
+                        options(SettingOptions.newTodos)
                     }
                     NavigationLink { ThemePickerView() } label: {
                         LabeledContent("Theme", value: session.appearance.theme.name)
@@ -2339,8 +2334,8 @@ struct SettingsView: View {
                     toggle("notify_activity", "Activity in shared lists")
                 } header: { Heading("Email notifications") } footer: { Text("Reminders, comments and activity choose what pushes and emails tell you. Emails go only when none of your devices is open.") }
                 Section {
-                    Picker("Start the week on", selection: binding("start_week")) {
-                        Text("Monday").tag("monday"); Text("Sunday").tag("sunday"); Text("Saturday").tag("saturday")
+                    Picker("Week starts on", selection: binding("start_week")) {
+                        options(SettingOptions.weekStart)
                     }
                 }
                 Section(heading: "Agents") {
@@ -2401,6 +2396,10 @@ struct SettingsView: View {
             .navigationTitle("Settings")
             .toolbar { ToolbarItem { Button("Done") { dismiss() } } }
         }
+    }
+
+    func options(_ options: [SettingOptions.Option]) -> some View {
+        ForEach(options, id: \.value) { Text(LocalizedStringKey($0.label)).tag($0.value) }
     }
 
     func binding(_ key: String) -> Binding<String> {
