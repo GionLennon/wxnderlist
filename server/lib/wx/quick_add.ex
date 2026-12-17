@@ -177,6 +177,17 @@ defmodule Wx.QuickAdd do
     Enum.find(0..7, &(weekday(Date.add(start, &1)) == wd)) |> then(&Date.add(start, &1))
   end
 
+  # "nächsten Freitag", as Todoist reads it (weeks start on Monday): a day still ahead this week
+  # means the one of next week; a day already gone this week (or today) means its next turn.
+  defp following_weekday(today, wd) do
+    iso = if wd == 1, do: 7, else: wd - 1
+    this_week = Date.add(today, iso - Date.day_of_week(today))
+
+    if Date.compare(this_week, today) == :gt,
+      do: Date.add(this_week, 7),
+      else: next_weekday(today, wd, true)
+  end
+
   defp upcoming(today, month, day) do
     Enum.find_value([today.year, today.year + 1], fn y ->
       case clamped(y, month, day) do
@@ -281,7 +292,7 @@ defmodule Wx.QuickAdd do
            %{s | due: german_date(today, String.to_integer(d), de_month_number(m), "")}
          end),
          {nil, state} <- take(state, "((?:nächste|naechste)[nrs]?\\s+)?(" <> @de_weekday_full <> ")") |> on(fn [nxt, wd], s ->
-           %{s | due: next_weekday(today, de_weekday_number(wd), nxt != ""), weekday: nxt == ""}
+           %{s | due: if(nxt != "", do: following_weekday(today, de_weekday_number(wd)), else: next_weekday(today, de_weekday_number(wd), false)), weekday: nxt == ""}
          end),
          {nil, state} <- take(state, "(" <> @de_weekday_short <> ")\\.?(?=\\s+(?:um\\s+\\d{1,2}(?!\\d)|" <> @de_time <> "))") |> on(fn [wd], s ->
            %{s | due: next_weekday(today, de_weekday_number(wd), false), weekday: true}

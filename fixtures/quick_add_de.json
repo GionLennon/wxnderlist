@@ -31,6 +31,11 @@
     {"input": "Kino Fr. um 19 Uhr", "title": "Kino", "due_date": "2026-11-27", "remind_at": "2026-11-27T19:00:00Z"},
     {"input": "Kino Fr um 19:00", "title": "Kino", "due_date": "2026-11-27", "remind_at": "2026-11-27T19:00:00Z"},
     {"input": "Kino Fr um 19", "title": "Kino", "due_date": "2026-11-27", "remind_at": "2026-11-27T19:00:00Z"},
-    {"input": "Treffen um 25 Leute", "title": "Treffen um 25 Leute"}
+    {"input": "Treffen um 25 Leute", "title": "Treffen um 25 Leute"},
+    {"input": "Kino nächsten Freitag", "title": "Kino", "due_date": "2026-12-04"},
+    {"input": "Kino nächster Dienstag", "title": "Kino", "due_date": "2026-12-01"},
+    {"input": "Kino nächsten Donnerstag", "title": "Kino", "due_date": "2026-12-03"},
+    {"input": "Kino nächsten Sonntag", "title": "Kino", "due_date": "2026-12-06"},
+    {"input": "Kino Freitag", "title": "Kino", "due_date": "2026-11-27"}
   ]
 }
