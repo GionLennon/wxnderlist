@@ -242,15 +242,24 @@ struct ActionFrames<Content: View>: View {
 
 /// A page item's mark where a to-do's checkbox is (Figma "Text / Notes"): four lines in the
 /// checkbox's colour, 2 high and rounded, 5/18 of the box apart, the last 13/18 long.
+/// Over them, in the text colour, the page's first lines (`PagePreview`, in 18ths of the box); a done subtask's dim.
 struct PageLines: View {
     let swatch: Swatch
+    var preview: [PagePreview.Line] = []
     var side: CGFloat = 20
 
     var body: some View {
         Canvas { context, _ in
-            for (i, width) in [side, side, side, side * 13 / 18].enumerated() {
-                let rect = CGRect(x: 0, y: CGFloat(i) * side * 5 / 18, width: width, height: 2)
+            let unit = side / CGFloat(PagePreview.side)
+            for (i, width) in PagePreview.widths.enumerated() {
+                let rect = CGRect(x: 0, y: CGFloat(i * PagePreview.gap) * unit, width: CGFloat(width) * unit, height: 2)
                 context.fill(Path(roundedRect: rect, cornerRadius: 1), with: .color(swatch.fillBase))
+            }
+            for (i, line) in preview.prefix(PagePreview.widths.count).enumerated() {
+                for bar in line.bars {
+                    let rect = CGRect(x: CGFloat(bar.x) * unit, y: CGFloat(i * PagePreview.gap) * unit, width: CGFloat(bar.width) * unit, height: 2)
+                    context.fill(Path(roundedRect: rect, cornerRadius: 1), with: .color(line.dim ? swatch.fgTertiary : swatch.fgPrimary))
+                }
             }
         }
         .frame(width: side, height: side)

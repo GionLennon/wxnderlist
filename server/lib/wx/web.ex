@@ -673,12 +673,14 @@ defmodule Wx.Web do
       Repo.all(from l in Wx.Link, where: l.task_id in ^ids and is_nil(l.deleted_at), group_by: l.task_id, select: {l.task_id, count(l.id)})
       |> Map.new()
 
-    details = item_details(tasks)
+    texts = page_texts(tasks)
+    details = item_details(tasks, texts)
+    previews = Map.new(for t <- tasks, t.kind == "page", do: {t.id, Wx.PagePreview.lines(texts[t.id], t.title)})
     agents = Wx.AgentWork.states(tasks, today)
     reminders = reminder_task_ids(user, ids)
 
     Map.new(ids, fn id ->
-      {id, %{subtasks: Map.get(subtasks, id, {0, 0}), comments: Map.get(comments, id, 0), unread: Map.get(unread, id, 0), links: Map.get(links, id, 0), detail: details[id],
+      {id, %{subtasks: Map.get(subtasks, id, {0, 0}), comments: Map.get(comments, id, 0), unread: Map.get(unread, id, 0), links: Map.get(links, id, 0), detail: details[id], preview: previews[id],
         agent: agents[id] && agents[id].status, agent_live_until: agents[id] && agents[id].live_until,
         reminder: MapSet.member?(reminders, id)}}
     end)
@@ -717,17 +719,13 @@ defmodule Wx.Web do
   The second text after an item's title (WxCore TaskRowContent.detail): a link's
   host, a file's type and size ("PDF · 2.4 MB"), a page item's page text after its title.
   """
-  def item_details(tasks) do
+  def item_details(tasks, texts \\ nil) do
     files = for t <- tasks, t.kind == "file", do: t.id
-    pages = for t <- tasks, t.kind == "page", do: t.id
+    texts = texts || page_texts(tasks)
 
     sizes =
       Repo.all(from f in Wx.Attachment, where: f.task_id in ^files and is_nil(f.deleted_at), order_by: f.created_at, select: {f.task_id, {f.name, f.byte_size}})
       |> Enum.reverse() |> Map.new()
-
-    texts =
-      Repo.all(from p in Wx.Page, where: p.task_id in ^pages and is_nil(p.deleted_at), select: {p.task_id, p.plain_text})
-      |> Map.new()
 
     Map.new(tasks, fn t ->
       {t.id,
@@ -738,6 +736,13 @@ defmodule Wx.Web do
          _ -> nil
        end}
     end)
+  end
+
+  # Each page item's page text (its plain_text), read once for the row's second text and its mark.
+  defp page_texts(tasks) do
+    pages = for t <- tasks, t.kind == "page", do: t.id
+    Repo.all(from p in Wx.Page, where: p.task_id in ^pages and is_nil(p.deleted_at), select: {p.task_id, p.plain_text})
+    |> Map.new()
   end
 
   defp host(url) do

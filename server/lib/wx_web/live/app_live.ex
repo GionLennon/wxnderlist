@@ -4129,15 +4129,28 @@ defmodule WxWeb.AppLive do
     """
   end
 
+  attr :preview, :list, default: []
+
   # A page item's mark where a to-do's checkbox is: four lines in the checkbox's colour, in its 20 box,
-  # 2 high and rounded, 5/18 of the box apart, the last 13/18 long (the apps' PageLines).
+  # 2 high and rounded, 5/18 of the box apart, the last 13/18 long (the apps' PageLines). Over them,
+  # in the text colour, the page's first four lines (Wx.PagePreview, in 18ths of the box); a done subtask's dim.
   def page_lines(assigns) do
+    assigns = assign(assigns, rules: Enum.with_index(Wx.PagePreview.widths()), ink: ink_bars(assigns.preview))
+
     ~H"""
     <svg class="wx-page-lines" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
-      <rect x="0" y="0" width="20" height="2" rx="1" /><rect x="0" y="5.56" width="20" height="2" rx="1" /><rect x="0" y="11.11" width="20" height="2" rx="1" /><rect x="0" y="16.67" width="14.44" height="2" rx="1" />
+      <rect :for={{width, i} <- @rules} x="0" y={eighteenths(i * 5)} width={eighteenths(width)} height="2" rx="1" />
+      <rect :for={{x, y, width, dim} <- @ink} class={if dim, do: "wx-page-dim", else: "wx-page-ink"} x={eighteenths(x)} y={eighteenths(y)} width={eighteenths(width)} height="2" rx="1" />
     </svg>
     """
   end
+
+  defp ink_bars(preview) do
+    for {line, i} <- Enum.with_index(preview || []), {x, width} <- line.bars, do: {x, i * 5, width, line.dim}
+  end
+
+  # A length in 18ths of the box, in the 20 box's units.
+  defp eighteenths(n), do: Float.round(n * 20 / 18, 2)
 
   attr :kind, :string, required: true
 
@@ -4386,14 +4399,14 @@ defmodule WxWeb.AppLive do
     meta = assigns.meta || %{subtasks: {0, 0}, comments: 0, links: 0}
     {done, total} = meta.subtasks
     assigns = assign(assigns, done: done, total: total, comments: meta.comments, unread: meta[:unread] || 0, links: meta[:links] || 0, detail: meta[:detail], agent: meta[:agent],
-        agent_live_until: meta[:agent_live_until], reminder: meta[:reminder] || false)
+        agent_live_until: meta[:agent_live_until], reminder: meta[:reminder] || false, preview: meta[:preview] || [])
     assigns = assign(assigns, web_link: web_link?(assigns.task))
     # Whoever it's assigned to, as in the apps' rows: a person round, an agent a hexagon whose eyes show its status.
     assigns = assign(assigns, assignee: assigns.task.assignee_id && assigns.users[assigns.task.assignee_id])
 
     ~H"""
     <input :if={@task.kind == "todo"} type="checkbox" id={"done-#{@key || @task.id}-#{@epoch}"} checked={@task.completed} phx-click="toggle_complete" phx-value-id={@task.id} aria-label={@task.title} />
-    <span :if={@task.kind != "todo" and is_nil(@mark)} class={["wx-kind", "wx-kind-#{@task.kind}", @web_link && "wx-kind-mark"]} title={@task.kind} aria-label={@task.kind}><.page_lines :if={@task.kind == "page"} />{if @task.kind != "page", do: tile_mark(@task.kind, @file_type)}</span>
+    <span :if={@task.kind != "todo" and is_nil(@mark)} class={["wx-kind", "wx-kind-#{@task.kind}", @web_link && "wx-kind-mark"]} title={@task.kind} aria-label={@task.kind}><.page_lines :if={@task.kind == "page"} preview={@preview} />{if @task.kind != "page", do: tile_mark(@task.kind, @file_type)}</span>
     <span :if={@mark} class={["wx-kind", "wx-kind-link", "wx-kind-mark", "wx-kind-#{elem(@mark, 0)}"]} title="link" aria-label="link"><img src={elem(@mark, 1)} alt="" referrerpolicy="no-referrer" loading="lazy" decoding="async" /></span>
     <span class="wx-task-title"><.tagged text={@task.title} linked={not @task.completed} /></span>
     <span class="wx-meta">

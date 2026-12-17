@@ -415,6 +415,16 @@ defmodule WxWeb.DetailPageTest do
     refute render(view) =~ "▤"
   end
 
+  test "a page item's mark shows its page: a bar per word in the text colour, a done subtask dim", %{conn: conn, ann: ann, list: list} do
+    item = item!(ann, list, "Studio", "page")
+    {:ok, _} = Wx.Pages.create(ann, item.id, [Wx.PageBlocks.text_block("Call the framer\n[x] Book the room")])
+    {:ok, view, _} = live(conn, "/app/lists/#{list.id}")
+    mark = view |> element(".wx-task .wx-kind-page svg.wx-page-lines") |> render()
+    # "Call the framer": three bars on the first line (y 0), "[x] Book the room": a dot and three words, dim (y 5/18 of 20).
+    assert Regex.scan(~r/class="wx-page-ink"[^>]*y="0.0"/, mark) |> length() == 3
+    assert Regex.scan(~r/class="wx-page-dim"[^>]*y="5.56"/, mark) |> length() == 4
+  end
+
   test "a note item opens as its page: no checkbox or tile, When and Who, and writing on it makes its page", %{conn: conn, ann: ann, list: list} do
     note = item!(ann, list, "Packing list", "page")
     {:ok, view, _} = live(conn, "/app/lists/#{list.id}?task=#{note.id}")

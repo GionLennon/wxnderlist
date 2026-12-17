@@ -2073,6 +2073,9 @@ final class KindTile: NSView {
     private var ink: NSColor = .labelColor
     /// A page's lines: the checkbox's colour (the theme's "checkbox", else fill.base).
     private var lines: NSColor = .quaternaryLabelColor
+    /// Over them, the page's first lines in the text colour (`PagePreview`); a done subtask's dim.
+    private var preview: [PagePreview.Line] = []
+    private var pageInk: (text: NSColor, dim: NSColor) = (.labelColor, .tertiaryLabelColor)
     enum Glyph { case none, page }
     /// Its corner radius (the detail's header icon is rounded as its checkbox, 5.83).
     var radius: CGFloat = 5 { didSet { layer?.cornerRadius = radius } }
@@ -2118,6 +2121,8 @@ final class KindTile: NSView {
         layer?.backgroundColor = palette.bgSelected.cgColor
         ink = palette.buttons
         lines = palette.emptyCheckbox
+        pageInk = (palette.fgPrimary, palette.fgTertiary)
+        preview = []
         glyph = .none
         image.image = nil
         image.isHidden = true
@@ -2131,6 +2136,7 @@ final class KindTile: NSView {
             name = String(localized: "To-do")
         case .page:
             glyph = .page
+            preview = PagePreview.lines(task, store: model.store)
             // No tile: the lines stand where a to-do's checkbox would.
             layer?.backgroundColor = nil
             name = String(localized: "Page")
@@ -2194,6 +2200,7 @@ final class KindTile: NSView {
     override func draw(_ dirtyRect: NSRect) {
         guard glyph == .page else { return }
         PageLines.draw(in: bounds, color: lines, flipped: isFlipped)
+        PageLines.draw(preview, in: bounds, ink: pageInk, flipped: isFlipped)
     }
 }
 
@@ -2212,6 +2219,21 @@ enum PageLines {
     static func draw(in bounds: NSRect, color: NSColor, flipped: Bool) {
         color.setFill()
         for r in rects(in: bounds, flipped: flipped) { NSBezierPath(roundedRect: r, xRadius: 1, yRadius: 1).fill() }
+    }
+
+    /// The page's bars (`PagePreview`, in the box's units, which are points here), each on its line.
+    static func rects(_ preview: [PagePreview.Line], in bounds: NSRect, flipped: Bool) -> [(rect: NSRect, dim: Bool)] {
+        let lines = rects(in: bounds, flipped: flipped)
+        return zip(lines, preview).flatMap { line, bars in
+            bars.bars.map { (NSRect(x: line.minX + CGFloat($0.x), y: line.minY, width: CGFloat($0.width), height: 2), bars.dim) }
+        }
+    }
+
+    static func draw(_ preview: [PagePreview.Line], in bounds: NSRect, ink: (text: NSColor, dim: NSColor), flipped: Bool) {
+        for (r, dim) in rects(preview, in: bounds, flipped: flipped) {
+            (dim ? ink.dim : ink.text).setFill()
+            NSBezierPath(roundedRect: r, xRadius: 1, yRadius: 1).fill()
+        }
     }
 }
 

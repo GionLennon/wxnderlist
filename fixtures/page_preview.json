@@ -1,0 +1,17 @@
+{
+  "description": "A page item's mark (WxCore PagePreview, Wx.PagePreview): four lines in the checkbox's colour in an 18 box (2 high, 5 apart, the last 13 long), and over them, in the text colour, bars for the page's first four lines, worked out from its plain_text. Each case gives the page's plain_text, the item's title and the bars of each of the four lines as [x, width] in the box's units; dim lines draw in the done colour. Writing: a bar per word, as long as the word (3 to 10), 2 apart, stopping where less than 3 is left. A heading: one bar as long as its text (at least 4). A link's address: one bar 9 long. A list item or subtask: a dot 2 long, then its words from 4; a done subtask is dim. A quote line: its words from 3. A divider: nothing. The first line is left out when it's the title.",
+  "cases": [
+    {"name": "an empty page is the lines alone", "text": "", "title": "Groceries",
+     "lines": [{"bars": []}, {"bars": []}, {"bars": []}, {"bars": []}]},
+    {"name": "a word per bar, cut where the line ends", "text": "Call the framer about the big print", "title": "Framer",
+     "lines": [{"bars": [[0, 4], [6, 3], [11, 6]]}, {"bars": []}, {"bars": []}, {"bars": []}]},
+    {"name": "the title's own line is left out; a heading is one bar", "text": "Studio week\n# Notes\nLoose notes from May.", "title": "Studio week",
+     "lines": [{"bars": [[0, 5]]}, {"bars": [[0, 5], [7, 5], [14, 4]]}, {"bars": []}, {"bars": []}]},
+    {"name": "subtasks: a dot, then the words; a done one is dim", "text": "[x] Book the room\n[ ] Order paper\n[ ] Email Ann", "title": "Studio",
+     "lines": [{"bars": [[0, 2], [4, 4], [10, 3], [15, 3]], "dim": true}, {"bars": [[0, 2], [4, 5], [11, 5]]}, {"bars": [[0, 2], [4, 5], [11, 3]]}, {"bars": []}]},
+    {"name": "list items, a quote, a divider", "text": "- Brushes\n1. Sketchbook\n> Draw what you see\n---", "title": "Packing",
+     "lines": [{"bars": [[0, 2], [4, 7]]}, {"bars": [[0, 2], [4, 10]]}, {"bars": [[3, 4], [9, 4], [15, 3]]}, {"bars": []}]},
+    {"name": "a link, a long heading, short and long words; only four lines", "text": "https://example.com/gallery\n## A very long heading that goes past the edge\nx\nSupercalifragilistic words here\nNot drawn", "title": "",
+     "lines": [{"bars": [[0, 9]]}, {"bars": [[0, 18]]}, {"bars": [[0, 3]]}, {"bars": [[0, 10]]}]}
+  ]
+}

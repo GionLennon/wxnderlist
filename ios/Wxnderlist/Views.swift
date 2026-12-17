@@ -2343,7 +2343,7 @@ struct KindTileView: View {
                     .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(Color.black.opacity(edge ? 0.14 : 0), lineWidth: 0.5))
             } else {
                 switch task.kind {
-                case .page: PageLines(swatch: swatch)
+                case .page: PageLines(swatch: swatch, preview: PagePreview.lines(task, store: session.store))
                 case .link: Text("↗").font(.caption.weight(.bold))
                 default: Text((fileType ?? "FILE").prefix(4).uppercased()).font(.system(size: 7, weight: .heavy))
                 }

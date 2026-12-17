@@ -1,4 +1,5 @@
 import AppKit
+import WxCore
 import Testing
 @testable import Wxnderlist
 
@@ -20,5 +21,16 @@ import Testing
         let rects = PageLines.rects(in: NSRect(x: 0, y: 0, width: 22, height: 22), flipped: false)
         #expect(rects.map(\.minY) == [18, 13, 8, 3])
         #expect(rects.last?.width == 13)
+    }
+
+    @Test func thePagesBarsSitOnTheirLines() {
+        // "Call the framer" on the first line; "[x] Book" on the second, dim.
+        let preview = PagePreview.lines("Call the framer\n[x] Book", title: "Studio")
+        let bars = PageLines.rects(preview, in: NSRect(x: 0, y: 0, width: 22, height: 22), flipped: true)
+        #expect(bars.map(\.rect) == [
+            NSRect(x: 2, y: 2, width: 4, height: 2), NSRect(x: 8, y: 2, width: 3, height: 2), NSRect(x: 13, y: 2, width: 6, height: 2),
+            NSRect(x: 2, y: 7, width: 2, height: 2), NSRect(x: 6, y: 7, width: 4, height: 2),
+        ])
+        #expect(bars.map(\.dim) == [false, false, false, true, true])
     }
 }
