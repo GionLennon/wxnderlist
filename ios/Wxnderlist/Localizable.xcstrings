@@ -9248,17 +9248,6 @@
         }
       }
     },
-    "The language changes when the app opens again.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Sprache wechselt, wenn du die App das nächste Mal öffnest."
-          }
-        }
-      }
-    },
     "Produce": {
       "extractionState": "manual",
       "localizations": {

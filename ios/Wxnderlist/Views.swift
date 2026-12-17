@@ -2425,8 +2425,10 @@ struct SettingsView: View {
                     }
                     // The account's choice, on all devices: system follows each device's language. iOS reads it when the app opens.
                     Picker("Language", selection: Binding(get: { (try? session.store.setting("language")) ?? "system" }, set: { value in
+                        let changed = value != ((try? session.store.setting("language")) ?? "system")
                         AppLanguage.apply(value)
                         session.perform { try await $0.setSetting("language", value) }
+                        if changed { AppLanguage.restart() }
                     })) {
                         Text("System").tag("system")
                         Text(verbatim: "English").tag("en")
@@ -2436,7 +2438,7 @@ struct SettingsView: View {
                     Toggle("Keep a snapshot of pages captured from Safari", isOn: Binding(get: { SharedInbox.snapshotsOn }, set: { SharedInbox.snapshotsOn = $0; session.version += 1 }))
                     // This device: reminders at a place. The places themselves are the account's.
                     Toggle("Remind me at places on this device", isOn: Binding(get: { PlaceWatch.on }, set: { PlaceWatch.on = $0; Notifications.shared.reconcile(); session.version += 1 }))
-                } header: { Heading("General") } footer: { Text("The language changes when the app opens again.") }
+                } header: { Heading("General") }
                 Section {
                     LabeledContent("Push notifications", value: Notifications.words(push.status))
                     if let action = push.action {

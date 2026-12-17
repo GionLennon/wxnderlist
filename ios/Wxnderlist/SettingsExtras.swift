@@ -190,8 +190,9 @@ struct MailInSection: View {
 }
 
 /// The account's `language` setting (system, en or de) as the app's language. iOS reads
-/// `AppleLanguages` when the app starts, so a change shows the next time it opens. The widget
-/// and the share sheet are other processes: they keep the device's language.
+/// `AppleLanguages` when the app starts, so a change needs a new start: choosing a language in
+/// Settings ends the app a moment later (the choice is saved first), and opening it again shows
+/// the new language. The widget and the share sheet are other processes: they keep the device's language.
 enum AppLanguage {
     static func apply(_ choice: String) {
         let defaults = UserDefaults.standard
@@ -200,5 +201,11 @@ enum AppLanguage {
         } else if let domain = Bundle.main.bundleIdentifier, defaults.persistentDomain(forName: domain)?["AppleLanguages"] != nil {
             defaults.removeObject(forKey: "AppleLanguages")
         }
+    }
+
+    /// Ends the app after the change is written to the store. Nothing else is open that needs saving:
+    /// the store writes as it goes. Opening the app again starts it in the new language.
+    static func restart() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { exit(0) }
     }
 }
