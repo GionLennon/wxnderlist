@@ -221,7 +221,20 @@ defmodule Wx.QuickAdd do
   defp put(state, fields), do: %{state | result: struct(state.result, fields)}
 
   defp repeats(state, today) do
-    with {nil, state} <- take(state, "(?:jeden|jeder)\\s+(" <> @de_weekday_full <> ")") |> on(fn [wd], s ->
+    with {nil, state} <- take(state, "(?:jeden|jeder)\\s+zweiten\\s+(" <> @de_weekday_full <> ")") |> on(fn [wd], s ->
+           # Todoist starts with the Friday after the next one, not the next one.
+           s |> put(recurrence_type: "week", recurrence_interval: 2) |> Map.put(:due, today |> next_weekday(de_weekday_number(wd), false) |> Date.add(7))
+         end),
+         {nil, state} <- take(state, "(?:jeden|jede|jedes)\\s+(zweit|dritt|viert)(?:e|en|es)\\s+(tag|woche|monat|jahr)") |> on(fn [n, u], s ->
+           put(s, recurrence_type: unit(u), recurrence_interval: %{"zweit" => 2, "dritt" => 3, "viert" => 4}[n])
+         end),
+         {nil, state} <- take(state, "alle\\s+(zwei|drei|vier|fünf|sechs)\\s+(tage|wochen|monate|jahre)") |> on(fn [n, u], s ->
+           put(s, recurrence_type: unit(u), recurrence_interval: %{"zwei" => 2, "drei" => 3, "vier" => 4, "fünf" => 5, "sechs" => 6}[n])
+         end),
+         {nil, state} <- take(state, "(?:jedes\\s+quartal|vierteljährlich)") |> on(fn _, s ->
+           put(s, recurrence_type: "month", recurrence_interval: 3)
+         end),
+         {nil, state} <- take(state, "(?:jeden|jeder)\\s+(" <> @de_weekday_full <> ")") |> on(fn [wd], s ->
            s |> put(recurrence_type: "week", recurrence_interval: 1) |> Map.put(:due, next_weekday(today, de_weekday_number(wd), false))
          end),
          {nil, state} <- take(state, "alle\\s+(\\d{1,3})\\s+(tage|wochen|monate|jahre)") |> on(fn [n, u], s ->

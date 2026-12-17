@@ -44,6 +44,13 @@
     {"input": "Anruf mor in der Nacht", "title": "Anruf", "due_date": "2026-11-27", "remind_at": "2026-11-27T22:00:00Z"},
     {"input": "Anruf mor Nacht", "title": "Anruf", "due_date": "2026-11-27", "remind_at": "2026-11-27T22:00:00Z"},
     {"input": "Anruf abends", "title": "Anruf", "due_date": "2026-11-26", "remind_at": "2026-11-26T19:00:00Z"},
-    {"input": "Abendessen planen", "title": "Abendessen planen"}
+    {"input": "Abendessen planen", "title": "Abendessen planen"},
+    {"input": "Pflanzen alle zwei Wochen", "title": "Pflanzen", "recurrence_type": "week", "recurrence_interval": 2},
+    {"input": "Rechnung alle drei Monate", "title": "Rechnung", "recurrence_type": "month", "recurrence_interval": 3},
+    {"input": "Putzen jeden zweiten Tag", "title": "Putzen", "recurrence_type": "day", "recurrence_interval": 2},
+    {"input": "Putzen jede zweite Woche", "title": "Putzen", "recurrence_type": "week", "recurrence_interval": 2},
+    {"input": "Steuer jedes Quartal", "title": "Steuer", "recurrence_type": "month", "recurrence_interval": 3},
+    {"input": "Steuer vierteljährlich", "title": "Steuer", "recurrence_type": "month", "recurrence_interval": 3},
+    {"input": "Sport jeden zweiten Freitag", "title": "Sport", "due_date": "2026-12-04", "recurrence_type": "week", "recurrence_interval": 2}
   ]
 }
