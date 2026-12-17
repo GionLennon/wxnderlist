@@ -28,7 +28,7 @@ enum Motion {
     static let standard: TimeInterval = 0.25
 
     /// Let the star land under the pointer before the table starts its move.
-    static let starHold: TimeInterval = 0.19
+    static let starHold: TimeInterval = 0.14
 
     /// Only defer a single upward move. Inserts, deletes and other reorders win immediately.
     static func starMove<Key: Equatable>(from old: [Key], to new: [Key], key: Key) -> (source: Int, destination: Int)? {

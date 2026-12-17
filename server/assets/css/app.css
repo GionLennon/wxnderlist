@@ -809,8 +809,8 @@ html[data-platform=mac] .wx-mod-other, html:not([data-platform=mac]) .wx-mod-mac
 /* Animate the cloth about its top edge, never stretching the star with it. */
 .wx-app .wx-ribbon-cloth { transform-box: fill-box; transform-origin: 50% 0; }
 .wx-app .wx-detail-star .wx-ribbon { --stretch: 1.045; }
-.wx-app .wx-acting .wx-ribbon-cloth { animation: wx-unfurl 320ms cubic-bezier(.3,.7,.35,1) both; }
-.wx-app .wx-acting .wx-ribbon-star { animation: wx-star-pop 210ms cubic-bezier(.3,.7,.35,1) 100ms both; }
+.wx-app .wx-acting .wx-ribbon-cloth { animation: wx-unfurl 240ms cubic-bezier(.3,.7,.35,1) both; }
+.wx-app .wx-acting .wx-ribbon-star { animation: wx-star-pop 158ms cubic-bezier(.3,.7,.35,1) 75ms both; }
 @keyframes wx-unfurl {
   0%, 6.25% { transform: scaleY(.04); opacity: 0; }
   20% { opacity: 1; }

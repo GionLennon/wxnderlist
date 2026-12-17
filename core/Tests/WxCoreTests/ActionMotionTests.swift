@@ -16,12 +16,15 @@ struct ActionMotionTests {
     }
 
     @Test func clothRespectsAvailableRoomAndNeverScalesTheStar() {
-        let peak = ActionMotion(milliseconds: 170)
+        let peak = ActionMotion(milliseconds: 128)
         #expect(peak.stretch(height: 39, room: 9) == 1.07)
         #expect(peak.stretch(height: 51, room: 0) == 1)
         #expect(peak.stretch(height: 48, room: 2) * 48 <= 50)
-        #expect(ActionMotion(milliseconds: 100).starScale == 0.85)
-        #expect(ActionMotion(milliseconds: 190).starTurn == 2)
+        #expect(ActionMotion(milliseconds: 75).starScale == 0.85)
+        #expect(ActionMotion(milliseconds: 143).starTurn == 2)
+        // The star is done by 240 ms.
+        let done = ActionMotion(milliseconds: 240)
+        #expect(done.stretch(height: 39, room: 9) == 1 && done.starScale == 1 && done.starTurn == 0 && done.starOpacity == 1)
         for t in 0...320 {
             let frame = ActionMotion(milliseconds: Double(t))
             #expect(frame.starScale >= 0.85 && frame.starScale <= 1.08)
