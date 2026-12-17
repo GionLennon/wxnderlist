@@ -1516,7 +1516,9 @@ html:has(#wx-signin) { background: var(--bg-base); }
 .wx-app .wx-shop-notice button { font: inherit; padding: 2px 8px; border-radius: 6px; border: 1px solid var(--border-subtle, rgba(0,0,0,.15)); background: transparent; cursor: pointer; }
 .wx-app .wx-shop-notice button.wx-quiet { border: 0; padding: 2px 4px; }
 
-/* Icon and colour of a list or folder (Wx.ListIcons): the icon before a title, and the picker dialog. */
+/* Icon and colour of a list or folder (Wx.ListIcons): the icon before a title, and the picker dialog.
+   The icon and the title sit in one row; on a computer the row is only a wrapper (the header lays out its parts). */
+.wx-app .wx-title-row { display: contents; }
 .wx-app .wx-list-icon { flex: none; }
 .wx-app .wx-folder-icon { opacity: 1; }
 .wx-app .wx-list-look { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; margin-right: 2px; padding: 0; border: 0; background: transparent; color: var(--fg-secondary); border-radius: 10px; cursor: pointer; }
@@ -1525,16 +1527,23 @@ html:has(#wx-signin) { background: var(--bg-base); }
 .wx-look { width: min(520px, calc(100vw - 32px)); }
 .wx-look .wx-look-preview { display: flex; align-items: center; gap: 12px; padding: 4px 0 12px; }
 .wx-look .wx-look-chip { --tint: var(--nav-icon, currentColor); display: inline-grid; place-items: center; width: 52px; height: 52px; border-radius: 12px; color: var(--tint); background: color-mix(in srgb, var(--tint) 15%, transparent); }
-.wx-look .wx-look-colors { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px 0; justify-items: center; padding: 4px 0 12px; }
-.wx-look .wx-look-color { width: 34px; height: 34px; border-radius: 50%; border: 2px solid transparent; background: var(--c, var(--fill-base)); color: #fff; font-weight: 700; display: inline-grid; place-items: center; cursor: pointer; padding: 0; }
+.wx-look .wx-look-colors { display: grid; grid-template-columns: repeat(7, 1fr); justify-items: center; padding: 4px 0 12px; }
+/* A 44-point target with the colour drawn 34 across inside it (the border is the room around it). */
+.wx-look .wx-look-color { box-sizing: border-box; width: 44px; height: 44px; min-height: 0; padding: 0; border: 5px solid transparent; border-radius: 50%; background: var(--c, var(--fill-base)); background-clip: content-box; color: #fff; font-weight: 700; display: inline-grid; place-items: center; cursor: pointer; }
 .wx-look .wx-look-nocolor { color: var(--fg-secondary); }
-.wx-look .wx-look-color[aria-pressed="true"] { outline: 2px solid var(--fg-primary); outline-offset: 2px; }
-.wx-look .wx-look-search input { width: 100%; box-sizing: border-box; }
+.wx-look .wx-look-color[aria-pressed="true"] { outline: 2px solid var(--fg-primary); outline-offset: -2px; }
+.wx-look .wx-look-search input { width: 100%; box-sizing: border-box; height: 44px; padding: 0 12px; border: 1.5px solid var(--border-base); border-radius: 10px; background: var(--bg-base); color: var(--fg-primary); font-size: 16px; }
 .wx-look .wx-look-cat { margin: 14px 0 6px; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--fg-secondary); }
 .wx-look .wx-look-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 6px; }
 .wx-look .wx-look-icon { --tint: var(--fg-primary); min-height: 48px; display: grid; place-items: center; padding: 0; border-radius: 10px; border: 2px solid transparent; background: var(--fill-base); color: var(--fg-primary); cursor: pointer; }
 .wx-look .wx-look-icon:hover { background: var(--fill-hover); }
 .wx-look .wx-look-icon[aria-pressed="true"] { border-color: var(--tint, var(--fg-primary)); color: var(--tint, var(--fg-primary)); background: color-mix(in srgb, var(--tint, var(--fg-primary)) 18%, transparent); }
 .wx-look .wx-look-empty { color: var(--fg-secondary); padding: 16px 0; }
+.wx-look .wx-look-actions button { min-height: 44px; padding: 0 20px; border-radius: 22px; border: 0; background: var(--fill-base); color: var(--fg-primary); font-size: 16px; font-weight: 600; cursor: pointer; }
+.wx-look .wx-look-actions .wx-primary { background: var(--solid-base); color: var(--on-solid); }
+.wx-look .wx-look-preview button { min-height: 44px; padding: 0 14px; border-radius: 22px; border: 0; background: var(--fill-base); color: var(--fg-primary); font-weight: 600; cursor: pointer; }
 .wx-look .wx-look-actions { position: sticky; bottom: 0; display: flex; justify-content: flex-end; gap: 8px; padding: 12px 0 2px; background: var(--bg-raised, Canvas); }
-@media (max-width: 600px) { .wx-look .wx-look-colors { grid-template-columns: repeat(6, 1fr); } }
+@media (max-width: 699px), (max-height: 500px) and (pointer: coarse) {
+  .wx-app .wx-title-row { display: flex; align-items: center; gap: 2px; order: -1; flex: none; margin-top: 8px; margin-left: -8px; }
+  .wx-app .wx-title-row h1, .wx-app .wx-title-row .wx-rename { order: 0; margin-top: 0; flex: 1 1 auto; min-width: 0; }
+}

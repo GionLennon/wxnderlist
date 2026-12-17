@@ -2956,6 +2956,7 @@ defmodule WxWeb.AppLive do
           <.back to="/app" id="back-to-lists">{gettext("Lists")}</.back>
           <%!-- Click the name to edit it in place: Return or clicking away saves, Esc cancels. --%>
           <%!-- Smart lists have a title too: no list is being renamed there (nil is no list's id). --%>
+          <div class="wx-title-row">
           <button :if={can_rename?(assigns) && @open_list} type="button" id="list-look" class="wx-list-look" phx-click="open_look" phx-value-kind="list" phx-value-id={@open_list.id}
                   phx-value-title={sidebar_name(@open_list)} phx-value-icon={@open_list.icon} phx-value-color={@open_list.color}
                   aria-label={gettext("Icon and color")} title={gettext("Icon and color")}>
@@ -2969,6 +2970,7 @@ defmodule WxWeb.AppLive do
             <input name="title" value={@title} autofocus phx-mounted={JS.focus()} phx-blur="rename_list_blur"
                    phx-keydown="cancel_rename" phx-key="Escape" aria-label={gettext("List name")} />
           </form>
+          </div>
           <div :if={!@invitation} class="wx-header-actions">
             <div :if={@header_people != []} class="wx-present" aria-label={gettext("People on this list")}>
               <span :for={p <- @header_people} class={"wx-here" <> if(p.state, do: " wx-#{p.state}", else: "")}

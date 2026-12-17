@@ -1,6 +1,6 @@
 defmodule Wx.MCP.Scopes do
   @moduledoc "Check the entire batch before performing the first write. New tools default to denied."
-  @read ~w(lists list tasks task search tags invitations activity work_queue inbox file folders)
+  @read ~w(lists list tasks task search tags invitations activity work_queue inbox file folders icons)
   @write ~w(add_task update_task delete_task add_item create_list comment write_page replace_in_page
            add_subtask update_subtask delete_subtask claim add_link delete_link attach_file delete_file
            update_comment delete_comment update_list delete_list create_folder update_folder delete_folder)

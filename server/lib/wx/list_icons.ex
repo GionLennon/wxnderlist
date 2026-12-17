@@ -21,6 +21,8 @@ defmodule Wx.ListIcons do
   def icons, do: Enum.map(@icons, & &1["name"])
   def colors, do: Enum.map(@data["colors"], & &1["key"])
   def categories, do: @categories
+  @doc "The colours: key, hex and German name, in the order they're offered."
+  def color_list, do: @data["colors"]
   def valid_icon?(name), do: Map.has_key?(@by_name, name)
   def valid_color?(key), do: Map.has_key?(@colors, key)
 

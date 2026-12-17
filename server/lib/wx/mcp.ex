@@ -199,8 +199,11 @@ defmodule Wx.MCP do
                  "updated_at (the to-do's own fields; a new comment doesn't change it), and counts (subtasks, subtasks_done, comments, links, files). " <>
                  "In a shopping list also aisle (an id) and aisle_name; place (yours: name, latitude, longitude, radius in metres, trigger arrive or leave) when it has a reminder at a place."
   @list_fields "Each list: id, title, inbox, shared, member_count, owner (id, name), my_role (owner, editor, commenter or viewer), " <>
-                 "folder (id, title, shared, and parent_id for a private folder inside another), shopping (true for a shopping list), open and completed to-do counts, " <>
+                 "folder (id, title, shared, icon, color, and parent_id for a private folder inside another), icon and color (what it looks like in the sidebar; null when none), shopping (true for a shopping list), open and completed to-do counts, " <>
                  "created_by/created_by_id, created_at, and updated_at (the last change to the list or anything in it)."
+
+  @icon_help "An icon's name (from icons), or none to take it away. Lists and folders show it in the sidebar."
+  @color_help "A colour key (red, orange, amber, lime, green, teal, cyan, blue, indigo, violet, pink or slate), or none to take it away."
 
   def tools do
     [
@@ -226,8 +229,11 @@ defmodule Wx.MCP do
           due_before: str("Only to-dos due on or before this day (YYYY-MM-DD)."), due_after: str("Only to-dos due on or after this day (YYYY-MM-DD)."),
           kind: %{type: "string", enum: ["todo", "page", "link", "file"], description: "Only this kind of item."},
           tag: str("Only to-dos with this hashtag in their title, page or comments: #groceries or groceries (see tags).")}, [], true),
-      tool("folders", "Your folders, private (with parent_id when one sits inside another, up to three levels) and shared, by title. Each: id, title, shared, parent_id. " <>
+      tool("folders", "Your folders, private (with parent_id when one sits inside another, up to three levels) and shared, by title. Each: id, title, shared, parent_id, icon and color (null when none). " <>
              "Empty folders show here too; lists shows each list's folder.", %{}, [], true),
+      tool("icons", "Find an icon for a list or folder (update_list or update_folder, icon). Matches English and German words together and forgives a typo: query \"coffee\", \"Katze\", \"flugzug\". " <>
+             "Answers with up to 30 icons (name, title, title_de, category; best first, every icon for no query) and the colours (key, hex).",
+        %{query: str("Words to look for; leave it out to list the icons by group.")}, [], true),
       tool("tags", "Every #hashtag in use across your lists (in titles, pages and comments), lowercase and in alphabetical order. Find what has one with search and tag.", %{}, [], true),
       tool("activity", "What happened, newest first, to a to-do (and its notes, comments, files, subtasks, links and page) or to a list (and everything in it). Give task or list. " <>
              "Each entry: at, actor/actor_id, action (created, updated, deleted or restored), entity (task, list, note, comment, file, subtask, link or page), entity_id, task_id, " <>
@@ -279,14 +285,14 @@ defmodule Wx.MCP do
       tool("accept_invitation", "Accept an invitation (from invitations): the list or shared folder joins your lists. Answers with the invitation (accepted).",
         %{invitation: str("The invitation's id.")}, ["invitation"]),
       tool("decline_invitation", "Decline an invitation (from invitations). Answers with the invitation (declined).", %{invitation: str("The invitation's id.")}, ["invitation"]),
-      tool("update_list", "Rename a list, move it to a folder by id, or switch it to a shopping list (aisles, ticked names come back). Moving into or out of a shared folder changes access.",
-           %{list: str("List id or title."), title: str("New title."), folder: str("Destination folder id or none to leave the folder."), shopping: bool("Make it a shopping list (true) or an ordinary one (false).")}, ["list"]),
+      tool("update_list", "Rename a list, give it an icon and a colour, move it to a folder by id, or switch it to a shopping list (aisles, ticked names come back). Moving into or out of a shared folder changes access.",
+           %{list: str("List id or title."), title: str("New title."), folder: str("Destination folder id or none to leave the folder."), shopping: bool("Make it a shopping list (true) or an ordinary one (false)."), icon: str(@icon_help), color: str(@color_help)}, ["list"]),
       tool("delete_list", "Delete a list and its contents.",
            %{list: str("List id or title.")}, ["list"]),
       tool("create_folder", "Create a private or shared folder. A private one can sit inside another private folder (parent), up to three levels.",
            %{title: str("Folder name."), shared: bool("Make a shared folder."), parent: str("A private folder to put it in: its id or exact title.")}, ["title"]),
-      tool("update_folder", "Rename a private folder, or move it inside another private folder (parent) or back to the top (parent none). Its lists and subfolders go with it.",
-           %{folder: str("The folder: its id or exact title."), title: str("New name."), parent: str("The private folder to put it in (id or exact title), or none for the top level.")}, ["folder"]),
+      tool("update_folder", "Rename a private folder, give it an icon and a colour, or move it inside another private folder (parent) or back to the top (parent none). Its lists and subfolders go with it.",
+           %{folder: str("The folder: its id or exact title."), title: str("New name."), parent: str("The private folder to put it in (id or exact title), or none for the top level."), icon: str(@icon_help), color: str(@color_help)}, ["folder"]),
       tool("delete_folder", "Delete a private folder. Its lists stay (back at the top of the sidebar) and its subfolders move up one level. Shared folders aren't deleted here.",
            %{folder: str("The folder: its id or exact title.")}, ["folder"]),
       tool("invite", "Invite someone by email to a list or shared folder. Give exactly one destination.",
@@ -403,11 +409,21 @@ defmodule Wx.MCP do
     end
   end
 
+  def call("icons", args, _user) do
+    found = args |> Map.get("query", "") |> to_string() |> String.slice(0, 80) |> Wx.ListIcons.search() |> Enum.take(30)
+
+    {:ok,
+     %{
+       icons: for(i <- found, do: %{name: i["name"], title: Wx.ListIcons.title(i["name"], false), title_de: i["title_de"], category: i["category"]}),
+       colors: for(c <- Wx.ListIcons.color_list(), do: %{key: c["key"], hex: c["hex"], de: c["de"]})
+     }}
+  end
+
   def call("folders", _args, user) do
-    private = for f <- Wx.Sync.Reads.private_folders(user), do: %{id: f.id, title: f.title, shared: false, parent_id: f.parent_id}
+    private = for f <- Wx.Sync.Reads.private_folders(user), do: %{id: f.id, title: f.title, shared: false, parent_id: f.parent_id, icon: f.icon, color: f.color}
 
     folder_ids = for m <- Wx.Sync.Reads.folder_memberships_for_user(user), m.status == "accepted", do: m.shared_folder_id
-    shared = for f <- Wx.Sync.Reads.shared_folders_by_ids(user, folder_ids), do: %{id: f.id, title: f.title, shared: true, parent_id: nil}
+    shared = for f <- Wx.Sync.Reads.shared_folders_by_ids(user, folder_ids), do: %{id: f.id, title: f.title, shared: true, parent_id: nil, icon: f.icon, color: f.color}
 
     {:ok, %{folders: Enum.sort_by(private ++ shared, &String.downcase(&1.title || ""))}}
   end
@@ -564,6 +580,7 @@ defmodule Wx.MCP do
              do: Web.update(user, Wx.List, "lists", list.id, Map.take(args, ["title"])),
              else: {:ok, nil}
            ),
+         {:ok, _} <- look_change(user, Wx.List, "lists", list.id, args),
          do: {:ok, %{updated: list.id}}
   end
 
@@ -895,8 +912,20 @@ defmodule Wx.MCP do
 
   defp folder_changes(args, user) do
     with {:ok, parent} <- (if Map.has_key?(args, "parent"), do: private_folder_ref(args["parent"], user), else: {:ok, :keep}) do
-      changes = args |> Map.take(["title"]) |> Map.new()
+      changes = args |> Map.take(["title"]) |> Map.merge(look_params(args))
       {:ok, if(parent == :keep, do: changes, else: Map.put(changes, "parent_id", parent && parent.id))}
+    end
+  end
+
+  # An icon or colour given as none (or empty) takes it away; a list's own change comes with its other changes.
+  defp look_params(args) do
+    for {k, v} <- Map.take(args, ["icon", "color"]), is_binary(v), into: %{}, do: {k, if(String.downcase(v) in ["none", "null"], do: "", else: v)}
+  end
+
+  defp look_change(user, schema, path, id, args) do
+    case look_params(args) do
+      params when map_size(params) == 0 -> {:ok, nil}
+      params -> Web.update(user, schema, path, id, params)
     end
   end
 
@@ -1365,6 +1394,8 @@ defmodule Wx.MCP do
       title: list_title(l),
       inbox: l.is_inbox,
       shopping: l.shopping,
+      icon: l.icon,
+      color: l.color,
       shared: shared?(members, ctx),
       member_count: length(members),
       owner: owner && %{id: owner.user_id, name: person(ctx, owner.user_id)},
@@ -1393,11 +1424,11 @@ defmodule Wx.MCP do
     cond do
       l.shared_folder_id && ctx.shared_folders[l.shared_folder_id] ->
         f = ctx.shared_folders[l.shared_folder_id]
-        %{id: f.id, title: f.title, shared: true}
+        %{id: f.id, title: f.title, shared: true, icon: f.icon, color: f.color}
 
       mine && mine.private_folder_id && ctx.private_folders[mine.private_folder_id] ->
         f = ctx.private_folders[mine.private_folder_id]
-        %{id: f.id, title: f.title, shared: false, parent_id: f.parent_id}
+        %{id: f.id, title: f.title, shared: false, parent_id: f.parent_id, icon: f.icon, color: f.color}
 
       true ->
         nil
