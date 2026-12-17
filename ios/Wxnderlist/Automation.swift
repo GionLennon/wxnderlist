@@ -166,6 +166,10 @@ enum Automation {
             case "open-due":
                 // Taps the open to-do's Due date.
                 session.showDuePlan = true
+            case "setting":
+                // "setting:theme=No Such Theme": written as the Settings screen writes it (perform).
+                let key = target, value = value
+                session.perform { try await $0.setSetting(key, value) }
             case "star":
                 if let t = task(named: target, session) { try? await engine.updateTask(t.id) { $0.starred = true } }
             case "write":

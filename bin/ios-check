@@ -1141,6 +1141,8 @@ def tomorrow_smart_list():
 
 def settings_round_trip():
     launch("settings", actions="wait:300")
+    # Its own sign-in: one left by another check may be for a server that's gone.
+    run(WX, "login", "-p", "ann", "--dev", "--server", SERVER, "--email", ANN, env={"WX_HOME": CLI_HOME})
     wx("ann", "set", "smart_list.all", "show")
     r = launch("settings-synced", route="smart:all", actions="wait:1000")
     expect(sql(f"select value from settings s join users u on u.id = s.user_id where u.email = '{ANN}' and key = 'smart_list.all'") == "show", "setting not saved")
@@ -1268,6 +1270,13 @@ def shortcuts_widget_spotlight():
     expect(r["open_list"] == "Inbox", f"wxnderlist://add opened {r['open_list']!r}")
     plugins = quiet_simctl("spawn", SIM, "pluginkit", "-m", "-i", BUNDLE + ".widget")
     expect(BUNDLE + ".widget" in plugins, "the widget extension isn't registered")
+
+
+def a_refused_setting_says_why():
+    # A theme the server doesn't allow (an older server and a newer theme) is put back, and a toast
+    # says why (as on the Mac), instead of the choice just jumping back.
+    r = launch("theme-refused", route="home", actions="setting:theme=No Such Theme; wait:2500")
+    expect(r["toast"] == "The server doesn't know the theme “No Such Theme”, so it wasn't saved. The server may need updating.", f"toast: {r['toast']!r}")
 
 
 def task_links():
@@ -1495,7 +1504,7 @@ def background_refresh():
         expect(ok, f"{message}{why()}")
 
 
-SCENARIOS = ORACLES + [detail_latest_layout, sending_a_comment_shows_it_whole, history_draws_like_activity, new_account_is_asked_its_name, report_and_block, sign_in_and_inbox, quick_add, page_and_comments, page_paste_picture, list_menu, group_by_people_shots, state_grouped_from_another_device, agents_smart_list, state_agents_from_another_device, group_by_agent_status_and_two_tags, state_two_tags_from_another_device, page_in_the_theme_font, reminders_ring, complete_then_reopen, delete_and_undo, tag_search, sharing_and_live_notes, folder_invitation, tomorrow_smart_list, smart_list_pills, settings_round_trip, agents_settings_inline, agents_as_members, share_sheet, shortcuts_widget_spotlight, task_links,
+SCENARIOS = ORACLES + [detail_latest_layout, sending_a_comment_shows_it_whole, history_draws_like_activity, new_account_is_asked_its_name, report_and_block, sign_in_and_inbox, quick_add, page_and_comments, page_paste_picture, list_menu, group_by_people_shots, state_grouped_from_another_device, agents_smart_list, state_agents_from_another_device, group_by_agent_status_and_two_tags, state_two_tags_from_another_device, page_in_the_theme_font, reminders_ring, complete_then_reopen, delete_and_undo, tag_search, sharing_and_live_notes, folder_invitation, tomorrow_smart_list, smart_list_pills, settings_round_trip, agents_settings_inline, agents_as_members, share_sheet, shortcuts_widget_spotlight, task_links, a_refused_setting_says_why,
                                try_without_an_account, restored_server, diagnostic_report, delete_account, background_refresh]
 
 if __name__ == "__main__":

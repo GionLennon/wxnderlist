@@ -318,7 +318,6 @@ final class Session {
         _ = syncTick
         return SyncIndicator.look(status, lastStarted: syncStarted, minimumShown: Automation.noAnimations ? 0 : SyncIndicator.minimumShown)
     }
-    var error: String?
     @ObservationIgnored private var observer: StoreObserver?
     @ObservationIgnored private var tickQueued = false
 
@@ -334,6 +333,14 @@ final class Session {
         }
         observer = try store.observe { [weak self] in
             DispatchQueue.main.async { self?.tick() }
+        }
+        // A change the server refused is put back as the server has it: say why, as the Mac
+        // does, instead of it just jumping back.
+        let engineForRefusals = engine
+        Task { [weak self] in
+            await engineForRefusals.setRefusalHandler { refusal in
+                DispatchQueue.main.async { self?.showToast(refusal.message) }
+            }
         }
         Task {
             await coordinator.onStatus { [weak self] status in
@@ -470,8 +477,10 @@ final class Session {
                 await coordinator.nudge()
             } catch {
                 DiagnosticLog.shared.record("edit", error: error)
-                self.error = Self.describe(error)
                 self.showToast(Self.describe(error))
+                // Nothing changed in the store, but a control may show what was tapped:
+                // redraw everything from state.
+                self.version += 1
             }
             then?()
         }
@@ -665,7 +674,7 @@ final class Session {
                 showToast(added.count == 1 ? "Added “\(added[0].title)” from the share sheet" : "Added \(added.count) to-dos from the share sheet")
             }
         } catch {
-            self.error = Self.describe(error)
+            showToast(Self.describe(error))
         }
     }
 

@@ -927,7 +927,6 @@ final class PageEditing {
                 try await work(engine)
                 await coordinator.nudge()
             } catch {
-                session.error = Session.describe(error)
                 session.showToast(Session.describe(error))
                 // A failed write redraws from state.
                 self?.dirty = false
