@@ -59,13 +59,13 @@ public enum CommandBar {
     }
 
     /// A list's name in a command ("Inbox" for the Inbox).
-    public static func name(_ list: ListRecord) -> String { list.isInbox ? "Inbox" : list.title }
+    public static func name(_ list: ListRecord) -> String { list.isInbox ? String(localized: "Inbox") : list.title }
 
     /// The places Go to offers, in order: [id, label, glyph]. `go:inbox` and the smart lists.
     static let places: [(id: String, label: String, glyph: String)] = [
-        ("go:inbox", "Go to Inbox", "▥"), ("go:today", "Go to Today", "◷"), ("go:starred", "Go to Starred", "★"),
-        ("go:assigned", "Go to Assigned to me", "☺"), ("go:tomorrow", "Go to Tomorrow", "◶"), ("go:all", "Go to All", "▤"),
-        ("go:completed", "Go to Completed", "✓"),
+        ("go:inbox", String(localized: "Go to Inbox"), "▥"), ("go:today", String(localized: "Go to Today"), "◷"), ("go:starred", String(localized: "Go to Starred"), "★"),
+        ("go:assigned", String(localized: "Go to Assigned to me"), "☺"), ("go:tomorrow", String(localized: "Go to Tomorrow"), "◶"), ("go:all", String(localized: "Go to All"), "▤"),
+        ("go:completed", String(localized: "Go to Completed"), "✓"),
     ]
 
     /// The id of what's open as a place ("go:today", "go:inbox"), to skip it in Go to.
@@ -79,9 +79,9 @@ public enum CommandBar {
     /// The link command: from the clipboard when it holds an address, else "Add link…".
     static func linkCommand(_ c: Context) -> Command {
         if let url = c.clipboardURL, let host = URL(string: url)?.host {
-            return Command("add-link-clipboard", "Add link from clipboard: \(host.hasPrefix("www.") ? String(host.dropFirst(4)) : host)", "↗")
+            return Command("add-link-clipboard", String(localized: "Add link from clipboard: \(host.hasPrefix("www.") ? String(host.dropFirst(4)) : host)"), "↗")
         }
-        return Command("add-link", "Add link…", "↗")
+        return Command("add-link", String(localized: "Add link…"), "↗")
     }
 
     /// Every command for this context: all can be typed for. The selected item's
@@ -89,46 +89,46 @@ public enum CommandBar {
     public static func commands(_ c: Context) -> [Command] {
         var out: [Command] = []
         if let sel = c.selected {
-            if sel.kind == .todo { out.append(Command("complete", sel.completed ? "Mark “\(sel.title)” not done" : "Complete “\(sel.title)”", "✓", "⌘↩")) }
-            out.append(Command("star", sel.starred ? "Unstar" : "Star", "★", "S"))
-            out.append(Command("drill:due", "Due…", "◷"))
-            out.append(Command("drill:move", "Move to…", "→"))
-            out.append(Command("delete", "Delete", "⌫", "⌫"))
-            out.append(Command("rename", "Rename", "Aa", "↩"))
+            if sel.kind == .todo { out.append(Command("complete", sel.completed ? String(localized: "Mark “\(sel.title)” not done") : String(localized: "Complete “\(sel.title)”"), "✓", "⌘↩")) }
+            out.append(Command("star", sel.starred ? String(localized: "Unstar") : String(localized: "Star"), "★", "S"))
+            out.append(Command("drill:due", String(localized: "Due…"), "◷"))
+            out.append(Command("drill:move", String(localized: "Move to…"), "→"))
+            out.append(Command("delete", String(localized: "Delete"), "⌫", "⌫"))
+            out.append(Command("rename", String(localized: "Rename"), "Aa", "↩"))
             out.append(Command("quicklook", "Quick Look", "◎", "Space"))
-            out.append(Command("link", "Link to another item…", "∞"))
-            if sel.kind != .todo { out.append(Command("totodo", "Turn into to-do", "☐")) }
-            if sel.kind == .todo { out.append(Command("indent", "Make it a subtask of the item above", "⇥", "Tab")) }
+            out.append(Command("link", String(localized: "Link to another item…"), "∞"))
+            if sel.kind != .todo { out.append(Command("totodo", String(localized: "Turn into to-do"), "☐")) }
+            if sel.kind == .todo { out.append(Command("indent", String(localized: "Make it a subtask of the item above"), "⇥", "Tab")) }
             out += dueCommands(sel)
             for list in c.lists where list.id != sel.listID {
-                out.append(Command("move:\(list.id)", "Move to \(name(list))", "→"))
+                out.append(Command("move:\(list.id)", String(localized: "Move to \(name(list))"), "→"))
             }
         }
-        out.append(Command("new-todo", "New to-do", "+"))
-        out.append(Command("new-page", "New page", "✎"))
+        out.append(Command("new-todo", String(localized: "New to-do"), "+"))
+        out.append(Command("new-page", String(localized: "New page"), "✎"))
         out.append(linkCommand(c))
-        out.append(Command("add-file", "Add file…", "▭"))
-        out.append(Command("new-list", "New list", "≡"))
+        out.append(Command("add-file", String(localized: "Add file…"), "▭"))
+        out.append(Command("new-list", String(localized: "New list"), "≡"))
         let skip = herePlace(c)
         for p in places where p.id != skip { out.append(Command(p.id, p.label, p.glyph)) }
-        out.append(Command("sidebar", c.sidebarHidden ? "Show sidebar" : "Hide sidebar", "▤"))
+        out.append(Command("sidebar", c.sidebarHidden ? String(localized: "Show sidebar") : String(localized: "Hide sidebar"), "▤"))
         out.append(Command("help", "Keyboard shortcuts", "?", "?"))
-        out.append(Command("sound", c.soundOn ? "Turn completion sound off" : "Turn completion sound on", "♪"))
-        out.append(Command("drill:theme", "Theme…", "◐"))
-        for name in c.themes { out.append(Command("theme:\(name)", "Theme: \(name)", "◐")) }
+        out.append(Command("sound", c.soundOn ? String(localized: "Turn completion sound off") : String(localized: "Turn completion sound on"), "♪"))
+        out.append(Command("drill:theme", String(localized: "Theme…"), "◐"))
+        for name in c.themes { out.append(Command("theme:\(name)", String(localized: "Theme: \(name)"), "◐")) }
         // Mode and font, as Settings ▸ Appearance offers them (the current one marked ✓).
-        out.append(Command("drill:appearance", "Appearance…", "◑"))
-        out += appearances.map { Command("appearance:\($0.value)", "Appearance: \($0.label)", "◑", c.appearance == $0.value ? "✓" : "") }
-        out.append(Command("drill:font", "Font…", "Aa"))
-        out += fonts.map { Command("font:\($0.value)", "Font: \($0.label)", "Aa", c.font == $0.value ? "✓" : "") }
+        out.append(Command("drill:appearance", String(localized: "Appearance…"), "◑"))
+        out += appearances.map { Command("appearance:\($0.value)", String(localized: "Appearance: \($0.label)"), "◑", c.appearance == $0.value ? "✓" : "") }
+        out.append(Command("drill:font", String(localized: "Font…"), "Aa"))
+        out += fonts.map { Command("font:\($0.value)", String(localized: "Font: \($0.label)"), "Aa", c.font == $0.value ? "✓" : "") }
         return out
     }
 
     /// The due dates a drill-in and a typed "due" offer.
     static func dueCommands(_ sel: TaskRecord) -> [Command] {
-        var out = [Command("due-today", "Due today", "◷"), Command("due-tomorrow", "Due tomorrow", "◷"),
-                   Command("due-next-week", "Due next week", "◷"), Command("due-pick", "Pick a due date…", "◷")]
-        if sel.dueDate != nil { out.append(Command("due-none", "Remove the due date", "◷")) }
+        var out = [Command("due-today", String(localized: "Due today"), "◷"), Command("due-tomorrow", String(localized: "Due tomorrow"), "◷"),
+                   Command("due-next-week", String(localized: "Due next week"), "◷"), Command("due-pick", String(localized: "Pick a due date…"), "◷")]
+        if sel.dueDate != nil { out.append(Command("due-none", String(localized: "Remove the due date"), "◷")) }
         return out
     }
 
@@ -159,7 +159,7 @@ public enum CommandBar {
         switch id {
         case "due":
             guard let sel = c.selected else { return [] }
-            let short = ["due-today": "Today", "due-tomorrow": "Tomorrow", "due-next-week": "Next week", "due-pick": "Pick a date…", "due-none": "No due date"]
+            let short = ["due-today": String(localized: "Today"), "due-tomorrow": String(localized: "Tomorrow"), "due-next-week": String(localized: "Next week"), "due-pick": String(localized: "Pick a date…"), "due-none": String(localized: "No due date")]
             return dueCommands(sel).map { Command($0.id, short[$0.id] ?? $0.label, $0.glyph) }
         case "move":
             guard let sel = c.selected else { return [] }
@@ -178,19 +178,19 @@ public enum CommandBar {
     }
 
     /// The `appearance` setting's choices.
-    public static let appearances: [(value: String, label: String)] = [("system", "System"), ("light", "Light"), ("dark", "Dark")]
+    public static let appearances: [(value: String, label: String)] = [("system", String(localized: "System")), ("light", String(localized: "Light")), ("dark", String(localized: "Dark"))]
     /// The `font` setting's choices: the theme's, then each font (Theme.Font).
-    public static let fonts: [(value: String, label: String)] = [("theme", "The theme’s")] + Theme.Font.allCases.map { ($0.rawValue, $0.label) }
+    public static let fonts: [(value: String, label: String)] = [("theme", String(localized: "The theme’s"))] + Theme.Font.allCases.map { ($0.rawValue, $0.label) }
 
     /// A drill-in's title ("Move to", "Due", "Theme", "Add to").
     public static func drillTitle(_ id: String) -> String {
         switch id {
-        case "due": "Due"
-        case "move": "Move to"
-        case "theme": "Theme"
-        case "appearance": "Appearance"
-        case "font": "Font"
-        case "add-to": "Add to"
+        case "due": String(localized: "Due")
+        case "move": String(localized: "Move to")
+        case "theme": String(localized: "Theme")
+        case "appearance": String(localized: "Appearance")
+        case "font": String(localized: "Font")
+        case "add-to": String(localized: "Add to")
         default: id
         }
     }

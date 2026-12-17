@@ -18,7 +18,7 @@ public struct CapturePreview: Equatable, Sendable {
         let link = LinkRecord(id: "", revision: 0, taskID: "", listID: "", url: url, title: item.linkTitle, siteName: item.siteName, position: "a0", createdByID: nil)
         // The site by its host (www. off), as the link previews elsewhere name it.
         let host = URL(string: url)?.host.map { $0.lowercased().hasPrefix("www.") ? String($0.dropFirst(4)) : $0 }
-        site = link.isEmail ? "✉ " + (item.siteName ?? "Mail") : "🔗 " + (item.siteName ?? host ?? LinkRecord.shortAddress(url))
+        site = link.isEmail ? "✉ " + (item.siteName ?? String(localized: "Mail")) : "🔗 " + (item.siteName ?? host ?? LinkRecord.shortAddress(url))
         fetches = !link.isEmail && ["http", "https"].contains(URL(string: url)?.scheme?.lowercased() ?? "")
         let said = [item.linkDescription, preview?.description].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.first { !$0.isEmpty }
         description = said.map { String($0.prefix(300)) }

@@ -84,6 +84,6 @@ public enum CommentDraft {
 
     /// What's said when it fails.
     public static func failure(_ reason: String) -> String {
-        "Couldn't post your comment: \(reason)"
+        String(localized: "Couldn't post your comment: \(reason)")
     }
 }

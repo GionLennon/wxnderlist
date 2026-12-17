@@ -80,7 +80,7 @@ extension SyncEngine {
     public func addSubtask(to taskID: String, title: String, completed: Bool = false, placement: Placement = .bottom, id: String = UUIDv7.generate()) throws -> SubtaskRecord {
         let task = try task(taskID)
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !title.isEmpty else { throw EngineError.invalid("A subtask needs a title") }
+        guard !title.isEmpty else { throw EngineError.invalid(String(localized: "A subtask needs a title")) }
         let ordered = try store.subtasks(forTask: taskID).map { (id: $0.id, key: $0.position) }
         let position = try Self.key(for: placement, moving: id, among: ordered)
         let subtask = SubtaskRecord(id: id, revision: 0, taskID: task.id, listID: task.listID, title: title, completed: completed, position: position, createdByID: userID)
@@ -90,7 +90,7 @@ extension SyncEngine {
 
     public func renameSubtask(_ id: String, title: String) throws {
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !title.isEmpty else { throw EngineError.invalid("A subtask needs a title") }
+        guard !title.isEmpty else { throw EngineError.invalid(String(localized: "A subtask needs a title")) }
         try edit(SubtaskRecord.self, id) { $0.title = title }
     }
 
@@ -116,8 +116,8 @@ extension SyncEngine {
     @discardableResult
     public func nestTask(_ id: String, under parentID: String) throws -> SubtaskRecord {
         let child = try task(id)
-        guard id != parentID else { throw EngineError.invalid("A to-do can't be its own subtask") }
-        guard try store.subtasks(forTask: id).isEmpty else { throw EngineError.invalid("A to-do with subtasks can't become a subtask") }
+        guard id != parentID else { throw EngineError.invalid(String(localized: "A to-do can't be its own subtask")) }
+        guard try store.subtasks(forTask: id).isEmpty else { throw EngineError.invalid(String(localized: "A to-do with subtasks can't become a subtask")) }
         let subtask = try addSubtaskOnPage(to: parentID, title: child.title, completed: child.completed)
         try deleteTask(id)
         return subtask

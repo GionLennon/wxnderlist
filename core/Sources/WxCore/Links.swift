@@ -61,7 +61,7 @@ public struct LinkRecord: SyncRecord {
     /// What to call it: its title, else (an email) "Email", else the address without its scheme.
     public var label: String {
         if let title, !title.trimmingCharacters(in: .whitespaces).isEmpty { return title }
-        if isEmail { return "Email" }
+        if isEmail { return String(localized: "Email") }
         return Self.shortAddress(url)
     }
 
@@ -142,7 +142,7 @@ extension SyncEngine {
                         imageURL: String? = nil, siteName: String? = nil, snapshotFileID: String? = nil, id: String = UUIDv7.generate()) throws -> LinkRecord {
         let task = try task(taskID)
         let url = url.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard LinkRecord.isAddress(url) else { throw EngineError.invalid("That isn't an address (it needs https:, message:, mailto:…)") }
+        guard LinkRecord.isAddress(url) else { throw EngineError.invalid(String(localized: "That isn't an address (it needs https:, message:, mailto:…)")) }
         let ordered = try store.links(forTask: taskID).map { (id: $0.id, key: $0.position) }
         let position = try Self.key(for: .bottom, moving: id, among: ordered)
         let clean = { (s: String?) in s.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0.trimmingCharacters(in: .whitespacesAndNewlines) } }

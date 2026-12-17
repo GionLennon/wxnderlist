@@ -67,8 +67,8 @@ public struct RelatedItem: Sendable {
     public var isFrom: Bool
 
     /// What a row says when the item can't be shown.
-    public static let unavailableText = "An item in a list you can't see"
-    public static let goneText = "An item that's no longer available"
+    public static let unavailableText = String(localized: "An item in a list you can't see")
+    public static let goneText = String(localized: "An item that's no longer available")
 
     /// The row's text: the item's title, or what's known about it.
     public var title: String {
@@ -97,7 +97,7 @@ public struct LinkCandidates: Sendable {
     }
 
     /// Said under a shared list's search, with its "Other lists" button.
-    public static let otherListsNote = "People in this list who can't see the other list will see that there's a link, not what it's to."
+    public static let otherListsNote = String(localized: "People in this list who can't see the other list will see that there's a link, not what it's to.")
 }
 
 /// Smart add in a mixed list (fixtures/mixed_add.json, shared with the
@@ -401,10 +401,10 @@ extension SyncEngine {
     /// not only invited): the server checks the same, once, when it's made.
     @discardableResult
     public func linkItems(_ a: String, _ b: String) throws -> ItemLinkRecord? {
-        guard a != b else { throw EngineError.invalid("An item can't be linked to itself") }
+        guard a != b else { throw EngineError.invalid(String(localized: "An item can't be linked to itself")) }
         let first = try task(a), second = try task(b)
         if first.listID != second.listID, !(try store.lists().contains { $0.id == second.listID }) {
-            throw EngineError.invalid("You can only link to items in lists you can see")
+            throw EngineError.invalid(String(localized: "You can only link to items in lists you can see"))
         }
         if try store.linkedItems(to: a).contains(where: { $0.item.id == b }) { return nil }
         let link = ItemLinkRecord(id: UUIDv7.generate(), revision: 0, taskID: a, otherTaskID: b, listID: first.listID,

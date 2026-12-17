@@ -7,17 +7,17 @@ import Foundation
 ///   * ungrouped ("none"): no headings (the list as it is).
 ///   * list: by list, lists in sidebar order (smart lists only).
 ///   * tag: under every tag a to-do has (as written; the to-do in each of their sections),
-///     tags A to Z, then "No tag".
+///     tags A to Z, then String(localized: "No tag").
 ///   * date: Overdue, Today, Tomorrow, Later, No date (the smart lists' days, on the person's day).
 ///   * added ("Date added"): by the day it was made, newest first, the Finder way: Today,
 ///     Yesterday, Previous 7 days, Previous 30 days, each earlier month of this year by name,
 ///     then earlier years (on the person's day).
-///   * person: by who it's assigned to (people and agents, by name), then "Unassigned".
-///   * agent: to-dos assigned to agents, by agent, then "No agent".
+///   * person: by who it's assigned to (people and agents, by name), then String(localized: "Unassigned").
+///   * agent: to-dos assigned to agents, by agent, then String(localized: "No agent").
 ///   * aisle: a shopping list's aisles in the order you walk a shop (`Aisles`); a shopping list
 ///     groups by it until something else is picked.
 ///   * status ("Agent status"): agents' to-dos by where the agent is with them (Working,
-///     Queued, Quiet), then "No agent" for the rest. The Agents smart list's standard.
+///     Queued, Quiet), then String(localized: "No agent") for the rest. The Agents smart list's standard.
 ///
 /// Within a section the rows keep their order; sections with nothing in them aren't shown.
 /// The choice is the window's (or the phone's) for as long as the app runs, per list and
@@ -30,20 +30,47 @@ public enum Grouping: String, CaseIterable, Sendable {
     /// The pill's word when it's on, and the menu's.
     public var label: String {
         switch self {
-        case .ungrouped: "None"
-        case .list: "List"
-        case .tag: "Tag"
-        case .date: "Date"
-        case .added: "Date added"
-        case .person: "Person"
-        case .agent: "Agent"
-        case .status: "Agent status"
-        case .aisle: "Aisle"
+        case .ungrouped: String(localized: "None")
+        case .list: String(localized: "List")
+        case .tag: String(localized: "Tag")
+        case .date: String(localized: "Date")
+        case .added: String(localized: "Date added")
+        case .person: String(localized: "Person")
+        case .agent: String(localized: "Agent")
+        case .status: String(localized: "Agent status")
+        case .aisle: String(localized: "Aisle")
         }
     }
 
     /// The pill: "Group by" when nothing's grouped, else what it groups by ("By date").
-    public var pill: String { self == .ungrouped ? "Group by" : "By \(label.lowercased())" }
+    public var pill: String {
+        switch self {
+        case .ungrouped: String(localized: "Group by")
+        case .list: String(localized: "By list")
+        case .tag: String(localized: "By tag")
+        case .date: String(localized: "By date")
+        case .added: String(localized: "By date added")
+        case .person: String(localized: "By person")
+        case .agent: String(localized: "By agent")
+        case .status: String(localized: "By agent status")
+        case .aisle: String(localized: "By aisle")
+        }
+    }
+
+    /// For VoiceOver: "Grouped by list".
+    var spokenGrouped: String {
+        switch self {
+        case .ungrouped: String(localized: "Group by")
+        case .list: String(localized: "Grouped by list")
+        case .tag: String(localized: "Grouped by tag")
+        case .date: String(localized: "Grouped by date")
+        case .added: String(localized: "Grouped by date added")
+        case .person: String(localized: "Grouped by person")
+        case .agent: String(localized: "Grouped by agent")
+        case .status: String(localized: "Grouped by agent status")
+        case .aisle: String(localized: "Grouped by aisle")
+        }
+    }
 
     /// Where the pill is: a list (nil) or a smart list.
     public static func choices(smart: Store.SmartList?, shopping: Bool = false) -> [Grouping] {
@@ -95,17 +122,25 @@ public enum Grouping: String, CaseIterable, Sendable {
 
     static let months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
 
+    /// A month's name, in the device's language where the app has one.
+    static func monthName(_ m: Int) -> String {
+        guard DisplayLocale.translated else { return months[m - 1] }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = DisplayLocale.current
+        return calendar.standaloneMonthSymbols[m - 1]
+    }
+
     /// A to-do's section by date added: Today (or later, a clock ahead), Yesterday, Previous 7
     /// days (2 to 7 days ago), Previous 30 days (8 to 30), a month of this year, an earlier year.
     static func added(_ day: String?, today: String) -> (id: String, title: String, order: [String]) {
-        guard let day, day.count >= 10 else { return ("added:none", "No date", ["6"]) }
-        if day >= today { return ("added:today", "Today", ["0"]) }
-        if day >= Store.day(today, adding: -1) { return ("added:yesterday", "Yesterday", ["1"]) }
-        if day >= Store.day(today, adding: -7) { return ("added:7", "Previous 7 days", ["2"]) }
-        if day >= Store.day(today, adding: -30) { return ("added:30", "Previous 30 days", ["3"]) }
+        guard let day, day.count >= 10 else { return ("added:none", String(localized: "No date"), ["6"]) }
+        if day >= today { return ("added:today", String(localized: "Today"), ["0"]) }
+        if day >= Store.day(today, adding: -1) { return ("added:yesterday", String(localized: "Yesterday"), ["1"]) }
+        if day >= Store.day(today, adding: -7) { return ("added:7", String(localized: "Previous 7 days"), ["2"]) }
+        if day >= Store.day(today, adding: -30) { return ("added:30", String(localized: "Previous 30 days"), ["3"]) }
         let year = String(day.prefix(4)), month = String(day.dropFirst(5).prefix(2))
         if year == today.prefix(4), let m = Int(month), (1...12).contains(m) {
-            return ("added:\(year)-\(month)", months[m - 1], ["4", String(format: "%02d", 12 - m)])
+            return ("added:\(year)-\(month)", monthName(m), ["4", String(format: "%02d", 12 - m)])
         }
         return ("added:\(year)", year, ["5", String(format: "%04d", 9999 - (Int(year) ?? 0))])
     }
@@ -163,7 +198,7 @@ public enum Grouping: String, CaseIterable, Sendable {
             guard self == .tag else { return [key(item)] }
             var seen = Set<String>()
             let tags = QuickAdd.hashtags(in: item.title).filter { seen.insert($0).inserted }
-            if tags.isEmpty { return [("tag", "No tag", ["1"])] }
+            if tags.isEmpty { return [("tag", String(localized: "No tag"), ["1"])] }
             return tags.map { ("tag:\($0)", "#\($0)", ["0", $0]) }
         }
         func key(_ item: Item) -> Key {
@@ -175,19 +210,19 @@ public enum Grouping: String, CaseIterable, Sendable {
             case .tag:
                 return keys(item)[0]
             case .date:
-                guard let due = item.dueDate else { return ("date:none", "No date", ["4"]) }
-                if due < today { return ("date:overdue", "Overdue", ["0"]) }
-                if due == today { return ("date:today", "Today", ["1"]) }
-                if due == tomorrow { return ("date:tomorrow", "Tomorrow", ["2"]) }
-                return ("date:later", "Later", ["3"])
+                guard let due = item.dueDate else { return ("date:none", String(localized: "No date"), ["4"]) }
+                if due < today { return ("date:overdue", String(localized: "Overdue"), ["0"]) }
+                if due == today { return ("date:today", String(localized: "Today"), ["1"]) }
+                if due == tomorrow { return ("date:tomorrow", String(localized: "Tomorrow"), ["2"]) }
+                return ("date:later", String(localized: "Later"), ["3"])
             case .added:
                 return Grouping.added(item.addedDay, today: today)
             case .person:
-                guard let who = item.assigneeID else { return ("person", "Unassigned", ["1"]) }
+                guard let who = item.assigneeID else { return ("person", String(localized: "Unassigned"), ["1"]) }
                 let name = item.assigneeName ?? ""
                 return ("person:\(who)", name, ["0", name.lowercased(), who])
             case .agent:
-                guard item.assigneeIsAgent, let who = item.assigneeID else { return ("agent", "No agent", ["1"]) }
+                guard item.assigneeIsAgent, let who = item.assigneeID else { return ("agent", String(localized: "No agent"), ["1"]) }
                 let name = item.assigneeName ?? ""
                 return ("agent:\(who)", name, ["0", name.lowercased(), who])
             case .aisle:
@@ -195,10 +230,10 @@ public enum Grouping: String, CaseIterable, Sendable {
                 return ("aisle:\(aisle)", Aisles.label(aisle), [String(format: "%02d", Aisles.rank(aisle))])
             case .status:
                 switch item.agentStatus {
-                case "working": return ("status:working", "Working", ["0"])
-                case "queued": return ("status:queued", "Queued", ["1"])
-                case "quiet": return ("status:quiet", "Quiet", ["2"])
-                default: return ("status", "No agent", ["3"])
+                case "working": return ("status:working", String(localized: "Working"), ["0"])
+                case "queued": return ("status:queued", String(localized: "Queued"), ["1"])
+                case "quiet": return ("status:quiet", String(localized: "Quiet"), ["2"])
+                default: return ("status", String(localized: "No agent"), ["3"])
                 }
             }
         }
@@ -293,7 +328,7 @@ public enum AgentsList {
     public enum Scope: String, CaseIterable, Sendable {
         case mine, everyone
 
-        public var label: String { self == .mine ? "My agents" : "Everyone's" }
+        public var label: String { self == .mine ? String(localized: "My agents") : String(localized: "Everyone's") }
     }
 
     /// Working with nothing from the agent for this long: Quiet.
@@ -327,7 +362,7 @@ public struct GroupPill: Equatable, Sendable {
     /// Its words: "Group by", or what it groups by ("By date").
     public var title: String { applied.pill }
     /// For VoiceOver: "Group by", or "Grouped by date".
-    public var accessibilityLabel: String { on ? "Grouped by \(applied.label.lowercased())" : "Group by" }
+    public var accessibilityLabel: String { applied.spokenGrouped }
 
     /// The pill for a view, or nil for none: no pill row, or nothing to group by.
     public static func make(pillRow: Bool, smart: Store.SmartList?, chosen: Grouping?, shopping: Bool = false) -> GroupPill? {

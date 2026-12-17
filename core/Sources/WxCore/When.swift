@@ -58,24 +58,29 @@ public enum When {
 
     /// Repeat to-do's choices, in order.
     public static let repeatChoices: [RepeatChoice] = [
-        .init(label: "Never", type: nil, interval: nil), .init(label: "Daily", type: "day", interval: 1),
-        .init(label: "Weekly", type: "week", interval: 1), .init(label: "Every 2 weeks", type: "week", interval: 2),
-        .init(label: "Monthly", type: "month", interval: 1), .init(label: "Yearly", type: "year", interval: 1),
+        .init(label: String(localized: "Never"), type: nil, interval: nil), .init(label: String(localized: "Daily"), type: "day", interval: 1),
+        .init(label: String(localized: "Weekly"), type: "week", interval: 1), .init(label: String(localized: "Every 2 weeks"), type: "week", interval: 2),
+        .init(label: String(localized: "Monthly"), type: "month", interval: 1), .init(label: String(localized: "Yearly"), type: "year", interval: 1),
     ]
 
     /// The Repeat to-do value: Never, Daily, Weekly, Every 2 weeks, Monthly, Yearly, or "Every 3 months" for another interval.
     public static func repeatLabel(type: String?, interval: Int?) -> String {
-        guard let type else { return "Never" }
+        guard let type else { return String(localized: "Never") }
         let n = interval ?? 1
         if let choice = repeatChoices.first(where: { $0.type == type && $0.interval == n }) { return choice.label }
-        return "Every \(n) \(type)s"
+        switch type {
+        case "day": return String(localized: "Every \(n) days")
+        case "week": return String(localized: "Every \(n) weeks")
+        case "month": return String(localized: "Every \(n) months")
+        default: return String(localized: "Every \(n) years")
+        }
     }
 
     // MARK: Remind me
 
     /// Relative choices for a dated to-do (Custom is a fixed date and time).
     public static let offsetChoices: [(label: String, dayOffset: Int)] = [
-        ("Same day", 0), ("1 day before", -1), ("2 days before", -2), ("1 week before", -7),
+        (String(localized: "Same day"), 0), (String(localized: "1 day before"), -1), (String(localized: "2 days before"), -2), (String(localized: "1 week before"), -7),
     ]
 
     public static let quickTimes = ["09:00", "12:00", "18:00"]
@@ -95,29 +100,26 @@ public enum When {
 
     public static func offsetWords(_ n: Int) -> String {
         switch n {
-        case 0: "Same day"
-        case -1: "1 day before"
-        case -7: "1 week before"
-        case ..<0: "\(-n) days before"
-        case 1: "1 day after"
-        default: "\(n) days after"
+        case 0: String(localized: "Same day")
+        case -1: String(localized: "1 day before")
+        case -7: String(localized: "1 week before")
+        case ..<0: String(localized: "\(-n) days before")
+        case 1: String(localized: "1 day after")
+        default: String(localized: "\(n) days after")
         }
     }
 
     /// The editor's heading: "When" ("Reminder" when there's a reminder but no due date), "Due Today",
     /// or "Due Mon, Dec 14" (with the year when it isn't this year's).
     public static func heading(due: String?, today: String, reminder: Bool = false) -> String {
-        guard let due else { return reminder ? "Reminder" : "When" }
-        return due == today ? "Due Today" : "Due " + shortDate(due, today: today)
+        guard let due else { return reminder ? String(localized: "Reminder") : String(localized: "When") }
+        return due == today ? String(localized: "Due Today") : String(localized: "Due \(shortDate(due, today: today))")
     }
 
     /// "Mon, Dec 14", with ", 2027" when it isn't `today`'s year. English, as the fixtures; apps format with the locale.
     public static func shortDate(_ day: String, today: String) -> String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.calendar = gregorian
-        f.timeZone = gregorian.timeZone
-        f.dateFormat = day.prefix(4) == today.prefix(4) ? "EEE, MMM d" : "EEE, MMM d, yyyy"
+        let sameYear = day.prefix(4) == today.prefix(4)
+        let f = DisplayLocale.formatter(english: sameYear ? "EEE, MMM d" : "EEE, MMM d, yyyy", template: sameYear ? "EEEMMMd" : "EEEMMMdy", timeZone: gregorian.timeZone, calendar: gregorian)
         return f.string(from: date(day))
     }
 
@@ -133,13 +135,13 @@ public enum When {
     public static func summary(_ s: Summary, due: String?, recurrenceType: String?, recurrenceInterval: Int?, today: String) -> String {
         let weekly = recurrenceType == "week" && (recurrenceInterval ?? 1) == 1
         switch s {
-        case .off: return "Off"
+        case .off: return String(localized: "Off")
         case let .relative(offset, time):
-            if weekly, let due { return "Every \(weekdayName(shift(due, offset))) at \(time)" }
-            return "\(offsetWords(offset)) at \(time)"
+            if weekly, let due { return String(localized: "Every \(weekdayName(shift(due, offset))) at \(time)") }
+            return String(localized: "\(offsetWords(offset)) at \(time)")
         case let .fixed(day, time):
-            if weekly { return "Every \(weekdayName(day)) at \(time)" }
-            return "\(shortDate(day, today: today)) at \(time)"
+            if weekly { return String(localized: "Every \(weekdayName(day)) at \(time)") }
+            return String(localized: "\(shortDate(day, today: today)) at \(time)")
         }
     }
 
@@ -151,7 +153,7 @@ public enum When {
         f.timeZone = here
         f.dateFormat = "HH:mm"
         func city(_ z: TimeZone) -> String { (z.identifier.split(separator: "/").last.map(String.init) ?? z.identifier).replacingOccurrences(of: "_", with: " ") }
-        return "\(city(set)) time · \(f.string(from: at)) in \(city(here))"
+        return String(localized: "\(city(set)) time · \(f.string(from: at)) in \(city(here))")
     }
 
     /// A stored reminder as a `Summary`, its fixed day and time read in `zone` (the device's).
@@ -188,7 +190,11 @@ public enum When {
     static func days(from a: String, to b: String) -> Int { gregorian.dateComponents([.day], from: date(a), to: date(b)).day! }
 
     static func weekdayName(_ day: String) -> String {
-        ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][gregorian.component(.weekday, from: date(day)) - 1]
+        let index = gregorian.component(.weekday, from: date(day)) - 1
+        guard DisplayLocale.translated else { return ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][index] }
+        var calendar = gregorian
+        calendar.locale = DisplayLocale.current
+        return calendar.standaloneWeekdaySymbols[index]
     }
 }
 

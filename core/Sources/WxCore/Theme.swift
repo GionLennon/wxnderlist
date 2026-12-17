@@ -59,14 +59,14 @@ public struct Theme: Sendable, Equatable, Identifiable {
 
         public var spec: Spec {
             switch self {
-            case .pop: Spec(label: "Pop", wave: .sine, notes: [784, 1175], gap: 0.06, length: 0.18, volume: 0.14)
-            case .paper: Spec(label: "Paper", wave: .triangle, notes: [523, 392], gap: 0.05, length: 0.12, volume: 0.12)
-            case .typewriter: Spec(label: "Typewriter", wave: .square, notes: [1760, 2637], gap: 0.03, length: 0.04, volume: 0.05)
-            case .synth: Spec(label: "Synth", wave: .sawtooth, notes: [440, 659, 880], gap: 0.06, length: 0.16, volume: 0.05)
-            case .wood: Spec(label: "Wood", wave: .sine, notes: [330, 495], gap: 0.05, length: 0.1, volume: 0.2)
-            case .arcade: Spec(label: "Arcade", wave: .square, notes: [659, 988, 1319], gap: 0.05, length: 0.08, volume: 0.05)
-            case .chime: Spec(label: "Chime", wave: .sine, notes: [1047, 1319, 1568], gap: 0.08, length: 0.5, volume: 0.08)
-            case .pencil: Spec(label: "Pencil", wave: .triangle, notes: [1568], gap: 0, length: 0.06, volume: 0.08)
+            case .pop: Spec(label: String(localized: "Pop"), wave: .sine, notes: [784, 1175], gap: 0.06, length: 0.18, volume: 0.14)
+            case .paper: Spec(label: String(localized: "Paper"), wave: .triangle, notes: [523, 392], gap: 0.05, length: 0.12, volume: 0.12)
+            case .typewriter: Spec(label: String(localized: "Typewriter"), wave: .square, notes: [1760, 2637], gap: 0.03, length: 0.04, volume: 0.05)
+            case .synth: Spec(label: String(localized: "Synth"), wave: .sawtooth, notes: [440, 659, 880], gap: 0.06, length: 0.16, volume: 0.05)
+            case .wood: Spec(label: String(localized: "Wood"), wave: .sine, notes: [330, 495], gap: 0.05, length: 0.1, volume: 0.2)
+            case .arcade: Spec(label: String(localized: "Arcade"), wave: .square, notes: [659, 988, 1319], gap: 0.05, length: 0.08, volume: 0.05)
+            case .chime: Spec(label: String(localized: "Chime"), wave: .sine, notes: [1047, 1319, 1568], gap: 0.08, length: 0.5, volume: 0.08)
+            case .pencil: Spec(label: String(localized: "Pencil"), wave: .triangle, notes: [1568], gap: 0, length: 0.06, volume: 0.08)
             }
         }
     }

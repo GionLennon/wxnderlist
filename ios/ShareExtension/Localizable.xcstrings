@@ -51,6 +51,16 @@
         }
       }
     },
+    "Email from %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "E-Mail von %@"
+          }
+        }
+      }
+    },
     "Goes to your Inbox.": {
       "localizations": {
         "de": {
@@ -67,6 +77,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Eingang"
+          }
+        }
+      }
+    },
+    "Mail": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "E-Mail"
+          }
+        }
+      }
+    },
+    "Nothing to capture on this page.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf dieser Seite gibt es nichts zu erfassen."
           }
         }
       }

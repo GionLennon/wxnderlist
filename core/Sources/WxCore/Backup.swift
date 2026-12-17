@@ -34,7 +34,7 @@ public enum Backup {
 
         /// The same words on every client (the web's Settings ▸ Import says this too).
         public var summary: String {
-            "Restored \(lists) lists, \(tasks) to-dos, \(notes) notes, \(comments) comments and \(files) files." + (note.map { " " + $0 } ?? "")
+            String(localized: "Restored \(lists) lists, \(tasks) to-dos, \(notes) notes, \(comments) comments and \(files) files.") + (note.map { " " + $0 } ?? "")
         }
     }
 
@@ -48,8 +48,8 @@ public enum Backup {
         public var warning: String? {
             switch missingFiles {
             case 0: nil
-            case 1: "The backup is saved, but the server no longer has 1 of its files, so that one isn't in it."
-            default: "The backup is saved, but the server no longer has \(missingFiles) of its files, so those aren't in it."
+            case 1: String(localized: "The backup is saved, but the server no longer has 1 of its files, so that one isn't in it.")
+            default: String(localized: "The backup is saved, but the server no longer has \(missingFiles) of its files, so those aren't in it.")
             }
         }
     }

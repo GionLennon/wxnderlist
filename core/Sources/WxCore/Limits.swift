@@ -33,14 +33,14 @@ extension SyncEngine {
 
     /// Room for one more to-do in a list.
     static func checkRoom(_ db: Database, list: String, _ limits: Limits) throws {
-        try check(try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM tasks WHERE list_id = ?", arguments: [list]) ?? 0, limits.tasksPerList - 1, "This list is full")
+        try check(try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM tasks WHERE list_id = ?", arguments: [list]) ?? 0, limits.tasksPerList - 1, String(localized: "This list is full"))
     }
 
     /// Room for a new row, and that it isn't too big itself.
     static func checkRoom<R: SyncRecord>(_ db: Database, for record: R, _ limits: Limits) throws {
         func room(_ taskID: String, _ max: Int) throws {
             let count = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM \(R.entityType.table) WHERE task_id = ?", arguments: [taskID]) ?? 0
-            try check(count, max - 1, "This to-do is full")
+            try check(count, max - 1, String(localized: "This to-do is full"))
         }
         switch record {
         case let r as TaskRecord: try checkRoom(db, list: r.listID, limits)
@@ -59,10 +59,10 @@ extension SyncEngine {
 
     static func checkSize<R: SyncRecord>(_ record: R, _ limits: Limits) throws {
         switch record {
-        case let r as CommentRecord: try check(r.text.count, limits.commentLength, "That comment is too long")
-        case let r as NoteRecord: try check(r.body.count, limits.documentBytes, "That note is too long")
-        case let r as PageRecord: try check(r.body.count, limits.documentBytes, "That page is too long")
-        case let r as ListRecord: try check(r.title.count, limits.titleLength, "That name is too long")
+        case let r as CommentRecord: try check(r.text.count, limits.commentLength, String(localized: "That comment is too long"))
+        case let r as NoteRecord: try check(r.body.count, limits.documentBytes, String(localized: "That note is too long"))
+        case let r as PageRecord: try check(r.body.count, limits.documentBytes, String(localized: "That page is too long"))
+        case let r as ListRecord: try check(r.title.count, limits.titleLength, String(localized: "That name is too long"))
         default: break
         }
     }

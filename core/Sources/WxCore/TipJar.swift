@@ -17,9 +17,9 @@ public enum TipJar {
 
     /// The same three everywhere (fixtures/tip_jar.json).
     public static let tiers: [Tier] = [
-        Tier(id: "coffee", label: "A coffee", symbol: "☕️", usd: "3"),
-        Tier(id: "lunch", label: "A lunch", symbol: "🥪", usd: "8"),
-        Tier(id: "thanks", label: "A big thank-you", symbol: "💚", usd: "20"),
+        Tier(id: "coffee", label: String(localized: "A coffee"), symbol: "☕️", usd: "3"),
+        Tier(id: "lunch", label: String(localized: "A lunch"), symbol: "🥪", usd: "8"),
+        Tier(id: "thanks", label: String(localized: "A big thank-you"), symbol: "💚", usd: "20"),
     ]
 
     /// The App Store product for a tier: the app's bundle id plus `.tip.<tier>`.

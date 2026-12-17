@@ -346,13 +346,13 @@ extension Store {
 
         public var title: String {
             switch self {
-            case .assigned: "Assigned to me"
-            case .starred: "Starred"
-            case .today: "Today"
-            case .tomorrow: "Tomorrow"
-            case .agents: "Agents"
-            case .all: "All"
-            case .completed: "Completed"
+            case .assigned: String(localized: "Assigned to me")
+            case .starred: String(localized: "Starred")
+            case .today: String(localized: "Today")
+            case .tomorrow: String(localized: "Tomorrow")
+            case .agents: String(localized: "Agents")
+            case .all: String(localized: "All")
+            case .completed: String(localized: "Completed")
             }
         }
 

@@ -84,7 +84,7 @@ extension Store {
     /// ⌘K's item hits for a query: the search, with each item's list name.
     public func commandHits(_ query: String) -> [CommandSearch.Hit] {
         guard let words = CommandSearch.searchWords(query) else { return [] }
-        let titles = Dictionary(((try? lists()) ?? []).map { ($0.id, $0.isInbox ? "Inbox" : $0.title) }, uniquingKeysWith: { a, _ in a })
+        let titles = Dictionary(((try? lists()) ?? []).map { ($0.id, $0.isInbox ? String(localized: "Inbox") : $0.title) }, uniquingKeysWith: { a, _ in a })
         return ((try? search(words, limit: CommandSearch.itemLimit + 1)) ?? []).compactMap { hit in
             guard let list = titles[hit.task.listID] else { return nil }
             return CommandSearch.Hit(taskID: hit.task.id, title: hit.task.title, listTitle: list, matched: hit.kind, snippet: hit.snippet)

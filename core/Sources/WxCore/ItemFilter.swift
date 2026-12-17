@@ -41,10 +41,10 @@ public enum ItemFilter: Hashable, Sendable {
     /// A pill's words (the All pill's depend on the bar: see `Bar`).
     public var label: String {
         switch self {
-        case .all, .allTypes: "All"
-        case .todos: "To-dos"
-        case .pages: "Pages"
-        case .links: "Links"
+        case .all, .allTypes: String(localized: "All")
+        case .todos: String(localized: "To-dos")
+        case .pages: String(localized: "Pages")
+        case .links: String(localized: "Links")
         case .files(let ext): ext
         case .tag(let tag): "#" + tag
         }
@@ -141,10 +141,10 @@ public enum ItemFilter: Hashable, Sendable {
         let showTags = hasTags && !(hasTypes && chosen.isType)
         let pills: [Pill]
         if showTags {
-            pills = [Pill(filter: .all, label: switchable ? "All tags" : "All", count: open.count)]
+            pills = [Pill(filter: .all, label: switchable ? String(localized: "All tags") : String(localized: "All"), count: open.count)]
                 + tagCounts.keys.sorted().map { Pill(filter: .tag($0), label: "#" + $0, count: tagCounts[$0] ?? 0) }
         } else if hasTypes {
-            pills = [Pill(filter: switchable ? .allTypes : .all, label: switchable ? "All types" : "All", count: open.count)] + types
+            pills = [Pill(filter: switchable ? .allTypes : .all, label: switchable ? String(localized: "All types") : String(localized: "All"), count: open.count)] + types
         } else {
             pills = []
         }

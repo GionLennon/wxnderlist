@@ -133,7 +133,7 @@ extension Store {
             }
             for m in try MembershipRecord.filter(Column("user_id") == me && Column("status") == "pending").fetchAll(db) {
                 if let at = UUIDv7.date(of: m.id) {
-                    let title = try ListRecord.fetchOne(db, key: m.listID)?.title ?? "a list"
+                    let title = try ListRecord.fetchOne(db, key: m.listID)?.title ?? String(localized: "a list")
                     var item = ActivityItem(kind: .invited, actorID: m.invitedByID, at: at, taskID: nil, listID: m.listID, text: title)
                     item.membershipID = m.id
                     items.append(item)
@@ -141,14 +141,14 @@ extension Store {
             }
             for m in try FolderMembershipRecord.filter(Column("user_id") == me && Column("status") == "pending").fetchAll(db) {
                 if let at = UUIDv7.date(of: m.id) {
-                    let title = try SharedFolderRecord.fetchOne(db, key: m.sharedFolderID)?.title ?? "a folder"
+                    let title = try SharedFolderRecord.fetchOne(db, key: m.sharedFolderID)?.title ?? String(localized: "a folder")
                     var item = ActivityItem(kind: .invited, actorID: m.invitedByID, at: at, taskID: nil, listID: nil, text: title)
                     item.membershipID = m.id
                     items.append(item)
                 }
             }
             var listTitles: [String: String] = [:]
-            for l in try ListRecord.fetchAll(db) { listTitles[l.id] = l.isInbox ? "Inbox" : l.title }
+            for l in try ListRecord.fetchAll(db) { listTitles[l.id] = l.isInbox ? String(localized: "Inbox") : l.title }
             for i in items.indices {
                 items[i].taskTitle = items[i].taskID.flatMap { titles[$0] }
                 items[i].taskDone = items[i].taskID.map { done.contains($0) } ?? false

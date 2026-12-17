@@ -119,8 +119,8 @@ public struct SharingSheet: Equatable, Sendable {
         let adding: Adding = canInvite ? .people : (canAddAgent && hasAgentsToAdd ? .agents : .none)
         return SharingSheet(
             subject: subject,
-            title: canInvite || canManage ? "Share" : "Sharing",
-            heading: rows.count <= 1 && rows.first?.isMe != false ? "Only You" : "\(rows.count) People",
+            title: canInvite || canManage ? String(localized: "Share") : String(localized: "Sharing"),
+            heading: rows.count <= 1 && rows.first?.isMe != false ? String(localized: "Only You") : String(localized: "\(rows.count) People"),
             rows: rows,
             adding: adding,
             note: canInvite || throughFolder || myRole == nil ? nil : whoInvites(live, me: me),
@@ -143,14 +143,14 @@ public struct SharingSheet: Equatable, Sendable {
     /// What a row says beside the name.
     static func detail(_ m: Member, me: String) -> String {
         let role = Roles.title(m.role)
-        if !m.accepted { return "Invitation sent · \(role)" }
+        if !m.accepted { return String(localized: "Invitation sent · \(role)") }
         if m.isAgent {
             let whose: String = {
-                if m.agentOwnerID == me { return "Your agent" }
+                if m.agentOwnerID == me { return String(localized: "Your agent") }
                 let first = m.agentOwnerName?.split(separator: " ").first.map(String.init) ?? ""
-                return first.isEmpty ? "Agent" : "\(first)'s agent"
+                return first.isEmpty ? String(localized: "Agent") : String(localized: "\(first)'s agent")
             }()
-            return "\(whose) · \(role)"
+            return String(localized: "\(whose) · \(role)")
         }
         return role
     }
@@ -162,11 +162,11 @@ public struct SharingSheet: Equatable, Sendable {
             .map(\.name)
         switch names.count {
         case 0: return nil
-        case 1: return "Only \(names[0]) can invite people."
-        case 2: return "Only \(names[0]) and \(names[1]) can invite people."
+        case 1: return String(localized: "Only \(names[0]) can invite people.")
+        case 2: return String(localized: "Only \(names[0]) and \(names[1]) can invite people.")
         default:
             let rest = names.count - 2
-            return "Only \(names[0]), \(names[1]) and \(rest) \(rest == 1 ? "other" : "others") can invite people."
+            return rest == 1 ? String(localized: "Only \(names[0]), \(names[1]) and 1 other can invite people.") : String(localized: "Only \(names[0]), \(names[1]) and \(rest) others can invite people.")
         }
     }
 
@@ -197,13 +197,13 @@ public struct SharingSheet: Equatable, Sendable {
         let names = rows.filter { !$0.isMe }.map(\.name)
         let who: String = switch names.count {
         case 0: ""
-        case 1: "\(names[0]) loses access"
-        case 2: "\(names[0]) and \(names[1]) lose access"
-        case 3, 4: names.dropLast().joined(separator: ", ") + " and \(names.last!) lose access"
-        default: "\(names.prefix(3).joined(separator: ", ")) and \(names.count - 3) others lose access"
+        case 1: String(localized: "\(names[0]) loses access")
+        case 2: String(localized: "\(names[0]) and \(names[1]) lose access")
+        case 3, 4: names.dropLast().joined(separator: ", ") + String(localized: " and \(names.last!) lose access")
+        default: String(localized: "\(names.prefix(3).joined(separator: ", ")) and \(names.count - 3) others lose access")
         }
-        let link = hasLink ? (who.isEmpty ? "The invite link stops working." : ", and the invite link stops working.") : (who.isEmpty ? "" : ".")
-        let kept = subject == .folder ? " What they added stays in its lists." : " What they added stays in the list."
+        let link = hasLink ? (who.isEmpty ? String(localized: "The invite link stops working.") : String(localized: ", and the invite link stops working.")) : (who.isEmpty ? "" : ".")
+        let kept = subject == .folder ? String(localized: " What they added stays in its lists.") : String(localized: " What they added stays in the list.")
         return who + link + kept
     }
 }
@@ -212,13 +212,13 @@ extension SharingSheet.Member {
     /// From a list membership and the people in the store.
     public init(_ m: MembershipRecord, users: [String: UserRecord]) {
         let user = users[m.userID]
-        self.init(id: m.id, userID: m.userID, name: user?.name ?? "Someone", role: m.role, canInvite: m.canInvite, accepted: m.isAccepted,
+        self.init(id: m.id, userID: m.userID, name: user?.name ?? String(localized: "Someone"), role: m.role, canInvite: m.canInvite, accepted: m.isAccepted,
                   isAgent: user?.isAgent == true, agentOwnerID: user?.ownerID, agentOwnerName: user?.ownerID.flatMap { users[$0]?.name })
     }
 
     public init(_ m: FolderMembershipRecord, users: [String: UserRecord]) {
         let user = users[m.userID]
-        self.init(id: m.id, userID: m.userID, name: user?.name ?? "Someone", role: m.role, canInvite: m.canInvite, accepted: m.isAccepted,
+        self.init(id: m.id, userID: m.userID, name: user?.name ?? String(localized: "Someone"), role: m.role, canInvite: m.canInvite, accepted: m.isAccepted,
                   isAgent: user?.isAgent == true, agentOwnerID: user?.ownerID, agentOwnerName: user?.ownerID.flatMap { users[$0]?.name })
     }
 }
@@ -280,8 +280,8 @@ extension Store {
                     return x == y ? a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending : x > y
                 }
                 .prefix(limit)
-                .map { InviteSuggestion(userID: $0.id, name: $0.name, kind: .person(email: $0.email), context: "in \(newest[$0.id]!.title)") }
-            return mine.map { InviteSuggestion(userID: $0.id, name: $0.name, kind: .agent(id: $0.id), context: "Your agent") } + people
+                .map { InviteSuggestion(userID: $0.id, name: $0.name, kind: .person(email: $0.email), context: String(localized: "in \(newest[$0.id]!.title)")) }
+            return mine.map { InviteSuggestion(userID: $0.id, name: $0.name, kind: .agent(id: $0.id), context: String(localized: "Your agent")) } + people
         }
     }
 
@@ -389,13 +389,13 @@ public enum InviteTokens {
         let who = token.title
         if let api = error as? ApiError {
             switch (api.status, api.code) {
-            case (404, _): return "Nobody uses \(who) for Wxnderlist yet. Ask them to sign up first, or send them the invite link."
-            case (_, "already_member"?): return "\(who) is already on it."
-            case (403, _): return "You can't invite \(who) with that role."
-            default: return "\(who): \(api.localizedDescription)"
+            case (404, _): return String(localized: "Nobody uses \(who) for Wxnderlist yet. Ask them to sign up first, or send them the invite link.")
+            case (_, "already_member"?): return String(localized: "\(who) is already on it.")
+            case (403, _): return String(localized: "You can't invite \(who) with that role.")
+            default: return String(localized: "\(who): \(api.localizedDescription)")
             }
         }
-        if case SyncEngine.EngineError.offline = error { return "You're offline. Invite \(who) once you're connected." }
-        return "\(who): \(error.localizedDescription)"
+        if case SyncEngine.EngineError.offline = error { return String(localized: "You're offline. Invite \(who) once you're connected.") }
+        return String(localized: "\(who): \(error.localizedDescription)")
     }
 }

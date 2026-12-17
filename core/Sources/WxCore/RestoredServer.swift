@@ -7,16 +7,16 @@ import GRDB
 /// than what the server has, so the app asks before anything is sent or fetched: export it,
 /// sign out and in again, or keep going.
 public enum RestoredServer {
-    public static let title = "This server was restored from a backup"
+    public static let title = String(localized: "This server was restored from a backup")
     public static let message = """
         This device may have changes the server lost. Sign out and in again to match the server. \
         What only this device has is lost then, so export it first if you need it.
 
         If you keep going, to-dos the server doesn't have go away here too, and others can look different on your other devices.
         """
-    public static let exportButton = "Export First…"
-    public static let signOutButton = "Sign Out"
-    public static let keepGoingButton = "Keep Going"
+    public static let exportButton = String(localized: "Export First…")
+    public static let signOutButton = String(localized: "Sign Out")
+    public static let keepGoingButton = String(localized: "Keep Going")
     /// The exported file's name.
     public static let fileName = "Wxnderlist on this device.sqlite"
 

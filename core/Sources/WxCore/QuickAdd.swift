@@ -139,8 +139,14 @@ public struct QuickAdd: Equatable, Sendable {
             let c = calendar.dateComponents([.year, .month, .day, .weekday], from: day)
             let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
             let weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
-            if ahead == 0 { when.append("Today") }
-            else if ahead == 1 { when.append("Tomorrow") }
+            if ahead == 0 { when.append(String(localized: "Today")) }
+            else if ahead == 1 { when.append(String(localized: "Tomorrow")) }
+            else if DisplayLocale.translated {
+                // The device's language words and orders it: "Montag", "17. Dez.", "17. Dez. 2027".
+                let sameYear = c.year == calendar.component(.year, from: today)
+                let f = DisplayLocale.formatter(english: "", template: (2...6).contains(ahead) ? "EEEE" : (sameYear ? "MMMd" : "MMMdy"), timeZone: timeZone, calendar: calendar)
+                when.append(f.string(from: day))
+            }
             else if (2...6).contains(ahead) { when.append(weekdays[c.weekday! - 1]) }
             else {
                 let year = c.year == calendar.component(.year, from: today) ? "" : ", \(c.year!)"
@@ -150,14 +156,16 @@ public struct QuickAdd: Equatable, Sendable {
         if let at = quick.remindAt, let date = ISO8601DateFormatter().date(from: at) {
             let c = calendar.dateComponents([.hour, .minute], from: date)
             let h = c.hour! % 12 == 0 ? 12 : c.hour! % 12
-            let time = (c.minute! == 0 ? "\(h)" : String(format: "%d:%02d", h, c.minute!)) + (c.hour! < 12 ? " AM" : " PM")
-            when.append(when.isEmpty ? "At \(time)" : "at \(time)")
+            let time = DisplayLocale.translated
+                ? DisplayLocale.formatter(english: "", template: "jm", timeZone: timeZone, calendar: calendar).string(from: date)
+                : (c.minute! == 0 ? "\(h)" : String(format: "%d:%02d", h, c.minute!)) + (c.hour! < 12 ? " AM" : " PM")
+            when.append(when.isEmpty ? String(localized: "At \(time)") : String(localized: "at \(time)"))
         }
         var parts = when.isEmpty ? [] : [when.joined(separator: " ")]
         if let type = quick.recurrenceType {
             let n = quick.recurrenceInterval ?? 1
-            let every = ["day": "Daily", "week": "Weekly", "month": "Monthly", "year": "Yearly"]
-            parts.append(n == 1 ? every[type] ?? "Every \(type)" : "Every \(n) \(type)s")
+            let every = ["day": String(localized: "Daily"), "week": String(localized: "Weekly"), "month": String(localized: "Monthly"), "year": String(localized: "Yearly")]
+            parts.append(n == 1 ? every[type] ?? "Every \(type)" : When.repeatLabel(type: type, interval: n))
         }
         return parts.joined(separator: " · ")
     }

@@ -85,9 +85,9 @@ public enum SharedInbox {
                 let before = name[..<lt].trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: "\"")))
                 name = before.isEmpty ? String(name[name.index(after: lt)...]).replacingOccurrences(of: ">", with: "") : before
             }
-            let title = !subject.isEmpty ? subject : (name.isEmpty ? "Email" : "Email from \(name)")
+            let title = !subject.isEmpty ? subject : (name.isEmpty ? String(localized: "Email") : String(localized: "Email from \(name)"))
             return Item(title: String(title.prefix(250)), url: LinkRecord.mailURL(messageID: messageID),
-                        linkTitle: subject.isEmpty ? nil : subject, siteName: name.isEmpty ? "Mail" : name)
+                        linkTitle: subject.isEmpty ? nil : subject, siteName: name.isEmpty ? String(localized: "Mail") : name)
         }
 
         /// Builds an item from whatever was shared: a title is made from the
@@ -131,7 +131,7 @@ public enum SharedInbox {
     /// The same, saying why it couldn't save (the Safari extension shows it).
     public static func addCapture(page: [String: Any], base: URL? = nil, throwing: Void) throws {
         guard var item = Item.from(page: page) else {
-            throw CocoaError(.fileWriteUnknown, userInfo: [NSLocalizedDescriptionKey: "Nothing to capture on this page."])
+            throw CocoaError(.fileWriteUnknown, userInfo: [NSLocalizedDescriptionKey: String(localized: "Nothing to capture on this page.")])
         }
         if let snapshot = page["snapshot"] as? String, snapshot.hasPrefix("data:image/"), let comma = snapshot.firstIndex(of: ","),
            let data = Data(base64Encoded: String(snapshot[snapshot.index(after: comma)...])), data.count < 15_000_000,
@@ -253,7 +253,7 @@ public enum SharedInbox {
     /// The store's lists as share-sheet choices (Inbox first, then sidebar order).
     public static func choices(_ store: Store) throws -> [ListChoice] {
         let lists = try store.lists()
-        let inbox = lists.filter(\.isInbox).map { ListChoice(id: $0.id, title: "Inbox") }
+        let inbox = lists.filter(\.isInbox).map { ListChoice(id: $0.id, title: String(localized: "Inbox")) }
         return inbox + lists.filter { !$0.isInbox }.map { ListChoice(id: $0.id, title: $0.title) }
     }
 

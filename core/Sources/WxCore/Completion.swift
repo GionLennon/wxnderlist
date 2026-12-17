@@ -94,9 +94,9 @@ public struct TaskRowState: Equatable, Sendable {
     /// VoiceOver label and tooltip for the checkbox.
     public var actionTitle: String {
         switch tap {
-        case .complete: "Complete"
-        case .cancel: "Undo Complete"
-        case .reopen: "Reopen"
+        case .complete: String(localized: "Complete")
+        case .cancel: String(localized: "Undo Complete")
+        case .reopen: String(localized: "Reopen")
         case .notATodo: ""
         }
     }

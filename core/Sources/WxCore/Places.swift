@@ -6,7 +6,7 @@ import GRDB
 public enum PlaceTrigger: String, Sendable, CaseIterable {
     case arrive, leave
 
-    public var label: String { self == .arrive ? "When I arrive" : "When I leave" }
+    public var label: String { self == .arrive ? String(localized: "When I arrive") : String(localized: "When I leave") }
 }
 
 /// A place picked for a to-do that isn't added yet (the add field's Place chip).
@@ -90,8 +90,8 @@ extension SyncEngine {
     public func setPlaceReminder(task taskID: String, latitude: Double, longitude: Double, radius: Int,
                                  name: String?, trigger: PlaceTrigger) throws {
         _ = try task(taskID)
-        guard (-90...90).contains(latitude), (-180...180).contains(longitude) else { throw EngineError.invalid("that place isn't on the map") }
-        guard PlaceLimits.radius.contains(radius) else { throw EngineError.invalid("the circle goes from 50 m to 5 km") }
+        guard (-90...90).contains(latitude), (-180...180).contains(longitude) else { throw EngineError.invalid(String(localized: "that place isn't on the map")) }
+        guard PlaceLimits.radius.contains(radius) else { throw EngineError.invalid(String(localized: "the circle goes from 50 m to 5 km")) }
         let name = name?.trimmingCharacters(in: .whitespacesAndNewlines)
         let shown = (name?.isEmpty ?? true) ? nil : String(name!.prefix(120))
         if let existing = try store.placeReminder(forTask: taskID) {

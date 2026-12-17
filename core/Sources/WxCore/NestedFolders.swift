@@ -92,7 +92,7 @@ extension SyncEngine {
     /// Moves a private folder inside another (`parent`), or to the top level (nil), at the end there.
     public func moveFolder(_ id: String, inside parent: String?) throws {
         if let parent, try !store.folderParents(for: id).contains(where: { $0.id == parent }) {
-            throw EngineError.invalid("That folder can't go there")
+            throw EngineError.invalid(String(localized: "That folder can't go there"))
         }
         let key = try FractionalIndex.keyAfter(try store.lastFolderPosition(inside: parent))
         try edit(PrivateFolderRecord.self, id) { $0.parentID = parent; $0.sidebarPosition = key }

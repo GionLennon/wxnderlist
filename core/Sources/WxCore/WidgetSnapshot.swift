@@ -105,7 +105,7 @@ public struct WidgetSnapshot: Codable, Sendable, Equatable {
     /// widget shows `on(today)`: what's due by the day it's showing.
     public static func make(_ store: Store, today: String = Store.localDate(), limit: Int = 60) throws -> WidgetSnapshot {
         let lists = try store.lists()
-        let titles = Dictionary(uniqueKeysWithValues: lists.map { ($0.id, $0.isInbox ? "Inbox" : $0.title) })
+        let titles = Dictionary(uniqueKeysWithValues: lists.map { ($0.id, $0.isInbox ? String(localized: "Inbox") : $0.title) })
         let horizon = Store.localDate(addingDays: 7)
         let item = { (t: TaskRecord, list: String) in
             Item(id: t.id, title: t.title, list: list, overdue: (t.dueDate ?? today) < today, starred: t.starred, due: t.dueDate)
@@ -121,7 +121,7 @@ public struct WidgetSnapshot: Codable, Sendable, Equatable {
         let all = lists.filter(\.isInbox) + lists.filter { !$0.isInbox }
         let listItems = try all.prefix(listLimit).map { list in
             let open = try store.openTodos(inList: list.id, first: listItemLimit)
-            return ListItems(id: list.id, title: list.isInbox ? "Inbox" : list.sidebarName, emoji: list.emoji, items: open.first.map { item($0, list.displayName) }, count: open.count)
+            return ListItems(id: list.id, title: list.isInbox ? String(localized: "Inbox") : list.sidebarName, emoji: list.emoji, items: open.first.map { item($0, list.displayName) }, count: open.count)
         }
         // Today and Tomorrow come from `due` (see `on`); a completed to-do has nothing to tick.
         let agents = try store.hasOwnAgents()

@@ -211,7 +211,7 @@ public actor SyncCoordinator {
         } catch let error as ApiError where error.isRateLimited {
             lastError = "too many at once (429)"
             DiagnosticLog.shared.record("sync", lastError!)
-            statusHandler?(.limited(error.message ?? "Too many changes at once. They'll be sent in a few minutes."))
+            statusHandler?(.limited(error.message ?? String(localized: "Too many changes at once. They'll be sent in a few minutes.")))
             return .ran(nil)
         } catch {
             lastError = DiagnosticLog.describe(error)

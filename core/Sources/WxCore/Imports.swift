@@ -13,15 +13,15 @@ public struct ImportSource: Sendable, Identifiable, Equatable {
     public let multiple: Bool
 
     public static let all: [ImportSource] = [
-        ImportSource(id: "wxnderlist", title: "Wxnderlist backup (.wxbackup)", fileExtensions: [Backup.fileExtension, "zip"], multiple: false),
-        ImportSource(id: "todoist", title: "Todoist (CSV, one per project)", fileExtensions: ["csv"], multiple: true),
-        ImportSource(id: "ticktick", title: "TickTick backup (CSV)", fileExtensions: ["csv"], multiple: false),
-        ImportSource(id: "things", title: "Things (JSON)", fileExtensions: ["json"], multiple: false),
-        ImportSource(id: "wunderlist", title: "Wunderlist backup (JSON)", fileExtensions: ["json"], multiple: false),
+        ImportSource(id: "wxnderlist", title: String(localized: "Wxnderlist backup (.wxbackup)"), fileExtensions: [Backup.fileExtension, "zip"], multiple: false),
+        ImportSource(id: "todoist", title: String(localized: "Todoist (CSV, one per project)"), fileExtensions: ["csv"], multiple: true),
+        ImportSource(id: "ticktick", title: String(localized: "TickTick backup (CSV)"), fileExtensions: ["csv"], multiple: false),
+        ImportSource(id: "things", title: String(localized: "Things (JSON)"), fileExtensions: ["json"], multiple: false),
+        ImportSource(id: "wunderlist", title: String(localized: "Wunderlist backup (JSON)"), fileExtensions: ["json"], multiple: false),
     ]
 
     /// What every client says about importing.
-    public static let explanation = "Notes (on the to-do's page), subtasks, dates, repeats and upcoming reminders come along where the app exports them. Importing twice makes two copies."
+    public static let explanation = String(localized: "Notes (on the to-do's page), subtasks, dates, repeats and upcoming reminders come along where the app exports them. Importing twice makes two copies.")
 }
 
 /// What an import brought in, in the same words on every client.
@@ -32,9 +32,11 @@ public enum ImportResult: Equatable, Sendable {
     public var summary: String {
         switch self {
         case .imported(let lists, let tasks):
-            "Imported \(lists) list\(lists == 1 ? "" : "s") and \(tasks) to-do\(tasks == 1 ? "" : "s")."
+            let l = lists == 1 ? String(localized: "1 list") : String(localized: "\(lists) lists")
+            let t = tasks == 1 ? String(localized: "1 to-do") : String(localized: "\(tasks) to-dos")
+            return String(localized: "Imported \(l) and \(t).")
         case .restored(let counts):
-            counts.summary
+            return counts.summary
         }
     }
 }
@@ -46,7 +48,7 @@ extension SyncEngine {
     /// read into memory and sent like any request.
     public func importFiles(_ source: ImportSource, _ files: [URL], server: URL, token: String) async throws -> ImportResult {
         guard !isOffline else { throw EngineError.offline }
-        guard let first = files.first else { throw EngineError.invalid("Choose the exported file first.") }
+        guard let first = files.first else { throw EngineError.invalid(String(localized: "Choose the exported file first.")) }
         switch source.id {
         case "wxnderlist":
             let counts = try await Backup.restore(server: server, token: token, from: first)

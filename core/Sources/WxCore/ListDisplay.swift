@@ -3,7 +3,7 @@ import GRDB
 
 extension ListRecord {
     /// The name to show: "Inbox", or the list's title.
-    public var displayName: String { isInbox ? "Inbox" : title }
+    public var displayName: String { isInbox ? String(localized: "Inbox") : title }
 
     /// The list's symbol (when it has no `emoji`).
     public var symbol: String { "list.bullet" }
@@ -12,7 +12,7 @@ extension ListRecord {
     public var emoji: String? { isInbox ? nil : ListTitle.split(title).emoji }
 
     /// The name beside its icon in the sidebar: without the emoji that's its icon.
-    public var sidebarName: String { isInbox ? "Inbox" : ListTitle.split(title).name }
+    public var sidebarName: String { isInbox ? String(localized: "Inbox") : ListTitle.split(title).name }
 }
 
 /// A list titled with an emoji first ("🏡 Home") shows that emoji as its icon

@@ -6,7 +6,7 @@ extension UserRecord {
     public func agentOf(ownerName: String?) -> String? {
         guard isAgent else { return nil }
         let first = ownerName?.split(separator: " ").first.map(String.init) ?? ""
-        return first.isEmpty ? "an agent" : "\(first)'s agent"
+        return first.isEmpty ? String(localized: "an agent") : String(localized: "\(first)'s agent")
     }
 
 }
@@ -40,10 +40,10 @@ public struct MemberName: Equatable, Sendable {
         self.name = name
         guard isAgent else { owner = nil; spoken = name; return }
         let first = ownerName?.split(whereSeparator: \.isWhitespace).first.map(String.init)
-        guard let first else { owner = nil; spoken = "\(name), an agent"; return }
+        guard let first else { owner = nil; spoken = String(localized: "\(name), an agent"); return }
         let words = name.lowercased().split { !$0.isLetter && !$0.isNumber }
         owner = words.contains(Substring(first.lowercased())) ? nil : first
-        spoken = "\(name), \(first)'s agent"
+        spoken = String(localized: "\(name), \(first)'s agent")
     }
 }
 

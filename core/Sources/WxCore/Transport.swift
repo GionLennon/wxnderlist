@@ -19,13 +19,13 @@ public struct ApiError: LocalizedError, Sendable, CustomStringConvertible {
     public var errorDescription: String? {
         if let message { return message }
         return switch status {
-        case 401: "You're signed out. Sign in again."
-        case 403: "You don't have access to that."
-        case 404: "That isn't there any more."
-        case 409: "It changed somewhere else meanwhile. Try again."
-        case 429: "Too many at once. Try again in a moment."
-        case 500...: "The server had a problem. Try again later."
-        default: "The server couldn't do that."
+        case 401: String(localized: "You're signed out. Sign in again.")
+        case 403: String(localized: "You don't have access to that.")
+        case 404: String(localized: "That isn't there any more.")
+        case 409: String(localized: "It changed somewhere else meanwhile. Try again.")
+        case 429: String(localized: "Too many at once. Try again in a moment.")
+        case 500...: String(localized: "The server had a problem. Try again later.")
+        default: String(localized: "The server couldn't do that.")
         }
     }
 

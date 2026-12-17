@@ -133,15 +133,15 @@ public enum ActivityFeed {
         let count = items.count
         let verb: String =
             switch first.kind {
-            case .created: count > 1 ? "added \(count) in" : "added to"
-            case .completed: count > 1 ? "completed \(count) in" : "completed in"
-            case .assigned: count > 1 ? "assigned you \(count) in" : "assigned you in"
-            case .deleted: count > 1 ? "deleted \(count) in" : "deleted from"
-            case .changed: count > 1 ? "made \(count) changes in" : "made a change in"
-            case .commented: "commented"
-            case .mentioned: "mentioned you"
-            case .joined: "joined"
-            case .invited: "invited you to"
+            case .created: count > 1 ? String(localized: "added \(count) in") : String(localized: "added to")
+            case .completed: count > 1 ? String(localized: "completed \(count) in") : String(localized: "completed in")
+            case .assigned: count > 1 ? String(localized: "assigned you \(count) in") : String(localized: "assigned you in")
+            case .deleted: count > 1 ? String(localized: "deleted \(count) in") : String(localized: "deleted from")
+            case .changed: count > 1 ? String(localized: "made \(count) changes in") : String(localized: "made a change in")
+            case .commented: String(localized: "commented")
+            case .mentioned: String(localized: "mentioned you")
+            case .joined: String(localized: "joined")
+            case .invited: String(localized: "invited you to")
             }
         let lines = first.kind == .joined ? [] : items.map {
             Line(taskID: $0.taskID, text: $0.text, unread: $0.unread, done: $0.taskDone, id: $0.id, detail: $0.detail, historyID: $0.historyID)
@@ -189,14 +189,14 @@ public enum ActivityFeed {
     /// Whole calendar days between a day before today and today: "1d", "4d".
     public static func days(from date: Date, to now: Date, calendar: Calendar) -> String {
         let n = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)).day ?? 1
-        return "\(max(1, n))d"
+        return String(localized: "\(max(1, n))d")
     }
 
     /// "now" under a minute, then whole minutes ("2m"), then whole hours ("9h").
     public static func relative(_ date: Date, now: Date) -> String {
         let seconds = max(0, now.timeIntervalSince(date))
-        if seconds < 60 { return "now" }
-        if seconds < 3600 { return "\(Int(seconds / 60))m" }
-        return "\(Int(seconds / 3600))h"
+        if seconds < 60 { return String(localized: "now") }
+        if seconds < 3600 { return String(localized: "\(Int(seconds / 60))m") }
+        return String(localized: "\(Int(seconds / 3600))h")
     }
 }

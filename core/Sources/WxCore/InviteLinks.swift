@@ -85,7 +85,7 @@ extension SyncEngine {
     @discardableResult
     public func join(inviteLink text: String) async throws -> InviteTarget {
         guard !isOffline else { throw EngineError.offline }
-        guard let token = InviteLink.token(in: text) else { throw EngineError.invalid("That isn't an invite link") }
+        guard let token = InviteLink.token(in: text) else { throw EngineError.invalid(String(localized: "That isn't an invite link")) }
         let reply = try await withNetworkLock { try await transport.request("POST", "/invite_links/join", ["token": .string(token)]) }
         try await sync()
         if let id = reply["joined"]?["list_id"]?.stringValue { return .list(id) }

@@ -30,14 +30,14 @@ public enum CommandBarSections {
         switch result {
         case .command(let cmd):
             if itemCommands.contains(cmd.id) { return itemTitle(c.selected) }
-            if addCommands.contains(cmd.id) { return "Add to " + (c.addTo.map(CommandBar.name) ?? "Inbox") }
-            if cmd.id.hasPrefix("go:") { return "Go to" }
-            if cmd.id.hasPrefix("move:") { return "Move to" }
-            if cmd.id.hasPrefix("theme:") || cmd.id == "drill:theme" { return "Themes" }
-            if ["appearance:", "font:", "drill:appearance", "drill:font"].contains(where: cmd.id.hasPrefix) { return "Appearance" }
-            return "General"
-        case .list: return typed ? "Lists" : "Go to"
-        case .item, .showAll: return "Items"
+            if addCommands.contains(cmd.id) { return String(localized: "Add to ") + (c.addTo.map(CommandBar.name) ?? String(localized: "Inbox")) }
+            if cmd.id.hasPrefix("go:") { return String(localized: "Go to") }
+            if cmd.id.hasPrefix("move:") { return String(localized: "Move to") }
+            if cmd.id.hasPrefix("theme:") || cmd.id == "drill:theme" { return String(localized: "Themes") }
+            if ["appearance:", "font:", "drill:appearance", "drill:font"].contains(where: cmd.id.hasPrefix) { return String(localized: "Appearance") }
+            return String(localized: "General")
+        case .list: return typed ? String(localized: "Lists") : String(localized: "Go to")
+        case .item, .showAll: return String(localized: "Items")
         case .add: return ""
         }
     }
@@ -46,10 +46,10 @@ public enum CommandBarSections {
     static func itemTitle(_ selected: TaskRecord?) -> String {
         if let title = selected?.title.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty { return title }
         switch selected?.kind {
-        case .page: return "Page"
-        case .link: return "Link"
-        case .file: return "File"
-        case .todo, nil: return "To-do"
+        case .page: return String(localized: "Page")
+        case .link: return String(localized: "Link")
+        case .file: return String(localized: "File")
+        case .todo, nil: return String(localized: "To-do")
         }
     }
 
@@ -66,13 +66,13 @@ public enum CommandBarSections {
             var seen = Set<String>()
             let latest = recent.filter { seen.insert($0.id).inserted }.prefix(recentLimit)
             if !latest.isEmpty {
-                out.append(Section(title: "Recent", results: Array(latest)))
+                out.append(Section(title: String(localized: "Recent"), results: Array(latest)))
                 rest.removeAll { seen.contains($0.id) }
             }
         }
         for result in rest {
             let title = section(of: result, context: context, typed: typed)
-            if let i = out.firstIndex(where: { $0.title == title && $0.title != "Recent" }) {
+            if let i = out.firstIndex(where: { $0.title == title && $0.title != String(localized: "Recent") }) {
                 out[i].results.append(result)
             } else {
                 out.append(Section(title: title, results: [result]))

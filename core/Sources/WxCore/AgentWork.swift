@@ -21,8 +21,8 @@ public enum AgentWorkStatus: String, Sendable, Equatable {
     /// The word (the wx CLI's rows); avatars say AgentAvatar.label's words.
     public var label: String {
         switch self {
-        case .queued: return "Waiting"
-        case .working: return "Working"
+        case .queued: return String(localized: "Waiting")
+        case .working: return String(localized: "Working")
         }
     }
 }

@@ -15,7 +15,7 @@ public struct Agent: Sendable, Identifiable, Equatable {
     /// work as it's assigned, or only the MCP URL, in a chat that looks when you ask.
     public enum Tab: String, Sendable, CaseIterable {
         case wx, mcp
-        public var title: String { self == .wx ? "wx" : "MCP only" }
+        public var title: String { self == .wx ? "wx" : String(localized: "MCP only") }
     }
 
     /// Somewhere `wx` (or a token) is signed in as it.
@@ -123,11 +123,11 @@ public enum AgentMenu {
     /// What an empty sidebar says (nil when it has agents). `agents` is nil until the server answers.
     public static func placeholder(_ agents: [Agent]?) -> String? {
         guard agents?.isEmpty != false else { return nil }
-        return agents == nil ? "Needs a connection to the server" : "None yet"
+        return agents == nil ? String(localized: "Needs a connection to the server") : String(localized: "None yet")
     }
 
     /// The + menu: an item that adds one for each assistant.
-    public static let adds: [(Agent.Assistant, String)] = Agent.Assistant.allCases.map { ($0, "Add an Agent for \($0.name)…") }
+    public static let adds: [(Agent.Assistant, String)] = Agent.Assistant.allCases.map { ($0, String(localized: "Add an Agent for \($0.name)…")) }
 
     /// The agent the pane shows: the one chosen if it's still there, else the first (nil with none).
     public static func chosen(_ agents: [Agent]?, _ chosenID: String?) -> String? {
@@ -147,7 +147,7 @@ public struct MCPConnections: Sendable {
         case write = "wx:write"
         case sharing = "wx:share"
 
-        public var action: String { self == .write ? "Remove Write" : "Remove Sharing" }
+        public var action: String { self == .write ? String(localized: "Remove Write") : String(localized: "Remove Sharing") }
     }
     public struct App: Identifiable, Sendable, Equatable {
         public enum Mode: String, Sendable { case `self`, agent, legacy }
@@ -173,12 +173,12 @@ public struct MCPConnections: Sendable {
                 return year ? d.formatted(.dateTime.month(.abbreviated).day().year()) : d.formatted(.dateTime.month(.abbreviated).day())
             }
             let used = day(lastUsedAt, year: false) ?? "never"
-            return [day(createdAt, year: true).map { "Connected \($0)" }, "last used \(used)"].compactMap { $0 }.joined(separator: " · ")
+            return [day(createdAt, year: true).map { String(localized: "Connected \($0)") }, String(localized: "last used \(used)")].compactMap { $0 }.joined(separator: " · ")
         }
     }
-    public static let setup = "To use your lists in a chat yourself, you don't need an agent: add this URL to Claude or ChatGPT, choose OAuth, then As me."
-    public static let permissions = "Removing a permission takes effect immediately. Sign in again to add permissions. Disconnecting keeps the agent and its assignments."
-    public static let migration = "Reconnect with OAuth and select this agent to keep its assignments. Test the new connection before disconnecting this link."
+    public static let setup = String(localized: "To use your lists in a chat yourself, you don't need an agent: add this URL to Claude or ChatGPT, choose OAuth, then As me.")
+    public static let permissions = String(localized: "Removing a permission takes effect immediately. Sign in again to add permissions. Disconnecting keeps the agent and its assignments.")
+    public static let migration = String(localized: "Reconnect with OAuth and select this agent to keep its assignments. Test the new connection before disconnecting this link.")
     public let url: String
     public let apps: [App]
 
@@ -186,11 +186,11 @@ public struct MCPConnections: Sendable {
         url = json["url"]?.stringValue ?? ""
         apps = (json["connections"]?.arrayValue ?? []).compactMap { item in
             guard let id = item["id"]?.stringValue, let name = item["name"]?.stringValue else { return nil }
-            let who = item["mode"] == "self" ? "As me" : "Agent · " + (item["actor"]?.stringValue ?? "")
+            let who = item["mode"] == "self" ? String(localized: "As me") : String(localized: "Agent · ") + (item["actor"]?.stringValue ?? "")
             let legacy = item["mode"] == "legacy"
             let scopes = item["scopes"]?.arrayValue?.compactMap(\.stringValue) ?? []
             let removable = Permission.allCases.filter { !legacy && scopes.contains($0.rawValue) }
-            let titles = ["wx:read": "Read", "wx:write": "Write", "wx:share": "Sharing", "offline_access": "Offline access"]
+            let titles = ["wx:read": String(localized: "Read"), "wx:write": String(localized: "Write"), "wx:share": String(localized: "Sharing"), "offline_access": String(localized: "Offline access")]
             let used = item["last_used_at"]?.stringValue.map { String($0.prefix(10)) } ?? "never"
             var details = scopes.compactMap { titles[$0] }
             if let date = item["created_at"]?.stringValue {

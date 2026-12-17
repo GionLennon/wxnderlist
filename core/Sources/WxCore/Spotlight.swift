@@ -18,7 +18,7 @@ public final class SpotlightIndex: @unchecked Sendable {
 
     /// The entries for the store's open to-dos: id → (title, list name, signature).
     public static func entries(_ store: Store) throws -> [(id: String, listID: String, title: String, list: String, due: String?, signature: String)] {
-        let lists = Dictionary(uniqueKeysWithValues: try store.lists().map { ($0.id, $0.isInbox ? "Inbox" : $0.title) })
+        let lists = Dictionary(uniqueKeysWithValues: try store.lists().map { ($0.id, $0.isInbox ? String(localized: "Inbox") : $0.title) })
         return try store.fetchAll(TaskRecord.self).compactMap { t in
             guard !t.completed, let list = lists[t.listID] else { return nil }
             return (t.id, t.listID, t.title, list, t.dueDate, "\(t.title)|\(list)|\(t.dueDate ?? "")")

@@ -30,7 +30,7 @@ public struct BlockRecord: Codable, Sendable, Equatable, Identifiable, Fetchable
     public var displayName: String {
         if let name = blockedName, !name.isEmpty { return name }
         if let email = blockedEmail, !email.isEmpty { return email }
-        return "Someone"
+        return String(localized: "Someone")
     }
 
     enum CodingKeys: String, CodingKey {
@@ -123,13 +123,13 @@ extension SyncEngine {
     @discardableResult
     public func block(userID other: String) async throws -> BlockRecord {
         guard !isOffline else { throw EngineError.offline }
-        if other == userID { throw EngineError.invalid("You can't block yourself.") }
+        if other == userID { throw EngineError.invalid(String(localized: "You can't block yourself.")) }
         if let already = try store.blocks().first(where: { $0.blockedUserID == other }) { return already }
-        try Self.check(try store.blocks().count + 1, limits.blocksPerPerson, "You've blocked too many people")
+        try Self.check(try store.blocks().count + 1, limits.blocksPerPerson, String(localized: "You've blocked too many people"))
         let reply = try await withNetworkLock {
             try await transport.request("POST", "/blocks", ["id": .string(UUIDv7.generate()), "blocked_user_id": .string(other)])
         }
-        guard let object = reply["object"] else { throw EngineError.invalid("The server didn't send the block back.") }
+        guard let object = reply["object"] else { throw EngineError.invalid(String(localized: "The server didn't send the block back.")) }
         let block = try object.decode(as: BlockRecord.self)
         try store.write { db in try block.save(db) }
         return block
@@ -152,7 +152,7 @@ extension SyncEngine {
     public func report(_ target: ReportTarget, note: String = "", alsoBlock: Bool = false) async throws -> ReportResult {
         guard !isOffline else { throw EngineError.offline }
         let note = note.trimmingCharacters(in: .whitespacesAndNewlines)
-        try Self.check(note.count, limits.reportNoteLength, "That note is too long")
+        try Self.check(note.count, limits.reportNoteLength, String(localized: "That note is too long"))
         var params = target.params
         params["note"] = .string(note)
         params["block"] = .bool(alsoBlock)

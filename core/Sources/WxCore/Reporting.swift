@@ -18,7 +18,7 @@ public struct ReportPrompt: Sendable, Equatable {
         guard let personID, personID != me else { return nil }
         self.target = target
         self.personID = personID
-        self.name = name.isEmpty ? "Someone" : name
+        self.name = name.isEmpty ? String(localized: "Someone") : name
         self.blocked = blocked
     }
 
@@ -60,52 +60,52 @@ public struct ReportPrompt: Sendable, Equatable {
     }
 
     /// The menu item that opens it.
-    public var menuTitle: String { what == .comment ? "Report Comment…" : "Report or Block…" }
-    public var title: String { what == .comment ? "Report Comment" : "Report or Block" }
+    public var menuTitle: String { what == .comment ? String(localized: "Report Comment…") : String(localized: "Report or Block…") }
+    public var title: String { what == .comment ? String(localized: "Report Comment") : String(localized: "Report or Block") }
 
     public var intro: String {
         switch what {
-        case .invitation: "Report this invitation from \(name) to the people who run Wxnderlist?"
-        case .comment: "Report this comment by \(name) to the people who run Wxnderlist?"
-        case .person: "Report \(name) to the people who run Wxnderlist?"
+        case .invitation: String(localized: "Report this invitation from \(name) to the people who run Wxnderlist?")
+        case .comment: String(localized: "Report this comment by \(name) to the people who run Wxnderlist?")
+        case .person: String(localized: "Report \(name) to the people who run Wxnderlist?")
         }
     }
 
     public var privacy: String {
         let what = switch self.what {
-        case .invitation: "the list or folder's name"
-        case .comment: "the comment"
-        case .person: "when you report"
+        case .invitation: String(localized: "the list or folder's name")
+        case .comment: String(localized: "the comment")
+        case .person: String(localized: "when you report")
         }
-        return "We'll see who you are, who you're reporting, \(what) and your note. They won't know you reported them."
+        return String(localized: "We'll see who you are, who you're reporting, \(what) and your note. They won't know you reported them.")
     }
 
-    public static let notePlaceholder = "What happened? (optional)"
+    public static let notePlaceholder = String(localized: "What happened? (optional)")
     /// The "Also block" checkbox (not shown when blocked already).
-    public var alsoBlockTitle: String { "Also block \(name)" }
+    public var alsoBlockTitle: String { String(localized: "Also block \(name)") }
     /// On for an invitation (someone you may not know), off otherwise.
     public var alsoBlockByDefault: Bool { what == .invitation }
     /// Instead of the checkbox, when they're blocked already.
-    public var blockedAlready: String { "You've blocked \(name)." }
+    public var blockedAlready: String { String(localized: "You've blocked \(name).") }
 
-    public static let reportButton = "Report"
-    public static let blockButton = "Block without reporting"
+    public static let reportButton = String(localized: "Report")
+    public static let blockButton = String(localized: "Block without reporting")
     /// The question before Block without reporting.
-    public var blockQuestion: String { "Block \(name)?" }
-    public static let blockExplanation = "Their invitations won't reach you, and any waiting are declined. They aren't told. You can unblock them in Settings."
-    public static let blockConfirm = "Block"
+    public var blockQuestion: String { String(localized: "Block \(name)?") }
+    public static let blockExplanation = String(localized: "Their invitations won't reach you, and any waiting are declined. They aren't told. You can unblock them in Settings.")
+    public static let blockConfirm = String(localized: "Block")
 
     /// After Report.
-    public static let thanks = "Thanks for telling us. We'll look at it soon."
+    public static let thanks = String(localized: "Thanks for telling us. We'll look at it soon.")
     /// Under the thanks when the report blocked them too (or they were blocked already).
     public func blockedNote(_ blocked: Bool) -> String? {
-        blocked ? "\(name) is blocked: their invitations won't reach you. Settings lists who you've blocked." : nil
+        blocked ? String(localized: "\(name) is blocked: their invitations won't reach you. Settings lists who you've blocked.") : nil
     }
     /// After Block without reporting.
-    public var blockedDone: String { "\(name) is blocked. Their invitations won't reach you. Settings lists who you've blocked." }
+    public var blockedDone: String { String(localized: "\(name) is blocked. Their invitations won't reach you. Settings lists who you've blocked.") }
 
     /// What the dialog says when sending fails: offline, a connection is needed (these are never queued).
-    public static let needsConnection = "Reporting and blocking need a connection to the server. Try again when you're online."
+    public static let needsConnection = String(localized: "Reporting and blocking need a connection to the server. Try again when you're online.")
     public static func failure(_ error: Error) -> String {
         if case SyncEngine.EngineError.offline = error { return needsConnection }
         // The server didn't answer (no network, or it's down): the same.
@@ -142,10 +142,10 @@ public enum BlockedPeople {
         }
     }
 
-    public static let title = "Blocked People"
-    public static let empty = "You haven't blocked anyone."
-    public static let explanation = "People you block can't invite you to lists or shared folders. They aren't told."
-    public static let unblock = "Unblock"
+    public static let title = String(localized: "Blocked People")
+    public static let empty = String(localized: "You haven't blocked anyone.")
+    public static let explanation = String(localized: "People you block can't invite you to lists or shared folders. They aren't told.")
+    public static let unblock = String(localized: "Unblock")
 }
 
 extension SharingSheet.Row {

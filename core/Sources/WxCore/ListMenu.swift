@@ -21,20 +21,20 @@ public enum ListMenu {
         /// Its words (title case, as both platforms' menus write them).
         public var title: String {
             switch self {
-            case .groupBy: "Group By"
-            case .sortBy: "Sort By"
-            case .showHistory: "Show History"
-            case .share: "Share…"
-            case .copyAsText: "Copy as Text"
-            case .shareAsText: "Share as Text…"
-            case .openInNewWindow: "Open in New Window"
-            case .rename: "Rename…"
-            case .duplicate: "Duplicate"
-            case .moveToFolder: "Move to Folder"
-            case .moveToSharedFolder: "Move to Shared Folder"
-            case .leave(.delete): "Delete List…"
-            case .leave(.leaveList): "Leave List…"
-            case .leave(.leaveFolder): "Leave Folder…"
+            case .groupBy: String(localized: "Group By")
+            case .sortBy: String(localized: "Sort By")
+            case .showHistory: String(localized: "Show History")
+            case .share: String(localized: "Share…")
+            case .copyAsText: String(localized: "Copy as Text")
+            case .shareAsText: String(localized: "Share as Text…")
+            case .openInNewWindow: String(localized: "Open in New Window")
+            case .rename: String(localized: "Rename…")
+            case .duplicate: String(localized: "Duplicate")
+            case .moveToFolder: String(localized: "Move to Folder")
+            case .moveToSharedFolder: String(localized: "Move to Shared Folder")
+            case .leave(.delete): String(localized: "Delete List…")
+            case .leave(.leaveList): String(localized: "Leave List…")
+            case .leave(.leaveFolder): String(localized: "Leave Folder…")
             }
         }
 
@@ -110,8 +110,8 @@ public enum ListMenu {
     /// shared: its "shared" order is "Manual order", and it has no "My own order".
     public static func sortChoices(inbox: Bool) -> [(value: String, title: String)] {
         inbox
-            ? [("shared", "Manual Order"), ("alpha", "Alphabetically"), ("recent", "Newest First")]
-            : [("shared", "Shared Order"), ("alpha", "Alphabetically"), ("recent", "Newest First"), ("manual", "My Own Order")]
+            ? [("shared", String(localized: "Manual Order")), ("alpha", String(localized: "Alphabetically")), ("recent", String(localized: "Newest First"))]
+            : [("shared", String(localized: "Shared Order")), ("alpha", String(localized: "Alphabetically")), ("recent", String(localized: "Newest First")), ("manual", String(localized: "My Own Order"))]
     }
 
     /// The sort choice that's checked: the stored one (the Inbox's "manual" is its one manual order).

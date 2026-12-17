@@ -118,11 +118,11 @@ public enum AgentsItem: Hashable, Sendable {
 }
 
 public struct AgentsDirectory: Sendable, Equatable {
-    public static let actingAsYou = "Acting as you"
-    public static let agentsTitle = "Agents"
-    public static let noApps = "Nothing acts as you."
-    public static let noAgents = "No agents yet."
-    public static let add = "Add Agent"
+    public static let actingAsYou = String(localized: "Acting as you")
+    public static let agentsTitle = String(localized: "Agents")
+    public static let noApps = String(localized: "Nothing acts as you.")
+    public static let noAgents = String(localized: "No agents yet.")
+    public static let add = String(localized: "Add Agent")
 
     /// Apps signed in as you (Claude, ChatGPT…).
     public let apps: [MCPConnections.App]
@@ -157,25 +157,25 @@ public struct AgentsDirectory: Sendable, Equatable {
 
     /// "Folder · Work", "List · Trip", "2 more you can't open".
     public static func lines(_ agent: Agent) -> [String] {
-        let places = (agent.worksIn ?? []).map { ($0.kind == .folder ? "Folder · " : "List · ") + $0.title }
-        return places + (agent.worksInHidden > 0 ? ["\(agent.worksInHidden) more you can't open"] : [])
+        let places = (agent.worksIn ?? []).map { ($0.kind == .folder ? String(localized: "Folder · ") : String(localized: "List · ")) + $0.title }
+        return places + (agent.worksInHidden > 0 ? [String(localized: "\(agent.worksInHidden) more you can't open")] : [])
     }
 
-    public static let nowhere = "No lists yet. Share a list with it, or add it to a shared folder."
+    public static let nowhere = String(localized: "No lists yet. Share a list with it, or add it to a shared folder.")
 
     /// "used 11:54" today, "used Dec 10" before, "not used yet".
     public static func used(_ iso: String?, now: Date = Date(), calendar: Calendar = .current) -> String {
-        guard let iso, let date = (try? Date(iso, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true))) ?? (try? Date(iso, strategy: .iso8601)) else { return "not used yet" }
+        guard let iso, let date = (try? Date(iso, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true))) ?? (try? Date(iso, strategy: .iso8601)) else { return String(localized: "not used yet") }
         var style = Date.FormatStyle(timeZone: calendar.timeZone)
         style = calendar.isDate(date, inSameDayAs: now) ? style.hour().minute() : style.month(.abbreviated).day()
-        return "used " + date.formatted(style)
+        return String(localized: "used ") + date.formatted(style)
     }
 
     /// An agent's line under its name: where it works ("In Work, Trip"), or that it's nowhere yet.
     public static func whereLine(_ agent: Agent) -> String {
         let titles = (agent.worksIn ?? []).map(\.title)
-        if titles.isEmpty { return agent.worksInHidden > 0 ? "In \(agent.worksInHidden) lists" : "No lists yet" }
-        return "In " + titles.joined(separator: ", ")
+        if titles.isEmpty { return agent.worksInHidden > 0 ? String(localized: "In \(agent.worksInHidden) lists") : String(localized: "No lists yet") }
+        return String(localized: "In ") + titles.joined(separator: ", ")
     }
 
     /// The lists it's on outside any shared folder (the folders are checkboxes).
@@ -189,27 +189,27 @@ public struct AgentsDirectory: Sendable, Equatable {
 public enum AddAgentKind: String, Sendable, CaseIterable {
     case actsAsYou, agent
 
-    public var title: String { self == .actsAsYou ? "Acts as you" : "An agent" }
+    public var title: String { self == .actsAsYou ? String(localized: "Acts as you") : String(localized: "An agent") }
     public var detail: String {
         self == .actsAsYou
-            ? "It sees what you see. What it sends is from you, and says “via” its name."
-            : "A member with its own name. People can mention it and send it work."
+            ? String(localized: "It sees what you see. What it sends is from you, and says “via” its name.")
+            : String(localized: "A member with its own name. People can mention it and send it work.")
     }
 
     /// Acts as you: copy the address into the app, and choose “As me” when it asks.
-    public static let actsAsYouSteps = "Add Wxnderlist to the app with this address, and choose “As me” when it asks."
+    public static let actsAsYouSteps = String(localized: "Add Wxnderlist to the app with this address, and choose “As me” when it asks.")
     public struct Vendor: Sendable, Equatable {
         public let title: String
         public let url: String
         public let hint: String
     }
     public static let vendors = [
-        Vendor(title: "Open Claude’s Connectors", url: "https://claude.ai/plugins", hint: "Add, then Add custom connector, and paste the address."),
-        Vendor(title: "Open ChatGPT’s Plugins", url: "https://chatgpt.com/plugins", hint: "Add, then Add custom MCP server."),
+        Vendor(title: String(localized: "Open Claude’s Connectors"), url: "https://claude.ai/plugins", hint: String(localized: "Add, then Add custom connector, and paste the address.")),
+        Vendor(title: String(localized: "Open ChatGPT’s Plugins"), url: "https://chatgpt.com/plugins", hint: String(localized: "Add, then Add custom MCP server.")),
     ]
-    public static let nameHint = "People see it and mention it."
-    public static let setupPrompt = "Setup prompt"
-    public static let setupNote = "Paste this into the agent (Claude Code, or any agent that can run commands). It sets itself up with wx, and asks you to allow it in your browser. A chat that can't run commands adds the MCP address instead."
-    public static let cantSignIn = "It can't sign in?"
-    public static let cantSignInNote = "A token for scripts, or for an agent that can't open a browser. Anyone with it can act as the agent in its lists."
+    public static let nameHint = String(localized: "People see it and mention it.")
+    public static let setupPrompt = String(localized: "Setup prompt")
+    public static let setupNote = String(localized: "Paste this into the agent (Claude Code, or any agent that can run commands). It sets itself up with wx, and asks you to allow it in your browser. A chat that can't run commands adds the MCP address instead.")
+    public static let cantSignIn = String(localized: "It can't sign in?")
+    public static let cantSignInNote = String(localized: "A token for scripts, or for an agent that can't open a browser. Anyone with it can act as the agent in its lists.")
 }

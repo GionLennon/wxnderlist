@@ -14,9 +14,9 @@ public enum DueLabel {
     /// Relative to `today`: Today, Tomorrow, Yesterday, a
     /// weekday within the coming week, a date this year, or a date with its year.
     public static func short(_ due: String, today: String) -> String {
-        if due == today { return "Today" }
-        if due == shift(today, 1) { return "Tomorrow" }
-        if due == shift(today, -1) { return "Yesterday" }
+        if due == today { return String(localized: "Today") }
+        if due == shift(today, 1) { return String(localized: "Tomorrow") }
+        if due == shift(today, -1) { return String(localized: "Yesterday") }
         guard let date = parse(due), let now = parse(today) else { return due }
         let days = Calendar.current.dateComponents([.day], from: now, to: date).day ?? 0
         let sameYear = Calendar.current.isDate(date, equalTo: now, toGranularity: .year)
@@ -46,8 +46,8 @@ public enum DueLabel {
 
     /// For Week's day headings: Today, Tomorrow, then "Sunday, November 30".
     public static func long(_ due: String, today: String) -> String {
-        if due == today { return "Today" }
-        if due == shift(today, 1) { return "Tomorrow" }
+        if due == today { return String(localized: "Today") }
+        if due == shift(today, 1) { return String(localized: "Tomorrow") }
         guard let date = parse(due) else { return due }
         return template(date, "EEEE MMMM d")
     }
@@ -84,7 +84,7 @@ public enum DueLabel {
 public enum RelativeTime {
     public static func text(_ date: Date, now: Date = Date()) -> String {
         let seconds = now.timeIntervalSince(date)
-        if seconds < 60 { return "just now" }
+        if seconds < 60 { return String(localized: "just now") }
         #if !canImport(Darwin)
         let minutes = Int(seconds / 60), hours = minutes / 60, days = hours / 24
         func ago(_ n: Int, _ unit: String) -> String { "\(n) \(unit)\(n == 1 ? "" : "s") ago" }
@@ -245,7 +245,7 @@ public struct TaskRowContent: Equatable, Sendable {
         return TaskRowContent(
             task: task,
             state: TaskRowState(task: task, pending: pending, now: now),
-            listName: list.map { $0.isInbox ? "Inbox" : $0.title },
+            listName: list.map { $0.isInbox ? String(localized: "Inbox") : $0.title },
             subtasksDone: progress.done,
             subtasksTotal: progress.total,
             comments: ((try? store.comments(forTask: task.id)) ?? []).count,

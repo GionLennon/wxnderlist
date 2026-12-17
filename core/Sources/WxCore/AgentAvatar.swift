@@ -145,8 +145,8 @@ public enum AgentAvatar {
             name = first + "'s " + agent
         }
         switch status {
-        case .queued: return "Waiting for \(name)"
-        case .working: return "\(name), working"
+        case .queued: return String(localized: "Waiting for \(name)")
+        case .working: return String(localized: "\(name), working")
         case nil: return name
         }
     }
