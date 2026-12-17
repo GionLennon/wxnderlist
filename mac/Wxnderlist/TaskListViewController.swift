@@ -988,6 +988,8 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
             table.selectRowIndexes(selectionIndexes(selected), byExtendingSelection: false)
             applyingSelection = false
         }
+        // No drag under way: every row shows (a row left hidden would hide the to-do now in its place).
+        if !table.hiddenRowIndexes.isEmpty { table.unhideRows(at: table.hiddenRowIndexes, withAnimation: []) }
         let bottom = Self.bottomSpace(after: new)
         if let scroll = table.enclosingScrollView, scroll.contentInsets.bottom != bottom { scroll.contentInsets.bottom = bottom }
         keepScrolledWithinRows()
@@ -1500,6 +1502,19 @@ final class TaskTableView: NSTableView {
 
     /// No system outline around the right-clicked row: the row the menu acts on draws its own ring.
     @objc(drawContextMenuHighlightForRow:) func drawContextMenuHighlight(forRow row: Int) {}
+
+    /// Rows hide only while they're dragged from here (the gap). Rows are hidden by index: one hidden
+    /// after the drag ended (AppKit finishing its drag late, after the drop moved a row away) hides
+    /// whichever row slid into that place, and the list shows one to-do fewer until drawn anew. So a
+    /// hide with no drag under way a moment later is undone. (On macOS 27.2 a drag hides its row just
+    /// before it begins: that one stays.)
+    override func hideRows(at indexes: IndexSet, withAnimation rowAnimation: NSTableView.AnimationOptions = []) {
+        super.hideRows(at: indexes, withAnimation: rowAnimation)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+            guard let self, (delegate as? TaskListViewController)?.draggingFromList != true, !hiddenRowIndexes.isEmpty else { return }
+            unhideRows(at: hiddenRowIndexes, withAnimation: [])
+        }
+    }
 
     /// The drag from here moved: its to-dos take the look of the place under the pointer (DragLook).
     override func draggingSession(_ session: NSDraggingSession, movedTo screenPoint: NSPoint) {
