@@ -140,9 +140,7 @@ struct LookPickerSheet: View {
             .background(swatch.bgBase)
             .navigationTitle("Icon and Color")
             .navigationBarTitleDisplayMode(.inline)
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search icons")
-            .autocorrectionDisabled()
-            .textInputAutocapitalization(.never)
+            .safeAreaInset(edge: .top, spacing: 0) { searchField }
             .onChange(of: query) { _, q in results = ListIcons.search(q) }
             .sensoryFeedback(.selection, trigger: icon)
             .sensoryFeedback(.selection, trigger: color)
@@ -155,6 +153,27 @@ struct LookPickerSheet: View {
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+    }
+
+    /// One field with one clear button. The system search bar added a second cross (cancel) that only left the search.
+    private var searchField: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+            TextField("Search icons", text: $query)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+                .submitLabel(.search)
+            if !query.isEmpty {
+                Button { query = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                }
+                .accessibilityLabel(Text("Clear search"))
+            }
+        }
+        .padding(.horizontal, 12).frame(minHeight: 44)
+        .background(.fill.tertiary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .padding(.horizontal, 16).padding(.bottom, 8)
+        .background(session.swatch.bgBase)
     }
 
     /// The list as it will look in the sidebar, with a way back to nothing.
