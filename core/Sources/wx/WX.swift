@@ -832,8 +832,10 @@ struct Share: AsyncParsableCommand {
                 for p in people { print("  \(p.name)  \(p.email)") }
                 return
             }
-            let m = try await s.engine.invite(email: email, toList: listID, role: role)
-            print("Invited \(email) as \(role) (membership \(short(m.id)))")
+            switch try await s.engine.invite(email: email, toList: listID, role: role) {
+            case .member(let m): print("Invited \(email) as \(role) (membership \(short(m.id)))")
+            case .emailed(let address): print("Nobody uses \(address) for Wxnderlist yet: emailed them an invitation, with a link to join as \(role).")
+            }
         }
     }
 }
@@ -978,9 +980,12 @@ struct FolderCommand: AsyncParsableCommand {
                         print("Left out \(title): someone else owns it.")
                     }
                 }
-                let m = try await s.engine.inviteToFolder(email: email, folderID: folderID, role: role)
+                let invited = try await s.engine.inviteToFolder(email: email, folderID: folderID, role: role)
                 try await s.sync(common)
-                print("Invited \(email) as \(role) (membership \(short(m.id)))")
+                switch invited {
+                case .member(let m): print("Invited \(email) as \(role) (membership \(short(m.id)))")
+                case .emailed(let address): print("Nobody uses \(address) for Wxnderlist yet: emailed them an invitation, with a link to join as \(role).")
+                }
             }
         }
     }

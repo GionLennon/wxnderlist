@@ -1579,8 +1579,11 @@ defmodule WxWeb.AppLive do
 
     # Someone who isn't on this self-hosted server, and an admin inviting: a way to add them (Wx.People).
     not_here = for {who, {:error, message}} <- problems, message == Wx.SelfHosted.not_here_admin(), do: who
+    # An address with no account: the server emailed them a link of their own (Wx.InviteLinks.or_email/4).
+    emailed = for {_who, {:ok, %{emailed: email}}} <- problems, do: email
     problems = for {who, {:error, message}} <- problems, do: invite_problem(who, message)
     socket = assign(socket, invite_not_here: not_here)
+    socket = if emailed == [], do: socket, else: put_flash(socket, :info, "Emailed an invitation to #{Enum.join(emailed, ", ")}. They join with the link in it.")
 
     cond do
       emails == [] and agents == [] -> {:noreply, socket}
@@ -2664,7 +2667,6 @@ defmodule WxWeb.AppLive do
   defp agent_name(users, id), do: (users[id] && users[id].name) || "Your agent"
 
   # Under To:, when an invitation didn't go out.
-  defp invite_problem(who, "That's gone."), do: "Nobody uses #{who} for Wxnderlist yet. Ask them to sign up first, or send them the invite link."
   defp invite_problem(who, "They're already in it."), do: "#{who} is already on it."
   defp invite_problem(who, message), do: "#{who}: #{message}"
 
@@ -4213,15 +4215,11 @@ defmodule WxWeb.AppLive do
     <%= if @share.sheet.manages_link and @share.link != :none do %>
       <h3 class="wx-share-heading">Link</h3>
       <div class="wx-share-group wx-invite-link" aria-label={"Invite link for this #{@kind}"}>
-        <form class="wx-share-row" phx-change="who_can_join">
-          <input type="hidden" name="key" value={@share.key} /><input type="hidden" name="target" value={@share.id} />
-          <input type="hidden" name="link" value={@share.link && @share.link.id} />
-          <label class="wx-grow" for={"who-#{@share.id}"}>Who can join</label>
-          <select name="anyone" id={"who-#{@share.id}"}>
-            <option value="false" selected={is_nil(@share.link)}>People you invite</option>
-            <option value="true" selected={is_map(@share.link)}>Anyone with the link</option>
-          </select>
-        </form>
+        <%!-- No link: who can join now, and one button that makes it (then Copy link is right there). --%>
+        <div :if={is_nil(@share.link)} class="wx-share-row">
+          <span class="wx-grow">Only people you invite can join.</span>
+          <button type="button" id={"make-link-#{@share.id}"} phx-click="who_can_join" phx-value-anyone="true" phx-value-key={@share.key} phx-value-target={@share.id}>Make link</button>
+        </div>
         <%= if @share.link do %>
           <form class="wx-share-row" phx-change="link_role">
             <input type="hidden" name="link" value={@share.link.id} />
@@ -4235,9 +4233,12 @@ defmodule WxWeb.AppLive do
             <button type="button" id={"copy-link-#{@share.id}"} data-copied="Copied" phx-click={JS.dispatch("wx:copy", to: "#link-url-#{@share.id}")}>Copy link</button>
             <button type="button" class="wx-quiet" phx-click="make_link" phx-value-key={@share.key} phx-value-id={@share.id} phx-value-role={@share.link.role}
                     data-confirm="Reset the invite link? The current link stops working and a new one takes its place. People who already joined stay.">Reset link…</button>
+            <button type="button" class="wx-quiet" id={"turn-off-link-#{@share.id}"} phx-click="who_can_join" phx-value-anyone="false" phx-value-key={@share.key}
+                    phx-value-target={@share.id} phx-value-link={@share.link.id}>Turn off link</button>
           </div>
         <% end %>
       </div>
+      <p :if={@share.link} class="wx-share-note">Anyone with the link can join. Send it in a message or an email.</p>
     <% end %>
 
     <footer class="wx-share-foot">

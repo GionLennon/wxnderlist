@@ -385,6 +385,12 @@ public enum InviteTokens {
     public static func agentRole(_ role: String) -> String { Roles.forAgents.contains(role) ? role : "editor" }
 
     /// What to say under To: when inviting `token` failed with `error`.
+    /// After inviting: the addresses with no account that were emailed a link of their own (nil: none).
+    public static func emailedNote(_ emails: [String]) -> String? {
+        guard !emails.isEmpty else { return nil }
+        return "Emailed an invitation to \(ListFormatter.localizedString(byJoining: emails)). They join with the link in it."
+    }
+
     public static func message(for token: Token, error: Error) -> String {
         let who = token.title
         if let api = error as? ApiError {

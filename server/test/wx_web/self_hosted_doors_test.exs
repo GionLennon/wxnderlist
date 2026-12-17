@@ -36,7 +36,7 @@ defmodule WxWeb.SelfHostedDoorsTest do
     assert build_conn() |> get("/sign_in") |> html_response(200) =~ "Signing in creates your account"
     ann = user!("ann")
     list = list!(ann)
-    assert {:error, 404, %{error: "not_found"}} = Wx.Api.Router.request("POST", "list_memberships", %{"id" => Wx.UUIDv7.generate(), "list_id" => list.id, "email" => "nobody@example.com"}, ann)
+    assert {:ok, %{emailed: "nobody@example.com"}} = Wx.Api.Router.request("POST", "list_memberships", %{"id" => Wx.UUIDv7.generate(), "list_id" => list.id, "email" => "nobody@example.com"}, ann)
     # No page for people, whoever asks.
     Repo.update_all(User, set: [server_admin: true])
     conn = build_conn() |> Plug.Test.init_test_session(%{token: Wx.Accounts.issue_token(ann)})
@@ -188,6 +188,8 @@ defmodule WxWeb.SelfHostedDoorsTest do
       cat = person!("Cat")
       {:ok, _} = Wx.Blocks.create(cat, %{"id" => Wx.UUIDv7.generate(), "blocked_user_id" => ben.id})
       assert {:error, 422, %{message: ^ask_admin}} = invite.(ben, bens, cat.email)
+      # No invitation emailed to anyone here.
+      assert Enum.all?(Wx.Repo.all(Wx.InviteLink), &is_nil(&1.email))
 
       # A list that isn't there is still that.
       assert {:error, 404, _} = invite.(ben, %{id: Wx.UUIDv7.generate()}, "stranger@example.com")

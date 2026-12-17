@@ -36,6 +36,8 @@ struct ShareForm: View {
     /// Your agents (server data), for Add Agent and Invite People's suggestions.
     @State private var agents: [Agent] = []
     @State private var confirming: ShareConfirmation?
+    /// Who was just emailed an invitation (they had no account), said under the people (session state, like a toast).
+    @State private var emailed: String?
 
     var body: some View {
         let _ = session.version
@@ -65,7 +67,7 @@ struct ShareForm: View {
                 }
                 switch sheet.adding {
                 case .people:
-                    NavigationLink { InvitePeopleForm(target: target, agents: agents) } label: { ShareAddLabel(title: "Invite People") }
+                    NavigationLink { InvitePeopleForm(target: target, agents: agents, emailed: { emailed = $0 }) } label: { ShareAddLabel(title: "Invite People") }
                         .accessibilityIdentifier("invitePeople")
                 case .agents:
                     Menu {
@@ -82,7 +84,10 @@ struct ShareForm: View {
             } header: {
                 Text(sheet.heading)
             } footer: {
-                if let note = sheet.note { Text(note) }
+                VStack(alignment: .leading, spacing: 4) {
+                    if let emailed { Text(emailed).accessibilityIdentifier("emailedNote") }
+                    if let note = sheet.note { Text(note) }
+                }
             }
             if sheet.managesLink { linkSection }
             switch sheet.ending {
@@ -120,12 +125,12 @@ struct ShareForm: View {
 
     @ViewBuilder var linkSection: some View {
         Section {
-            Picker("Who Can Join", selection: Binding(get: { (link ?? nil) != nil }, set: { setAnyoneCanJoin($0) })) {
-                Text("People You Invite").tag(false)
-                Text("Anyone with the Link").tag(true)
+            // No link: one button makes it (then Share and Copy are right there).
+            if case .some(nil) = link {
+                Button("Make Invite Link") { setAnyoneCanJoin(true) }
+                    .disabled(linkBusy)
+                    .accessibilityIdentifier("makeLink")
             }
-            .pickerStyle(.menu)
-            .disabled(link == nil || linkBusy)
             if let current = link ?? nil {
                 Picker("People Who Join Can", selection: Binding(get: { current.role }, set: { role in
                     changeLink { try await $0.setInviteLinkRole(current.id, role: role) }
@@ -139,7 +144,10 @@ struct ShareForm: View {
                 if let url = URL(string: current.url) {
                     ShareLink(item: url) { Text("Share Invite Link…") }
                 }
+                Button("Copy Link") { UIPasteboard.general.string = current.url }
                 Button("Reset Link…") { confirming = .resetLink }
+                    .disabled(linkBusy)
+                Button("Turn Off Link") { setAnyoneCanJoin(false) }
                     .disabled(linkBusy)
             }
         } header: {
@@ -149,6 +157,8 @@ struct ShareForm: View {
             }
         } footer: {
             if let linkProblem { Text(linkProblem).foregroundStyle(.red) }
+            else if (link ?? nil) != nil { Text("Anyone with the link can join. Send it in a message or an email.") }
+            else if link != nil { Text("Only people you invite can join.") }
         }
     }
 
@@ -420,6 +430,8 @@ struct InvitePeopleForm: View {
     @Environment(\.dismiss) var dismiss
     let target: InviteTarget
     let agents: [Agent]
+    /// Tells the share sheet who was emailed an invitation (InviteTokens.emailedNote).
+    let emailed: (String?) -> Void
     /// What's being typed (this form's session state).
     @State private var tokens: [InviteTokens.Token] = []
     @State private var typed = ""
@@ -545,6 +557,7 @@ struct InvitePeopleForm: View {
         problems = []
         Task {
             var failed: [(token: InviteTokens.Token, message: String)] = []
+            var emailedTo: [String] = []
             for token in all {
                 do {
                     switch token {
@@ -552,8 +565,8 @@ struct InvitePeopleForm: View {
                     case .email(let email), .person(let email, _):
                         guard InviteTokens.looksLikeEmail(email) else { failed.append((token, "“\(email)” isn't an email address.")); continue }
                         switch target {
-                        case .list(let l): _ = try await engine.invite(email: email, toList: l, role: role)
-                        case .folder(let f): _ = try await engine.inviteToFolder(email: email, folderID: f, role: role)
+                        case .list(let l): if case .emailed(let to) = try await engine.invite(email: email, toList: l, role: role) { emailedTo.append(to) }
+                        case .folder(let f): if case .emailed(let to) = try await engine.inviteToFolder(email: email, folderID: f, role: role) { emailedTo.append(to) }
                         }
                     }
                 } catch {
@@ -562,6 +575,7 @@ struct InvitePeopleForm: View {
             }
             await session.coordinator.nudge()
             sending = false
+            emailed(InviteTokens.emailedNote(emailedTo))
             if failed.isEmpty {
                 dismiss()
             } else {

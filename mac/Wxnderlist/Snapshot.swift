@@ -818,6 +818,11 @@ enum Snapshot {
                        let picked = sheet.state.suggestions.first(where: { $0.kind == .person(email: arg) }) {
                         _ = await sheet.state.invite([InviteTokens.token(for: picked)], role: "editor")
                     }
+                case "inviteEmail":
+                    // Invites an address from the open sharing sheet, as typing it in Invite People's To: does.
+                    if let state = SharingWindowController.open.first?.state {
+                        _ = await state.invite([.email(arg)], role: "editor")
+                    }
                 case "inviteLink":
                     // The open sharing sheet's link: new (Anyone with the Link, or Reset Link…), off, or a role (editor, commenter, viewer).
                     if let state = SharingWindowController.open.first?.state {
@@ -1536,6 +1541,8 @@ enum Snapshot {
                                                                    "selected": controller.model.selectedTaskIDs.compactMap { controller.model.task($0)?.title },
                                                                    "detail_open": !controller.detailItem.isCollapsed,
                                                                    "starred": controller.model.visibleTasks().open.filter(\.starred).map(\.title),
+                                                                   // The open sharing sheet: who was just emailed an invitation (nil: nobody).
+                                                                   "share_emailed": SharingWindowController.open.last?.state.emailed as Any,
                                                                    "kinds": Dictionary(controller.model.visibleTasks().open.map { ($0.title, $0.kind.rawValue) }, uniquingKeysWith: { a, _ in a })] as [String: Any], uniquingKeysWith: { a, _ in a }), options: [.sortedKeys, .prettyPrinted]) {
             try? data.write(to: URL(fileURLWithPath: path))
         }

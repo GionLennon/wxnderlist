@@ -12,6 +12,9 @@ defmodule Wx.InviteLink do
     field :role, :string, default: "editor"
     field :created_by_id, :binary_id
     field :revoked_at, :utc_datetime_usec
+    # An invitation emailed to an address with no account: for that address, used once (Wx.InviteLinks.or_email/4).
+    field :email, :string
+    field :used_at, :utc_datetime_usec
     timestamps()
   end
 end
@@ -125,7 +128,7 @@ defmodule Wx.InviteLinks do
   def peek(token) when is_binary(token) do
     hash = Wx.Secrets.hash(token)
 
-    with %InviteLink{} = link <- Repo.one(from l in InviteLink, where: l.token_hash == ^hash and is_nil(l.revoked_at)) || {:error, :not_found},
+    with %InviteLink{} = link <- working(hash) || {:error, :not_found},
          {kind, id} = target_of(link),
          :ok <- maker_manages(link, kind, id) do
       {:ok, %{kind: if(kind == :list_id, do: "list", else: "folder"), title: title(kind, id)}}
@@ -139,7 +142,7 @@ defmodule Wx.InviteLinks do
     hash = Wx.Secrets.hash(token)
 
     with :ok <- Wx.Guests.full_account(user) do
-      with %InviteLink{} = link <- Repo.one(from l in InviteLink, where: l.token_hash == ^hash and is_nil(l.revoked_at)) || {:error, :not_found},
+      with %InviteLink{} = link <- working(hash) || {:error, :not_found},
            {kind, id} = target_of(link),
            :ok <- maker_manages(link, kind, id) do
         join_link(user, link)
@@ -167,6 +170,9 @@ defmodule Wx.InviteLinks do
       end
 
     with :ok <- result do
+      # An emailed invitation works once.
+      if link.email, do: link |> Ecto.Changeset.change(used_at: DateTime.utc_now()) |> Repo.update!()
+
       if existing == nil or existing.status != "accepted" do
         Wx.Security.record(user, "joined_by_link", %{"title" => title(kind, id)})
         Wx.Security.record(link.created_by_id, "someone_joined_by_link", %{"title" => title(kind, id), "name" => user.name})
@@ -194,15 +200,28 @@ defmodule Wx.InviteLinks do
   defp target_of(%InviteLink{list_id: l}), do: {:list_id, l}
 
   # A link whose maker no longer manages it doesn't work, so it isn't shown either (make a new one).
+  # The list's shared link only: emailed invitations are each someone's own.
   defp live(kind, id) do
-    with %InviteLink{} = link <- Repo.one(from l in InviteLink, where: field(l, ^kind) == ^id and is_nil(l.revoked_at)),
+    with %InviteLink{} = link <- Repo.one(from l in InviteLink, where: field(l, ^kind) == ^id and is_nil(l.revoked_at) and is_nil(l.email)),
          :ok <- maker_manages(link, kind, id),
          do: link,
          else: (_ -> nil)
   end
 
   defp revoke_live(kind, id),
-    do: Repo.update_all(from(l in InviteLink, where: field(l, ^kind) == ^id and is_nil(l.revoked_at)), set: [revoked_at: DateTime.utc_now()])
+    do: Repo.update_all(from(l in InviteLink, where: field(l, ^kind) == ^id and is_nil(l.revoked_at) and is_nil(l.email)), set: [revoked_at: DateTime.utc_now()])
+
+  @email_days 30
+
+  # The link a token opens: the shared one, or an emailed invitation not used yet and under 30 days old.
+  defp working(hash) do
+    since = DateTime.add(DateTime.utc_now(), -@email_days * 24 * 60 * 60)
+
+    Repo.one(
+      from l in InviteLink,
+        where: l.token_hash == ^hash and is_nil(l.revoked_at) and (is_nil(l.email) or (is_nil(l.used_at) and l.created_at > ^since))
+    )
+  end
 
   # Who manages the list or folder's members (owners and admins).
   defp managers(kind, id, roles \\ ~w(owner admin))
@@ -221,7 +240,9 @@ defmodule Wx.InviteLinks do
   # A link works only while its maker still manages the list or folder: removed, or no
   # longer an owner or admin, their links stop working (they may have kept a copy). (An older
   # link may join as admin.)
-  defp maker_manages(link, kind, id), do: if(link.created_by_id in managers(kind, id), do: :ok, else: {:error, :not_found})
+  defp maker_manages(%InviteLink{email: nil} = link, kind, id), do: if(link.created_by_id in managers(kind, id), do: :ok, else: {:error, :not_found})
+  # An emailed invitation: its inviter may still invite people there (an editor may, as by email).
+  defp maker_manages(link, kind, id), do: if(link.created_by_id in managers(kind, id, ~w(owner admin editor)), do: :ok, else: {:error, :not_found})
 
   # A list in a shared folder is shared through the folder; the Inbox isn't shared.
   defp shareable(:list_id, id) do
@@ -238,6 +259,54 @@ defmodule Wx.InviteLinks do
   defp title(:shared_folder_id, id), do: (Repo.get(Wx.SharedFolder, id) || %{title: "a folder"}).title
 
   defp token, do: :crypto.strong_rand_bytes(18) |> Base.url_encode64(padding: false)
+
+  @doc """
+  An invite to an address with no account (`{:error, {:no_account, why}}` from the invite,
+  `Wx.SelfHosted.nobody/2`) becomes an invitation emailed to it: a link of its own, used once,
+  for #{@email_days} days, with the role asked for. Anything else passes through. At most
+  `emailed_invitations_per_day` from one person and `emailed_invitations_per_address_per_day`
+  to one address (docs/limits.md). Someone who blocked the inviter (`why` is `:blocked`) gets the
+  same answer and no email. `{:ok, {:emailed, email}}`.
+  """
+  def or_email({:error, {:no_account, why}}, %User{} = inviter, kind, params) do
+    email = Wx.UserEmails.invited(params) || ""
+    id = Map.get(params, Atom.to_string(kind))
+    role = Map.get(params, "role", "editor")
+    since = DateTime.add(DateTime.utc_now(), -24 * 60 * 60)
+    sent_by = Repo.aggregate(from(l in InviteLink, where: l.created_by_id == ^inviter.id and not is_nil(l.email) and l.created_at > ^since), :count)
+    sent_to = Repo.aggregate(from(l in InviteLink, where: l.email == ^email and l.created_at > ^since), :count)
+
+    with true <- Regex.match?(~r/^[^@\s]+@[^@\s]+\.[^@\s]+$/, email) || {:error, {:invalid, "That isn't an email address."}},
+         :ok <- Wx.Limits.check(:emailed_invitations_per_day, sent_by, "You've emailed many invitations today; try again tomorrow, or send the invite link"),
+         :ok <- Wx.Limits.check(:emailed_invitations_per_address_per_day, sent_to, "#{email} was invited several times today; try again tomorrow") do
+      secret = token()
+
+      link =
+        %InviteLink{id: Wx.UUIDv7.generate(), token_hash: Wx.Secrets.hash(secret), token_secret: Wx.Secrets.encrypt(secret, "invite link"), role: role,
+                    created_by_id: inviter.id, email: email, revoked_at: if(why == :blocked, do: DateTime.utc_now())}
+        |> Map.put(kind, id)
+        |> Repo.insert!()
+
+      if why != :blocked do
+        Wx.Security.record(inviter, "invitation_emailed", %{"title" => title(kind, id), "email" => email})
+        Wx.Notify.emailed_invitation(link)
+      end
+
+      {:ok, {:emailed, email}}
+    end
+  end
+
+  def or_email(result, _inviter, _kind, _params), do: result
+
+  @doc "An emailed invitation's link, for its email (nil once it's used, off or its secret unreadable)."
+  def emailed_url(%InviteLink{used_at: nil, revoked_at: nil, token_secret: secret}) do
+    case Wx.Secrets.decrypt(secret, "invite link") do
+      {:ok, token} -> Wx.Emails.url("/join/" <> token)
+      _ -> nil
+    end
+  end
+
+  def emailed_url(_link), do: nil
 
   def json(nil), do: nil
 
