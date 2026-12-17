@@ -27,6 +27,8 @@ Point an uptime monitor at it. It answers `200 ok`, or `503` with a line for eac
 sign-in emails failing (3 errors, 0 sent in the last 15 minutes)
 errors: 42 in the last 5 minutes
 database waiting: p95 queue 400 ms
+a machine is low on memory
+a machine is overloaded
 ```
 
 It speaks for every machine and needs no password, so it never names a person. The thresholds are in `Wx.Alerts`.

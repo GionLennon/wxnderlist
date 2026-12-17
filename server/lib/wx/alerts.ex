@@ -26,6 +26,8 @@ defmodule Wx.Alerts do
      500s past `DB_QUEUE_TARGET_MS` (1000 in production); a quarter of it is the warning.
      A machine counts once it has been up 3 minutes (`@queue_uptime_s`) and made at least
      200 queries in that minute (`@queue_min_queries`).
+  4. **A machine low on memory or overloaded**: more than 3,000 MB (`@memory_mb`), or more
+     than 200 processes waiting to run (`@run_queue_max`).
 
   Counts are kept per minute in ETS on each machine (from the `[:wx, :email, :sent]` and
   `[:wx, :errors]` telemetry events), for the last hour; a restart starts them empty.
@@ -53,6 +55,9 @@ defmodule Wx.Alerts do
   # It opens its connections when it starts, so the first queries wait; and 200 is little more than a machine nobody uses.
   @queue_uptime_s 180
   @queue_min_queries 200
+  # 4. A machine's memory, and its run queue (processes waiting for a scheduler), above these.
+  @memory_mb 3_000
+  @run_queue_max 200
 
   @doc "The thresholds, for tests and docs."
   def limits do
@@ -62,7 +67,9 @@ defmodule Wx.Alerts do
       sign_in_quiet_minutes: @sign_in_quiet_minutes,
       errors_max: @errors_max,
       errors_minutes: @errors_minutes,
-      queue_p95_ms: @queue_p95_ms
+      queue_p95_ms: @queue_p95_ms,
+      memory_mb: @memory_mb,
+      run_queue_max: @run_queue_max
     }
   end
 
@@ -73,7 +80,7 @@ defmodule Wx.Alerts do
     :ets.new(@table, [:named_table, :public, :set, write_concurrency: true])
     :telemetry.attach("wx-alerts-email", [:wx, :email, :sent], &__MODULE__.email_sent/4, nil)
     :telemetry.attach("wx-alerts-errors", [:wx, :errors], &__MODULE__.error_noted/4, nil)
-    {:ok, %{cached: nil, health: nil}}
+    {:ok, %{cached: nil}}
   end
 
   @impl true
@@ -115,7 +122,9 @@ defmodule Wx.Alerts do
       sign_in_quiet_errors: sum(:sign_in_error, minute, @sign_in_quiet_minutes),
       sign_in_quiet_ok: sum(:sign_in_ok, minute, @sign_in_quiet_minutes),
       errors: sum(:errors, minute, @errors_minutes),
-      queue_p95_ms: queue_p95()
+      queue_p95_ms: queue_p95(),
+      memory_mb: div(:erlang.memory(:total), 1_048_576),
+      run_queue: :erlang.statistics(:total_run_queue_lengths)
     }
   end
 
@@ -175,7 +184,9 @@ defmodule Wx.Alerts do
         sign_in_errors == 0 && quiet_tried >= limits.sign_in_min_attempts && quiet_ok == 0 &&
           "sign-in emails failing (0 of #{quiet_tried} sent in the last #{limits.sign_in_quiet_minutes} minutes)",
         errors > limits.errors_max && "errors: #{errors} in the last #{limits.errors_minutes} minutes",
-        p95 > limits.queue_p95_ms && "database waiting: p95 queue #{round(p95)} ms"
+        p95 > limits.queue_p95_ms && "database waiting: p95 queue #{round(p95)} ms",
+        Enum.any?(known, &((&1[:memory_mb] || 0) > limits.memory_mb)) && "a machine is low on memory",
+        Enum.any?(known, &((&1[:run_queue] || 0) > limits.run_queue_max)) && "a machine is overloaded"
       ]
       |> Enum.filter(&is_binary/1)
 
@@ -202,13 +213,6 @@ defmodule Wx.Alerts do
     :exit, _ -> {503, "couldn't check\n"}
   end
 
-  @doc "The answer for `GET /_health/ok` (Wx.Health), kept as long."
-  def health do
-    GenServer.call(__MODULE__, :health, @node_timeout_ms + 10_000)
-  catch
-    :exit, _ -> {503, "couldn't check"}
-  end
-
   @doc false
   # The cache: `cached` is nil or {at_ms, answer}. Returns {answer, cached}.
   def cached(cached, now_ms, fun) do
@@ -224,8 +228,4 @@ defmodule Wx.Alerts do
     {:reply, answer, %{state | cached: cached}}
   end
 
-  def handle_call(:health, _from, state) do
-    {answer, health} = cached(state.health, System.monotonic_time(:millisecond), &Wx.Health.answer/0)
-    {:reply, answer, %{state | health: health}}
-  end
 end

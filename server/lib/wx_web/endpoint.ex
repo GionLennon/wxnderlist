@@ -123,12 +123,6 @@ defmodule WxWeb.Endpoint do
     conn |> Plug.Conn.put_resp_content_type("text/plain") |> Plug.Conn.send_resp(status, body) |> Plug.Conn.halt()
   end
 
-  # Well, not just up (Wx.Health): for an uptime checker to alert on.
-  defp health(%Plug.Conn{method: "GET", path_info: ["_health", "ok"]} = conn, _opts) do
-    {status, body} = Wx.Alerts.health()
-    conn |> Plug.Conn.put_resp_content_type("text/plain") |> Plug.Conn.put_resp_header("cache-control", "no-store") |> Plug.Conn.send_resp(status, body) |> Plug.Conn.halt()
-  end
-
   defp health(conn, _opts), do: conn
 
   # Not found unless STATUS_TOKEN is set and sent as the bearer token.

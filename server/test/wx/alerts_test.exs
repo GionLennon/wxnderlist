@@ -80,6 +80,15 @@ defmodule Wx.AlertsTest do
     assert {:error, ["database waiting: p95 queue 400 ms"]} = Alerts.check([quiet(), %{quiet() | queue_p95_ms: 399.6}])
   end
 
+  test "a machine low on memory or overloaded" do
+    assert {:error, ["a machine is low on memory"]} = Alerts.check([quiet(), Map.put(quiet(), :memory_mb, 3_500)])
+    assert {:error, ["a machine is overloaded"]} = Alerts.check([Map.put(quiet(), :run_queue, 900)])
+    assert Alerts.check([Map.merge(quiet(), %{memory_mb: 400, run_queue: 3})]) == :ok
+    # This machine's own numbers are in what it reports.
+    assert %{memory_mb: mb, run_queue: q} = Alerts.local()
+    assert is_integer(mb) and is_integer(q)
+  end
+
   test "a machine that just started, or one hardly used, doesn't say the database is waiting" do
     busy = %{p95_ms: 333.0, queries: 5_000, uptime_s: 3_600}
     assert Alerts.queue_wait(busy) == 333.0

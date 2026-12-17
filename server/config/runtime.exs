@@ -72,13 +72,6 @@ config :wxnderlist, :metrics_port, (port = System.get_env("METRICS_PORT")) && St
 # GET /_status answers only with this as its bearer token (Wx.Status); off unless set.
 config :wxnderlist, :status_token, System.get_env("STATUS_TOKEN")
 
-# GET /_health/ok's limits (Wx.Health); unset ones keep its defaults.
-config :wxnderlist, :health,
-  (for {key, env} <- [errors_5m: "HEALTH_ERRORS_5M", memory_mb: "HEALTH_MEMORY_MB", run_queue: "HEALTH_RUN_QUEUE", queue_ms_p95: "HEALTH_QUEUE_MS_P95"],
-       value = System.get_env(env), value not in [nil, ""],
-       into: %{},
-       do: {key, String.to_integer(value)})
-
 if config_env() == :prod do
   # Email: Cloudflare Email Service when CLOUDFLARE_EMAIL_TOKEN is set (with
   # CLOUDFLARE_ACCOUNT_ID), Postmark when POSTMARK_API_KEY is set, or any mail server
