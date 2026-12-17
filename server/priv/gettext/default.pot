@@ -4885,3 +4885,45 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgid "“%{title}”"
 msgstr ""
+
+#: lib/wx_web/live/app_live.ex
+#, elixir-autogen, elixir-format
+msgid "No icon"
+msgstr ""
+
+#: lib/wx_web/live/app_live.ex
+#, elixir-autogen, elixir-format
+msgid "Color"
+msgstr ""
+
+#: lib/wx_web/live/app_live.ex
+#, elixir-autogen, elixir-format
+msgid "No color"
+msgstr ""
+
+#: lib/wx_web/live/app_live.ex
+#, elixir-autogen, elixir-format
+msgid "Search icons"
+msgstr ""
+
+#: lib/wx_web/live/app_live.ex
+#, elixir-autogen, elixir-format
+msgid "No icons found. Try another word, in English or German: Haus, cat, Reise, coffee."
+msgstr ""
+
+#: lib/wx_web/live/app_live.ex
+#, elixir-autogen, elixir-format
+msgid "Icon and color"
+msgstr ""
+
+#: lib/wx_web/live/app_live.ex
+#, elixir-autogen, elixir-format
+msgid "Icon and color…"
+msgstr ""
+
+#: lib/wx_web/live/app_live.ex
+#, elixir-autogen, elixir-format
+msgid "1 icon"
+msgid_plural "%{count} icons"
+msgstr[0] ""
+msgstr[1] ""

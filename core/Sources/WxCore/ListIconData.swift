@@ -2,19 +2,19 @@
 // change the list in bin/gen-list-icons and run it again.
 
 extension ListIcons {
-    public static let colorKeys: [(key: String, hex: String)] = [
-        ("red", "#EF4444"),
-        ("orange", "#F97316"),
-        ("amber", "#F59E0B"),
-        ("lime", "#84CC16"),
-        ("green", "#22C55E"),
-        ("teal", "#14B8A6"),
-        ("cyan", "#06B6D4"),
-        ("blue", "#3B82F6"),
-        ("indigo", "#6366F1"),
-        ("violet", "#8B5CF6"),
-        ("pink", "#EC4899"),
-        ("slate", "#64748B"),
+    public static let colorKeys: [(key: String, hex: String, de: String)] = [
+        ("red", "#EF4444", "Rot"),
+        ("orange", "#F97316", "Orange"),
+        ("amber", "#F59E0B", "Bernstein"),
+        ("lime", "#84CC16", "Limette"),
+        ("green", "#22C55E", "Grün"),
+        ("teal", "#14B8A6", "Türkis"),
+        ("cyan", "#06B6D4", "Cyan"),
+        ("blue", "#3B82F6", "Blau"),
+        ("indigo", "#6366F1", "Indigo"),
+        ("violet", "#8B5CF6", "Violett"),
+        ("pink", "#EC4899", "Rosa"),
+        ("slate", "#64748B", "Schiefer"),
     ]
 
     public static let categories: [(en: String, de: String)] = [("Home", "Zuhause"), ("Food", "Essen"), ("Shopping", "Einkaufen"), ("Money", "Geld"), ("Work", "Arbeit"), ("People", "Menschen"), ("Health", "Gesundheit"), ("Animals", "Tiere"), ("Travel", "Reisen"), ("Leisure", "Freizeit"), ("Nature", "Natur"), ("Symbols", "Symbole")]

@@ -7,6 +7,27 @@ defmodule Wx.ListIconsTest do
 
   @fixture Path.expand("../../../fixtures/list-icons.json", __DIR__) |> File.read!() |> Jason.decode!()
 
+  @search Path.expand("../../../fixtures/list-icon-search.json", __DIR__) |> File.read!() |> Jason.decode!()
+
+  test "the search finds English and German words, with slips (fixtures/list-icon-search.json, as WxCore's)" do
+    for c <- @search["cases"] do
+      found = c["query"] |> Wx.ListIcons.search() |> Enum.map(& &1["name"])
+      if c["first"], do: assert(List.first(found) == c["first"], "#{c["query"]}: #{inspect(Enum.take(found, 3))}")
+      for n <- c["contains"] || [], do: assert(n in found, "#{c["query"]} → #{n}")
+      if c["none"], do: assert(found == [], "#{c["query"]}: #{inspect(Enum.take(found, 3))}")
+      if c["all"], do: assert(length(found) == length(Wx.ListIcons.icons()))
+    end
+  end
+
+  test "words, accents and slips" do
+    assert Wx.ListIcons.words("Büsi, Hänsel-Gretel") == ["busi", "hansel", "gretel"]
+    assert Wx.ListIcons.distance("kaffe", "koffe", 1) == 1
+    assert Wx.ListIcons.distance("abcd", "abdc", 1) == 1
+    assert Wx.ListIcons.distance("abcd", "wxyz", 2) == nil
+    assert Wx.ListIcons.title("lamp-floor", false) == "Lamp floor"
+    assert Wx.ListIcons.title("lamp-floor", true) == "Stehlampe"
+  end
+
   test "the choices are fixtures/list-icons.json's" do
     assert Wx.ListIcons.icons() == Enum.map(@fixture["icons"], & &1["name"])
     assert Wx.ListIcons.colors() == Enum.map(@fixture["colors"], & &1["key"])

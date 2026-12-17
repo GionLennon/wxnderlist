@@ -3,51 +3,63 @@
  "colors": [
   {
    "key": "red",
-   "hex": "#EF4444"
+   "hex": "#EF4444",
+   "de": "Rot"
   },
   {
    "key": "orange",
-   "hex": "#F97316"
+   "hex": "#F97316",
+   "de": "Orange"
   },
   {
    "key": "amber",
-   "hex": "#F59E0B"
+   "hex": "#F59E0B",
+   "de": "Bernstein"
   },
   {
    "key": "lime",
-   "hex": "#84CC16"
+   "hex": "#84CC16",
+   "de": "Limette"
   },
   {
    "key": "green",
-   "hex": "#22C55E"
+   "hex": "#22C55E",
+   "de": "Grün"
   },
   {
    "key": "teal",
-   "hex": "#14B8A6"
+   "hex": "#14B8A6",
+   "de": "Türkis"
   },
   {
    "key": "cyan",
-   "hex": "#06B6D4"
+   "hex": "#06B6D4",
+   "de": "Cyan"
   },
   {
    "key": "blue",
-   "hex": "#3B82F6"
+   "hex": "#3B82F6",
+   "de": "Blau"
   },
   {
    "key": "indigo",
-   "hex": "#6366F1"
+   "hex": "#6366F1",
+   "de": "Indigo"
   },
   {
    "key": "violet",
-   "hex": "#8B5CF6"
+   "hex": "#8B5CF6",
+   "de": "Violett"
   },
   {
    "key": "pink",
-   "hex": "#EC4899"
+   "hex": "#EC4899",
+   "de": "Rosa"
   },
   {
    "key": "slate",
-   "hex": "#64748B"
+   "hex": "#64748B",
+   "de": "Schiefer"
   }
  ],
  "categories": [

@@ -1515,3 +1515,26 @@ html:has(#wx-signin) { background: var(--bg-base); }
 .wx-app .wx-shop-notice { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; font-size: 13px; color: var(--text-secondary, inherit); }
 .wx-app .wx-shop-notice button { font: inherit; padding: 2px 8px; border-radius: 6px; border: 1px solid var(--border-subtle, rgba(0,0,0,.15)); background: transparent; cursor: pointer; }
 .wx-app .wx-shop-notice button.wx-quiet { border: 0; padding: 2px 4px; }
+
+/* Icon and colour of a list or folder (Wx.ListIcons): the icon before a title, and the picker dialog. */
+.wx-app .wx-list-icon { flex: none; }
+.wx-app .wx-folder-icon { opacity: 1; }
+.wx-app .wx-list-look { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; margin-right: 2px; padding: 0; border: 0; background: transparent; color: var(--fg-secondary); border-radius: 10px; cursor: pointer; }
+.wx-app .wx-list-look:hover, .wx-app .wx-list-look:focus-visible { background: var(--fill-base); }
+.wx-app .wx-look-none { width: 22px; height: 22px; opacity: .7; }
+.wx-look { width: min(520px, calc(100vw - 32px)); }
+.wx-look .wx-look-preview { display: flex; align-items: center; gap: 12px; padding: 4px 0 12px; }
+.wx-look .wx-look-chip { --tint: var(--nav-icon, currentColor); display: inline-grid; place-items: center; width: 52px; height: 52px; border-radius: 12px; color: var(--tint); background: color-mix(in srgb, var(--tint) 15%, transparent); }
+.wx-look .wx-look-colors { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px 0; justify-items: center; padding: 4px 0 12px; }
+.wx-look .wx-look-color { width: 34px; height: 34px; border-radius: 50%; border: 2px solid transparent; background: var(--c, var(--fill-base)); color: #fff; font-weight: 700; display: inline-grid; place-items: center; cursor: pointer; padding: 0; }
+.wx-look .wx-look-nocolor { color: var(--fg-secondary); }
+.wx-look .wx-look-color[aria-pressed="true"] { outline: 2px solid var(--fg-primary); outline-offset: 2px; }
+.wx-look .wx-look-search input { width: 100%; box-sizing: border-box; }
+.wx-look .wx-look-cat { margin: 14px 0 6px; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--fg-secondary); }
+.wx-look .wx-look-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 6px; }
+.wx-look .wx-look-icon { --tint: var(--fg-primary); min-height: 48px; display: grid; place-items: center; padding: 0; border-radius: 10px; border: 2px solid transparent; background: var(--fill-base); color: var(--fg-primary); cursor: pointer; }
+.wx-look .wx-look-icon:hover { background: var(--fill-hover); }
+.wx-look .wx-look-icon[aria-pressed="true"] { border-color: var(--tint, var(--fg-primary)); color: var(--tint, var(--fg-primary)); background: color-mix(in srgb, var(--tint, var(--fg-primary)) 18%, transparent); }
+.wx-look .wx-look-empty { color: var(--fg-secondary); padding: 16px 0; }
+.wx-look .wx-look-actions { position: sticky; bottom: 0; display: flex; justify-content: flex-end; gap: 8px; padding: 12px 0 2px; background: var(--bg-raised, Canvas); }
+@media (max-width: 600px) { .wx-look .wx-look-colors { grid-template-columns: repeat(6, 1fr); } }

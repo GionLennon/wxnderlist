@@ -29,7 +29,7 @@ defmodule WxWeb.AppLive do
      # The When popover's session state: the month browsed (nil: the due month or this one),
      # and a refused reminder time's message.
      |> assign(when_month: nil, when_problem: nil)
-     |> assign(tz_offset: offset * 60, show_completed: false, shop_notice: nil, error: nil, sharing: nil, renaming: nil, refresh_queued: false)
+     |> assign(tz_offset: offset * 60, show_completed: false, shop_notice: nil, error: nil, sharing: nil, renaming: nil, look: nil, refresh_queued: false)
      |> assign(folder_sharing: nil, moving: nil, page_pending: MapSet.new(), inviting: nil, invite_problems: [], invite_not_here: [])
      # Report or block (WxWeb.Reporting): what's being reported, nil when the dialog is closed.
      |> assign(reporting: nil)
@@ -1548,6 +1548,40 @@ defmodule WxWeb.AppLive do
     end
   end
 
+  # ── Icon and colour of a list or folder ──
+  # The picker is a dialog holding what is chosen so far; Done writes it, Cancel drops it. Its search
+  # is `Wx.ListIcons.search/1`, the same as the iPhone's.
+  def handle_event("open_look", %{"kind" => kind, "id" => id} = params, socket) when kind in ~w(list private shared) do
+    look = %{kind: kind, id: id, title: params["title"] || "", icon: blank(params["icon"]), color: blank(params["color"]), query: "", results: Wx.ListIcons.search("")}
+    {:noreply, assign(socket, look: look)}
+  end
+
+  def handle_event("look_query", %{"q" => q}, %{assigns: %{look: look}} = socket) when is_map(look) do
+    q = String.slice(q, 0, 60)
+    {:noreply, assign(socket, look: %{look | query: q, results: Wx.ListIcons.search(q)})}
+  end
+
+  def handle_event("look_icon", %{"name" => name}, %{assigns: %{look: look}} = socket) when is_map(look) do
+    icon = if look.icon == name or not Wx.ListIcons.valid_icon?(name), do: nil, else: name
+    {:noreply, assign(socket, look: %{look | icon: icon})}
+  end
+
+  def handle_event("look_color", %{"key" => key}, %{assigns: %{look: look}} = socket) when is_map(look) do
+    {:noreply, assign(socket, look: %{look | color: if(Wx.ListIcons.valid_color?(key), do: key)})}
+  end
+
+  def handle_event("look_clear", _, %{assigns: %{look: look}} = socket) when is_map(look),
+    do: {:noreply, assign(socket, look: %{look | icon: nil, color: nil})}
+
+  def handle_event("look_cancel", _, socket), do: {:noreply, assign(socket, look: nil)}
+
+  def handle_event("look_save", _, %{assigns: %{look: look}} = socket) when is_map(look) do
+    {schema, path} = if look.kind == "list", do: {Wx.List, "lists"}, else: folder_route(look.kind)
+    write(assign(socket, look: nil), Web.update(socket.assigns.current_user, schema, path, look.id, %{"icon" => look.icon || "", "color" => look.color || ""}))
+  end
+
+  def handle_event(event, _, socket) when event in ~w(look_query look_icon look_color look_clear look_save), do: {:noreply, socket}
+
   def handle_event("start_rename_list", _, socket), do: {:noreply, assign(socket, renaming: current_list_id(socket))}
   def handle_event("cancel_rename", _, socket), do: {:noreply, assign(socket, renaming: nil)}
 
@@ -2872,7 +2906,7 @@ defmodule WxWeb.AppLive do
         <%= for item <- @sidebar.items do %>
           <%= case item do %>
             <% {:list, l, n} -> %>
-              <.nav_list list={l} count={n} title={sidebar_name(l)} emoji={sidebar_emoji(l)} view={@view} shared={MapSet.member?(@sidebar.shared, l.id)} group="top" />
+              <.nav_list list={l} count={n} title={sidebar_name(l)} emoji={sidebar_emoji(l)} look_icon={l.icon} color={l.color} view={@view} shared={MapSet.member?(@sidebar.shared, l.id)} group="top" />
             <% {kind, f, lists} -> %>
               <.sidebar_folder kind={kind} folder={f} lists={lists} sidebar={@sidebar} view={@view} />
           <% end %>
@@ -2922,6 +2956,12 @@ defmodule WxWeb.AppLive do
           <.back to="/app" id="back-to-lists">{gettext("Lists")}</.back>
           <%!-- Click the name to edit it in place: Return or clicking away saves, Esc cancels. --%>
           <%!-- Smart lists have a title too: no list is being renamed there (nil is no list's id). --%>
+          <button :if={can_rename?(assigns) && @open_list} type="button" id="list-look" class="wx-list-look" phx-click="open_look" phx-value-kind="list" phx-value-id={@open_list.id}
+                  phx-value-title={sidebar_name(@open_list)} phx-value-icon={@open_list.icon} phx-value-color={@open_list.color}
+                  aria-label={gettext("Icon and color")} title={gettext("Icon and color")}>
+            <.list_icon :if={@open_list.icon && Wx.ListIcons.valid_icon?(@open_list.icon)} name={@open_list.icon} color={@open_list.color} size={28} />
+            <.icon :if={!(@open_list.icon && Wx.ListIcons.valid_icon?(@open_list.icon))} name="hero-swatch" class="wx-look-none" />
+          </button>
           <h1 :if={is_nil(@renaming) or @renaming != current_list_id_from(@view)} id="list-title"
               phx-click={can_rename?(assigns) && "start_rename_list"} class={can_rename?(assigns) && "wx-renamable"}
               title={can_rename?(assigns) && gettext("Rename")}>{@title}</h1>
@@ -2948,6 +2988,8 @@ defmodule WxWeb.AppLive do
               <summary aria-label={gettext("List options")} title={gettext("List options")}>⋯</summary>
               <div class="wx-menu">
             <button :if={can_share?(assigns)} phx-click="start_rename_list" class="wx-quiet">{gettext("Rename")}</button>
+            <button :if={can_share?(assigns) && @open_list} type="button" phx-click="open_look" phx-value-kind="list" phx-value-id={@open_list.id} phx-value-title={sidebar_name(@open_list)}
+                    phx-value-icon={@open_list.icon} phx-value-color={@open_list.color} class="wx-quiet">{gettext("Icon and color…")}</button>
             <form :if={can_share?(assigns)} phx-change="place_list" class="wx-inline" id={"place-list-#{@epoch}"}>
               <select name="folder">
                 <option value="">{gettext("No folder")}</option>
@@ -3353,6 +3395,9 @@ defmodule WxWeb.AppLive do
       </aside>
 
       <%!-- Sharing: the same sheet as the apps (Wx.SharingSheet): the people, then the link; Stop sharing… or Leave… beside Done. --%>
+      <.dialog :if={@look} id="look-picker" title={gettext("Icon and color")} on_close="look_cancel" class="wx-look">
+        <.look_picker look={@look} />
+      </.dialog>
       <.dialog :if={@share_list} id={"sharing-#{@epoch}"} title={@share_list.sheet.title} on_close="close_sharing" class="wx-share-sheet">
         <.share_sheet share={@share_list} title={@title} users={@users} current_user={@current_user} />
       </.dialog>
@@ -4121,10 +4166,10 @@ defmodule WxWeb.AppLive do
   def sidebar_folder(assigns) do
     ~H"""
     <div class="wx-folder-row" id={"folder-#{@folder.id}"} style={@depth > 0 && "--d: #{@depth}"}>
-        <div class="wx-folder" draggable={to_string(@depth == 0)} data-sidebar-kind={Atom.to_string(@kind)} data-sidebar-id={@folder.id} data-sidebar-group="top"><.icon name="hero-chevron-down-mini" class="wx-nav-icon wx-folder-chevron" /><span class="wx-grow">{@folder.title}</span><.icon :if={@kind == :shared_folder} name="hero-users" class="wx-nav-icon wx-folder-shared" /></div>
+        <div class="wx-folder" draggable={to_string(@depth == 0)} data-sidebar-kind={Atom.to_string(@kind)} data-sidebar-id={@folder.id} data-sidebar-group="top"><.icon name="hero-chevron-down-mini" class="wx-nav-icon wx-folder-chevron" /><.list_icon :if={@folder.icon && Wx.ListIcons.valid_icon?(@folder.icon)} name={@folder.icon} color={@folder.color} class="wx-nav-icon wx-folder-icon" /><span class="wx-grow">{@folder.title}</span><.icon :if={@kind == :shared_folder} name="hero-users" class="wx-nav-icon wx-folder-shared" /></div>
         <.folder_menu kind={@kind} folder={@folder} owns={@kind == :shared_folder and owns_folder?(@sidebar, @folder.id)} sidebar={@sidebar} />
     </div>
-    <.nav_list :for={{l, n} <- @lists} list={l} count={n} title={sidebar_name(l)} emoji={sidebar_emoji(l)} view={@view} indent depth={@depth} shared={MapSet.member?(@sidebar.shared, l.id)}
+    <.nav_list :for={{l, n} <- @lists} list={l} count={n} title={sidebar_name(l)} emoji={sidebar_emoji(l)} look_icon={l.icon} color={l.color} view={@view} indent depth={@depth} shared={MapSet.member?(@sidebar.shared, l.id)}
                group={if @kind == :shared_folder, do: "shared:#{@folder.id}", else: "folder:#{@folder.id}"} />
     <.sidebar_folder :for={{:private_folder, sub, sub_lists} <- if(@kind == :private_folder, do: Map.get(@sidebar.subfolders, @folder.id, []), else: [])}
                      kind={:private_folder} folder={sub} lists={sub_lists} sidebar={@sidebar} view={@view} depth={@depth + 1} />
@@ -4156,6 +4201,8 @@ defmodule WxWeb.AppLive do
           <input name="title" placeholder={gettext("New list in this folder")} autocomplete="off" aria-label={gettext("New list in %{title}", title: @folder.title)} required />
           <button>{gettext("Add")}</button>
         </form>
+        <button type="button" phx-click="open_look" phx-value-kind={@kind_value} phx-value-id={@folder.id} phx-value-title={@folder.title}
+                phx-value-icon={@folder.icon} phx-value-color={@folder.color}>{gettext("Icon and color…")}</button>
         <form :if={@kind == :private_folder} phx-submit="new_folder" class="wx-menu-form" id={"new-folder-in-#{@folder.id}"} phx-hook="ResetOnSubmit">
           <input type="hidden" name="parent_id" value={@folder.id} />
           <input name="title" placeholder={gettext("New folder in this folder")} autocomplete="off" aria-label={gettext("New folder in %{title}", title: @folder.title)} required />
@@ -4290,6 +4337,92 @@ defmodule WxWeb.AppLive do
   defp list_name(%{title: title}), do: title
   defp list_name(_), do: ""
 
+  attr :name, :string, required: true
+  attr :color, :string, default: nil
+  attr :class, :string, default: nil
+  attr :size, :integer, default: nil
+
+  @doc """
+  A list's or folder's icon: its Lucide outline (Wx.ListIcons), a 2-unit round stroke on a 24-unit grid,
+  in its colour (or the text's, where it has none).
+  """
+  def list_icon(assigns) do
+    assigns = assign(assigns, d: Wx.ListIcons.path(assigns.name), stroke: Wx.ListIcons.hex(assigns.color) || "currentColor")
+
+    ~H"""
+    <svg :if={@d} class={["wx-list-icon", @class]} viewBox="0 0 24 24" width={@size} height={@size} fill="none" stroke={@stroke} stroke-width="2"
+         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={@d} /></svg>
+    """
+  end
+
+  attr :look, :map, required: true
+
+  @doc """
+  The picker for a list's or folder's icon and colour: what it looks like now, the colours, a search
+  (English or German, slips forgiven) and the icons by category. Done saves, Cancel (or Esc) drops it.
+  """
+  def look_picker(assigns) do
+    german = Gettext.get_locale(WxWeb.Gettext) == "de"
+    searching = String.trim(assigns.look.query) != ""
+    assigns = assign(assigns, german: german, searching: searching, tint: Wx.ListIcons.hex(assigns.look.color))
+
+    ~H"""
+    <div class="wx-look-preview">
+      <span class="wx-look-chip" style={@tint && "--tint: #{@tint}"}>
+        <.list_icon :if={@look.icon} name={@look.icon} color={@look.color} size={28} />
+        <.icon :if={!@look.icon} name="hero-list-bullet" class="wx-look-none" />
+      </span>
+      <div class="wx-grow">
+        <strong>{@look.title}</strong>
+        <div class="wx-quiet">{if @look.icon, do: Wx.ListIcons.title(@look.icon, @german), else: gettext("No icon")}</div>
+      </div>
+      <button :if={@look.icon || @look.color} type="button" phx-click="look_clear">{gettext("Remove")}</button>
+    </div>
+    <div class="wx-look-colors" role="group" aria-label={gettext("Color")}>
+      <button type="button" phx-click="look_color" phx-value-key="" class="wx-look-color wx-look-nocolor" aria-pressed={to_string(is_nil(@look.color))}
+              aria-label={gettext("No color")} title={gettext("No color")}><.icon name="hero-no-symbol" /></button>
+      <button :for={key <- Wx.ListIcons.colors()} type="button" phx-click="look_color" phx-value-key={key}
+              class="wx-look-color" style={"--c: #{Wx.ListIcons.hex(key)}"} aria-pressed={to_string(@look.color == key)}
+              aria-label={Wx.ListIcons.color_title(key, @german)} title={Wx.ListIcons.color_title(key, @german)}><span :if={@look.color == key} aria-hidden="true">✓</span></button>
+    </div>
+    <form phx-change="look_query" phx-submit="look_query" class="wx-look-search" role="search">
+      <input type="search" name="q" value={@look.query} placeholder={gettext("Search icons")} aria-label={gettext("Search icons")}
+             phx-debounce="120" autocomplete="off" autocapitalize="off" spellcheck="false" />
+    </form>
+    <p :if={@look.results == []} class="wx-look-empty">{gettext("No icons found. Try another word, in English or German: Haus, cat, Reise, coffee.")}</p>
+    <%= if @searching and @look.results != [] do %>
+      <p class="wx-quiet" aria-live="polite">{ngettext("1 icon", "%{count} icons", length(@look.results))}</p>
+      <.look_grid icons={@look.results} look={@look} german={@german} />
+    <% end %>
+    <%= if !@searching do %>
+      <section :for={cat <- Wx.ListIcons.categories()}>
+        <h3 class="wx-look-cat">{Wx.ListIcons.category_title(cat, @german)}</h3>
+        <.look_grid icons={Enum.filter(@look.results, &(&1["category"] == cat["en"]))} look={@look} german={@german} />
+      </section>
+    <% end %>
+    <div class="wx-look-actions">
+      <button type="button" phx-click="look_cancel">{gettext("Cancel")}</button>
+      <button type="button" phx-click="look_save" class="wx-primary">{gettext("Done")}</button>
+    </div>
+    """
+  end
+
+  attr :icons, :list, required: true
+  attr :look, :map, required: true
+  attr :german, :boolean, required: true
+
+  defp look_grid(assigns) do
+    ~H"""
+    <div class="wx-look-grid" role="group">
+      <button :for={i <- @icons} type="button" phx-click="look_icon" phx-value-name={i["name"]} class="wx-look-icon"
+              style={@look.icon == i["name"] && (Wx.ListIcons.hex(@look.color) && "--tint: #{Wx.ListIcons.hex(@look.color)}")}
+              aria-pressed={to_string(@look.icon == i["name"])} aria-label={Wx.ListIcons.title(i["name"], @german)} title={Wx.ListIcons.title(i["name"], @german)}>
+        <.list_icon name={i["name"]} size={26} />
+      </button>
+    </div>
+    """
+  end
+
   attr :list, :map, required: true
   attr :count, :integer, default: 0
   attr :title, :string, required: true
@@ -4298,6 +4431,8 @@ defmodule WxWeb.AppLive do
   attr :depth, :integer, default: 0, doc: "how many folders deep the folder it sits in is (its rows step in further)"
   attr :icon, :string, default: "hero-list-bullet"
   attr :emoji, :string, default: nil, doc: "a list titled with an emoji first: that emoji instead of the icon (Wx.ListTitle)"
+  attr :look_icon, :string, default: nil, doc: "the icon it was given (Wx.ListIcons); it comes before the title's emoji"
+  attr :color, :string, default: nil, doc: "the colour it was given (a Wx.ListIcons key)"
   attr :shared, :boolean, default: false
   attr :group, :string, default: nil, doc: "where it can be dragged among (top, folder:<id>, shared:<id>); nil: it can't (the Inbox)"
 
@@ -4308,7 +4443,7 @@ defmodule WxWeb.AppLive do
            draggable={@group && "true"} data-sidebar-kind={@group && "list"} data-sidebar-id={@group && @list.id} data-sidebar-group={@group}
            style={@depth > 0 && "--d: #{@depth}"}
            class={["wx-nav", @indent && "wx-indent", @view == {:list, @list.id} && "wx-active"]}>
-      <span :if={@emoji} class="wx-nav-icon wx-nav-emoji" aria-hidden="true">{@emoji}</span><.icon :if={!@emoji} name={@icon} class="wx-nav-icon" /><span class="wx-grow">{@title}</span><span :if={@shared} title={gettext("Shared")} aria-label={gettext("Shared")}><.icon name="hero-users" class="wx-nav-icon wx-shared-mark" /></span><span class="wx-count">{count(@count)}</span>
+      <.list_icon :if={@look_icon && Wx.ListIcons.valid_icon?(@look_icon)} name={@look_icon} color={@color} class="wx-nav-icon" /><span :if={@emoji && !(@look_icon && Wx.ListIcons.valid_icon?(@look_icon))} class="wx-nav-icon wx-nav-emoji" aria-hidden="true">{@emoji}</span><.list_icon :if={!@emoji && !(@look_icon && Wx.ListIcons.valid_icon?(@look_icon)) && @color && Wx.ListIcons.hex(@color)} name="list" color={@color} class="wx-nav-icon" /><.icon :if={!@emoji && !(@look_icon && Wx.ListIcons.valid_icon?(@look_icon)) && !(@color && Wx.ListIcons.hex(@color))} name={@icon} class="wx-nav-icon" /><span class="wx-grow">{@title}</span><span :if={@shared} title={gettext("Shared")} aria-label={gettext("Shared")}><.icon name="hero-users" class="wx-nav-icon wx-shared-mark" /></span><span class="wx-count">{count(@count)}</span>
     </.link>
     """
   end

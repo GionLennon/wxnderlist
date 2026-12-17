@@ -4897,3 +4897,44 @@ msgstr "entfernte die Markierung von %{what}"
 msgid "“%{title}”"
 msgstr "«%{title}»"
 
+#: lib/wx_web/live/app_live.ex
+#, elixir-autogen, elixir-format
+msgid "No icon"
+msgstr "Kein Icon"
+
+#: lib/wx_web/live/app_live.ex
+#, elixir-autogen, elixir-format
+msgid "Color"
+msgstr "Farbe"
+
+#: lib/wx_web/live/app_live.ex
+#, elixir-autogen, elixir-format
+msgid "No color"
+msgstr "Keine Farbe"
+
+#: lib/wx_web/live/app_live.ex
+#, elixir-autogen, elixir-format
+msgid "Search icons"
+msgstr "Icons suchen"
+
+#: lib/wx_web/live/app_live.ex
+#, elixir-autogen, elixir-format
+msgid "No icons found. Try another word, in English or German: Haus, cat, Reise, coffee."
+msgstr "Keine Icons gefunden. Versuche ein anderes Wort, auf Englisch oder Deutsch: Haus, cat, Reise, coffee."
+
+#: lib/wx_web/live/app_live.ex
+#, elixir-autogen, elixir-format
+msgid "Icon and color"
+msgstr "Icon und Farbe"
+
+#: lib/wx_web/live/app_live.ex
+#, elixir-autogen, elixir-format
+msgid "Icon and color…"
+msgstr "Icon und Farbe …"
+
+#: lib/wx_web/live/app_live.ex
+#, elixir-autogen, elixir-format
+msgid "1 icon"
+msgid_plural "%{count} icons"
+msgstr[0] "1 Icon"
+msgstr[1] "%{count} Icons"

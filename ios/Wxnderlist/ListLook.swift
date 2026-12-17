@@ -186,7 +186,7 @@ struct LookPickerSheet: View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 4) {
             swatchButton(key: nil, fill: Color.secondary.opacity(0.25), label: String(localized: "No color"))
             ForEach(ListIcons.colorKeys, id: \.key) { c in
-                swatchButton(key: c.key, fill: Color.listColor(c.key) ?? .gray, label: c.key.capitalized)
+                swatchButton(key: c.key, fill: Color.listColor(c.key) ?? .gray, label: ListIcons.colorName(c.key))
             }
         }
     }

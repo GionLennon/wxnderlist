@@ -45,6 +45,11 @@ public enum ListIcons {
         return colorKeys.first { $0.key == key }?.hex
     }
 
+    /// A colour's name in the language the app is shown in.
+    public static func colorName(_ key: String) -> String {
+        german ? (colorKeys.first { $0.key == key }?.de ?? key.capitalized) : key.capitalized
+    }
+
     public static func isValid(icon name: String?) -> Bool { name == nil || byName[name!] != nil }
     public static func isValid(color key: String?) -> Bool { key == nil || hex(forColor: key) != nil }
 
