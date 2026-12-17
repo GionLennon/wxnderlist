@@ -162,7 +162,7 @@ import Testing
         #expect(AgentsDirectory.accessNote(d.apps[0]).contains("Choose Read only to prevent changes."))
         let readOnly = d.connections(signedInAs: "a1")[0]
         #expect(AgentsDirectory.access(readOnly) == "Read only" && AgentsDirectory.accessNote(readOnly).contains("connect it again"))
-        #expect(AgentsDirectory.symbol(app: "Claude on my laptop") == "sparkles" && AgentsDirectory.symbol(app: "Zed") == nil)
+        #expect(AgentsDirectory.logo(app: "Claude on my laptop") == .claude && AgentsDirectory.logo(app: "ChatGPT") == .chatGPT && AgentsDirectory.logo(app: "Zed") == nil)
 
         // An agent was used when its latest sign-in method was.
         var a = try agent("a1")

@@ -220,7 +220,18 @@ final class AgentsPaneController: NSViewController, NSTableViewDataSource, NSTab
         return stack
     }
 
-    /// An app's symbol or its initial in a circle, or an agent's face (its hexagon, eyes still: AgentAvatar).
+    /// An app's logo with its mark this large, in the colour of what it's on; `gap` is the space after it, before words.
+    static func logoImage(_ logo: AppLogo, size: CGFloat, gap: CGFloat = 0) -> NSImage {
+        let image = NSImage(size: NSSize(width: size + gap, height: size), flipped: false) { rect in
+            let width = logo.width(mark: size)
+            NSImage(named: logo.asset)?.draw(in: NSRect(x: rect.minX + (size - width) / 2, y: rect.midY - width / 2, width: width, height: width))
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }
+
+    /// An app's logo on a tile, or an agent's face (its hexagon, eyes still: AgentAvatar).
     static func icon(_ item: AgentsItem, name: String, size: CGFloat, color: AgentColor? = nil) -> NSView {
         if case .agent(let id) = item {
             let face = NSImageView(image: AgentFaceDrawing.image(color ?? AgentColor.of(key: nil, id: id), size: size, dark: Palette.systemDark))
@@ -229,25 +240,18 @@ final class AgentsPaneController: NSViewController, NSTableViewDataSource, NSTab
             face.heightAnchor.constraint(equalToConstant: size).isActive = true
             return face
         }
-        let view = NSView()
-        view.wantsLayer = true
+        let view = NSBox()
+        view.boxType = .custom
+        view.borderWidth = 0
+        view.cornerRadius = size / 4
+        view.fillColor = .secondarySystemFill
         view.translatesAutoresizingMaskIntoConstraints = false
         view.widthAnchor.constraint(equalToConstant: size).isActive = true
         view.heightAnchor.constraint(equalToConstant: size).isActive = true
-        let glyph: NSView
-        if let symbol = AgentsDirectory.symbol(app: name) {
-            let image = NSImageView(image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil) ?? NSImage())
-            image.symbolConfiguration = .init(pointSize: size * 0.6, weight: .regular)
-            image.contentTintColor = symbol == "sparkles" ? .systemOrange : .labelColor
-            glyph = image
-        } else {
-            view.layer?.cornerRadius = size / 2
-            view.layer?.backgroundColor = NSColor.secondaryLabelColor.withAlphaComponent(0.15).cgColor
-            let label = NSTextField(labelWithString: String(name.prefix(1)).uppercased())
-            label.font = .systemFont(ofSize: size * 0.42, weight: .semibold)
-            label.textColor = .secondaryLabelColor
-            glyph = label
-        }
+        let logo = AgentsDirectory.logo(app: name)
+        let glyph = NSImageView(image: logo.map { logoImage($0, size: size * 0.6) } ?? NSImage(systemSymbolName: AppLogo.other, accessibilityDescription: nil) ?? NSImage())
+        glyph.symbolConfiguration = .init(pointSize: size * 0.5, weight: .regular)
+        glyph.contentTintColor = .labelColor
         glyph.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(glyph)
         NSLayoutConstraint.activate([glyph.centerXAnchor.constraint(equalTo: view.centerXAnchor), glyph.centerYAnchor.constraint(equalTo: view.centerYAnchor)])
@@ -300,6 +304,7 @@ final class AgentsPaneController: NSViewController, NSTableViewDataSource, NSTab
         add(head)
         let picker = NSSegmentedControl(labels: ConnectAssistant.allCases.map { t($0.name) }, trackingMode: .selectOne, target: self, action: #selector(assistantPicked(_:)))
         picker.segmentDistribution = .fillEqually
+        for (i, app) in ConnectAssistant.allCases.enumerated() { picker.setImage(app.logo.map { Self.logoImage($0, size: 13, gap: 4) }, forSegment: i) }
         picker.selectedSegment = ConnectAssistant.allCases.firstIndex(of: session.connecting) ?? 0
         picker.setAccessibilityLabel(String(localized: "App"))
         picker.widthAnchor.constraint(equalToConstant: Self.detailWidth).isActive = true
@@ -318,8 +323,15 @@ final class AgentsPaneController: NSViewController, NSTableViewDataSource, NSTab
             }
             if i == 1, let open = session.connecting.open {
                 let go = button(t(open.title), #selector(openVendor(_:)), tag: open.url)
-                go.image = NSImage(systemSymbolName: "arrow.up.right", accessibilityDescription: nil)
-                go.imagePosition = .imageTrailing
+                go.image = session.connecting.logo.map { Self.logoImage($0, size: 13, gap: 4) }
+                let words = NSMutableAttributedString(string: t(open.title) + " ")
+                let arrow = NSTextAttachment()
+                arrow.image = NSImage(systemSymbolName: "arrow.up.right", accessibilityDescription: nil)
+                words.append(NSAttributedString(attachment: arrow))
+                words.addAttributes([.font: NSFont.systemFont(ofSize: NSFont.systemFontSize), .foregroundColor: NSColor.controlTextColor], range: NSRange(location: 0, length: words.length))
+                go.attributedTitle = words
+                go.setAccessibilityLabel(t(open.title))
+                go.imagePosition = .imageLeading
                 under.append(go)
                 parts["vendor.\(open.url)"] = go
             }

@@ -201,10 +201,10 @@ public struct AgentsDirectory: Sendable, Equatable {
         return Self.used(last, now: now, calendar: calendar)
     }
 
-    /// An app's SF Symbol where it has one; otherwise its initial is drawn.
-    public static func symbol(app name: String) -> String? {
-        if name.localizedCaseInsensitiveContains("claude") { return "sparkles" }
-        if name.localizedCaseInsensitiveContains("chatgpt") { return "bubble.left.and.bubble.right.fill" }
+    /// An app's logo where we have it; otherwise its tile has AppLogo.other.
+    public static func logo(app name: String) -> AppLogo? {
+        if name.localizedCaseInsensitiveContains("claude") { return .claude }
+        if name.localizedCaseInsensitiveContains("chatgpt") { return .chatGPT }
         return nil
     }
 
@@ -213,6 +213,29 @@ public struct AgentsDirectory: Sendable, Equatable {
 
     /// Whether it works in this shared folder.
     public static func worksIn(_ agent: Agent, folder: String) -> Bool { (agent.worksIn ?? []).contains { $0.kind == .folder && $0.id == folder } }
+}
+
+/// A connected app's logo: a one-colour image in the apps' asset catalogs, on a tile or before words.
+public enum AppLogo: Sendable {
+    case claude, chatGPT
+
+    /// The symbol on the tile of an app whose logo we don't have.
+    public static let other = "cube"
+
+    public var asset: String {
+        switch self {
+        case .claude: "ClaudeSpark"
+        case .chatGPT: "OpenAIBlossom"
+        }
+    }
+
+    /// How wide to draw the image for its mark to be this wide: OpenAI's has empty space around it.
+    public func width(mark: Double) -> Double {
+        switch self {
+        case .claude: mark
+        case .chatGPT: mark * 716 / 354
+        }
+    }
 }
 
 /// Connect App: the steps for an app that acts as you (fixtures/connect-app.json, the same on the web).
@@ -229,6 +252,8 @@ public enum ConnectAssistant: String, Sendable, CaseIterable {
         case .other: "Other"
         }
     }
+
+    public var logo: AppLogo? { AgentsDirectory.logo(app: name) }
 
     /// The app's own page where a connector is added.
     public var open: (title: String, url: String)? {

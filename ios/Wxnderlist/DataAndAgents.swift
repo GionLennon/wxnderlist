@@ -207,7 +207,7 @@ final class AgentsPaneModel {
     }
 }
 
-/// An app's symbol (or its initial in a circle), or an agent's face: its hexagon in its colour, eyes still (as on the Mac and the web).
+/// An app's logo on a tile, or an agent's face: its hexagon in its colour, eyes still (as on the Mac and the web).
 struct AgentIcon: View {
     @Environment(Session.self) var session
     let agent: Bool
@@ -218,12 +218,40 @@ struct AgentIcon: View {
     var body: some View {
         if agent {
             AgentFaceView(color: color, status: nil, size: size, dark: session.swatch.dark)
-        } else if let symbol = AgentsDirectory.symbol(app: name) {
-            Image(systemName: symbol).font(.system(size: size * 0.7)).foregroundStyle(symbol == "sparkles" ? .orange : .primary).frame(width: size, height: size)
         } else {
-            Text(String(name.prefix(1)).uppercased()).font(.system(size: size * 0.42, weight: .semibold)).foregroundStyle(.secondary)
-                .frame(width: size, height: size).background(Color.secondary.opacity(0.15), in: Circle())
+            Group {
+                if let logo = AgentsDirectory.logo(app: name) {
+                    LogoMark(logo: logo, size: size * 0.6)
+                } else {
+                    Image(systemName: AppLogo.other).font(.system(size: size * 0.5))
+                }
+            }
+            .foregroundStyle(.primary)
+            .frame(width: size, height: size).background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: size / 4, style: .continuous))
         }
+    }
+}
+
+/// An app's logo with its mark this large, in the colour of what it's on.
+struct LogoMark: View {
+    let logo: AppLogo
+    var size: CGFloat
+
+    var body: some View {
+        Image(decorative: logo.asset).resizable().frame(width: logo.width(mark: size), height: logo.width(mark: size)).frame(width: size, height: size)
+    }
+}
+
+extension ConnectAssistant {
+    /// Its segment: the logo, then its name. A segment shows words or an image, so this is an image of both.
+    @MainActor var segment: Image {
+        let words = HStack(spacing: 5) {
+            if let logo { LogoMark(logo: logo, size: 13) }
+            Text(name).font(.system(size: 13, weight: .medium))
+        }
+        let renderer = ImageRenderer(content: words)
+        renderer.scale = 3
+        return Image(uiImage: (renderer.uiImage ?? UIImage()).withRenderingMode(.alwaysTemplate))
     }
 }
 
@@ -293,7 +321,7 @@ struct ConnectAppView: View {
         Form {
             Section {
                 Picker("App", selection: Binding(get: { app }, set: { pane.session.connect($0) })) {
-                    ForEach(ConnectAssistant.allCases, id: \.self) { Text($0.name).tag($0) }
+                    ForEach(ConnectAssistant.allCases, id: \.self) { $0.segment.accessibilityLabel($0.name).tag($0) }
                 }
                 .pickerStyle(.segmented).labelsHidden()
                 .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
@@ -312,7 +340,10 @@ struct ConnectAppView: View {
                     if let text = step.text { Text(text).font(.subheadline).foregroundStyle(.secondary) }
                     if i == 1, let open = app.open, let url = URL(string: open.url) {
                         Link(destination: url) {
-                            HStack { Text(open.title); Spacer(); Image(systemName: "arrow.up.right") }
+                            HStack {
+                                if let logo = app.logo { LogoMark(logo: logo, size: 16) }
+                                Text(open.title); Spacer(); Image(systemName: "arrow.up.right")
+                            }
                         }
                     }
                 } header: {

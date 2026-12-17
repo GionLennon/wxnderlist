@@ -9,7 +9,7 @@ defmodule WxWeb.AgentsLive do
   """
   use WxWeb, :live_view
   alias Wx.MCP.OAuth
-  alias WxWeb.{ConnectApp, SettingsPage}
+  alias WxWeb.{AppLogo, ConnectApp, SettingsPage}
 
   @impl true
   def mount(_params, _session, socket) do
@@ -279,22 +279,13 @@ defmodule WxWeb.AgentsLive do
     """
   end
 
-  # An app's symbol, or its initial in a circle.
+  # An app's logo, or a cube, on a tile.
   attr :name, :string, required: true
   attr :big, :boolean, default: false
 
   defp app_icon(assigns) do
-    name = String.downcase(assigns.name)
-    icon = cond do
-      name =~ "claude" -> "hero-sparkles"
-      name =~ "chatgpt" -> "hero-chat-bubble-left-right"
-      true -> nil
-    end
-
-    assigns = assign(assigns, icon: icon)
-
     ~H"""
-    <span class={["wx-agent-icon wx-app-icon", @big && "wx-big"]} aria-hidden="true"><.icon :if={@icon} name={@icon} />{if !@icon, do: String.first(@name) |> String.upcase()}</span>
+    <span class={["wx-agent-icon wx-app-icon", @big && "wx-big"]} aria-hidden="true"><AppLogo.mark name={@name} /><.icon :if={!AppLogo.of(@name)} name="hero-cube" /></span>
     """
   end
 
@@ -304,7 +295,7 @@ defmodule WxWeb.AgentsLive do
       <h2 class="wx-agents-title">{ConnectApp.title()}</h2>
       <p class="wx-quiet">{ConnectApp.note()}</p>
       <form phx-change="connecting" id="connecting" class="wx-segmented" role="radiogroup" aria-label="App">
-        <label :for={a <- ConnectApp.apps()}><input type="radio" name="app" value={a.id} checked={a.id == @app.id} /> <span>{a.name}</span></label>
+        <label :for={a <- ConnectApp.apps()}><input type="radio" name="app" value={a.id} checked={a.id == @app.id} /> <span><AppLogo.mark name={a.name} />{a.name}</span></label>
       </form>
       <ol class="wx-steps">
         <li :for={{{title, text}, i} <- Enum.with_index(@app.steps)}>
@@ -314,7 +305,7 @@ defmodule WxWeb.AgentsLive do
             <input readonly value={OAuth.resource()} id="mcp-url" aria-label="Connector address" class="wx-grow" onclick="this.select()" />
             <button type="button" phx-click={JS.dispatch("wx:copy", to: "#mcp-url")}>Copy</button>
           </div>
-          <a :if={i == 1 && @app.open} href={elem(@app.open, 1)} target="_blank" rel="noopener" id="open-app" class="wx-button">{elem(@app.open, 0)} <.icon name="hero-arrow-up-right" /></a>
+          <a :if={i == 1 && @app.open} href={elem(@app.open, 1)} target="_blank" rel="noopener" id="open-app" class="wx-button"><AppLogo.mark name={@app.name} />{elem(@app.open, 0)} <.icon name="hero-arrow-up-right" /></a>
         </li>
       </ol>
     </div>

@@ -84,6 +84,9 @@ defmodule WxWeb.SettingsAgentsTest do
     assert has_element?(view, "#agent-connection-#{for_helper.id}", "ChatGPT")
 
     {:ok, view, _} = live(sign_in(build_conn(), ann), "/app/settings/agents/apps/#{me.id}")
+    # Its logo where we have it, else a cube.
+    for {name, logo} <- [{"Claude on my laptop", :claude}, {"ChatGPT", :chatgpt}, {"Zed", nil}], do: assert WxWeb.AppLogo.of(name) == logo
+    assert has_element?(view, "#app-#{me.id} .wx-app-icon")
     assert has_element?(view, "#app-#{me.id}") and detail(view) =~ "Choose Read only to prevent changes." and detail(view) =~ "Connected app · Added"
     view |> form("#app-write-#{me.id}", %{"write" => "no"}) |> render_change()
     assert Wx.Repo.get!(Wx.MCP.Grant, me.id).scopes |> Enum.member?("wx:write") == false
