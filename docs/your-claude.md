@@ -44,7 +44,9 @@ Make a scheduled task in Claude or ChatGPT, with the connector on, that reads th
 
 The setup prompt does this for you. `wx watch` prints a line for each thing that happens in your lists. With `--exit-on-event` it exits once something has happened. Run it as a background command in Claude Code, and its exit wakes Claude:
 
-    wx watch -p claude --only assigned,comment --others --exit-on-event --json
+    wx watch -p claude --only assigned,comment,mentioned --assignee me --others --exit-on-event --json
+
+That wakes it for a to-do assigned to it, a comment on one of its to-dos, and an @mention of it in a comment on any to-do it can see (`mentioned`: `--assignee` never leaves a mention out).
 
 Claude starts it again, then works through `wx agent queue`.
 

@@ -1652,7 +1652,7 @@ def check_agents_settings_inline():
     expect(pane["showing"] == "agent" and pane["agent"] == "Claude" and pane["setup_open"], f"made: {pane}")
     expect(pane["signed_in"] == [] and pane["copied"] == "Copied the prompt." and pane["errors"] == [], f"the new agent: {pane}")
     clip = r["clipboard"]
-    for part in ["wx login -p agent-claude --agent ", f" --server {SERVER}`", "wx skill install", "wx watch -p agent-claude --only assigned,comment --others --exit-on-event --json"]:
+    for part in ["wx login -p agent-claude --agent ", f" --server {SERVER}`", "wx skill install", "wx watch -p agent-claude --only assigned,comment,mentioned --assignee me --others --exit-on-event --json"]:
         expect(part in clip, f"the copied prompt lacks {part!r}: {clip}")
     expect("--token" not in clip and clip == pane["prompt"], "the prompt holds a token, or isn't the one shown")
     expect(r["settings_fits"] is True, "Settings ▸ Agents on a new agent doesn't fit its window")

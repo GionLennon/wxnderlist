@@ -107,7 +107,10 @@ enum WxSkill {
 
         Run this with Bash's `run_in_background` (no time limit):
 
-            wx watch --only assigned --assignee me --exit-on-event --json
+            wx watch --only assigned,comment,mentioned --assignee me --others --exit-on-event --json
+
+        That wakes you for work assigned to you, comments on your to-dos, and
+        any comment that @mentions you, on any to-do you can see.
 
         It waits (the server pushes over a socket; nothing polls, and waiting
         costs nothing), prints a line for each thing that happened, and exits,
