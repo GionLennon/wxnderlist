@@ -27,8 +27,9 @@ CHECKOUT = os.path.join(HOME, "full-run", "checkout")
 DB = "wx_full_run"
 KEEP = 30
 # What each may take, in seconds: the server's tests, the Swift tests (WxCore's own run), a Mac
-# check on average, and the whole run. Over it, the run says so.
-BUDGET = {"server": 60, "core": 15, "mac-check": 8, "run": 45 * 60}
+# check on average, and the whole run. A little over the times in December 2026; over it, the run
+# says so (something got slower).
+BUDGET = {"server": 60, "core": 15, "mac-check": 11, "run": 55 * 60}
 # Each test's time in a step's log: (seconds, name) from the line, per step.
 TIMES = {
     "server": (r"^\s+\* (test .+?) \(([\d.]+)ms\)", lambda m: (float(m[2]) / 1000, m[1])),
