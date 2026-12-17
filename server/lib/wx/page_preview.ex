@@ -2,8 +2,9 @@ defmodule Wx.PagePreview do
   @moduledoc """
   What a page item's mark shows of its page (WxCore `PagePreview`; fixtures/page_preview.json).
 
-  Four lines in the checkbox's colour in an 18 box, and over them, in the text colour, bars for
-  the page's first four lines, worked out from its `plain_text`. Each line is
+  Four lines in the checkbox's colour in an 18 box, and over them, in the text colour: the title
+  as one bar (2/5 of its characters, 4 to 18), then bars for the page's first three lines,
+  worked out from its `plain_text`. Each line is
   `%{bars: [{x, width}], dim: boolean}` in the box's units.
   """
 
@@ -13,12 +14,17 @@ defmodule Wx.PagePreview do
 
   @doc "The bars of each of the four lines (always four; a bare line has none)."
   def lines(plain_text, title) do
+    title = String.trim(title || "")
     texts = (plain_text || "") |> String.split(~r/\R/) |> Enum.map(&String.trim/1) |> Enum.reject(&(&1 == ""))
-    texts = if List.first(texts) == String.trim(title || ""), do: tl(texts), else: texts
+    texts = if List.first(texts) == title, do: tl(texts), else: texts
+    [_ | page] = @widths
 
-    @widths
-    |> Enum.with_index()
-    |> Enum.map(fn {width, i} -> if t = Enum.at(texts, i), do: line(t, width), else: bare() end)
+    page =
+      page
+      |> Enum.with_index()
+      |> Enum.map(fn {width, i} -> if t = Enum.at(texts, i), do: line(t, width), else: bare() end)
+
+    [solid(max(4, div(4 * String.length(title) + 5, 10)), 18) | page]
   end
 
   defp bare, do: %{bars: [], dim: false}

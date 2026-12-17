@@ -4133,7 +4133,7 @@ defmodule WxWeb.AppLive do
 
   # A page item's mark where a to-do's checkbox is: four lines in the checkbox's colour, in its 20 box,
   # 2 high and rounded, 5/18 of the box apart, the last 13/18 long (the apps' PageLines). Over them,
-  # in the text colour, the page's first four lines (Wx.PagePreview, in 18ths of the box); a done subtask's dim.
+  # in the text colour, the title's bar and the page's first three lines (Wx.PagePreview, in 18ths of the box); a done subtask's dim.
   def page_lines(assigns) do
     assigns = assign(assigns, rules: Enum.with_index(Wx.PagePreview.widths()), ink: ink_bars(assigns.preview))
 

@@ -3,8 +3,9 @@ import Foundation
 /// What a page item's mark shows of its page (fixtures/page_preview.json; `Wx.PagePreview` on the web).
 ///
 /// The mark is four lines in the checkbox's colour, in an 18 box: 2 high, 5 apart, the last 13 long.
-/// Over them, the page's first four lines draw in the text colour, worked out on each device from
-/// the page's `plain_text` (nothing extra is synced, and the server never reads it):
+/// Over them, in the text colour: the first line is the title, one bar as long as 2/5 of its
+/// characters (4 to 18); the next three are the page's first three lines, worked out on each
+/// device from its `plain_text` (nothing extra is synced, and the server never reads it):
 /// - writing: a bar per word, as long as the word (3 to 10), 2 apart, cut at the line's end;
 /// - a heading (`# `, `## `): one bar as long as its text (at least 4);
 /// - a link's address: one bar 9 long;
@@ -12,8 +13,8 @@ import Foundation
 ///   a done subtask (`[x] `) draws dim;
 /// - a quote line (`> `): its words from 3;
 /// - a divider (`---`): nothing.
-/// The first line is left out when it's the title (as the row's second text does). A page with
-/// fewer lines leaves the rest bare; an empty page, or none, is the four lines alone.
+/// The page's first line is left out when it's the title (as the row's second text does). A page
+/// with fewer lines leaves the rest bare; an empty page, or none, has the title's bar alone.
 public enum PagePreview {
     /// One bar: from `x`, `width` long, in the 18 box's units.
     public struct Bar: Equatable, Sendable {
@@ -37,10 +38,17 @@ public enum PagePreview {
 
     /// The bars for each of the four lines (always four; a bare line has none).
     public static func lines(_ plainText: String?, title: String) -> [Line] {
+        let title = title.trimmingCharacters(in: .whitespaces)
         var texts = (plainText ?? "").split(whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-        if texts.first == title.trimmingCharacters(in: .whitespaces) { texts.removeFirst() }
-        return widths.enumerated().map { i, width in i < texts.count ? line(texts[i], width: width) : Line([]) }
+        if texts.first == title { texts.removeFirst() }
+        let page = widths.dropFirst().enumerated().map { i, width in i < texts.count ? line(texts[i], width: width) : Line([]) }
+        return [titleLine(title)] + page
+    }
+
+    /// The title's bar: 2/5 of its characters, rounded, 4 to 18 (whole numbers only, so every client agrees).
+    static func titleLine(_ title: String) -> Line {
+        Line([Bar(0, min(widths[0], max(4, (4 * title.count + 5) / 10)))])
     }
 
     /// The bars for a page item, from its page as stored.

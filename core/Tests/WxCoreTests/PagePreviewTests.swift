@@ -17,8 +17,8 @@ struct PagePreviewTests {
         }
     }
 
-    @Test func noPageIsTheLinesAlone() {
-        #expect(PagePreview.lines(nil, title: "Anything") == Array(repeating: PagePreview.Line([]), count: 4))
+    @Test func noPageHasTheTitlesBarAlone() {
+        #expect(PagePreview.lines(nil, title: "Anything") == [PagePreview.Line([PagePreview.Bar(0, 4)])] + Array(repeating: PagePreview.Line([]), count: 3))
     }
 
     @Test func everyBarStaysOnItsLine() throws {

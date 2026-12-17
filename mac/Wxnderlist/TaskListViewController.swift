@@ -2073,7 +2073,7 @@ final class KindTile: NSView {
     private var ink: NSColor = .labelColor
     /// A page's lines: the checkbox's colour (the theme's "checkbox", else fill.base).
     private var lines: NSColor = .quaternaryLabelColor
-    /// Over them, the page's first lines in the text colour (`PagePreview`); a done subtask's dim.
+    /// Over them, in the text colour, the title's bar and the page's first lines (`PagePreview`); a done subtask's dim.
     private var preview: [PagePreview.Line] = []
     private var pageInk: (text: NSColor, dim: NSColor) = (.labelColor, .tertiaryLabelColor)
     enum Glyph { case none, page }

@@ -242,7 +242,7 @@ struct ActionFrames<Content: View>: View {
 
 /// A page item's mark where a to-do's checkbox is (Figma "Text / Notes"): four lines in the
 /// checkbox's colour, 2 high and rounded, 5/18 of the box apart, the last 13/18 long.
-/// Over them, in the text colour, the page's first lines (`PagePreview`, in 18ths of the box); a done subtask's dim.
+/// Over them, in the text colour, the title's bar and the page's first lines (`PagePreview`, in 18ths of the box); a done subtask's dim.
 struct PageLines: View {
     let swatch: Swatch
     var preview: [PagePreview.Line] = []

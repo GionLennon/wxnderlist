@@ -11,7 +11,7 @@ defmodule Wx.PagePreviewTest do
     end
   end
 
-  test "no page is the lines alone" do
-    assert Wx.PagePreview.lines(nil, "Anything") == List.duplicate(%{bars: [], dim: false}, 4)
+  test "no page has the title's bar alone" do
+    assert Wx.PagePreview.lines(nil, "Anything") == [%{bars: [{0, 4}], dim: false} | List.duplicate(%{bars: [], dim: false}, 3)]
   end
 end
