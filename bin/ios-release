@@ -62,14 +62,8 @@ add_to_group() {
   [[ -x "$helper" ]] && sudo -n -l 2>/dev/null | grep -q "$helper" || {
     echo "Not added to $group: $helper isn't set up for you (see the comments at the top of bin/ios-release)." >&2
     return 1; }
-  # Just after processing, Apple can answer that the build doesn't exist when it's added to a
-  # group: try again, 3 times.
-  local try
-  for try in 1 2 3 4; do
-    printf '%s' "$notes" | sudo -n -u "$RELEASE_USER" "$helper" "$1" "$2" "$3" "$group" && return 0
-    [[ $try == 4 ]] || { echo "Trying again in 3 minutes."; sleep 180; }
-  done
-  return 1
+  # The helper waits until TestFlight has the build ready (Ready to Submit), then adds it.
+  printf '%s' "$notes" | sudo -n -u "$RELEASE_USER" "$helper" "$1" "$2" "$3" "$group"
 }
 if [[ -n "$only_group" ]]; then
   [[ -n "$group" ]] || usage
