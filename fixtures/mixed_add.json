@@ -1,8 +1,35 @@
 {
-  "description": "Smart add in a mixed list. \"page:\" or \"/page\" (then a space, a colon, a new line or nothing) at the start, any case, makes a page item (kind page): all of the rest is its title, unless a \";\" or a new line splits it, and then what's after it is its page's text (each trimmed; nothing before the split: the text after is the title). Text on several lines is a page item too, split at its first new line. Nothing is cut or guessed: a long title stays whole. A URL at the start or end becomes a link titled by the words beside it, or by its host (one in the middle of a sentence stays in a to-do); a standalone \"!\" at the start or end stars it; anything else, however long, is a to-do read by quick add (fixtures/quick_add.json, same now and zone); a \";\" in a to-do is just a \";\". Missing fields mean nil / false. Swift (WxCore MixedAdd) and Elixir (Wx.MixedAdd) must pass the same cases.",
+  "description": "Smart add in a mixed list. \"/todo\" (then a space, a colon, a new line or nothing) at the start, any case, makes a to-do of the rest, read by quick add, whatever it holds: an address, a \"page:\", several lines (new lines become spaces). \"page:\" or \"/page\" (then a space, a colon, a new line or nothing) at the start, any case, makes a page item (kind page): all of the rest is its title, unless a \";\" or a new line splits it, and then what's after it is its page's text (each trimmed; nothing before the split: the text after is the title). Text on several lines is a page item too, split at its first new line. Nothing is cut or guessed: a long title stays whole. A URL at the start or end becomes a link titled by the words beside it, or by its host (one in the middle of a sentence stays in a to-do); a standalone \"!\" at the start or end stars it; anything else, however long, is a to-do read by quick add (fixtures/quick_add.json, same now and zone); a \";\" in a to-do is just a \";\". Missing fields mean nil / false. Swift (WxCore MixedAdd) and Elixir (Wx.MixedAdd) must pass the same cases.",
   "now": "2026-11-26T12:00:00Z",
   "time_zone": "UTC",
   "cases": [
+    {
+      "input": "/todo https://example.com/tile32",
+      "kind": "todo",
+      "title": "https://example.com/tile32"
+    },
+    {
+      "input": "/TODO: Read https://example.com/tile32 tomorrow !",
+      "kind": "todo",
+      "title": "Read https://example.com/tile32",
+      "due_date": "2026-11-27",
+      "starred": true
+    },
+    {
+      "input": "/todo page: socks\nand a hat",
+      "kind": "todo",
+      "title": "page: socks and a hat"
+    },
+    {
+      "input": "/todos are fun",
+      "kind": "todo",
+      "title": "/todos are fun"
+    },
+    {
+      "input": "/todo",
+      "kind": "todo",
+      "title": "/todo"
+    },
     {
       "input": "Buy milk",
       "kind": "todo",

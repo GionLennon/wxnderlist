@@ -1,7 +1,8 @@
 defmodule Wx.MixedAdd do
   @moduledoc """
   Smart add in a mixed list (fixtures/mixed_add.json, shared with WxCore's
-  MixedAdd): "page:" or "/page" at the start makes a page item (kind page):
+  MixedAdd): "/todo" at the start makes a to-do of the rest, whatever it holds (new
+  lines become spaces). "page:" or "/page" at the start makes a page item (kind page):
   all of the rest is its title, unless a ";" or a new line splits it, and then
   what's after is its page's text. Text on several lines is a page item too (a
   to-do's title is one line), split at the first new line. Nothing is cut or
@@ -18,9 +19,15 @@ defmodule Wx.MixedAdd do
   def parse(input, now \\ DateTime.utc_now(), offset_seconds \\ 0, dates \\ :read) do
     {text, starred} = input |> String.trim() |> bang()
 
+    todo = command("/todo", text)
     rest = page_prefix(text)
 
     cond do
+      todo not in [nil, ""] ->
+        todo = todo |> String.split("\n") |> Enum.map_join(" ", &String.trim/1)
+        quick = Wx.QuickAdd.reading(todo, dates, now, offset_seconds)
+        %__MODULE__{kind: "todo", title: quick.title, starred: starred or quick.starred, quick: quick}
+
       rest not in [nil, ""] ->
         {title, page} = split(rest, [";", "\n"])
         %__MODULE__{kind: "page", title: title, page: page, starred: starred}
@@ -46,9 +53,16 @@ defmodule Wx.MixedAdd do
 
     cond do
       String.starts_with?(down, "page:") -> text |> String.slice(5..-1//1) |> String.trim()
-      String.starts_with?(down, "/page") and String.at(text, 5) in [nil, " ", ":", "\n"] -> text |> String.slice(5..-1//1) |> String.trim_leading(":") |> String.trim()
-      true -> nil
+      true -> command("/page", text)
     end
+  end
+
+  # What follows a command such as "/page" (then a space, a colon, a new line or nothing), any case.
+  defp command(name, text) do
+    n = String.length(name)
+
+    if String.starts_with?(String.downcase(text), name) and String.at(text, n) in [nil, " ", ":", "\n"],
+      do: text |> String.slice(n..-1//1) |> String.trim_leading(":") |> String.trim()
   end
 
   # The title and page text: split at the first of `separators`, each trimmed.

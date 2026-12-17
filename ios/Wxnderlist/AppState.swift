@@ -739,30 +739,16 @@ final class Session {
         return (open, members)
     }
 
-    /// `dates`: the add field's are only the date tapped (Siri's are read from the words);
-    /// `starred` and `assigneeID`: its Star and Assign chips.
+    /// Adds what's typed (MixedAdd): a to-do, a page item or a link ("/todo" keeps it a to-do).
+    /// In a smart list (`smart`), it gets what that list shows. `dates`: the add field's are only
+    /// the date tapped (Siri's are read from the words); `starred` and `assigneeID`: its Star and Assign chips.
     func addTask(_ text: String, to listID: String?, smart: Store.SmartList? = nil, dates: QuickAdd.Dates,
-                 starred tapped: Bool = false, assigneeID chosen: String? = nil) {
+                 starred: Bool = false, assigneeID: String? = nil) {
         guard let listID = listID ?? inbox?.id else { return }
-        let parsed = dates == .read && (try? store.setting("smart_dates")) == "false" ? QuickAdd(title: text) : QuickAdd.reading(text, dates: dates)
-        let me = me
-        // "@Helper plan the snacks" assigns it to that member (an agent works it).
-        let (title, mentioned) = (try? store.mention(parsed.title, inList: listID)) ?? (parsed.title, nil)
         perform { engine in
-            let due = parsed.dueDate ?? smart?.dueDate()
-            let task = try await engine.createTask(listID: listID, title: title, starred: parsed.starred || tapped || smart == .starred, dueDate: due)
-            if parsed.recurrenceType != nil || smart == .assigned || mentioned != nil || chosen != nil {
-                try await engine.updateTask(task.id) { r in
-                    if let type = parsed.recurrenceType {
-                        r.recurrenceType = type
-                        r.recurrenceInterval = parsed.recurrenceInterval
-                    }
-                    if smart == .assigned { r.assigneeID = me }
-                    if let mentioned { r.assigneeID = mentioned }
-                    if let chosen { r.assigneeID = chosen }
-                }
-            }
-            if let at = parsed.remindAt { try await engine.setReminder(task: task.id, at: at) }
+            let item = try await engine.addItem(text, toList: listID, dates: dates, starred: starred, assigneeID: assigneeID, smart: smart)
+            // A bare address takes its page's title once it's read.
+            Task { await engine.titleLinkItemFromPage(item.id) }
         }
     }
 }

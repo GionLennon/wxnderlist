@@ -126,6 +126,20 @@ defmodule WxWeb.AppLiveTest do
     refute has_element?(view, "#empty-state")
   end
 
+  test "in a smart list, an address makes a link that shows there; /todo keeps it a to-do", %{conn: conn} do
+    ann = user!("ann")
+    {:ok, view, _} = live(sign_in(conn, ann), "/app/smart/today")
+    view |> form("#add-form", %{"title" => "https://example.com/tile"}) |> render_submit()
+    view |> form("#add-form", %{"title" => "/todo https://example.com/grout"}) |> render_submit()
+    {:ok, view, _} = live(sign_in(build_conn(), ann), "/app/smart/today")
+    assert render(view) =~ "example.com"
+    tasks = Wx.Repo.all(Wx.Task) |> Map.new(&{&1.title, &1})
+    today = Date.to_iso8601(Date.utc_today())
+    assert %{kind: "link", url: "https://example.com/tile"} = link = tasks["example.com"]
+    assert %{kind: "todo"} = todo = tasks["https://example.com/grout"]
+    assert to_string(link.due_date) == today and to_string(todo.due_date) == today
+  end
+
   test "the sidebar says LISTS over your lists, as the apps do; with none, it doesn't", %{conn: conn} do
     ann = user!("ann")
     {:ok, view, _} = live(sign_in(conn, ann), "/app")

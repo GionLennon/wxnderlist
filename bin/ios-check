@@ -1096,6 +1096,14 @@ def folder_invitation():
     expect(r["open_folder_invitation"] == title, f"the folder invitation didn't open: {r['open_folder_invitation']!r}")
 
 
+def add_in_today():
+    # In Today, an address makes a link (titled by its host) and "/todo" keeps one a to-do;
+    # both are due today, so both show there.
+    email = f"ioscheck-add-in-today-{TAG}@example.com"
+    r = launch("add-in-today", route="smart:today", actions="add:https://example.com/tile; add:/todo https://example.com/grout; wait:2000; route:smart:today; wait:300", email=email, fresh=True)
+    expect(sorted(r["row_lines"]) == ["example.com", "https://example.com/grout"], f"Today shows {r['row_lines']}")
+
+
 def smart_list_pills():
     # Smart lists have the filter pills too (Today, then Starred): their to-dos' tags, Group by at
     # the row's end, a pick narrows the rows. Without tags: no row. Added in Today, each is due today.
@@ -1494,7 +1502,7 @@ def background_refresh():
         expect(ok, f"{message}{why()}")
 
 
-SCENARIOS = ORACLES + [detail_latest_layout, sending_a_comment_shows_it_whole, history_draws_like_activity, new_account_is_asked_its_name, report_and_block, sign_in_and_inbox, quick_add, page_and_comments, page_paste_picture, list_menu, group_by_people_shots, state_grouped_from_another_device, agents_smart_list, state_agents_from_another_device, group_by_agent_status_and_two_tags, state_two_tags_from_another_device, page_in_the_theme_font, reminders_ring, complete_then_reopen, delete_and_undo, tag_search, sharing_and_live_notes, folder_invitation, tomorrow_smart_list, smart_list_pills, settings_round_trip, agents_settings_inline, agents_as_members, share_sheet, shortcuts_widget_spotlight, task_links, a_refused_setting_says_why,
+SCENARIOS = ORACLES + [detail_latest_layout, sending_a_comment_shows_it_whole, history_draws_like_activity, new_account_is_asked_its_name, report_and_block, sign_in_and_inbox, quick_add, page_and_comments, page_paste_picture, list_menu, group_by_people_shots, state_grouped_from_another_device, agents_smart_list, state_agents_from_another_device, group_by_agent_status_and_two_tags, state_two_tags_from_another_device, page_in_the_theme_font, reminders_ring, complete_then_reopen, delete_and_undo, tag_search, sharing_and_live_notes, folder_invitation, tomorrow_smart_list, add_in_today, smart_list_pills, settings_round_trip, agents_settings_inline, agents_as_members, share_sheet, shortcuts_widget_spotlight, task_links, a_refused_setting_says_why,
                                try_without_an_account, restored_server, diagnostic_report, delete_account, background_refresh]
 
 if __name__ == "__main__":

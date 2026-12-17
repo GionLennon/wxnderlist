@@ -1769,15 +1769,6 @@ struct TasksView: View {
         let dates = QuickAdd.Dates.tapped(choices.date?.quick)
         addChoices = AddChoices()
         newTask = ""
-        if let list = mixedList {
-            session.perform { engine in
-                let item = try await engine.addItem(text, toList: list.id, dates: dates, starred: choices.starred, assigneeID: choices.assigneeID)
-                // A bare address takes its page's title once it's read.
-                Task { await engine.titleLinkItemFromPage(item.id) }
-            }
-            adding = keepTyping
-            return
-        }
         switch selection {
         case .list(let id): session.addTask(text, to: id, dates: dates, starred: choices.starred, assigneeID: choices.assigneeID)
         case .smart(let kind): session.addTask(text, to: nil, smart: kind, dates: dates, starred: choices.starred)
@@ -1790,7 +1781,7 @@ struct TasksView: View {
 
     /// The add field's chips for what's typed: none for a page or link, none with nothing typed.
     var addChips: [AddChoices.Chip] {
-        if mixedList != nil, MixedAdd.parse(newTask, dates: .tapped(nil)).kind != .todo { return [] }
+        if MixedAdd.parse(newTask, dates: .tapped(nil)).kind != .todo { return [] }
         return addChoices.chips(for: newTask, smartDates: (try? session.store.setting("smart_dates")) != "false", canAssign: assignListID != nil)
     }
 
@@ -1804,7 +1795,7 @@ struct TasksView: View {
 
     /// The … menu's choices: all of them (dates, star, who it's for).
     var addMenu: [AddChoices.Chip] {
-        if mixedList != nil, MixedAdd.parse(newTask, dates: .tapped(nil)).kind != .todo { return [] }
+        if MixedAdd.parse(newTask, dates: .tapped(nil)).kind != .todo { return [] }
         return addChoices.menu(for: newTask, smartDates: (try? session.store.setting("smart_dates")) != "false", canAssign: assignListID != nil)
     }
 

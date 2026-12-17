@@ -2,43 +2,17 @@ import AppKit
 import WxCore
 
 extension AppModel {
-    /// Adds a to-do from quick-add text. Smart lists add what they show:
-    /// Starred stars it, Today makes it due today (Tomorrow tomorrow), Assigned assigns you.
-    /// `dates`: the add field's are only the date clicked (Siri's are read from the words).
-    /// `starred` and `assigneeID`: the add field's Star and Assign chips.
+    /// Adds what's typed (MixedAdd): a to-do, a page item or a link ("/todo" keeps it a to-do).
+    /// Smart lists add what they show: Starred stars it, Today makes it due today (Tomorrow
+    /// tomorrow), Assigned assigns you. `dates`: the add field's are only the date clicked
+    /// (Siri's are read from the words). `starred` and `assigneeID`: the add field's Star and Assign chips.
     func addTask(_ text: String, dates: QuickAdd.Dates, starred tapped: Bool = false, assigneeID chosen: String? = nil) {
         guard let listID = listForNewTasks else { return }
-        // A mixed list reads what's typed as a to-do, page or link (MixedAdd).
-        if let mixed = currentMixedList, mixed.id == listID {
-            perform { engine in
-                let item = try await engine.addItem(text, toList: listID, dates: dates, starred: tapped, assigneeID: chosen)
-                // A bare address takes its page's title once it's read.
-                Task { await engine.titleLinkItemFromPage(item.id) }
-            }
-            return
-        }
-        let parsed = dates == .read && (try? store.setting("smart_dates")) == "false" ? QuickAdd(title: text) : QuickAdd.reading(text, dates: dates)
-        let atTop = (try? store.setting("new_todo_position")) == "top"
-        let selection = selection, me = me
-        // "@Helper plan the snacks" assigns it to that member (an agent works it).
-        let (title, mentioned) = (try? store.mention(parsed.title, inList: listID)) ?? (parsed.title, nil)
+        let smart: Store.SmartList? = if case .smart(let kind)? = selection { kind } else { nil }
         perform { engine in
-            let due = parsed.dueDate ?? { if case .smart(let kind)? = selection { kind.dueDate() } else { nil } }()
-            let starred = parsed.starred || tapped || selection == .smart(.starred)
-            let task = try await engine.createTask(listID: listID, title: title, starred: starred, dueDate: due)
-            if parsed.recurrenceType != nil || selection == .smart(.assigned) || mentioned != nil || chosen != nil {
-                try await engine.updateTask(task.id) { r in
-                    if let type = parsed.recurrenceType {
-                        r.recurrenceType = type
-                        r.recurrenceInterval = parsed.recurrenceInterval
-                    }
-                    if selection == .smart(.assigned) { r.assigneeID = me }
-                    if let mentioned { r.assigneeID = mentioned }
-                    if let chosen { r.assigneeID = chosen }
-                }
-            }
-            if let at = parsed.remindAt { try await engine.setReminder(task: task.id, at: at) }
-            if atTop { try await engine.reorderTask(task.id, .top) }
+            let item = try await engine.addItem(text, toList: listID, dates: dates, starred: tapped, assigneeID: chosen, smart: smart)
+            // A bare address takes its page's title once it's read.
+            Task { await engine.titleLinkItemFromPage(item.id) }
         }
     }
 }
@@ -1131,14 +1105,14 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
     /// The chips for what's typed (only those that apply): none for a page or link, none with nothing typed.
     var addChips: [AddChoices.Chip] {
         let text = addField.stringValue
-        if model.currentMixedList != nil, MixedAdd.parse(text, dates: .tapped(nil)).kind != .todo { return [] }
+        if MixedAdd.parse(text, dates: .tapped(nil)).kind != .todo { return [] }
         return addChoices.chips(for: text, smartDates: (try? model.store.setting("smart_dates")) != "false", canAssign: assignListID != nil)
     }
 
     /// The … menu's choices: all of them (dates, star, who it's for).
     var addMenu: [AddChoices.Chip] {
         let text = addField.stringValue
-        if model.currentMixedList != nil, MixedAdd.parse(text, dates: .tapped(nil)).kind != .todo { return [] }
+        if MixedAdd.parse(text, dates: .tapped(nil)).kind != .todo { return [] }
         return addChoices.menu(for: text, smartDates: (try? model.store.setting("smart_dates")) != "false", canAssign: assignListID != nil)
     }
 

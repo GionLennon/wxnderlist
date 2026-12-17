@@ -413,7 +413,9 @@ defmodule WxWeb.AppLive do
   # ── Events ───────────────────────────────────────────────────────────────
 
   @impl true
-  def handle_event("add", %{"title" => text}, socket) when socket.assigns.mixed do
+  # What's typed (Wx.MixedAdd): a to-do, a page item or a link ("/todo" keeps it a to-do). In a
+  # smart list, whatever its kind, it gets what that list shows (a due date, a star, you).
+  def handle_event("add", %{"title" => text}, socket) do
     user = socket.assigns.current_user
     list_id = list_for_new(socket)
 
@@ -440,9 +442,9 @@ defmodule WxWeb.AppLive do
         params =
           %{"id" => id, "list_id" => list_id, "title" => Wx.Task.fit_title(title), "kind" => m.kind, "url" => m.url,
             "starred" => starred,
-            "due_date" => q.due_date || if(todo, do: smart_due(socket, view)),
+            "due_date" => q.due_date || smart_due(socket, view),
             "recurrence_type" => q.recurrence_type, "recurrence_interval" => q.recurrence_interval,
-            "assignee_id" => elem(chosen, 1) || mentioned || if(todo and view == {:smart, "assigned"}, do: user.id),
+            "assignee_id" => elem(chosen, 1) || mentioned || if(view == {:smart, "assigned"}, do: user.id),
             # The add field is at the top: new items go there (after the starred ones) unless the setting says bottom.
             "position" => Wx.Tasks.new_position(user, list_id, starred)}
           |> Enum.reject(fn {_, v} -> is_nil(v) end)
@@ -459,50 +461,6 @@ defmodule WxWeb.AppLive do
     end
   end
 
-  def handle_event("add", %{"title" => text}, socket) do
-    user = socket.assigns.current_user
-    text = String.trim(text)
-    list_id = list_for_new(socket)
-
-    if text == "" or is_nil(list_id) do
-      {:noreply, socket}
-    else
-      # Dates only from the suggestion tapped (typing "tomorrow" keeps it in the title).
-      parsed = Wx.QuickAdd.reading(text, tapped(socket), DateTime.utc_now(), socket.assigns.tz_offset)
-      parsed = %{parsed | starred: parsed.starred or socket.assigns.add_starred}
-      chosen = socket.assigns.add_assignee
-      socket = clear_add(socket)
-
-      view = socket.assigns.view
-      id = Web.new_id()
-      # "@Helper plan the snacks" assigns it to the member (an agent works it).
-      {title, mentioned} = Wx.Mention.for_list(user, list_id, parsed.title)
-
-      params =
-        %{
-          "id" => id,
-          "list_id" => list_id,
-          "title" => Wx.Task.fit_title(title),
-          "starred" => parsed.starred or view == {:smart, "starred"},
-          "due_date" => parsed.due_date || smart_due(socket, view),
-          "recurrence_type" => parsed.recurrence_type,
-          "recurrence_interval" => parsed.recurrence_interval,
-          "assignee_id" => chosen || mentioned || if(view == {:smart, "assigned"}, do: user.id),
-          # The add field is at the top: new to-dos go there (after the starred ones) unless the setting says bottom.
-          "position" => Wx.Tasks.new_position(user, list_id, parsed.starred or view == {:smart, "starred"})
-        }
-        |> Enum.reject(fn {_, v} -> is_nil(v) end)
-        |> Map.new()
-
-      with {:ok, _} <- Web.api(user, "POST", "tasks", params),
-           :ok <- maybe_remind(user, id, parsed.remind_at) do
-        {:noreply, socket |> assign(error: nil) |> load()}
-      else
-        {:error, message} -> {:noreply, assign(socket, error: message)}
-      end
-    end
-  end
-
   # Typing in the add field: chips to tap, as Reminders' quick bar (WxCore AddChoices). Only what
   # applies is a chip (a date in the words, smart dates on; the date, star and who once chosen);
   # the … menu has every choice (Today and Tomorrow, Star, Assign in a list). None for a page or
@@ -511,7 +469,7 @@ defmodule WxWeb.AppLive do
     user = socket.assigns.current_user
     now = DateTime.utc_now()
     typed = String.trim(text) != ""
-    todo = not socket.assigns.mixed or Wx.MixedAdd.parse(text, now, socket.assigns.tz_offset, {:tapped, nil}).kind == "todo"
+    todo = Wx.MixedAdd.parse(text, now, socket.assigns.tz_offset, {:tapped, nil}).kind == "todo"
     socket = if typed, do: socket, else: clear_add(socket)
     accepted = socket.assigns.add_accepted
 
@@ -2208,15 +2166,6 @@ defmodule WxWeb.AppLive do
   end
 
   def save_time_zone(_user, _zone), do: :ok
-
-  defp maybe_remind(_user, _id, nil), do: :ok
-
-  defp maybe_remind(user, task_id, at) do
-    case Web.api(user, "POST", "reminders", %{"id" => Web.new_id(), "task_id" => task_id, "remind_at" => at}) do
-      {:ok, _} -> :ok
-      error -> error
-    end
-  end
 
   # ── Files: the browser uploads straight to storage (a signed URL) ─────────
 

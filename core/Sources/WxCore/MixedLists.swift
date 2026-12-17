@@ -101,7 +101,8 @@ public struct LinkCandidates: Sendable {
 }
 
 /// Smart add in a mixed list (fixtures/mixed_add.json, shared with the
-/// server's Wx.MixedAdd): "page:" or "/page" at the start makes a page item (kind
+/// server's Wx.MixedAdd): "/todo" at the start makes a to-do of the rest, whatever
+/// it holds (new lines become spaces). "page:" or "/page" at the start makes a page item (kind
 /// page): all of the rest is its title, unless a ";" or a new line splits it, and
 /// then what's after is its page's text. Text on several lines is a page item too
 /// (a to-do's title is one line), split at the first new line. Nothing is cut or
@@ -136,6 +137,11 @@ public struct MixedAdd: Sendable {
         if text == "!" || text.hasPrefix("! ") { text = String(text.dropFirst()).trimmingCharacters(in: .whitespaces); starred = true }
         if text.hasSuffix(" !") { text = String(text.dropLast()).trimmingCharacters(in: .whitespaces); starred = true }
 
+        if let rest = prefix("/todo", of: text), !rest.isEmpty {
+            let quick = QuickAdd.reading(rest.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " "),
+                                         dates: dates, now: now, timeZone: timeZone)
+            return MixedAdd(kind: .todo, title: quick.title, url: nil, page: nil, starred: starred || quick.starred, quick: quick)
+        }
         if let rest = pagePrefix(text), !rest.isEmpty {
             let (title, page) = split(rest, at: [";", "\n"])
             return MixedAdd(kind: .page, title: title, url: nil, page: page, starred: starred, quick: nil)
@@ -167,10 +173,14 @@ public struct MixedAdd: Sendable {
     /// What follows "page:" or "/page" (then a space, a colon, a new line or nothing), any case
     /// (a line break right after it goes with it: it doesn't split).
     static func pagePrefix(_ text: String) -> String? {
-        let lower = text.lowercased()
-        let rest = String(text.dropFirst(5))
-        if lower.hasPrefix("page:") { return rest.trimmingCharacters(in: .whitespacesAndNewlines) }
-        guard lower.hasPrefix("/page"), rest.first.map({ $0 == " " || $0 == ":" || $0 == "\n" }) ?? true else { return nil }
+        if text.lowercased().hasPrefix("page:") { return text.dropFirst(5).trimmingCharacters(in: .whitespacesAndNewlines) }
+        return prefix("/page", of: text)
+    }
+
+    /// What follows a command such as "/page" (then a space, a colon, a new line or nothing), any case.
+    static func prefix(_ command: String, of text: String) -> String? {
+        let rest = text.dropFirst(command.count)
+        guard text.lowercased().hasPrefix(command), rest.first.map({ $0 == " " || $0 == ":" || $0 == "\n" }) ?? true else { return nil }
         return String(rest.drop(while: { $0 == ":" })).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
@@ -325,16 +335,18 @@ extension SyncEngine {
         }
     }
 
-    /// Adds an item to a mixed list from what was typed (MixedAdd): a link, a
+    /// Adds an item to a list from what was typed (MixedAdd): a link, a
     /// page item (its text on its page), or a to-do with dates and reminder.
     /// Follows the same settings as adding a to-do: smart dates, new items at
     /// the top, and "@Name" assigning a to-do to that member.
-    @discardableResult
     /// `starred` and `assigneeID`: what the add field's Star and Assign chips chose.
+    /// `smart`: added in a smart list, it gets what that list shows, whatever its kind:
+    /// Today and Tomorrow a due date (unless one was typed), Starred a star, Assigned you.
+    @discardableResult
     public func addItem(_ text: String, toList listID: String, now: Date = Date(), dates: QuickAdd.Dates = .read,
-                        starred: Bool = false, assigneeID: String? = nil) throws -> TaskRecord {
+                        starred: Bool = false, assigneeID: String? = nil, smart: Store.SmartList? = nil) throws -> TaskRecord {
         var parsed = MixedAdd.parse(text, now: now, dates: dates)
-        parsed.starred = parsed.starred || starred
+        parsed.starred = parsed.starred || starred || smart == .starred
         if parsed.kind == .todo, dates == .read, (try? store.setting("smart_dates")) == "false" {
             // Smart dates off: no date reading, so "tomorrow" stays in the title.
             var title = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -348,8 +360,10 @@ extension SyncEngine {
             parsed.title = found.title
             assignee = found.assigneeID
         }
+        if smart == .assigned, assignee == nil { assignee = try store.currentUserID() }
         if let assigneeID { assignee = assigneeID }
-        var task = try createTask(listID: listID, title: parsed.title, starred: parsed.starred, dueDate: parsed.quick?.dueDate)
+        var task = try createTask(listID: listID, title: parsed.title, starred: parsed.starred,
+                                  dueDate: parsed.quick?.dueDate ?? smart?.dueDate(today: Store.localDate(now)))
         if parsed.kind != .todo || parsed.url != nil || assignee != nil {
             try edit(TaskRecord.self, task.id) {
                 $0.kind = parsed.kind
