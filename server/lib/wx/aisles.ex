@@ -34,35 +34,50 @@ defmodule Wx.Aisles do
   def rank(id), do: Enum.find_index(@ids, &(&1 == id)) || length(@ids) - 1
   def valid?(id), do: id in @ids
 
-  @words %{
-    "produce" => ~w(Apfel Äpfel Birne Birnen Banane Bananen Orange Orangen Zitrone Zitronen Mandarinen Clementinen Trauben Erdbeeren Himbeeren Heidelbeeren Melone Ananas Mango Avocado Kiwi
-      Tomate Tomaten Gurke Gurken Salat Nüsslisalat Eisbergsalat Rucola Spinat Rüebli Karotten Kartoffeln Härdöpfel Zwiebeln Zwiebel Knoblauch Lauch Peperoni Paprika Zucchetti Zucchini
-      Aubergine Broccoli Brokkoli Blumenkohl Kohlrabi Fenchel Sellerie Radieschen Champignons Pilze Ingwer Petersilie Basilikum Schnittlauch Kürbis Randen Spargeln Spargel Bohnen Erbsen Mais),
-    "bakery" => ~w(Brot Zopf Gipfeli Brötli Brötchen Semmeln Weggli Toast Toastbrot Baguette Ruchbrot Vollkornbrot Croissant Brezel Berliner Cakes Kuchen Torte Knäckebrot Wähe),
-    "dairy" => ~w(Milch Vollmilch Rahm Halbrahm Schlagrahm Sahne Butter Joghurt Quark Hüttenkäse Käse Mozzarella Parmesan Gruyère Emmentaler Raclette Feta Eier Ei Schmand Crème-fraîche Margarine Ricotta Mascarpone),
-    "meat" => ~w(Fleisch Poulet Hähnchen Huhn Pouletbrust Schweinefleisch Rindfleisch Hackfleisch Hacktätschli Schinken Speck Wurst Cervelat Bratwurst Salami Lachs Thon Fisch Forelle Crevetten Garnelen Steak Geschnetzeltes Rindsfilet),
-    "frozen" => ~w(Tiefkühlpizza Glace Eis Pommes Fischstäbchen Tiefkühlgemüse Tiefkühlbeeren Rahmspinat Eiswürfel),
-    "pantry" => ~w(Mehl Zucker Salz Pfeffer Reis Teigwaren Pasta Spaghetti Hörnli Penne Nudeln Couscous Haferflocken Müesli Cornflakes Konfitüre Honig Nutella Öl Olivenöl Essig Senf Ketchup Mayonnaise
-      Mayo Sauce Passata Dosentomaten Linsen Kichererbsen Nüsse Mandeln Guetzli Schokolade Chips Zopfmehl Hefe Backpulver Bouillon Gewürze Ajvar Kaffee Tee Konserven Thunfisch),
-    "drinks" => ~w(Wasser Mineralwasser Sirup Süssgetränk Süssgetränke Cola Fanta Eistee Orangensaft Apfelsaft Saft Bier Wein Prosecco Sprudel Hafermilch Sojamilch Mandelmilch),
-    "household" => ~w(Toilettenpapier Haushaltspapier Küchenpapier Servietten Spülmittel Waschmittel Weichspüler Putzmittel Abfallsäcke Kehrichtsäcke Müllsäcke Schwamm Alufolie Backpapier Gefrierbeutel Batterien Glühbirne Kerzen Reiniger Spülmaschinentabs Tabs),
-    "personal" => ~w(Zahnpasta Zahnbürste Shampoo Duschgel Seife Deo Deodorant Rasierschaum Rasierer Tampons Binden Wattestäbchen Taschentücher Sonnencreme Handcreme Bodylotion Haargel Zahnseide Pflaster Mundwasser)
-  }
 
-  @index (for {aisle, words} <- @words, word <- words, into: %{} do
-            {Wx.Reuse.key(word), aisle}
-          end)
+  @names (for {aisle, words} <- Wx.AisleWords.names(), word <- words, form <- Wx.AisleWords.forms(String.replace(word, "_", " ")), into: %{}, do: {form, aisle})
+
+  # Longest first, so a longer head is not lost to a shorter one.
+  @heads (for {aisle, heads} <- Wx.AisleWords.heads(), head <- heads, form <- Wx.AisleWords.forms(head), do: {form, aisle}) |> Enum.sort_by(&(-String.length(elem(&1, 0))))
+
+  # Plural and other endings a name may have on top of the listed word ("Tomaten", "Eier").
+  @endings ["", "n", "en", "e", "s", "er", "es"]
+
+  @noise ~w(bio frisch frische frischer grosse grosser kleine kleiner)
 
   @doc "The aisle a name suggests, or nil."
   def guess(title) when is_binary(title) do
-    words = title |> Wx.Reuse.key() |> String.split(~r/[^\p{L}\p{N}-]+/u, trim: true)
-
-    Enum.find_value(3..1//-1, fn n ->
-      words |> Enum.chunk_every(n, 1, :discard) |> Enum.find_value(&Map.get(@index, Enum.join(&1, " ")))
-    end)
+    # Typed with umlauts or spelled out, with or without accents: both readings are tried.
+    [title, Wx.AisleWords.spelled(title)]
+    |> Enum.map(&words/1)
+    |> Enum.uniq()
+    |> then(fn readings -> Enum.find_value(readings, &whole/1) || Enum.find_value(readings, &compound/1) end)
   end
 
   def guess(_), do: nil
+
+  defp words(text), do: text |> Wx.Reuse.key() |> String.split(~r/[^\p{L}\p{N}]+/u, trim: true) |> Enum.reject(&(&1 in @noise))
+
+  # Whole names first: two or three words in a row, then single words, with their endings.
+  defp whole(words) do
+    Enum.find_value(3..1//-1, fn n ->
+      words |> Enum.chunk_every(n, 1, :discard) |> Enum.find_value(&lookup(Enum.join(&1, " ")))
+    end)
+  end
+
+  defp lookup(phrase) do
+    Enum.find_value(@endings, fn
+      "" -> Map.get(@names, phrase)
+      e -> String.ends_with?(phrase, e) && String.length(phrase) > String.length(e) + 2 && Map.get(@names, String.replace_suffix(phrase, e, ""))
+    end)
+  end
+
+  # Then the end of a compound word ("Kaffeerahm" ends in "rahm").
+  defp compound(words) do
+    Enum.find_value(words, fn word ->
+      Enum.find_value(@heads, fn {head, aisle} -> String.length(word) > String.length(head) + 1 and String.ends_with?(word, head) && aisle end)
+    end)
+  end
 
   @doc "The aisle for a new to-do in `list_id`: what an item of that name there has, else the guess, else other."
   def for_new(list_id, title) do

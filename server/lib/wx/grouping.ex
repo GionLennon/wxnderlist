@@ -31,17 +31,19 @@ defmodule Wx.Grouping do
 
   @doc "What a view offers: a list (nil) or a smart list's kind."
   def choices(nil), do: ~w(none tag date added person agent status)
-  # A shopping list also groups by aisle, and does so until something else is picked.
-  def choices(nil, true), do: ~w(aisle none tag date added person agent status)
-  def choices(smart, _shopping), do: choices(smart)
   def choices("agents"), do: ~w(status agent list date added person tag none)
   def choices("completed"), do: []
   def choices(_smart), do: ~w(none list tag date added person agent status)
+
+  # A shopping list also groups by aisle, and does so until something else is picked.
+  def choices(nil, true), do: ~w(aisle none tag date added person agent status)
+  def choices(smart, _shopping), do: choices(smart)
 
   @doc "What a view groups by until something else is picked."
   def standard(smart) when smart in ["starred", "all", "assigned"], do: "list"
   def standard("agents"), do: "status"
   def standard(_smart), do: "none"
+
   def standard(nil, true), do: "aisle"
   def standard(smart, _shopping), do: standard(smart)
 

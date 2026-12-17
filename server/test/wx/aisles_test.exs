@@ -9,12 +9,61 @@ defmodule Wx.AislesTest do
   test "a name is found by a word or a few words in a row, ignoring case and accents" do
     assert Aisles.guess("Rüebli") == "produce"
     assert Aisles.guess("2 Liter Vollmilch") == "dairy"
-    assert Aisles.guess("Kaffeerahm") == nil
+    assert Aisles.guess("Kaffeerahm") == "dairy"
     assert Aisles.guess("2 Liter MILCH") == "dairy"
     assert Aisles.guess("  bio  gipfeli ") == "bakery"
     assert Aisles.guess("Poulet") == "meat"
     assert Aisles.guess("Zahnpasta") == "personal"
     assert Aisles.guess("Dingsbums") == nil
+  end
+
+  # Real lines from a Swiss shopping list: Swiss names, quantities, compounds, plurals, spellings.
+  @swiss [
+    {"2 Liter Vollmilch", "dairy"},
+    {"Rüebli", "produce"},
+    {"Ruebli", "produce"},
+    {"Bio-Rüebli 1 kg", "produce"},
+    {"Peperoni rot", "produce"},
+    {"Zucchetti", "produce"},
+    {"Nüsslisalat", "produce"},
+    {"Tomaten", "produce"},
+    {"Äpfel", "produce"},
+    {"Aepfel", "produce"},
+    {"Poulet Brüstli", "meat"},
+    {"Pouletbrust", "meat"},
+    {"Cervelat 4 Stück", "meat"},
+    {"Leberwurst", "meat"},
+    {"Gipfeli", "bakery"},
+    {"Vollkornbrot", "bakery"},
+    {"Käsekuchen", "bakery"},
+    {"Halbrahm", "dairy"},
+    {"Kaffeerahm", "dairy"},
+    {"Buttermilch", "dairy"},
+    {"Fruchtjoghurt", "dairy"},
+    {"Eier", "dairy"},
+    {"Raclettekäse", "dairy"},
+    {"Hörnli", "pantry"},
+    {"Hoernli", "pantry"},
+    {"Milchreis", "pantry"},
+    {"Kokosmilch", "pantry"},
+    {"Guetzli", "pantry"},
+    {"Sojasauce", "pantry"},
+    {"Vanilleglace", "frozen"},
+    {"Glace Vanille", "frozen"},
+    {"Mineralwasser 6 Fl.", "drinks"},
+    {"Apfelsaft", "drinks"},
+    {"Hafermilch", "drinks"},
+    {"WC-Papier", "household"},
+    {"Küchenpapier", "household"},
+    {"Spülmaschinentabs", "household"},
+    {"Zahnpasta", "personal"},
+    {"Feuchttücher", "personal"},
+    {"Dingsbums", nil}
+  ]
+
+  test "Swiss shopping-list lines land in the right aisle" do
+    wrong = for {line, aisle} <- @swiss, Aisles.guess(line) != aisle, do: {line, aisle, Aisles.guess(line)}
+    assert wrong == []
   end
 
   test "the ten aisles are in walking order and each word is in one only" do
