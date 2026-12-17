@@ -278,4 +278,79 @@ defmodule Wx.FoldersTest do
       assert folder_membership!(ann, folder).role == "owner"
     end
   end
+
+  defp private_folder!(user, title, parent \\ nil) do
+    params = %{"id" => UUIDv7.generate(), "title" => title}
+    params = if parent, do: Map.put(params, "parent_id", parent.id), else: params
+    {:ok, %{value: folder}} = Folders.create_private(user, params)
+    folder
+  end
+
+  describe "private folders inside private folders" do
+    test "a folder inside another hangs under it in the sidebar" do
+      ann = user!("ann")
+      home = private_folder!(ann, "Home")
+      kitchen = private_folder!(ann, "Kitchen", home)
+      assert kitchen.parent_id == home.id
+
+      sidebar = Wx.Web.sidebar(ann)
+      assert [{:private_folder, %{id: home_id}, _}] = sidebar.items
+      assert home_id == home.id
+      assert [{:private_folder, %{id: kitchen_id}, _}] = sidebar.subfolders[home.id]
+      assert kitchen_id == kitchen.id
+    end
+
+    test "a folder can't go inside itself or inside a folder of its own" do
+      ann = user!("ann")
+      home = private_folder!(ann, "Home")
+      kitchen = private_folder!(ann, "Kitchen", home)
+
+      assert {:error, {:invalid, _}} = Folders.update_private(ann, home.id, %{"revision" => home.revision, "parent_id" => home.id})
+      assert {:error, {:invalid, _}} = Folders.update_private(ann, home.id, %{"revision" => home.revision, "parent_id" => kitchen.id})
+    end
+
+    test "folders go three levels deep, not four" do
+      ann = user!("ann")
+      a = private_folder!(ann, "A")
+      b = private_folder!(ann, "B", a)
+      c = private_folder!(ann, "C", b)
+
+      assert {:error, {:invalid, _}} = Folders.create_private(ann, %{"id" => UUIDv7.generate(), "title" => "D", "parent_id" => c.id})
+      # Moving a folder that has folders inside counts them too.
+      x = private_folder!(ann, "X")
+      y = private_folder!(ann, "Y", x)
+      _z = private_folder!(ann, "Z", y)
+      assert {:error, {:invalid, _}} = Folders.update_private(ann, x.id, %{"revision" => x.revision, "parent_id" => c.id})
+    end
+
+    test "someone else's folder can't be a parent" do
+      ann = user!("ann")
+      bob = user!("bob")
+      theirs = private_folder!(bob, "Bob's")
+
+      assert {:error, :not_found} = Folders.create_private(ann, %{"id" => UUIDv7.generate(), "title" => "Mine", "parent_id" => theirs.id})
+    end
+
+    test "moving a folder back to the top level" do
+      ann = user!("ann")
+      home = private_folder!(ann, "Home")
+      kitchen = private_folder!(ann, "Kitchen", home)
+
+      assert {:ok, %{value: moved}} = Folders.update_private(ann, kitchen.id, %{"revision" => kitchen.revision, "parent_id" => nil})
+      assert moved.parent_id == nil
+      assert Wx.Web.sidebar(ann).subfolders == %{}
+    end
+
+    test "deleting a folder moves the folders in it up one level" do
+      ann = user!("ann")
+      a = private_folder!(ann, "A")
+      b = private_folder!(ann, "B", a)
+      c = private_folder!(ann, "C", b)
+
+      assert {:ok, _} = Folders.delete_private(ann, b.id, %{"revision" => b.revision})
+      assert Repo.get!(Wx.PrivateFolder, c.id).parent_id == a.id
+      assert [{:private_folder, %{id: c_id}, _}] = Wx.Web.sidebar(ann).subfolders[a.id]
+      assert c_id == c.id
+    end
+  end
 end

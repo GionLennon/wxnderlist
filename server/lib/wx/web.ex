@@ -78,7 +78,8 @@ defmodule Wx.Web do
   @doc """
   The sidebar: `%{inbox, items, invitations}` where items are
   `{:list, list, open}`, `{:private_folder, folder, [{list, open}]}` or
-  `{:shared_folder, folder, [{list, open}]}` in the user's order. `shared` is
+  `{:shared_folder, folder, [{list, open}]}` in the user's order (top level only: `subfolders` holds
+  the private folders inside a private folder, by parent id, as `{:private_folder, folder, [{list, open}]}`). `shared` is
   the ids of lists with someone else in them (they show the shared icon).
   """
   def sidebar(%User{} = user) do
@@ -99,16 +100,20 @@ defmodule Wx.Web do
         {m.sidebar_position, {:list, l, Map.get(open, l.id, 0)}}
       end
 
-    private_items =
-      for f <- private do
-        inside =
-          accepted
-          |> Enum.filter(&(&1.private_folder_id == f.id))
-          |> Enum.sort_by(&{&1.sidebar_position, &1.id})
-          |> Enum.flat_map(fn m -> if l = lists[m.list_id], do: [with_count.(l)], else: [] end)
+    folder_row = fn f ->
+      inside =
+        accepted
+        |> Enum.filter(&(&1.private_folder_id == f.id))
+        |> Enum.sort_by(&{&1.sidebar_position, &1.id})
+        |> Enum.flat_map(fn m -> if l = lists[m.list_id], do: [with_count.(l)], else: [] end)
 
-        {f.sidebar_position, {:private_folder, f, inside}}
-      end
+      {:private_folder, f, inside}
+    end
+
+    # A folder inside another one hangs under it (`subfolders`, by parent); the rest are top level.
+    {nested, rooted} = Enum.split_with(private, &(&1.parent_id && MapSet.member?(private_ids, &1.parent_id)))
+    private_items = for f <- rooted, do: {f.sidebar_position, folder_row.(f)}
+    subfolders = nested |> Enum.sort_by(&{&1.sidebar_position, &1.id}) |> Enum.group_by(& &1.parent_id, folder_row)
 
     shared_items =
       for fm <- folder_memberships, fm.status == "accepted", f = folders[fm.shared_folder_id] do
@@ -129,6 +134,7 @@ defmodule Wx.Web do
       mine: Map.new(memberships, &{&1.list_id, &1}),
       my_folders: Map.new(folder_memberships, &{&1.shared_folder_id, &1}),
       items: (top ++ private_items ++ shared_items) |> Enum.sort_by(&elem(&1, 0)) |> Enum.map(&elem(&1, 1)),
+      subfolders: subfolders,
       invitations: invitations
     }
   end
@@ -1024,7 +1030,7 @@ defmodule Wx.Web do
       end
 
     folders =
-      for f <- private,
+      for f <- private, is_nil(f.parent_id) or not MapSet.member?(private_ids, f.parent_id),
           do: %{ref: {"private_folder", f.id}, group: :top, key: f.sidebar_position, title: f.title, write: {Wx.PrivateFolder, "private_folders", f.id, "sidebar_position"}}
 
     shared =

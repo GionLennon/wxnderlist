@@ -31,6 +31,7 @@ defmodule Wx.Folders do
         case Repo.get(PrivateFolder, id) do
           nil ->
             with :ok <- Wx.Limits.folder(user),
+                 :ok <- check_parent(user, nil, Map.get(params, "parent_id")),
                  {:ok, position} <- Lists.sidebar_position(user, params),
                  {:ok, folder} <-
                    %PrivateFolder{id: id, user_id: user.id}
@@ -54,7 +55,8 @@ defmodule Wx.Folders do
       Result.transact(fn ->
         with {:ok, folder} <- locked_own_private(user, id),
              :ok <- Params.check_revision(folder, base),
-             {:ok, _} <- folder |> PrivateFolder.changeset(Map.take(params, ["title", "sidebar_position"])) |> update_row() do
+             :ok <- if(Map.has_key?(params, "parent_id"), do: check_parent(user, id, params["parent_id"]), else: :ok),
+             {:ok, _} <- folder |> PrivateFolder.changeset(Map.take(params, ["title", "sidebar_position", "parent_id"])) |> update_row() do
           users = Tree.bump(%{private_folders: [id], users: [user.id]})
           folder = Repo.get!(PrivateFolder, id)
           %Result{value: folder, changes: [folder], users: users}
@@ -63,17 +65,70 @@ defmodule Wx.Folders do
     end
   end
 
-  @doc "Deletes a private folder. Its lists stay, back at the top of the sidebar."
+  # How many levels private folders nest: a folder in a folder in a folder.
+  @max_depth 3
+
+  # A folder's parent: none (top level), or one of your own folders: never itself or inside itself,
+  # and no deeper than @max_depth levels (counting the folders inside the one that moves).
+  defp check_parent(_user, _id, nil), do: :ok
+  defp check_parent(_user, _id, ""), do: :ok
+
+  defp check_parent(user, id, parent_id) do
+    if Wx.UUIDv7.valid?(parent_id) do
+      by_id = PrivateFolder |> where([f], f.user_id == ^user.id and is_nil(f.deleted_at)) |> Repo.all() |> Map.new(&{&1.id, &1})
+      above = ancestors(by_id, parent_id, [])
+
+      cond do
+        not Map.has_key?(by_id, parent_id) -> {:error, :not_found}
+        id != nil and id in above -> {:error, {:invalid, "a folder can't go inside itself"}}
+        length(above) + (id && height(by_id, id) || 1) > @max_depth -> {:error, {:invalid, "folders go #{@max_depth} levels deep at most"}}
+        true -> :ok
+      end
+    else
+      {:error, {:invalid, "parent_id is not a UUID"}}
+    end
+  end
+
+  # `id` and the folders above it, nearest first (stops on a loop).
+  defp ancestors(by_id, id, acc) do
+    cond do
+      is_nil(by_id[id]) or id in acc -> acc
+      true -> ancestors(by_id, by_id[id].parent_id, acc ++ [id])
+    end
+  end
+
+  # Levels in `id` and the folders inside it (1: none inside).
+  defp height(by_id, id, seen \\ []) do
+    inner = for {cid, f} <- by_id, f.parent_id == id, cid not in seen, do: height(by_id, cid, [id | seen])
+    1 + Enum.max([0 | inner])
+  end
+
+  # What a folder's own folders become when it goes: they move up to its parent.
+  defp lift_children(user, folder) do
+    children =
+      PrivateFolder
+      |> where([f], f.user_id == ^user.id and f.parent_id == ^folder.id and is_nil(f.deleted_at))
+      |> order_by(:id)
+      |> lock("FOR NO KEY UPDATE")
+      |> Repo.all()
+
+    ids = Enum.map(children, & &1.id)
+    Repo.update_all(where(PrivateFolder, [f], f.id in ^ids), set: [parent_id: folder.parent_id])
+    children
+  end
+
+  @doc "Deletes a private folder. Its lists stay, back at the top of the sidebar, and its folders move up one level."
   def delete_private(%User{} = user, id, params) do
     with {:ok, base} <- Params.revision(params) do
       Result.transact(fn ->
         with {:ok, folder} <- locked_own_private(user, id),
              :ok <- Params.check_revision(folder, base) do
           placed = ungroup(user, id)
+          lifted = lift_children(user, folder)
           Repo.update_all(where(PrivateFolder, id: ^id), set: [deleted_at: DateTime.utc_now()])
-          users = Tree.bump(%{private_folders: [id], memberships: placed, users: [user.id]})
+          users = Tree.bump(%{private_folders: [id | Enum.map(lifted, & &1.id)], memberships: placed, users: [user.id]})
           folder = Repo.get!(PrivateFolder, id)
-          %Result{value: folder, changes: [folder | reload(placed)], users: users}
+          %Result{value: folder, changes: [folder | reload(lifted) ++ reload(placed)], users: users}
         end
       end)
     end
@@ -126,12 +181,13 @@ defmodule Wx.Folders do
           skipped_memberships = Enum.filter(mine, &(&1.list_id not in owned_ids))
           skipped_ids = Enum.map(skipped_memberships, & &1.id)
           Repo.update_all(where(ListMembership, [m], m.id in ^skipped_ids), set: [private_folder_id: nil])
+          lifted = lift_children(user, private)
           Repo.update_all(where(PrivateFolder, id: ^id), set: [deleted_at: now])
 
           users =
             Tree.bump(%{
               lists: owned_ids,
-              private_folders: [id],
+              private_folders: [id | Enum.map(lifted, & &1.id)],
               memberships: removed ++ skipped_memberships,
               users: Enum.map(rows, & &1.user_id)
             })
@@ -140,7 +196,7 @@ defmodule Wx.Folders do
 
           changes =
             [folder, Repo.get!(PrivateFolder, id)] ++ rows ++
-              moved ++ reload(removed) ++ reload(skipped_memberships)
+              moved ++ reload(lifted) ++ reload(removed) ++ reload(skipped_memberships)
 
           %Result{value: %{shared_folder: folder, skipped: Enum.map(skipped, & &1.id)}, changes: changes, users: users}
         else

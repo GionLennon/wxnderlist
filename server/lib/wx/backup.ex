@@ -348,8 +348,11 @@ defmodule Wx.Backup do
 
     # Folders: yours, and shared ones (as yours).
     acc =
-      Enum.reduce(data["private_folders"], %{}, fn f, acc ->
-        count.(acc, :folders, f["id"], post.("private_folders", %{"id" => id.(f["id"]), "title" => f["title"], "sidebar_position" => f["sidebar_position"]}))
+      Enum.reduce(folders_parents_first(data["private_folders"]), %{}, fn f, acc ->
+        params = %{"id" => id.(f["id"]), "title" => f["title"], "sidebar_position" => f["sidebar_position"]}
+        # A folder inside another one (backups from before this have none).
+        params = if f["parent_id"] && Enum.any?(data["private_folders"], &(&1["id"] == f["parent_id"])), do: Map.put(params, "parent_id", id.(f["parent_id"])), else: params
+        count.(acc, :folders, f["id"], post.("private_folders", params))
       end)
 
     folder_position = Map.new(data["folder_memberships"], &{&1["shared_folder_id"], &1["sidebar_position"]})
@@ -570,6 +573,13 @@ defmodule Wx.Backup do
     ]
     |> Enum.reject(&(&1 in [nil, ""]))
     |> Enum.join(" ")
+  end
+
+  # Private folders with the ones they sit inside after them: top level first, then by depth.
+  defp folders_parents_first(folders) do
+    by_id = Map.new(folders, &{&1["id"], &1})
+    depth = fn f -> Stream.iterate(f, &(&1 && by_id[&1["parent_id"]])) |> Enum.take(20) |> Enum.take_while(& &1) |> length() end
+    Enum.sort_by(folders, depth)
   end
 
   defp put_present(map, _key, nil), do: map

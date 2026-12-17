@@ -762,10 +762,14 @@ defmodule WxWeb.AppLive do
     result =
       if params["shared"] == "true",
         do: Web.api(user, "POST", "shared_folders", %{"id" => Web.new_id(), "title" => title, "membership_id" => Web.new_id()}),
-        else: Web.api(user, "POST", "private_folders", %{"id" => Web.new_id(), "title" => title})
+        else: Web.api(user, "POST", "private_folders", Map.merge(%{"id" => Web.new_id(), "title" => title}, parent_param(params)))
 
     write(socket, result)
   end
+
+  # A folder into another one, or back to the top level (the ⋯ menu's "Move to").
+  def handle_event("move_folder", %{"folder_id" => id, "parent" => parent}, socket),
+    do: write(socket, Web.update(socket.assigns.current_user, Wx.PrivateFolder, "private_folders", id, %{"parent_id" => blank(parent)}))
 
   def handle_event("rename_folder", %{"folder_id" => id, "kind" => kind, "title" => title}, socket) do
     {schema, path} = folder_route(kind)
@@ -1685,6 +1689,25 @@ defmodule WxWeb.AppLive do
 
   defp move_selection(socket, [], _), do: {:noreply, socket}
   defp move_selection(socket, ids, index), do: {:noreply, push_patch(socket, to: app_path(socket, task: Enum.at(ids, index)))}
+
+  defp parent_param(%{"parent_id" => p}) when is_binary(p) and p != "", do: %{"parent_id" => p}
+  defp parent_param(_), do: %{}
+
+  @doc "The private folders a folder may move into, as `{id, path}` (not itself or the folders inside it, and not deeper than three levels)."
+  def folder_targets(sidebar, id) do
+    all = for {:private_folder, f, _} <- sidebar.items ++ List.flatten(Map.values(sidebar.subfolders)), do: f
+    by_id = Map.new(all, &{&1.id, &1})
+    kids = fn fid -> for f <- all, f.parent_id == fid, do: f.id end
+    inside = fn inside, fid -> [fid | Enum.flat_map(kids.(fid), &inside.(inside, &1))] end
+    banned = MapSet.new(inside.(inside, id))
+    height = fn height, fid -> 1 + Enum.max([0 | Enum.map(kids.(fid), &height.(height, &1))]) end
+    own_height = height.(height, id)
+
+    path = fn path, f -> if f.parent_id && by_id[f.parent_id], do: path.(path, by_id[f.parent_id]) ++ [f.title], else: [f.title] end
+
+    for f <- all, not MapSet.member?(banned, f.id), length(path.(path, f)) + own_height <= 3, f.id != nil,
+        do: {f.id, Enum.join(path.(path, f), " › ")}
+  end
 
   defp folder_route("shared"), do: {Wx.SharedFolder, "shared_folders"}
   defp folder_route(_), do: {Wx.PrivateFolder, "private_folders"}
@@ -2760,14 +2783,7 @@ defmodule WxWeb.AppLive do
             <% {:list, l, n} -> %>
               <.nav_list list={l} count={n} title={sidebar_name(l)} emoji={sidebar_emoji(l)} view={@view} shared={MapSet.member?(@sidebar.shared, l.id)} group="top" />
             <% {kind, f, lists} -> %>
-              <%!-- A folder: its name (drag to reorder; drop a list on a private folder to file it there), and a ⋯ menu with
-                   what you can do to it: rename, add a list, share, delete or leave. Its lists always show under it. --%>
-              <div class="wx-folder-row" id={"folder-#{f.id}"}>
-                <div class="wx-folder" draggable="true" data-sidebar-kind={Atom.to_string(kind)} data-sidebar-id={f.id} data-sidebar-group="top"><.icon name="hero-chevron-down-mini" class="wx-nav-icon wx-folder-chevron" /><span class="wx-grow">{f.title}</span><.icon :if={kind == :shared_folder} name="hero-users" class="wx-nav-icon wx-folder-shared" /></div>
-                <.folder_menu kind={kind} folder={f} owns={kind == :shared_folder and owns_folder?(@sidebar, f.id)} />
-              </div>
-              <.nav_list :for={{l, n} <- lists} list={l} count={n} title={sidebar_name(l)} emoji={sidebar_emoji(l)} view={@view} indent shared={MapSet.member?(@sidebar.shared, l.id)}
-                         group={if kind == :shared_folder, do: "shared:#{f.id}", else: "folder:#{f.id}"} />
+              <.sidebar_folder kind={kind} folder={f} lists={lists} sidebar={@sidebar} view={@view} />
           <% end %>
         <% end %>
         <%!-- The foot, as on the Mac: + New List (a list or a folder), ⌘K and ?. --%>
@@ -3953,12 +3969,38 @@ defmodule WxWeb.AppLive do
     '''
   end
 
+  # A folder in the sidebar: its name (drag to reorder; drop a list on a private folder to file it there), and a ⋯ menu with
+  # what you can do to it: rename, add a list, add a folder, move, share, delete or leave. Its lists always show under it,
+  # then the private folders inside it (each in an indented block, so they nest as deep as they go).
+  attr :kind, :atom, required: true
+  attr :folder, :map, required: true
+  attr :lists, :list, required: true
+  attr :sidebar, :map, required: true
+  attr :view, :any, required: true
+  attr :depth, :integer, default: 0
+
+  def sidebar_folder(assigns) do
+    ~H"""
+    <div class={@depth > 0 && "wx-subfolder"} id={@depth > 0 && "subfolder-#{@folder.id}"}>
+      <div class="wx-folder-row" id={"folder-#{@folder.id}"}>
+        <div class="wx-folder" draggable={to_string(@depth == 0)} data-sidebar-kind={Atom.to_string(@kind)} data-sidebar-id={@folder.id} data-sidebar-group="top"><.icon name="hero-chevron-down-mini" class="wx-nav-icon wx-folder-chevron" /><span class="wx-grow">{@folder.title}</span><.icon :if={@kind == :shared_folder} name="hero-users" class="wx-nav-icon wx-folder-shared" /></div>
+        <.folder_menu kind={@kind} folder={@folder} owns={@kind == :shared_folder and owns_folder?(@sidebar, @folder.id)} sidebar={@sidebar} />
+      </div>
+      <.nav_list :for={{l, n} <- @lists} list={l} count={n} title={sidebar_name(l)} emoji={sidebar_emoji(l)} view={@view} indent shared={MapSet.member?(@sidebar.shared, l.id)}
+                 group={if @kind == :shared_folder, do: "shared:#{@folder.id}", else: "folder:#{@folder.id}"} />
+      <.sidebar_folder :for={{:private_folder, sub, sub_lists} <- if(@kind == :private_folder, do: Map.get(@sidebar.subfolders, @folder.id, []), else: [])}
+                       kind={:private_folder} folder={sub} lists={sub_lists} sidebar={@sidebar} view={@view} depth={@depth + 1} />
+    </div>
+    """
+  end
+
   # A folder's ⋯ menu in the sidebar (a <details>: Return or Space opens it;
   # Esc, a click outside, or anything done from it closes it, and Esc gives
   # the focus back: assets/js/interactions.js).
   attr :kind, :atom, required: true
   attr :folder, :map, required: true
   attr :owns, :boolean, default: false
+  attr :sidebar, :map, default: nil
 
   def folder_menu(assigns) do
     assigns = assign(assigns, menu: "folder-more-#{assigns.folder.id}", kind_value: if(assigns.kind == :shared_folder, do: "shared", else: "private"))
@@ -3976,6 +4018,18 @@ defmodule WxWeb.AppLive do
           <input type="hidden" name="folder_id" value={@folder.id} /><input type="hidden" name="kind" value={@kind_value} />
           <input name="title" placeholder="New list in this folder" autocomplete="off" aria-label={"New list in #{@folder.title}"} required />
           <button>Add</button>
+        </form>
+        <form :if={@kind == :private_folder} phx-submit="new_folder" class="wx-menu-form" id={"new-folder-in-#{@folder.id}"} phx-hook="ResetOnSubmit">
+          <input type="hidden" name="parent_id" value={@folder.id} />
+          <input name="title" placeholder="New folder in this folder" autocomplete="off" aria-label={"New folder in #{@folder.title}"} required />
+          <button>Add</button>
+        </form>
+        <form :if={@kind == :private_folder and @sidebar} phx-change="move_folder" class="wx-menu-form" id={"move-folder-#{@folder.id}"}>
+          <input type="hidden" name="folder_id" value={@folder.id} />
+          <select name="parent" aria-label={"Move #{@folder.title} into"}>
+            <option value="" selected={is_nil(@folder.parent_id)}>Move to: top level</option>
+            <option :for={{id, title} <- folder_targets(@sidebar, @folder.id)} value={id} selected={@folder.parent_id == id}>Move to: {title}</option>
+          </select>
         </form>
         <button :if={@kind == :private_folder} type="button" phx-click="share_folder" phx-value-id={@folder.id}
                 data-confirm={"Share “#{@folder.title}”? It becomes a shared folder: people you invite can open every list in it. This can't be undone."}>Share Folder…</button>

@@ -244,12 +244,13 @@ defmodule Wx.PrivateFolder do
     field :user_id, :binary_id
     field :title, :string
     field :sidebar_position, :string
+    field :parent_id, :binary_id
     synced_fields()
   end
 
   def changeset(folder, attrs) do
     folder
-    |> cast(attrs, [:title, :sidebar_position])
+    |> cast(attrs, [:title, :sidebar_position, :parent_id])
     |> validate_required([:title, :sidebar_position])
     |> Wx.Limits.validate_text(:title, :title_length)
     |> Wx.Schema.Validations.validate_position(:sidebar_position)

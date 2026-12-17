@@ -67,7 +67,7 @@ defmodule Wx.Api.Json do
   end
 
   def encode(%Wx.PrivateFolder{} = f) do
-    base("private_folder", f) |> Map.merge(%{user_id: f.user_id, title: f.title, sidebar_position: f.sidebar_position})
+    base("private_folder", f) |> Map.merge(%{user_id: f.user_id, title: f.title, sidebar_position: f.sidebar_position, parent_id: f.parent_id})
   end
 
   def encode(%Wx.SharedFolder{} = f) do

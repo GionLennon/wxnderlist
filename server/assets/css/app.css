@@ -1499,3 +1499,6 @@ html:has(#wx-signin) { background: var(--bg-base); }
 @media (max-height: 500px) and (pointer: coarse) {
   .wx-app .wx-detail-sticky:not(:has(.wx-chip[open])) { position: relative; top: 0; }
 }
+
+/* A private folder inside another: the whole block (row, lists, deeper folders) steps in, so any depth nests. */
+.wx-app .wx-subfolder { margin-left: 14px; }
