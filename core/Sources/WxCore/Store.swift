@@ -218,6 +218,21 @@ public final class Store: Sendable {
             try db.execute(sql: "UPDATE reminders SET revision = -1 WHERE id NOT IN (SELECT entity_id FROM pending WHERE entity_type = ?)",
                            arguments: [EntityType.reminder.rawValue])
         }
+        migrator.registerMigration("v32 icons and colours") { db in
+            for table in ["lists", "private_folders", "shared_folders"] {
+                try db.alter(table: table) { t in
+                    t.add(column: "icon", .text)
+                    t.add(column: "color", .text)
+                }
+            }
+            // The server has had them for a while: fetch lists and folders once more so what it holds comes
+            // in, apart from what has a change waiting.
+            try db.execute(sql: "UPDATE roots SET revision = -1")
+            for (table, type) in [("lists", EntityType.list), ("private_folders", .privateFolder), ("shared_folders", .sharedFolder)] {
+                try db.execute(sql: "UPDATE \(table) SET revision = -1 WHERE id NOT IN (SELECT entity_id FROM pending WHERE entity_type = ?)",
+                               arguments: [type.rawValue])
+            }
+        }
         return migrator
     }
 

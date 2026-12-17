@@ -1,0 +1,131 @@
+{
+ "_comment": "Icon search (WxCore ListIcons.search): first = the best match; contains = all of these are found; none = nothing; all = every icon. English and German words, accents and typos allowed. Written by hand; the web will pass the same cases.",
+ "cases": [
+  {
+   "query": "banane",
+   "first": "banana"
+  },
+  {
+   "query": "banana",
+   "first": "banana"
+  },
+  {
+   "query": "bananna",
+   "first": "banana"
+  },
+  {
+   "query": "katze",
+   "first": "cat"
+  },
+  {
+   "query": "kaffee",
+   "first": "coffee"
+  },
+  {
+   "query": "einkauf",
+   "contains": [
+    "shopping-cart",
+    "shopping-basket"
+   ]
+  },
+  {
+   "query": "haus",
+   "contains": [
+    "house"
+   ]
+  },
+  {
+   "query": "zuhause",
+   "contains": [
+    "house"
+   ]
+  },
+  {
+   "query": "flugzeug",
+   "contains": [
+    "plane",
+    "plane-takeoff"
+   ]
+  },
+  {
+   "query": "flugzug",
+   "contains": [
+    "plane"
+   ]
+  },
+  {
+   "query": "büsi",
+   "first": "cat"
+  },
+  {
+   "query": "buesi",
+   "first": "cat"
+  },
+  {
+   "query": "gipfeli",
+   "first": "croissant"
+  },
+  {
+   "query": "geld",
+   "contains": [
+    "banknote",
+    "coins",
+    "wallet"
+   ]
+  },
+  {
+   "query": "money",
+   "contains": [
+    "banknote",
+    "coins"
+   ]
+  },
+  {
+   "query": "lamp",
+   "contains": [
+    "lamp",
+    "lamp-floor",
+    "lamp-desk"
+   ]
+  },
+  {
+   "query": "stehlampe",
+   "first": "lamp-floor"
+  },
+  {
+   "query": "ship",
+   "first": "ship"
+  },
+  {
+   "query": "schiff",
+   "first": "ship"
+  },
+  {
+   "query": "xqzv",
+   "none": true
+  },
+  {
+   "query": "",
+   "all": true
+  },
+  {
+   "query": "yy",
+   "none": true
+  },
+  {
+   "query": "fabrik",
+   "first": "factory"
+  },
+  {
+   "query": "fabrick",
+   "first": "factory"
+  },
+  {
+   "query": "diamant",
+   "contains": [
+    "gem",
+    "diamond"
+   ]
+  }
+ ]
+}

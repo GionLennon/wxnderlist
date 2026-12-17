@@ -173,6 +173,12 @@ public actor SyncEngine {
         try edit(ListRecord.self, id) { $0.title = title }
     }
 
+    /// A list's icon (a `ListIcons` name) and colour (a key); nil takes it away.
+    public func setListLook(_ id: String, icon: String?, color: String?) throws {
+        guard ListIcons.isValid(icon: icon), ListIcons.isValid(color: color) else { return }
+        try edit(ListRecord.self, id) { $0.icon = icon; $0.color = color }
+    }
+
     public func deleteList(_ id: String) throws {
         try store.write { db in
             guard let list = try ListRecord.fetchOne(db, key: id) else { throw EngineError.notFound(id) }
@@ -358,6 +364,11 @@ public actor SyncEngine {
         try edit(PrivateFolderRecord.self, id) { $0.title = title }
     }
 
+    public func setPrivateFolderLook(_ id: String, icon: String?, color: String?) throws {
+        guard ListIcons.isValid(icon: icon), ListIcons.isValid(color: color) else { return }
+        try edit(PrivateFolderRecord.self, id) { $0.icon = icon; $0.color = color }
+    }
+
     /// Deletes a private folder; its lists go back to the top of the sidebar.
     public func deletePrivateFolder(_ id: String) throws {
         try store.write { db in
@@ -403,6 +414,11 @@ public actor SyncEngine {
 
     public func renameSharedFolder(_ id: String, title: String) throws {
         try edit(SharedFolderRecord.self, id) { $0.title = title }
+    }
+
+    public func setSharedFolderLook(_ id: String, icon: String?, color: String?) throws {
+        guard ListIcons.isValid(icon: icon), ListIcons.isValid(color: color) else { return }
+        try edit(SharedFolderRecord.self, id) { $0.icon = icon; $0.color = color }
     }
 
     /// Deletes a shared folder and every list in it (owners only; the server decides).

@@ -9357,6 +9357,86 @@
           }
         }
       }
+    },
+    "%lld icons": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Icons"
+          }
+        }
+      }
+    },
+    "Icon and Color": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Icon und Farbe"
+          }
+        }
+      }
+    },
+    "Icon and Color…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Icon und Farbe …"
+          }
+        }
+      }
+    },
+    "No color": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Farbe"
+          }
+        }
+      }
+    },
+    "No icon": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kein Icon"
+          }
+        }
+      }
+    },
+    "No icons found": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Icons gefunden"
+          }
+        }
+      }
+    },
+    "Search icons": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Icons suchen"
+          }
+        }
+      }
+    },
+    "Try another word, in English or German: Haus, cat, Reise, coffee.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Versuche ein anderes Wort, auf Englisch oder Deutsch: Haus, cat, Reise, coffee."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -147,7 +147,7 @@ defmodule Wx.Lists do
              :ok <- authorize(Access.member(access, id, user.id), :rename),
              :ok <- Params.check_revision(list, base),
              :ok <- if(list.is_inbox and Map.get(params, "title", list.title) != list.title, do: {:error, :forbidden}, else: :ok),
-             {:ok, changeset} <- list_changeset(list, Map.take(params, ["title", "position", "shopping"])),
+             {:ok, changeset} <- list_changeset(list, Map.take(params, ["title", "position", "shopping", "icon", "color"])),
              # Nothing changed: no write, no bumps for every member.
              :changed <- if(changeset.valid? and changeset.changes == %{}, do: {:unchanged, list}, else: :changed),
              {:ok, _} <- update_row(changeset) do

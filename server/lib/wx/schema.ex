@@ -93,6 +93,8 @@ defmodule Wx.List do
     field :mixed, :boolean, default: true
     # A shopping list: ticked items are kept as the list's catalogue and come back when typed again.
     field :shopping, :boolean, default: false
+    field :icon, :string
+    field :color, :string
     field :shared_folder_id, :binary_id
     field :created_by_id, :binary_id
     synced_fields()
@@ -102,8 +104,9 @@ defmodule Wx.List do
     list
     # Every list is mixed (notes, links and files beside to-dos). The column stays,
     # always true, for older apps that still read it; what they send for it is ignored.
-    |> cast(Map.reject(attrs, fn {k, v} -> k in [:shopping, "shopping"] and not is_boolean(v) end), [:title, :position, :shopping])
+    |> cast(Map.reject(attrs, fn {k, v} -> k in [:shopping, "shopping"] and not is_boolean(v) end), [:title, :position, :shopping, :icon, :color])
     |> validate_required([:title, :position])
+    |> Wx.ListIcons.validate()
     |> Wx.Limits.validate_text(:title, :title_length)
     |> Wx.Schema.Validations.validate_position(:position)
   end
@@ -250,13 +253,16 @@ defmodule Wx.PrivateFolder do
     field :title, :string
     field :sidebar_position, :string
     field :parent_id, :binary_id
+    field :icon, :string
+    field :color, :string
     synced_fields()
   end
 
   def changeset(folder, attrs) do
     folder
-    |> cast(attrs, [:title, :sidebar_position, :parent_id])
+    |> cast(attrs, [:title, :sidebar_position, :parent_id, :icon, :color])
     |> validate_required([:title, :sidebar_position])
+    |> Wx.ListIcons.validate()
     |> Wx.Limits.validate_text(:title, :title_length)
     |> Wx.Schema.Validations.validate_position(:sidebar_position)
   end
@@ -268,14 +274,17 @@ defmodule Wx.SharedFolder do
 
   schema "shared_folders" do
     field :title, :string
+    field :icon, :string
+    field :color, :string
     field :created_by_id, :binary_id
     synced_fields()
   end
 
   def changeset(folder, attrs) do
     folder
-    |> cast(attrs, [:title])
+    |> cast(attrs, [:title, :icon, :color])
     |> validate_required([:title])
+    |> Wx.ListIcons.validate()
     |> Wx.Limits.validate_text(:title, :title_length)
   end
 end

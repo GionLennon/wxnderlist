@@ -38,7 +38,7 @@ defmodule Wx.History do
 
   @fields %{
     "task" => ~w(title kind url starred due_date recurrence_type recurrence_interval completed assignee_id list_id deleted_at),
-    "list" => ~w(title mixed shopping deleted_at),
+    "list" => ~w(title mixed shopping icon color deleted_at),
     "note" => ~w(plain_text deleted_at),
     "comment" => ~w(text author_id deleted_at),
     "file" => ~w(name deleted_at),

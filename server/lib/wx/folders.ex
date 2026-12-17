@@ -56,7 +56,7 @@ defmodule Wx.Folders do
         with {:ok, folder} <- locked_own_private(user, id),
              :ok <- Params.check_revision(folder, base),
              :ok <- if(Map.has_key?(params, "parent_id"), do: check_parent(user, id, params["parent_id"]), else: :ok),
-             {:ok, _} <- folder |> PrivateFolder.changeset(Map.take(params, ["title", "sidebar_position", "parent_id"])) |> update_row() do
+             {:ok, _} <- folder |> PrivateFolder.changeset(Map.take(params, ["title", "sidebar_position", "parent_id", "icon", "color"])) |> update_row() do
           users = Tree.bump(%{private_folders: [id], users: [user.id]})
           folder = Repo.get!(PrivateFolder, id)
           %Result{value: folder, changes: [folder], users: users}
@@ -241,7 +241,7 @@ defmodule Wx.Folders do
              memberships = Tree.lock_access([], folder_ids: [id]).folder_memberships,
              :ok <- Lists.authorize(Permissions.membership_for(memberships, user.id), :rename),
              :ok <- Params.check_revision(folder, base),
-             {:ok, _} <- folder |> SharedFolder.changeset(Map.take(params, ["title"])) |> update_row() do
+             {:ok, _} <- folder |> SharedFolder.changeset(Map.take(params, ["title", "icon", "color"])) |> update_row() do
           users = Tree.bump(%{shared_folders: [id], memberships: memberships})
           folder = Repo.get!(SharedFolder, id)
           %Result{value: folder, changes: [folder], users: users}

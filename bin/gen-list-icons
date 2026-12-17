@@ -1,0 +1,207 @@
+#!/usr/bin/env python3
+# Writes fixtures/list-icons.json and core/Sources/WxCore/ListIconData.swift: the icons a
+# list or folder can have (a chosen few from Lucide, ISC licence, core/Vendor/lucide/LICENSE)
+# and the colours it can have. Each icon is one path on Lucide's 24-unit grid (drawn with
+# a 2-unit round stroke, no fill), made only of M, L, C and Z, so every client reads it the same.
+#
+# Usage: bin/gen-list-icons PATH/TO/lucide-static   (the folder with icon-nodes.json and tags.json:
+#        `npm pack lucide-static`, then unpack it)
+# Run it when the list below or the colours change; ListIconsTests fails until the files agree.
+import json, math, os, re, sys
+
+root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+src = sys.argv[1] if len(sys.argv) > 1 else sys.exit(__doc__)
+nodes = json.load(open(os.path.join(src, "icon-nodes.json")))
+tags = json.load(open(os.path.join(src, "tags.json")))
+
+# Colour keys, the order they're offered in, and their colour (the same on light and dark).
+COLORS = [
+    ("red", "#EF4444"), ("orange", "#F97316"), ("amber", "#F59E0B"), ("lime", "#84CC16"),
+    ("green", "#22C55E"), ("teal", "#14B8A6"), ("cyan", "#06B6D4"), ("blue", "#3B82F6"),
+    ("indigo", "#6366F1"), ("violet", "#8B5CF6"), ("pink", "#EC4899"), ("slate", "#64748B"),
+]
+
+# Category, then the Lucide names in it, in the order shown.
+CATEGORIES = [
+    ("Home", "house building building-2 warehouse door-open bed bed-double sofa armchair lamp lamp-floor lamp-desk bath shower-head toilet refrigerator washing-machine microwave air-vent fan heater lightbulb plug cable key key-round lock hammer wrench drill paintbrush paint-roller ruler saw brush-cleaning spray-can trash-2 package box archive tent fence trees flower-2 sprout leaf bug"),
+    ("Food", "utensils chef-hat cooking-pot soup pizza sandwich salad hamburger egg-fried drumstick beef fish shrimp croissant cookie cake cake-slice ice-cream-cone candy lollipop popcorn apple banana cherry citrus grape carrot wheat milk beer wine martini coffee cup-soda glass-water amphora baby-bottle"),
+    ("Shopping", "shopping-cart shopping-basket shopping-bag store credit-card wallet banknote coins piggy-bank receipt tag tags gift percent gem diamond crown handbag shirt"),
+    ("Money", "trending-up trending-down chart-line chart-bar chart-pie chart-no-axes-column landmark calculator scale hand-coins badge-dollar-sign badge-euro badge-percent circle-dollar-sign euro"),
+    ("Work", "factory briefcase briefcase-business laptop monitor smartphone tablet keyboard mouse printer cpu server database hard-drive file-text files folder folder-open clipboard clipboard-list clipboard-check list-checks list-todo list notebook notebook-pen book book-open library graduation-cap pencil pen-tool presentation mail inbox send phone calendar calendar-days clock timer hourglass target flag bookmark paperclip link globe code terminal bug-play"),
+    ("People", "user users baby person-standing heart heart-handshake handshake smile laugh party-popper cake-slice hand-heart contact accessibility venus mars"),
+    ("Health", "heart-pulse activity stethoscope pill syringe thermometer bandage cross hospital brain eye ear dumbbell bike footprints apple salad bed-single moon sun smile-plus"),
+    ("Animals", "cat dog rabbit bird fish turtle squirrel paw-print bone feather bug worm snail rat panda origami"),
+    ("Travel", "plane plane-takeoff plane-landing car bus train-front tram-front bike ship sailboat anchor fuel truck tractor ambulance rocket map map-pin compass navigation globe luggage backpack tent mountain mountain-snow palmtree umbrella sunrise sunset camera binoculars signpost ticket passport"),
+    ("Leisure", "music headphones guitar piano mic radio tv film clapperboard gamepad-2 dices puzzle drama palette brush image camera book-heart trophy medal swords shield ball-football volleyball trees fishing-hook sparkles star wand ghost"),
+    ("Nature", "sun moon cloud cloud-rain cloud-snow snowflake wind flame droplet droplets waves mountain leaf sprout tree-pine tree-deciduous flower clover rainbow zap thermometer-sun earth"),
+    ("Symbols", "circle square triangle hexagon pentagon octagon star heart diamond bookmark flag bell bell-ring bolt zap infinity hash at-sign asterisk check circle-check circle-alert circle-help circle-x info lightbulb sparkles lock-open eye smile"),
+]
+
+# Lucide names that changed or are gone: the new name, or None to leave the icon out.
+RENAMES = {"building-2": "building-complex", "trash-2": "trash", "person-standing": "person-arms-spread",
+           "accessibility": "person-wheelchair-mobility", "bike": "person-cycling", "palmtree": "tree-palm",
+           "ball-football": "football", "waves": "waves-horizontal", "circle-help": "circle-question-mark",
+           "saw": None, "baby-bottle": None, "smile": None, "laugh": None, "smile-plus": None,
+           "passport": None, "music": None, "circle-alert": None}
+
+def num(x):
+    s = f"{x:.3f}".rstrip("0").rstrip(".")
+    return "0" if s in ("-0", "") else s
+
+def tokens(d):
+    return re.findall(r"[MmLlHhVvCcSsQqTtAaZz]|[-+]?(?:\d*\.\d+|\d+\.?)(?:[eE][-+]?\d+)?", d)
+
+def arc_to_cubics(x1, y1, rx, ry, phi, fa, fs, x2, y2):
+    if (x1, y1) == (x2, y2): return []
+    if rx == 0 or ry == 0: return [("L", [x2, y2])]
+    rx, ry = abs(rx), abs(ry)
+    p = math.radians(phi); cp, sp = math.cos(p), math.sin(p)
+    dx, dy = (x1 - x2) / 2, (y1 - y2) / 2
+    x1p, y1p = cp * dx + sp * dy, -sp * dx + cp * dy
+    lam = x1p**2 / rx**2 + y1p**2 / ry**2
+    if lam > 1: rx *= math.sqrt(lam); ry *= math.sqrt(lam)
+    num_ = rx**2 * ry**2 - rx**2 * y1p**2 - ry**2 * x1p**2
+    den = rx**2 * y1p**2 + ry**2 * x1p**2
+    co = math.sqrt(max(0, num_ / den)) * (-1 if fa == fs else 1)
+    cxp, cyp = co * rx * y1p / ry, -co * ry * x1p / rx
+    cx, cy = cp * cxp - sp * cyp + (x1 + x2) / 2, sp * cxp + cp * cyp + (y1 + y2) / 2
+    def ang(ux, uy, vx, vy):
+        a = math.atan2(ux * vy - uy * vx, ux * vx + uy * vy); return a
+    t1 = ang(1, 0, (x1p - cxp) / rx, (y1p - cyp) / ry)
+    dt = ang((x1p - cxp) / rx, (y1p - cyp) / ry, (-x1p - cxp) / rx, (-y1p - cyp) / ry)
+    if not fs and dt > 0: dt -= 2 * math.pi
+    if fs and dt < 0: dt += 2 * math.pi
+    n = max(1, math.ceil(abs(dt) / (math.pi / 2) - 1e-9)); step = dt / n
+    k = 4 / 3 * math.tan(step / 4); out = []
+    for i in range(n):
+        a, b = t1 + i * step, t1 + (i + 1) * step
+        def pt(t, dx_=0, dy_=0):
+            return [cx + rx * math.cos(t) * cp - ry * math.sin(t) * sp, cy + rx * math.cos(t) * sp + ry * math.sin(t) * cp]
+        def der(t):
+            return [-rx * math.sin(t) * cp - ry * math.cos(t) * sp, -rx * math.sin(t) * sp + ry * math.cos(t) * cp]
+        p0, p3 = pt(a), pt(b); d0, d3 = der(a), der(b)
+        out.append(("C", [p0[0] + k * d0[0], p0[1] + k * d0[1], p3[0] - k * d3[0], p3[1] - k * d3[1], p3[0], p3[1]]))
+    return out
+
+def normalise(d):
+    """A path's `d` as absolute M, L, C and Z only."""
+    t = tokens(d); i = 0; cmd = None
+    x = y = sx = sy = 0.0; lc = None; lq = None; out = []
+    def f():
+        nonlocal i; v = float(t[i]); i += 1; return v
+    def flag():
+        # Arc flags may be glued to the next number ("a1 1 0 011 1"): read one character.
+        nonlocal i
+        s = t[i]
+        if len(s) > 1 and s[0] in "01" and not s.startswith(("0.", "1.")):
+            t[i] = s[1:]; return int(s[0])
+        i += 1; return int(float(s))
+    while i < len(t):
+        if re.match(r"[A-Za-z]", t[i]): cmd = t[i]; i += 1
+        elif cmd in "Mm": cmd = "L" if cmd == "M" else "l"
+        rel = cmd.islower(); c = cmd.upper()
+        ox, oy = (x, y) if rel else (0, 0)
+        if c == "Z":
+            out.append(["Z"]); x, y = sx, sy; lc = lq = None; continue
+        if c == "M":
+            x, y = f() + ox, f() + oy; sx, sy = x, y; out.append(["M", x, y]); lc = lq = None
+        elif c == "L":
+            x, y = f() + ox, f() + oy; out.append(["L", x, y]); lc = lq = None
+        elif c == "H":
+            x = f() + ox; out.append(["L", x, y]); lc = lq = None
+        elif c == "V":
+            y = f() + oy; out.append(["L", x, y]); lc = lq = None
+        elif c in "CS":
+            if c == "C": a, b = f() + ox, f() + oy
+            else: a, b = (2 * x - lc[0], 2 * y - lc[1]) if lc else (x, y)
+            c2x, c2y, ex, ey = f() + ox, f() + oy, f() + ox, f() + oy
+            out.append(["C", a, b, c2x, c2y, ex, ey]); lc = (c2x, c2y); lq = None; x, y = ex, ey
+        elif c in "QT":
+            if c == "Q": qx, qy = f() + ox, f() + oy
+            else: qx, qy = (2 * x - lq[0], 2 * y - lq[1]) if lq else (x, y)
+            ex, ey = f() + ox, f() + oy
+            out.append(["C", x + 2 / 3 * (qx - x), y + 2 / 3 * (qy - y), ex + 2 / 3 * (qx - ex), ey + 2 / 3 * (qy - ey), ex, ey])
+            lq = (qx, qy); lc = None; x, y = ex, ey
+        elif c == "A":
+            rx, ry, phi = f(), f(), f(); fa, fs = flag(), flag(); ex, ey = f() + ox, f() + oy
+            for kind, v in arc_to_cubics(x, y, rx, ry, phi, fa, fs, ex, ey): out.append([kind] + v)
+            x, y = ex, ey; lc = lq = None
+        else:
+            raise ValueError(f"path command {cmd}")
+    return out
+
+def shape_to_d(kind, a):
+    g = lambda k, dflt=0: float(a.get(k, dflt))
+    if kind == "path": return a["d"]
+    if kind == "line": return f"M{g('x1')} {g('y1')}L{g('x2')} {g('y2')}"
+    if kind in ("polyline", "polygon"):
+        pts = [float(v) for v in re.findall(r"[-+]?(?:\d*\.\d+|\d+\.?)", a["points"])]
+        d = "M" + " L".join(f"{pts[i]} {pts[i+1]}" for i in range(0, len(pts), 2))
+        return d + ("Z" if kind == "polygon" else "")
+    if kind in ("circle", "ellipse"):
+        cx, cy = g("cx"), g("cy"); rx = g("r") if kind == "circle" else g("rx"); ry = g("r") if kind == "circle" else g("ry")
+        return f"M{cx - rx} {cy}A{rx} {ry} 0 1 0 {cx + rx} {cy}A{rx} {ry} 0 1 0 {cx - rx} {cy}Z"
+    if kind == "rect":
+        x, y, w, h = g("x"), g("y"), g("width"), g("height"); rx = g("rx", a.get("ry", 0)); ry = g("ry", rx)
+        if rx == 0 and ry == 0: return f"M{x} {y}H{x + w}V{y + h}H{x}Z"
+        return (f"M{x + rx} {y}H{x + w - rx}A{rx} {ry} 0 0 1 {x + w} {y + ry}V{y + h - ry}A{rx} {ry} 0 0 1 {x + w - rx} {y + h}"
+                f"H{x + rx}A{rx} {ry} 0 0 1 {x} {y + h - ry}V{y + ry}A{rx} {ry} 0 0 1 {x + rx} {y}Z")
+    raise ValueError(kind)
+
+def icon_path(name):
+    segs = []
+    for kind, attrs in nodes[name]:
+        segs += normalise(shape_to_d(kind, attrs))
+    return "".join(s[0] + " ".join(num(v) for v in s[1:]) if False else s[0] + " ".join(num(v) for v in s[1:]) for s in segs)
+
+CATEGORIES_DE = {"Home": "Zuhause", "Food": "Essen", "Shopping": "Einkaufen", "Money": "Geld", "Work": "Arbeit",
+                 "People": "Menschen", "Health": "Gesundheit", "Animals": "Tiere", "Travel": "Reisen",
+                 "Leisure": "Freizeit", "Nature": "Natur", "Symbols": "Symbole"}
+
+# German names and search words: bin/list-icons-de.txt, "name = Name | word word".
+german = {}
+for line in open(os.path.join(root, "bin/list-icons-de.txt"), encoding="utf-8"):
+    line = line.strip()
+    if not line or line.startswith("#"): continue
+    key, rest = line.split(" = ", 1)
+    label, _, words = rest.partition(" | ")
+    german[key] = (label.strip(), words.split())
+
+icons, seen, missing = [], set(), []
+for category, names in CATEGORIES:
+    for name in names.split():
+        name = RENAMES.get(name, name)
+        if name is None: continue
+        if name in seen: continue
+        if name not in nodes: missing.append(name); continue
+        seen.add(name)
+        if name not in german: missing.append("(no German line) " + name); continue
+        icons.append({"name": name, "category": category, "keywords": tags.get(name, [])[:8],
+                      "title_de": german[name][0], "keywords_de": german[name][1], "path": icon_path(name)})
+if missing: sys.exit("Not in Lucide or not in list-icons-de.txt: " + " ".join(missing))
+extra = set(german) - seen
+if extra: sys.exit("In list-icons-de.txt but not offered: " + " ".join(sorted(extra)))
+
+fixture = {
+    "_comment": "What a list or folder can have as its icon and colour. Icons are from Lucide (ISC, core/Vendor/lucide/LICENSE): each is one path on a 24-unit grid, y down, made of M, L, C and Z, drawn with a 2-unit round stroke and no fill. Colours are keys (the same colour on light and dark). Written by bin/gen-list-icons; WxCore's ListIcons and Wx.ListIcons both check against it.",
+    "colors": [{"key": k, "hex": h} for k, h in COLORS],
+    "categories": [{"en": c, "de": CATEGORIES_DE[c]} for c, _ in CATEGORIES],
+    "icons": icons,
+}
+with open(os.path.join(root, "fixtures/list-icons.json"), "w") as fh:
+    json.dump(fixture, fh, indent=1, ensure_ascii=False); fh.write("\n")
+
+def s(x): return '"' + x.replace("\\", "\\\\").replace('"', '\\"') + '"'
+out = ["// Generated by bin/gen-list-icons from Lucide (ISC, core/Vendor/lucide/LICENSE). Don't edit:",
+       "// change the list in bin/gen-list-icons and run it again.", "", "extension ListIcons {",
+       "    public static let colorKeys: [(key: String, hex: String)] = [",
+       *[f"        ({s(k)}, {s(h)})," for k, h in COLORS], "    ]", "",
+       "    public static let categories: [(en: String, de: String)] = [" + ", ".join(f"({s(c)}, {s(CATEGORIES_DE[c])})" for c, _ in CATEGORIES) + "]", "",
+       "    public static let all: [Icon] = ["]
+for i in icons:
+    out.append(f"        Icon(name: {s(i['name'])}, category: {s(i['category'])}, keywords: [{', '.join(s(k) for k in i['keywords'])}],")
+    out.append(f"             titleDE: {s(i['title_de'])}, keywordsDE: [{', '.join(s(k) for k in i['keywords_de'])}],")
+    out.append(f"             path: {s(i['path'])}),")
+out += ["    ]", "}", ""]
+open(os.path.join(root, "core/Sources/WxCore/ListIconData.swift"), "w").write("\n".join(out))
+print(f"{len(icons)} icons, {len(COLORS)} colours")

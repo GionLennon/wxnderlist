@@ -264,6 +264,23 @@ enum Automation {
                 session.sendCommentRequest = arg.replacingOccurrences(of: "\\n", with: "\n")
             case "search":
                 session.searchQuery = arg
+            case "set-look":
+                // "set-look:Home=house|teal": a list's icon and colour.
+                let parts = value.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+                if let l = list(named: target, session), parts.count == 2 {
+                    try? await engine.setListLook(l.id, icon: parts[0].isEmpty ? nil : parts[0], color: parts[1].isEmpty ? nil : parts[1])
+                }
+            case "set-folder-look":
+                // "set-folder-look:Ferien=plane|blue": a private folder's icon and colour.
+                let parts = value.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+                if let f = ((try? session.store.fetchAll(PrivateFolderRecord.self)) ?? []).first(where: { $0.title == target }), parts.count == 2 {
+                    try? await engine.setPrivateFolderLook(f.id, icon: parts[0].isEmpty ? nil : parts[0], color: parts[1].isEmpty ? nil : parts[1])
+                }
+            case "look":
+                // "look:Home=haus": opens the open list's icon and colour picker, the search field filled in.
+                if let l = list(named: target, session) {
+                    session.lookRequest = LookTarget(kind: "list", id: l.id, title: l.sidebarName, icon: l.icon, color: l.color, query: value)
+                }
             case "delete":
                 if let t = task(named: target, session) { session.deleteWithUndo(t) }
             case "undo":

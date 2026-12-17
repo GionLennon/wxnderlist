@@ -427,6 +427,26 @@ struct HomeView: View {
         let action: () -> Void
     }
     @State private var newName = ""
+    /// The list or folder whose icon and colour are being picked (`LookPickerSheet`).
+    @State private var lookTarget: LookTarget?
+
+    func currentLook(kind: String, id: String) -> (icon: String?, color: String?) {
+        switch kind {
+        case "private": let f = (try? session.store.fetch(PrivateFolderRecord.self, id: id)) ?? nil; return (f?.icon, f?.color)
+        case "shared": let f = (try? session.store.fetch(SharedFolderRecord.self, id: id)) ?? nil; return (f?.icon, f?.color)
+        default: let l = session.list(id); return (l?.icon, l?.color)
+        }
+    }
+
+    func saveLook(_ t: LookTarget, icon: String?, color: String?) {
+        session.perform { engine in
+            switch t.kind {
+            case "private": try await engine.setPrivateFolderLook(t.id, icon: icon, color: color)
+            case "shared": try await engine.setSharedFolderLook(t.id, icon: icon, color: color)
+            default: try await engine.setListLook(t.id, icon: icon, color: color)
+            }
+        }
+    }
     /// Open folders: the session's (saved for the next launch). Not @AppStorage: a stored
     /// value's change reaches the view outside the toggle's animation, so the folder's lists
     /// would pop in instead of sliding.
@@ -589,7 +609,27 @@ struct HomeView: View {
                         }
                     }
                 }
+                Button("Icon and Color…") {
+                    guard let r = renaming else { return }
+                    // A new name typed so far is kept: it is saved before the picker opens.
+                    let typed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let title = typed.isEmpty ? r.title : typed
+                    if title != r.title {
+                        session.perform { engine in
+                            switch r.kind {
+                            case "private": try await engine.renamePrivateFolder(r.id, title: title)
+                            case "shared": try await engine.renameSharedFolder(r.id, title: title)
+                            default: try await engine.renameList(r.id, title: title)
+                            }
+                        }
+                    }
+                    let (icon, color) = currentLook(kind: r.kind, id: r.id)
+                    lookTarget = LookTarget(kind: r.kind, id: r.id, title: ListTitle.split(title).name, icon: icon, color: color)
+                }
                 Button("Cancel", role: .cancel) {}
+            }
+            .sheet(item: $lookTarget) { target in
+                LookPickerSheet(target: target) { icon, color in saveLook(target, icon: icon, color: color) }
             }
             .environment(\.openURL, OpenURLAction { url in
                 // #tag links in titles search for the tag.
@@ -669,17 +709,17 @@ struct HomeView: View {
                         switch row {
                         case .item(let item): sidebarItem(item, first: first, last: last)
                         case .child(let l, let folder, _):
-                            NavigationLink(value: Destination.list(l.id)) { Row(symbol: l.symbol, title: l.sidebarName, count: session.openCount(l.id), shared: session.isShared(l.id), emoji: l.emoji, share: { session.sharing = .list(l.id) }).padding(.leading, FolderRow.childIndent) }
+                            NavigationLink(value: Destination.list(l.id)) { Row(symbol: l.symbol, title: l.sidebarName, count: session.openCount(l.id), shared: session.isShared(l.id), emoji: l.emoji, icon: l.icon, color: l.color, share: { session.sharing = .list(l.id) }).padding(.leading, FolderRow.childIndent) }
                                 .homeRowCard(session.swatch.bgRaised, first: first, last: last)
                                 .contextMenu { LazyMenu { listMenu(l, inFolder: folder) } }
                         case .sub(let f, let count, let depth):
-                            FolderRow(title: f.title, count: count, open: openFolders.contains("folder:" + f.id), shared: false, toggle: { toggleFolder("folder:" + f.id) },
+                            FolderRow(title: f.title, icon: f.icon, color: f.color, count: count, open: openFolders.contains("folder:" + f.id), shared: false, toggle: { toggleFolder("folder:" + f.id) },
                                       add: { newListIn = ("private", f.id, "folder:" + f.id) })
                                 .padding(.leading, FolderRow.levelIndent * CGFloat(depth - 1))
                                 .homeRowCard(session.swatch.bgRaised, first: first, last: last)
                                 .contextMenu { privateFolderMenu(f, item: "folder:" + f.id) }
                         case .deepChild(let l, let folder, let depth):
-                            NavigationLink(value: Destination.list(l.id)) { Row(symbol: l.symbol, title: l.sidebarName, count: session.openCount(l.id), shared: session.isShared(l.id), emoji: l.emoji, share: { session.sharing = .list(l.id) }).padding(.leading, FolderRow.childIndent + FolderRow.levelIndent * CGFloat(depth - 1)) }
+                            NavigationLink(value: Destination.list(l.id)) { Row(symbol: l.symbol, title: l.sidebarName, count: session.openCount(l.id), shared: session.isShared(l.id), emoji: l.emoji, icon: l.icon, color: l.color, share: { session.sharing = .list(l.id) }).padding(.leading, FolderRow.childIndent + FolderRow.levelIndent * CGFloat(depth - 1)) }
                                 .homeRowCard(session.swatch.bgRaised, first: first, last: last)
                                 .contextMenu { LazyMenu { listMenu(l, inFolder: folder) } }
                         }
@@ -854,18 +894,18 @@ struct HomeView: View {
     @ViewBuilder func sidebarItem(_ item: Store.SidebarItem, first: Bool, last: Bool) -> some View {
         switch item {
         case .list(let l, let m) where !l.isInbox:
-            NavigationLink(value: Destination.list(l.id)) { Row(symbol: l.symbol, title: l.sidebarName, count: session.openCount(l.id), shared: session.isShared(l.id), emoji: l.emoji, share: { session.sharing = .list(l.id) }) }
+            NavigationLink(value: Destination.list(l.id)) { Row(symbol: l.symbol, title: l.sidebarName, count: session.openCount(l.id), shared: session.isShared(l.id), emoji: l.emoji, icon: l.icon, color: l.color, share: { session.sharing = .list(l.id) }) }
                 .homeRowCard(session.swatch.bgRaised, first: first, last: last)
                 .contextMenu { LazyMenu { listMenu(l, inFolder: m.privateFolderID) } }
         case .privateFolder(let f, let lists):
-            FolderRow(title: f.title, count: lists.count, open: openFolders.contains(item.id), shared: false, toggle: { toggleFolder(item.id) },
+            FolderRow(title: f.title, icon: f.icon, color: f.color, count: lists.count, open: openFolders.contains(item.id), shared: false, toggle: { toggleFolder(item.id) },
                       add: { newListIn = ("private", f.id, item.id) })
                     .homeRowCard(session.swatch.bgRaised, first: first, last: last)
                     .contextMenu { privateFolderMenu(f, item: item.id) }
         case .sharedFolder(let f, let fm, let lists):
             // Adding a list to a shared folder takes write access to it (the server's rule).
             let canAdd = Roles.can(fm.role, accepted: fm.isAccepted, "write_tasks")
-            FolderRow(title: f.title, count: lists.count, open: openFolders.contains(item.id), shared: true, toggle: { toggleFolder(item.id) },
+            FolderRow(title: f.title, icon: f.icon, color: f.color, count: lists.count, open: openFolders.contains(item.id), shared: true, toggle: { toggleFolder(item.id) },
                       share: { session.sharing = .folder(f.id) },
                       add: canAdd ? { newListIn = ("shared", f.id, item.id) } : nil)
                     .homeRowCard(session.swatch.bgRaised, first: first, last: last)
@@ -877,6 +917,7 @@ struct HomeView: View {
                         Button("Share…") { session.sharing = .folder(f.id) }
                         if fm.role == "owner" {
                             Button("Rename") { newName = f.title; renaming = ("shared", f.id, f.title) }
+                            Button("Icon and Color…", systemImage: "paintpalette") { lookTarget = LookTarget(kind: "shared", id: f.id, title: f.title, icon: f.icon, color: f.color) }
                             Button("Delete Folder and Its Lists", role: .destructive) {
                                 confirming = .init(title: String(localized: "Delete “\(f.title)” and every list in it?"), message: String(localized: "This deletes the lists for everyone in the folder."), button: String(localized: "Delete")) {
                                     session.perform { try await $0.deleteSharedFolder(f.id) }
@@ -904,6 +945,7 @@ struct HomeView: View {
         }
         Divider()
         Button("Rename") { newName = f.title; renaming = ("private", f.id, f.title) }
+        Button("Icon and Color…", systemImage: "paintpalette") { lookTarget = LookTarget(kind: "private", id: f.id, title: f.title, icon: f.icon, color: f.color) }
         let parents = ((try? session.store.folderParents(for: f.id)) ?? []).filter { $0.id != f.parentID }
         if f.parentID != nil || !parents.isEmpty {
             Menu("Move Folder", systemImage: "folder") {
@@ -923,6 +965,7 @@ struct HomeView: View {
 
     @ViewBuilder func listMenu(_ l: ListRecord, inFolder: String?) -> some View {
         Button("Rename") { newName = l.title; renaming = ("list", l.id, l.title) }
+        Button("Icon and Color…", systemImage: "paintpalette") { lookTarget = LookTarget(kind: "list", id: l.id, title: l.sidebarName, icon: l.icon, color: l.color) }
         Button("Duplicate") { session.perform { try await $0.duplicateList(l.id) } }
         let folders = ((try? session.store.sidebar()) ?? []).compactMap { item -> (id: String, title: String)? in
             if case .privateFolder(let f, _) = item { (f.id, (try? session.store.folderPath(f.id)) ?? f.title) } else { nil }
@@ -996,6 +1039,9 @@ struct Row: View {
     var shared = false
     /// A list titled with an emoji first: that emoji instead of the symbol (`ListRecord.emoji`).
     var emoji: String? = nil
+    /// The icon and colour it was given (`ListIcons`); the icon comes before the title's emoji.
+    var icon: String? = nil
+    var color: String? = nil
     /// Tapping the people icon opens the Share sheet (nil: it's only a mark).
     var share: (() -> Void)? = nil
 
@@ -1008,7 +1054,8 @@ struct Row: View {
             Label {
                 Text(title).foregroundStyle(swatch.fgPrimary).fontWeight(.medium)
             } icon: {
-                if let emoji { Text(emoji) } else { Image(systemName: symbol).foregroundStyle(swatch.navIcon) }
+                if let icon, ListIcons.icon(named: icon) != nil { ListIconView(name: icon, color: Color.listColor(color) ?? swatch.navIcon, size: 22) }
+                else if let emoji { Text(emoji) } else { Image(systemName: symbol).foregroundStyle(Color.listColor(color) ?? swatch.navIcon) }
             }
             Spacer()
             if shared { SharedMark(share: share) }
@@ -1053,6 +1100,9 @@ extension View {
 struct FolderRow: View {
     @Environment(Session.self) var session
     let title: String
+    /// The icon and colour it was given (`ListIcons`), drawn before its name.
+    var icon: String? = nil
+    var color: String? = nil
     /// How many lists it holds: shown while it's closed, as on the Mac (none while open).
     var count = 0
     let open: Bool
@@ -1076,7 +1126,10 @@ struct FolderRow: View {
         Button(action: toggle) {
             HStack {
                 Label {
-                    Text(title).foregroundStyle(swatch.fgPrimary).fontWeight(.medium)
+                    HStack(spacing: 8) {
+                        if let icon, ListIcons.icon(named: icon) != nil { ListIconView(name: icon, color: Color.listColor(color) ?? swatch.navIcon, size: 20) }
+                        Text(title).foregroundStyle(swatch.fgPrimary).fontWeight(.medium)
+                    }
                 } icon: {
                     Image(systemName: "chevron.right")
                         .font(.footnote.weight(.semibold))
@@ -1152,6 +1205,8 @@ struct TasksView: View {
     @Environment(\.dismiss) private var dismiss
     /// The list's name as typed in its big title, while editing it (nil: not editing).
     @State private var titleDraft: String?
+    /// Picking this list's icon and colour from the icon before its title.
+    @State private var lookTarget: LookTarget?
     @FocusState private var editingTitle: Bool
     /// Where the name is on the screen. Only the tap that closes the keyboard reads it: nothing is
     /// drawn from it, so scrolling doesn't redraw the list.
@@ -1242,10 +1297,25 @@ struct TasksView: View {
             // a title too long for one line beside them goes under them instead.
             let people = mixedList.flatMap { ListPeople.of($0, session) }.flatMap { $0.count > 1 ? $0 : nil }
             let ink = swatch.title
-            TitleRowLayout(titleWidth: TitleRowLayout.width(of: titleDraft ?? title)) {
+            TitleRowLayout(titleWidth: TitleRowLayout.width(of: titleDraft ?? title) + (renamable != nil ? 54 : 0)) {
             SwiftUI.Group {
                 if renamable != nil {
-                    // Tap the name to edit it in place; Return or tapping away saves it.
+                    // Tap the name to edit it in place; Return or tapping away saves it. The icon before it opens
+                    // the icon and colour picker.
+                    HStack(alignment: .center, spacing: 6) {
+                    if let l = mixedList {
+                        Button { lookTarget = LookTarget(kind: "list", id: l.id, title: l.sidebarName, icon: l.icon, color: l.color) } label: {
+                            if let icon = l.icon, ListIcons.icon(named: icon) != nil {
+                                ListIconView(name: icon, color: Color.listColor(l.color) ?? swatch.navIcon, size: 30)
+                            } else {
+                                Image(systemName: "paintpalette").font(.title3.weight(.regular)).foregroundStyle(Color.listColor(l.color) ?? swatch.fgSecondary)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .accessibilityLabel("Icon and Color")
+                        .accessibilityIdentifier("listLookButton")
+                    }
                     TextField("List name", text: Binding(get: { titleDraft ?? title }, set: { titleDraft = $0 }), axis: .vertical)
                         .lineLimit(1...3)
                         .focused($editingTitle)
@@ -1259,6 +1329,7 @@ struct TasksView: View {
                         .onChange(of: editingTitle) { _, editing in if !editing { commitTitle() } }
                         .accessibilityIdentifier("listTitleField")
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { titleFrame.frame = $0 }
+                    }
                 } else {
                     Text(title)
                 }
@@ -1531,6 +1602,17 @@ struct TasksView: View {
             .ignoresSafeArea()
         }
         .sheet(isPresented: $pickingPlace) { PlacePicker { addChoices.place = $0 } }
+        .sheet(item: $lookTarget) { target in
+            LookPickerSheet(target: target) { icon, color in
+                session.perform { try await $0.setListLook(target.id, icon: icon, color: color) }
+            }
+        }
+        .onChange(of: session.lookRequest) { _, request in
+            if let request { lookTarget = request; session.lookRequest = nil }
+        }
+        .onAppear {
+            if let request = session.lookRequest { lookTarget = request; session.lookRequest = nil }
+        }
         .alert("Type by voice", isPresented: Binding(get: { dictation.problem != nil }, set: { if !$0 { dictation.problem = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(dictation.problem ?? "") }

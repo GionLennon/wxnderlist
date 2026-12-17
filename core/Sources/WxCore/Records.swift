@@ -119,7 +119,7 @@ public struct UserRecord: SyncRecord {
 public struct ListRecord: SyncRecord {
     public static let entityType = EntityType.list
     public static let databaseTableName = "lists"
-    public static let editableFields = ["title", "position", "shopping"]
+    public static let editableFields = ["title", "position", "shopping", "icon", "color"]
     public var id: String
     public var revision: Int
     /// When the server made it and last changed it (its clock, ISO 8601; never edited here).
@@ -137,6 +137,9 @@ public struct ListRecord: SyncRecord {
         get { shoppingValue ?? false }
         set { shoppingValue = newValue }
     }
+    /// What it looks like in the sidebar: an icon name and a colour key (`ListIcons`); nil: none picked.
+    public var icon: String? = nil
+    public var color: String? = nil
     public var sharedFolderID: String?
     public var createdByID: String?
 
@@ -157,6 +160,7 @@ public struct ListRecord: SyncRecord {
         case id, revision, title, position
         case isInbox = "is_inbox"
         case shoppingValue = "shopping"
+        case icon, color
         case sharedFolderID = "shared_folder_id"
         case createdByID = "created_by_id"
     }
@@ -311,7 +315,7 @@ public struct TaskRecord: SyncRecord {
 public struct PrivateFolderRecord: SyncRecord {
     public static let entityType = EntityType.privateFolder
     public static let databaseTableName = "private_folders"
-    public static let editableFields = ["title", "sidebar_position", "parent_id"]
+    public static let editableFields = ["title", "sidebar_position", "parent_id", "icon", "color"]
     public var id: String
     public var revision: Int
     public var userID: String
@@ -319,9 +323,12 @@ public struct PrivateFolderRecord: SyncRecord {
     public var sidebarPosition: String
     /// The private folder this one is inside (nil: top level). Folders nest `Store.maxFolderDepth` deep.
     public var parentID: String? = nil
+    /// An icon name and a colour key (`ListIcons`); nil: none picked.
+    public var icon: String? = nil
+    public var color: String? = nil
 
     enum CodingKeys: String, CodingKey {
-        case id, revision, title
+        case id, revision, title, icon, color
         case userID = "user_id"
         case sidebarPosition = "sidebar_position"
         case parentID = "parent_id"
@@ -332,14 +339,17 @@ public struct PrivateFolderRecord: SyncRecord {
 public struct SharedFolderRecord: SyncRecord {
     public static let entityType = EntityType.sharedFolder
     public static let databaseTableName = "shared_folders"
-    public static let editableFields = ["title"]
+    public static let editableFields = ["title", "icon", "color"]
     public var id: String
     public var revision: Int
     public var title: String
+    /// An icon name and a colour key (`ListIcons`); nil: none picked.
+    public var icon: String? = nil
+    public var color: String? = nil
     public var createdByID: String?
 
     enum CodingKeys: String, CodingKey {
-        case id, revision, title
+        case id, revision, title, icon, color
         case createdByID = "created_by_id"
     }
 }

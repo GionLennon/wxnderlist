@@ -20,6 +20,8 @@ defmodule Wx.Api.Json do
       is_inbox: l.is_inbox,
       mixed: l.mixed,
       shopping: l.shopping,
+      icon: l.icon,
+      color: l.color,
       shared_folder_id: l.shared_folder_id,
       created_by_id: l.created_by_id
     })
@@ -69,11 +71,11 @@ defmodule Wx.Api.Json do
   end
 
   def encode(%Wx.PrivateFolder{} = f) do
-    base("private_folder", f) |> Map.merge(%{user_id: f.user_id, title: f.title, sidebar_position: f.sidebar_position, parent_id: f.parent_id})
+    base("private_folder", f) |> Map.merge(%{user_id: f.user_id, title: f.title, sidebar_position: f.sidebar_position, parent_id: f.parent_id, icon: f.icon, color: f.color})
   end
 
   def encode(%Wx.SharedFolder{} = f) do
-    base("shared_folder", f) |> Map.merge(%{title: f.title, created_by_id: f.created_by_id})
+    base("shared_folder", f) |> Map.merge(%{title: f.title, icon: f.icon, color: f.color, created_by_id: f.created_by_id})
   end
 
   def encode(%Wx.FolderMembership{} = m) do

@@ -217,6 +217,8 @@ final class Session {
     var askingToLeave: String?
     /// The sharing sheet showing (a list's or a shared folder's), from anywhere.
     var sharing: InviteTarget?
+    /// Asks the open list to show its icon and colour picker (the automation's `look`).
+    var lookRequest: LookTarget?
     /// The app's Settings sheet. Closing it ends what Settings ▸ Agents showed once.
     var showSettings = false {
         didSet { if !showSettings { agentsPane = AgentsPaneModel() } }
