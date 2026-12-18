@@ -9,6 +9,17 @@ defmodule WxWeb.HealthTest do
     assert response_content_type(conn, :text)
   end
 
+  test "each answer is measured, by who asked: Fly's check (direct) or anyone else (through its proxy)", %{conn: conn} do
+    test = self()
+    :telemetry.attach("health-test", [:wx, :health], fn _, measured, meta, _ -> send(test, {:health, measured, meta}) end, nil)
+    on_exit(fn -> :telemetry.detach("health-test") end)
+
+    get(conn, "/_health")
+    assert_received {:health, %{duration: took}, %{from: "direct", status: 200}} when took > 0
+    conn |> put_req_header("fly-client-ip", "192.0.2.1") |> get("/_health")
+    assert_received {:health, _, %{from: "proxy", status: 200}}
+  end
+
   test "a deployed server also says which commit it runs, in /_health and Settings", %{conn: conn} do
     System.put_env("WX_GIT_SHA", "585ce43abcdef")
     on_exit(fn -> System.delete_env("WX_GIT_SHA") end)

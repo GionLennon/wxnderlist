@@ -24,7 +24,7 @@ import WxCore
     static func save(_ files: [FileRecord], model: AppModel) {
         let engine = model.engine
         Task { @MainActor in
-            func say(_ message: String) { NotificationCenter.default.post(name: .showToast, object: model, userInfo: ["message": message]) }
+            @MainActor func say(_ message: String) { NotificationCenter.default.post(name: .showToast, object: model, userInfo: ["message": message]) }
             do {
                 // The app checks use a folder of their own.
                 let test = Checks.running ? ProcessInfo.processInfo.environment["WX_DOWNLOADS"] : nil

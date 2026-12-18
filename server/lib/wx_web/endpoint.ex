@@ -109,7 +109,10 @@ defmodule WxWeb.Endpoint do
   def strict_transport(conn, false), do: conn
 
   # Healthy means the database answers too (within 2 seconds).
+  # Measured (`wx_health_duration`): Fly starts another machine when one doesn't answer its checks.
+  # Those come straight to the machine; everyone else's come through Fly's proxy.
   defp health(%Plug.Conn{method: "GET", path_info: ["_health"]} = conn, _opts) do
+    started = System.monotonic_time()
     {status, body} =
       try do
         case Ecto.Adapters.SQL.query(Wx.Repo, "SELECT 1", [], timeout: 2_000) do
@@ -119,6 +122,9 @@ defmodule WxWeb.Endpoint do
       rescue
         _ -> {503, "database unavailable"}
       end
+
+    from = if Plug.Conn.get_req_header(conn, "fly-client-ip") == [], do: "direct", else: "proxy"
+    :telemetry.execute([:wx, :health], %{duration: System.monotonic_time() - started}, %{from: from, status: status})
 
     conn |> Plug.Conn.put_resp_content_type("text/plain") |> Plug.Conn.send_resp(status, body) |> Plug.Conn.halt()
   end
