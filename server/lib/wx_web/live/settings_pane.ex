@@ -8,6 +8,9 @@ defmodule WxWeb.SettingsPane do
   """
 
   use WxWeb, :live_component
+  # The templates' fixed texts go through gettext (see the module).
+  import Phoenix.Component, except: [sigil_H: 2]
+  import WxWeb.TranslatedTemplates
   alias Wx.Web
   alias WxWeb.SettingsPage
 
@@ -335,8 +338,8 @@ defmodule WxWeb.SettingsPane do
       <div :for={e <- @emails} class="wx-setting">
         <span class="wx-setting-words"><bdi>{e.email}</bdi></span>
         <span :if={e.main} class="wx-quiet">Primary</span>
-        <button :if={length(@emails) > 1} type="button" phx-click="remove_email" phx-target="#settings-pane" phx-value-email={e.email} aria-label={"Remove #{e.email}"}
-          data-confirm={"Remove #{e.email}? It won't sign you in any more, and invitations sent to it won't find you."}>Remove…</button>
+        <button :if={length(@emails) > 1} type="button" phx-click="remove_email" phx-target="#settings-pane" phx-value-email={e.email} aria-label={gettext("Remove %{email}", email: e.email)}
+          data-confirm={gettext("Remove %{email}? It won't sign you in any more, and invitations sent to it won't find you.", email: e.email)}>Remove…</button>
       </div>
       <form :if={length(@emails) < @email_max} phx-submit="add_email" phx-target="#settings-pane" class="wx-row">
         <input name="email" type="email" placeholder="another@example.com" aria-label="Another email" autocomplete="email" required class="wx-grow" />
@@ -353,7 +356,7 @@ defmodule WxWeb.SettingsPane do
       <SettingsPage.setting :for={d <- Enum.sort_by(@devices, &(&1.id != @device_id))} label={if d.id == @device_id, do: "This browser", else: d.name} icon={device_icon(d)} id={"device-" <> d.id}>
         <span class="wx-quiet">{if d.id == @device_id, do: "This device", else: used(d)}</span>
         <button :if={d.id != @device_id} type="button" phx-click="revoke_device" phx-target="#settings-pane" phx-value-id={d.id} aria-label={"Sign out #{d.name}"}
-          data-confirm={"Sign out #{d.name}? It stops syncing right away."}>Sign Out…</button>
+          data-confirm={gettext("Sign out %{name}? It stops syncing right away.", name: d.name)}>Sign Out…</button>
       </SettingsPage.setting>
       <SettingsPage.setting :if={!@device} label="Add a device" hint="With a QR code or link" icon="hero-plus">
         <button type="button" phx-click="add_device" phx-target="#settings-pane" id="add-device">Add a Device</button>
@@ -407,7 +410,7 @@ defmodule WxWeb.SettingsPane do
         <p class="wx-quiet">People you block can't invite you to lists or shared folders. They aren't told.</p>
         <div :for={b <- @blocks} class="wx-setting" id={"block-#{b.id}"}>
           <span class="wx-setting-words"><bdi>{b.blocked_name || "Someone you blocked"}</bdi><small :if={b.blocked_email}>{b.blocked_email}</small></span>
-          <button type="button" phx-click="unblock" phx-target="#settings-pane" phx-value-id={b.id} id={"unblock-#{b.id}"} aria-label={"Unblock #{b.blocked_name}"}>Unblock</button>
+          <button type="button" phx-click="unblock" phx-target="#settings-pane" phx-value-id={b.id} id={"unblock-#{b.id}"} aria-label={gettext("Unblock %{name}", name: b.blocked_name)}>Unblock</button>
         </div>
       </details>
     </section>
@@ -559,7 +562,7 @@ defmodule WxWeb.SettingsPane do
           <%= for {{label, value}, i} <- Enum.with_index(@options) do %>
             <%!-- The theme's own font, then the others. --%>
             <hr :if={@key == "font" and i == 1} />
-            <option value={value} selected={@settings[@key] == value}>{label}</option>
+            <option value={value} selected={@settings[@key] == value}>{Gettext.gettext(WxWeb.Gettext, label)}</option>
           <% end %>
         </select>
       </SettingsPage.setting>
@@ -579,7 +582,7 @@ defmodule WxWeb.SettingsPane do
       <input type="hidden" name="key" value={@key} />
       <SettingsPage.setting label={@label} id={"setting-#{@key}-row"}>
         <div class="wx-segmented" role="radiogroup" aria-label={@label}>
-          <label :for={{label, value} <- @options}><input type="radio" name="value" value={value} id={"setting-#{@key}-#{value}"} checked={@settings[@key] == value} aria-label={label} /> <span>{label}</span></label>
+          <label :for={{label, value} <- @options}><input type="radio" name="value" value={value} id={"setting-#{@key}-#{value}"} checked={@settings[@key] == value} aria-label={Gettext.gettext(WxWeb.Gettext, label)} /> <span>{Gettext.gettext(WxWeb.Gettext, label)}</span></label>
         </div>
       </SettingsPage.setting>
     </form>

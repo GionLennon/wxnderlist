@@ -6,12 +6,13 @@ catalog. The keys come from the compiler, so interpolations are exact (`%@`, `%l
 - WxCore: `swift build` with `-emit-localized-strings`; its texts live in the app's catalog.
 - The app, widget and share sheet: the `.stringsdata` files the last `make ios` left in ios/.build.
 
-Run `make ios` first, then `bin/german-check`. Exit 1 lists the keys that have no German text.
+Run `make ios` first, then `bin/german-check`. Exit 1 lists the keys that have no German text, each with the closest old one.
+`bin/german-check --carry` first gives the reworded ones (only capitals, punctuation or spaces differ) the German of the old wording.
 Texts with no letters ("%lld", "↗") need none. Section headings given to `Heading(...)` and the
 choices of a setting (fixtures/settings.json) are looked up while the app runs, so the compiler
 doesn't see them: the check reads them from the source and the fixture.
 """
-import glob, json, os, re, subprocess, sys, tempfile
+import difflib, glob, json, os, re, subprocess, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 APP, WIDGET, SHARE = (f"{ROOT}/ios/{d}/Localizable.xcstrings" for d in ("Wxnderlist", "Widget", "ShareExtension"))
@@ -49,6 +50,37 @@ def german(path):
     return done
 
 
+def plain(key):
+    """A text without its capitals, punctuation and spaces: "Week Starts On" and "Week starts on" are one."""
+    return re.sub(r"[^a-z0-9%@]+", "", key.lower())
+
+
+def carry(catalog, missing, apply):
+    """Texts the original only reworded: with `--carry` they take the German of the old wording
+    (only capitals, punctuation or spaces differ); every other missing text names the closest old one."""
+    path = catalog
+    data = json.load(open(path))
+    have = {k: v for k, v in data["strings"].items() if v.get("localizations", {}).get("de", {}).get("stringUnit", {}).get("value")}
+    by_plain = {plain(k): k for k in have}
+    left, carried = [], 0
+    for key in missing:
+        old = by_plain.get(plain(key))
+        if old and apply:
+            entry = {"localizations": {"de": have[old]["localizations"]["de"]}}
+            items = list(data["strings"].items())
+            at = next((n for n, (k, _) in enumerate(items) if k.lower() > key.lower()), len(items))
+            items.insert(at, (key, entry)) if key not in data["strings"] else None
+            data["strings"] = dict(items)
+            data["strings"][key] = entry
+            carried += 1
+        else:
+            near = difflib.get_close_matches(key, list(have), n=1, cutoff=0.7)
+            left.append((key, near[0] if near else None))
+    if carried:
+        open(path, "w", encoding="utf-8").write(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
+    return left, carried, have
+
+
 def core_keys():
     out = tempfile.mkdtemp()
     cmd = [f"{ROOT}/bin/swift", "build", "--scratch-path", f"{out}/build", "--product", "WxCore",
@@ -72,9 +104,13 @@ def main():
         if not keys:
             sys.exit(f"No texts found for the {name}: run make ios first.")
         missing = sorted(k for k in keys if re.search(r"[A-Za-zÄÖÜäöü]{2}", re.sub(r"%[0-9$]*(@|lld|d)", "", k)) and not k.startswith(("http", "main")) and k not in german(catalog))
-        for k in missing:
-            print(f"{name}: no German for {k!r}")
-        bad += len(missing)
+        left, carried, have = carry(catalog, missing, "--carry" in sys.argv)
+        if carried:
+            print(f"{name}: carried {carried} German texts over to reworded ones")
+        for k, near in left:
+            hint = f"  (close: {near!r} = {have[near]['localizations']['de']['stringUnit']['value']!r})" if near else ""
+            print(f"{name}: no German for {k!r}{hint}")
+        bad += len(left)
     print("Every text has a German entry." if not bad else f"{bad} without German.")
     return 1 if bad else 0
 

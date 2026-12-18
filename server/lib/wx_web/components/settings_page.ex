@@ -10,6 +10,9 @@ defmodule WxWeb.SettingsPage do
   a way back; a page inside a section has a way back to it on every screen.
   """
   use WxWeb, :html
+  # The templates' fixed texts go through gettext (see the module).
+  import Phoenix.Component, except: [sigil_H: 2]
+  import WxWeb.TranslatedTemplates
 
   # {key, what draws it (@panes), its address after /app/settings, its name, its icon}.
   # The names and their order are the Mac's and the iPhone's.
@@ -116,7 +119,7 @@ defmodule WxWeb.SettingsPage do
       <div class="wx-settings-side">
         <h1 id="settings-title">Settings</h1>
         <nav class="wx-sections-nav" aria-label="Settings">
-          <div :for={{heading, sections} <- @nav} class="wx-sections-group" role="group" aria-label={heading || "You"}>
+          <div :for={{heading, sections} <- @nav} class="wx-sections-group" role="group" aria-label={heading || gettext("You")}>
             <h2 :if={heading} aria-hidden="true">{heading}</h2>
             <.link :for={s <- sections} {if(same_page?(s.key, @at.section), do: %{patch: s.path}, else: %{navigate: s.path})} id={"nav-" <> Atom.to_string(s.key)}
               class={["wx-section-link", s.key == @at.section && "wx-on"]} aria-current={s.key == @at.section && "page"}>
@@ -129,7 +132,7 @@ defmodule WxWeb.SettingsPage do
           <strong><bdi>{@user.name}</bdi></strong>
           <span :if={@user.email}>{@user.email}</span>
           <%!-- Which commit this server runs (deploys pass it in; a local server has none). --%>
-          <span :if={Wx.Build.commit()} id="server-commit">Server version {Wx.Build.commit()}</span>
+          <span :if={Wx.Build.commit()} id="server-commit">{gettext("Server version %{commit}", commit: Wx.Build.commit())}</span>
         </div>
       </div>
       {render_slot(@inner_block)}

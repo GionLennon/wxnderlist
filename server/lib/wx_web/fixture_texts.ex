@@ -17,6 +17,18 @@ defmodule WxWeb.FixtureTexts do
     ]
   end
 
+  # The words of a setting's choices (fixtures/settings.json), looked up by key.
+  def setting_choices do
+    [
+      gettext_noop("Always"), gettext_noop("Automatic"), gettext_noop("Never"),
+      gettext_noop("Top of list"), gettext_noop("Bottom of list"),
+      gettext_noop("Monday"), gettext_noop("Sunday"), gettext_noop("Saturday"),
+      gettext_noop("Inbox"), gettext_noop("Overdue and today"), gettext_noop("Off"),
+      gettext_noop("Theme default"), gettext_noop("Rounded"), gettext_noop("Grotesk"), gettext_noop("Serif"), gettext_noop("Mono"),
+      gettext_noop("System"), gettext_noop("Light"), gettext_noop("Dark")
+    ]
+  end
+
   def empty_states do
     [
       gettext_noop("To-dos without a list land here. Type one in the box to add it."),

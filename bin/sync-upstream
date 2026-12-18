@@ -38,7 +38,7 @@ git config rerere.enabled true
 
 if git merge --no-ff --no-commit upstream/main >/tmp/sync-upstream.log 2>&1; then
   git commit --quiet -m "Merge upstream/main"
-  echo "Merged without conflicts into $sync. Run the tests, then merge $sync into $branch."
+  echo "Merged without conflicts into $sync. Run bin/german-sync and the tests, then merge $sync into $branch."
   exit 0
 fi
 
@@ -53,5 +53,5 @@ if [ "$dry" -eq 1 ]; then
   git branch --quiet -D "$sync"
   echo "Dry run: merge undone."
 else
-  echo "The merge is open on $sync. Fix the files, git add them, git commit."
+  echo "The merge is open on $sync. Fix the files, git add them, git commit, then run bin/german-sync."
 fi

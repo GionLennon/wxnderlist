@@ -53,6 +53,12 @@ defmodule WxWeb.LanguageTest do
     assert Wx.Web.setting(ann, "language", nil) == "de"
     {:ok, _view, html} = live(signed_in(ann, "en"), "/app/settings/general")
     assert html =~ "Sprache"
+    assert html =~ "Woche beginnt am"
+    assert html =~ "Oben in der Liste"
+
+    {:ok, _view, html} = live(signed_in(ann, "en"), "/app/settings/account")
+    assert html =~ "Deine Daten"
+    assert html =~ "Abmelden…"
 
     assert {:error, _} = Wx.Web.api(ann, "POST", "settings", %{"id" => Wx.Web.new_id(), "key" => "language", "value" => "fr"})
   end

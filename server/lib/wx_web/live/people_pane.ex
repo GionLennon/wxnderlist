@@ -13,6 +13,9 @@ defmodule WxWeb.PeoplePane do
   new sign-in link, all about the person selected and gone when you leave them.
   """
   use WxWeb, :live_component
+  # The templates' fixed texts go through gettext (see the module).
+  import Phoenix.Component, except: [sigil_H: 2]
+  import WxWeb.TranslatedTemplates
   alias Wx.{People, SelfHosted}
   alias WxWeb.SettingsPage
 
@@ -238,7 +241,7 @@ defmodule WxWeb.PeoplePane do
     </dl>
 
     <div :if={@person.email} class="wx-people-part">
-      <SettingsPage.heading title="Sign-in link" hint={if !@link, do: "#{if @mine, do: "Signs you in on another device.", else: "Signs them in on a new device, or gets them back in."} You send it yourself."} />
+      <SettingsPage.heading title="Sign-in link" hint={if !@link, do: (if @mine, do: gettext("Signs you in on another device. You send it yourself."), else: gettext("Signs them in on a new device, or gets them back in. You send it yourself."))} />
       <div :if={@link} class="wx-created-url" id="person-link">
         <div class="wx-row">
           <input readonly value={@link} id="person-link-value" class="wx-grow" aria-label={gettext("Sign-in link")} onclick="this.select()" />
@@ -246,7 +249,7 @@ defmodule WxWeb.PeoplePane do
         </div>
         <p class="wx-hint">{gettext("Shown only now. It can be used once and expires after two days. Whoever opens it is signed in as %{name}, so send it only to them.", name: @person.name)}</p>
       </div>
-      <div><button type="button" phx-click="link" phx-target="#settings-pane" id="make-link">{if @link, do: "Make Another Link", else: "Make a Sign-In Link"}</button></div>
+      <div><button type="button" phx-click="link" phx-target="#settings-pane" id="make-link">{if @link, do: gettext("Make Another Link"), else: gettext("Make a Sign-In Link")}</button></div>
     </div>
 
     <div :if={@person.email} class="wx-people-part">
@@ -276,7 +279,7 @@ defmodule WxWeb.PeoplePane do
     <div :if={!@mine} class="wx-people-part">
       <button :if={@confirm != "remove"} type="button" phx-click="ask" phx-target="#settings-pane" phx-value-what="remove" class="wx-link-danger" id="remove">Remove…</button>
       <form :if={@confirm == "remove"} phx-submit="confirm" phx-target="#settings-pane" id="confirm-remove" class="wx-people-remove">
-        <p><strong>Remove {@person.name}?</strong> Their account is deleted, with their own lists, to-dos and files. A list they share goes to whoever has been on it longest. This can't be undone.</p>
+        <p><strong>{gettext("Remove %{name}?", name: @person.name)}</strong> {gettext("Their account is deleted, with their own lists, to-dos and files. A list they share goes to whoever has been on it longest. This can't be undone.")}</p>
         <label for="typed">To remove them, type <bdi>{to_type(@person)}</bdi></label>
         <input id="typed" name="typed" autocomplete="off" autocapitalize="off" spellcheck="false" required phx-mounted={JS.focus()} />
         <div class="wx-row"><button type="button" phx-click="cancel" phx-target="#settings-pane">Cancel</button><button class="wx-danger">Remove</button></div>
@@ -325,7 +328,7 @@ defmodule WxWeb.PeoplePane do
     <p :if={backup_due?(@server)} class="wx-people-warning" id="backup-warning">
       {if elem(@server.backup, 0) == :never, do: gettext("This server has no backup. To make one every night, run this on the server's machine:"), else: gettext("The last backup is more than a week old. To make one every night, run this on the server's machine:")} <code>{gettext("bin/self-host backup --nightly")}</code>
     </p>
-    <div :if={@server && @server.email}><button type="button" phx-click="test_email" phx-target="#settings-pane" id="test-email">Send a Test Email</button> <span class="wx-quiet">to {@email}</span></div>
+    <div :if={@server && @server.email}><button type="button" phx-click="test_email" phx-target="#settings-pane" id="test-email">Send a Test Email</button> <span class="wx-quiet">{gettext("to %{email}", email: @email)}</span></div>
     <div :if={@server && @server.push}><button type="button" phx-click="test_push" phx-target="#settings-pane" id="test-push">Send a Test Notification</button> <span class="wx-quiet">to your iPhone, iPad and Mac</span></div>
     <p :if={@tested} class="wx-notice wx-people-said" role="status" id="tested">{if @tested == :sending, do: "Sending…", else: @tested}</p>
     <p class="wx-quiet">Settings are changed on the machine it runs on: <a href="https://github.com/myobie/wxnderlist/blob/main/docs/self-hosting.md" target="_blank" rel="noopener" class="wx-link">Self-hosting</a>.</p>
