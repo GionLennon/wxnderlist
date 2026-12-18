@@ -2164,7 +2164,10 @@ final class PageEditor: NSView, NSTextViewDelegate, NSTextStorageDelegate {
         (String(localized: "Quote"), "text.quote", .quote),
     ]
 
-    /// The bar over a selection of writing (B, I, U, ¶).
+    /// The keys that mark the selected writing with ⌘ (the format bar's tips show these).
+    static let markKeys: [String: PageMark.Name] = ["b": .bold, "i": .italic, "u": .underline]
+
+    /// The bar over a selection of writing (¶, B, I, U).
     private(set) lazy var formatBar = PageFormatBar(editor: self)
 
     // MARK: - Dragging blocks
@@ -2765,7 +2768,7 @@ final class PageTextView: NSTextView, DumpDescribed {
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if let editor, !isLeftovers, !isEnd, window?.firstResponder === self,
            event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
-           let name = ["b": PageMark.Name.bold, "i": .italic, "u": .underline][event.charactersIgnoringModifiers?.lowercased() ?? ""] {
+           let name = PageEditor.markKeys[event.charactersIgnoringModifiers?.lowercased() ?? ""] {
             editor.toggleMark(name)
             return true
         }

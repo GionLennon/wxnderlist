@@ -2348,9 +2348,12 @@ def check_detail_page_format_bar():
     # Selecting writing shows the bar; B and ⌘U mark it (the bar shows them on); ¶ styles the
     # selected lines as one list (lines after it in the same block stay as they were).
     r, _ = launch("format-bar-shown", f"{PAGE}; add:Tiles; wait:1500; select:Tiles; wait:800; pageType:Grout\\sby\\sFriday; "
-                                      f"pageSelectWords:Grout; format:bold; pageKey:u; wait:300")
+                                      f"pageSelectWords:Grout; format:bold; pageKey:u; formatHover:italic; wait:300")
     bar = page_of(r)["format_bar"]
     expect(bar["shown"] and sorted(bar["on"]) == ["bold", "underline"], f"the bar over a bold, underlined word: {bar}")
+    # ¶ comes first; pointing at an option shows its name and shortcut.
+    expect(bar["options"] == ["style", "bold", "italic", "underline"], f"the bar's options in order: {bar['options']}")
+    expect(bar["tip"] == "Italic · ⌘I", f"the tip over I: {bar['tip']!r}")
     r, _ = launch("format-bar", f"{PAGE}; {FORMATTED}; pageLeave; wait:1500")
     page = page_of(r)
     expect(page["marks"] == ["bold:Grout", "underline:Grout"], f"marks stored: {page['marks']}")
