@@ -131,10 +131,13 @@ final class PageEmbedCell: NSTextAttachmentCell {
     // Layout calls these on the main thread (the text views live there).
     nonisolated override func cellFrame(for textContainer: NSTextContainer, proposedLineFragment lineFrag: NSRect, glyphPosition position: NSPoint, characterIndex charIndex: Int) -> NSRect {
         let available = textContainer.size.width - textContainer.lineFragmentPadding * 2
+        nonisolated(unsafe) let container = textContainer
         return MainActor.assumeIsolated {
             guard let editor, let look else { return NSRect(x: 0, y: 0, width: 1, height: 1) }
-            let width = max(60, available)
-            return NSRect(x: 0, y: -4, width: width, height: PageEmbedDrawing.height(look, width: width, palette: editor.palette))
+            // Tiles next to each other go two to a row, as on the iPhone (AttachmentGrid).
+            let paired = look.tile && editor.tileSlot(container.layoutManager?.textStorage, at: charIndex)?.columns == 2
+            let width = paired ? PageEmbedDrawing.pairedWidth(available) : max(60, available)
+            return NSRect(x: 0, y: -4, width: width, height: PageEmbedDrawing.height(look, width: width, palette: editor.palette, paired: paired))
         }
     }
 
@@ -212,24 +215,36 @@ enum PageEmbedDrawing {
         min(ceil(title(look, palette: palette).size().width), max(0, width - textStart - 12))
     }
 
-    /// A tile's picture: as tall as the iPhone's (PhoneDetail.tileWide), corners 12; its name 6 under it.
+    /// A tile's picture: as tall as the iPhone's (PhoneDetail.tileWide; two to a row: tilePaired), corners 12; its name 6 under it.
     static let tileHeight = CGFloat(PhoneDetail.tileWide)
+    static let pairedTileHeight = CGFloat(PhoneDetail.tilePaired)
+    /// Between two tiles in a row: the iPhone's 8.
+    nonisolated static let tileColumnGap = CGFloat(PhoneDetail.tileGap)
     static let tileNameGap: CGFloat = 6
     static let tileNameLine: CGFloat = 18
     /// Space under a tile (as between the iPhone's tiles and the next row).
     static let tileBottom: CGFloat = 8
 
-    static func height(_ look: EmbedLook, width: CGFloat, palette: Palette) -> CGFloat {
+    static func height(_ look: EmbedLook, width: CGFloat, palette: Palette, paired: Bool = false) -> CGFloat {
         // A divider: its line with 12 above and below.
         if look.kind == .divider { return 25 }
-        return look.tile ? tileHeight + tileNameGap + tileNameLine + tileBottom : rowHeight
+        return look.tile ? (paired ? pairedTileHeight : tileHeight) + tileNameGap + tileNameLine + tileBottom : rowHeight
+    }
+
+    /// A tile's width when it shares its row: half the page, less half the gap.
+    nonisolated static func pairedWidth(_ available: CGFloat) -> CGFloat { max(30, floor((available - tileColumnGap) / 2)) }
+
+    /// The picture's height in a tile's frame: a paired tile's frame is shorter than one alone.
+    static func pictureHeight(in frame: NSRect) -> CGFloat {
+        frame.height < tileHeight + tileNameGap + tileNameLine ? pairedTileHeight : tileHeight
     }
 
     /// A tile: the picture filling a rounded box (a hairline round it), or the thing's icon (a web
     /// page's globe with its address) on the row colour; its name and size under it, in the writing's column.
     /// The picture's box in a tile's frame (flipped: the text view's coordinates).
     static func tileBox(in frame: NSRect, flipped: Bool = true) -> NSRect {
-        NSRect(x: frame.minX, y: flipped ? frame.minY + 1 : frame.maxY - 1 - tileHeight, width: frame.width, height: tileHeight)
+        let height = pictureHeight(in: frame)
+        return NSRect(x: frame.minX, y: flipped ? frame.minY + 1 : frame.maxY - 1 - height, width: frame.width, height: height)
     }
 
     /// `video`: a video's tile gets a play button and its length (`.some(nil)`: length unknown).
@@ -276,7 +291,7 @@ enum PageEmbedDrawing {
         // The name (and a file's size), as the iPhone's tile.
         let name = [look.title, look.kind == .file ? look.detail : nil].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
         let text = NSAttributedString(string: name, attributes: [.font: palette.font(12), .foregroundColor: palette.fgSecondary])
-        let nameTop = top + (flipped ? tileHeight + tileNameGap : -(tileNameGap + tileNameLine))
+        let nameTop = top + (flipped ? box.height + tileNameGap : -(tileNameGap + tileNameLine))
         text.draw(with: NSRect(x: box.minX + writingStart, y: nameTop, width: max(0, box.width - writingStart * 2), height: tileNameLine),
                   options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
     }
@@ -378,8 +393,52 @@ enum PageEmbedDrawing {
 
 /// Draws what sits behind the writing: a subtask's row (its box, its
 /// checkbox, the ring when it's selected), bullets and numbers, a quote's bar.
-nonisolated final class PageLayoutManager: NSLayoutManager {
+nonisolated final class PageLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
     nonisolated(unsafe) weak var editor: PageEditor?
+
+    override init() {
+        super.init()
+        delegate = self
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// Two tiles in a row (AttachmentGrid): each is a paragraph of its own, so TextKit puts the
+    /// second under the first. Its line moves up beside the first (and the next line follows it),
+    /// each line half the page wide; the cells are as wide (PageEmbedCell.cellFrame).
+    nonisolated func layoutManager(_ layoutManager: NSLayoutManager, shouldSetLineFragmentRect lineFragmentRect: UnsafeMutablePointer<NSRect>,
+                                   lineFragmentUsedRect: UnsafeMutablePointer<NSRect>, baselineOffset: UnsafeMutablePointer<CGFloat>,
+                                   in textContainer: NSTextContainer, forGlyphRange glyphRange: NSRange) -> Bool {
+        guard glyphRange.length > 0, let storage = textStorage else { return false }
+        let index = characterIndexForGlyph(at: glyphRange.location)
+        nonisolated(unsafe) let me = self
+        nonisolated(unsafe) let s = storage
+        guard let slot = MainActor.assumeIsolated({ me.editor?.tileSlot(s, at: index) }), slot.columns == 2 else { return false }
+        let padding = textContainer.lineFragmentPadding
+        let width = PageEmbedDrawing.pairedWidth(textContainer.size.width - padding * 2) + padding * 2
+        var rect = lineFragmentRect.pointee
+        var used = lineFragmentUsedRect.pointee
+        if slot.column == 1 {
+            // Beside the tile before it: that paragraph's line, already laid out. It takes that line's
+            // place exactly (its top and height), so the line after follows the row; its tile sits as
+            // far down in it as the first's (the page's first paragraph has no space above it, the
+            // second has 8: the baseline moves by the difference).
+            let paragraph = (storage.string as NSString).paragraphRange(for: NSRange(location: index, length: 0))
+            guard paragraph.location > 0 else { return false }
+            let leftGlyph = glyphIndexForCharacter(at: paragraph.location - 1)
+            let left = layoutManager.lineFragmentRect(forGlyphAt: leftGlyph, effectiveRange: nil, withoutAdditionalLayout: true)
+            let leftUsed = layoutManager.lineFragmentUsedRect(forGlyphAt: leftGlyph, effectiveRange: nil, withoutAdditionalLayout: true)
+            let x = textContainer.size.width - width
+            baselineOffset.pointee += (leftUsed.minY - left.minY) - (used.minY - rect.minY)
+            rect = NSRect(x: x, y: left.minY, width: rect.width, height: left.height)
+            used = NSRect(x: x + (used.minX - lineFragmentRect.pointee.minX), y: leftUsed.minY, width: used.width, height: leftUsed.height)
+        }
+        rect.size.width = width
+        used.size.width = min(used.width, width - (used.minX - rect.minX))
+        lineFragmentRect.pointee = rect
+        lineFragmentUsedRect.pointee = used
+        return true
+    }
 
     /// Inline code's background (the muted colour) with corners rounded 4; anything
     /// else (the selection) as TextKit draws it.

@@ -1299,6 +1299,30 @@ def check_detail_page_drops_fit():
         expect(w["right"] <= w["card"] and w["document"] <= w["visible"] + 1, f"wider than the card: {w} (all: {widths})")
 
 
+def check_tiles_two_to_a_row():
+    # Web links next to each other on a page go two to a row, as on the iPhone; a third is alone
+    # and full width under them. A click or the pointer finds the tile it's on (the right one of a
+    # pair too); writing between two parts them.
+    adds = "; ".join(f"addLink:https://example.com/{name.lower()}|{name}; wait:1200" for name in ("Grout", "Paint", "Lamp"))
+    steps = f"{PAGE}; add:Tiles; wait:1500; select:Tiles; wait:800; {adds}; wait:1500; pageNow:three; " \
+            "pagePointer:Paint|picture; wait:300; pageNow:hover; pageSelect:Paint; pageReturn; pageType:Between; pageLeave; wait:2000; pageNow:parted"
+    r, _ = launch("tiles-grid", steps)
+    seen = {p["name"]: p for p in r["pages_seen"]}
+    tiles = seen["three"]["tile_layout"]
+    expect(len(tiles) == 3, f"tiles: {tiles} (page: {seen['three']['blocks']})")
+    if len(tiles) == 3:
+        (x1, y1, w1, h1), (x2, y2, w2, h2), (x3, y3, w3, _) = (t["box"] for t in tiles)
+        expect(y1 == y2 and h1 == h2 and w1 == w2 and x2 >= x1 + w1, f"the first two aren't side by side: {tiles}")
+        expect(w3 > w1 * 1.8 and y3 > y1 + h1, f"the third isn't alone under them: {tiles}")
+        for t in tiles:
+            expect(t["middle"] == t["key"] and t["x"] == t["key"], f"a click on a tile found another: {t}")
+    expect(seen["hover"]["hovered"] == "Paint", f"the pointer on the right tile: hovered {seen['hover']['hovered']!r}")
+    parted = seen["parted"]
+    expect(parted["blocks"][:4] == ["link:Grout", "text:Between", "link:Paint", "link:Lamp"], f"the page after writing between: {parted['blocks']}")
+    (a, b, c) = (t["box"] for t in parted["tile_layout"])
+    expect(a[2] > b[2] * 1.8 and a[1] < b[1] and b[1] == c[1] and c[0] >= b[0] + b[2], f"parted: Grout alone, Paint and Lamp a row: {parted['tile_layout']}")
+
+
 def check_today_groups_by_date_when_overdue():
     # Today with something overdue groups by date until another grouping is picked, so Overdue is first (design feedback, Dec 17).
     seed = lambda cli: "; ".join([cli("add", "Inbox", "Milk", "--due", "today"), cli("add", "Inbox", "Pay the rent", "--due", day(-3)),
@@ -3325,7 +3349,7 @@ SCENARIOS = [check_today_groups_by_date_when_overdue, menu_bar_has_the_row_menu,
              check_new_page_and_row_menu, check_add_offers_dates, check_page_links, check_today_drag_reorders, check_link_preview_lets_the_detail_narrow, check_writing_starts_in_view, check_right_click_keeps_the_detail_closed, check_right_click_menus_offer_delete, check_task_links, check_folders_named_in_place, check_naming_a_new_list_names_only_it, check_tags_are_links, check_title_stays_put_while_editing, check_title_stays_put_after_return,
              check_settings_fit_each_pane, check_choosing_a_theme_keeps_the_font, check_theme_cards_follow_the_font, check_a_refused_theme_says_why, check_settings_clicks_land_where_aimed, check_windows_follow_the_appearance_setting, check_agents_sidebar, check_agents_settings_inline, check_empty_is_ruled_lines, check_command_bar, check_due_month_grid, check_links_on_a_todo, check_capture_email_and_page, check_inbox_has_one_manual_order,
              check_click_to_deselect, check_comment_box_grows, check_comment_links,
-             check_detail_page_empty, check_file_item_page, check_drag_picture_shows, check_drag_look_follows_the_place, check_list_holds_still_while_dragging, state_group_titles_stay_after_a_drag, check_list_drag_only_reorders, check_detail_page_format_bar, state_format_bar_here, check_detail_page_file_quick_look, check_detail_page_drops_fit, check_detail_page_writes_in_order, check_detail_page_saves_once_while_typing, check_detail_page_delete_and_undo,
+             check_detail_page_empty, check_file_item_page, check_drag_picture_shows, check_drag_look_follows_the_place, check_list_holds_still_while_dragging, state_group_titles_stay_after_a_drag, check_list_drag_only_reorders, check_detail_page_format_bar, state_format_bar_here, check_detail_page_file_quick_look, check_detail_page_drops_fit, check_tiles_two_to_a_row, check_detail_page_writes_in_order, check_detail_page_saves_once_while_typing, check_detail_page_delete_and_undo,
              check_detail_page_backspace_selects_then_deletes, check_detail_page_right_click_delete, check_detail_page_typing_makes_blocks, check_detail_page_hint_on_the_caret_line, check_detail_page_empty_line_marks, check_detail_page_return_spacing, check_detail_page_subtask_at_once, check_detail_page_untitled_subtask_draws_at_once, check_detail_page_subtask_rows_drawn_whole, check_detail_page_subtasks_added_elsewhere, check_detail_page_subtask_box_pointer, check_detail_page_subtask_title_keeps_its_space, check_detail_page_slash_on_an_empty_page, check_detail_page_blank_line_before_a_list, check_detail_page_move_a_block, check_detail_page_end_places_what_is_above,
              check_detail_page_leftovers, check_detail_page_write_around_an_attachment, check_page_editing_rules, state_detail_page_from_another_device, check_detail_matches_latest,
              check_try_without_an_account, check_new_account_is_asked_its_name,

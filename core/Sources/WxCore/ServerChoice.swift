@@ -13,7 +13,13 @@ public enum ServerChoice: String, CaseIterable, Sendable {
         "https://app.wxnderlist.app": .production,
         "https://staging.wxnderlist.app": .staging,
     ]
-    public static let thisMacURL = "http://localhost:4000"
+    public static let thisMacURL: String = {
+        #if DEBUG
+        // The signed-out checks point it where nothing answers: port 4000 may be anyone's server.
+        if let url = ProcessInfo.processInfo.environment["WX_THIS_MAC_URL"] { return url }
+        #endif
+        return "http://localhost:4000"
+    }()
 
     public var title: String {
         switch self {

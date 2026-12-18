@@ -1,0 +1,87 @@
+import XCTest
+
+/// The iPad's three panes. Run on an iPad: WX_SIMULATOR="Wx Test iPad" bin/ios-touch PadTests/testThreePanes
+/// (bin/full-run does); on an iPhone they're skipped.
+final class PadTests: XCTestCase {
+    override func setUp() { continueAfterFailure = false }
+
+    @MainActor private func picture(_ name: String) {
+        guard let dir = ProcessInfo.processInfo.environment["WX_TOUCH_SHOTS"] else { return }
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
+    }
+
+    /// Landscape: the lists, the list, and the open to-do, which is gone when it's closed (its row again),
+    /// with no Back; the add field over the rows; ⌘K from anywhere. Then portrait.
+    @MainActor func testThreePanes() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "an iPad's panes")
+        defer { XCUIDevice.shared.orientation = .portrait }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let app = XCUIApplication()
+        let demo = ProcessInfo.processInfo.environment["WX_TOUCH_EMAIL"]
+        app.launchEnvironment = [
+            "WX_SERVER_URL": TouchTests.server,
+            "WX_SIGN_IN_EMAIL": demo ?? "touch-\(UUID().uuidString.prefix(8).lowercased())@example.com",
+            "WX_ACTIONS": demo == nil ? "new-list:Trip; add-to:Trip=Book the flat; add-to:Trip=Pack; wait:800; route:list:Trip; wait:800" : "wait:800; route:list:🏡 Home; wait:800",
+        ]
+        let (first, second) = demo == nil ? ("Pack", "Book the flat") : ("Repaint the hallway", "Fix the kitchen tap")
+        app.launch()
+        func any(_ id: String) -> XCUIElement { app.descendants(matching: .any).matching(identifier: id).firstMatch }
+        XCTAssert(any("automation-done").waitForExistence(timeout: 60), "the launch didn't finish:\n\(app.debugDescription)")
+        let add = any("addField"), comment = any("comment-text")
+        func row(_ title: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch }
+        XCTAssert(add.waitForExistence(timeout: 10) && row(first).waitForExistence(timeout: 10), "\(app.debugDescription)")
+        XCTAssertFalse(comment.exists, "a to-do is open")
+        picture("pad-list")
+        XCTAssertLessThan(add.frame.maxY, row(first).frame.minY, "the add field isn't above the rows")
+        let alone = any("addCapsule").frame.width
+
+        row(first).tap()
+        XCTAssert(comment.waitForExistence(timeout: 10), "its pane didn't open:\n\(app.debugDescription)")
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Back'")).firstMatch.exists, "a Back button in the to-do's pane")
+        sleep(1)
+        picture("pad-todo")
+        let window = app.windows.firstMatch.frame, beside = any("addCapsule").frame.width
+        XCTAssertGreaterThan(beside, window.width * 0.4, "the list hasn't the most room")
+        XCTAssertGreaterThan(alone, beside + 300, "with none open the list doesn't take the room")
+        XCTAssertGreaterThan(comment.frame.minX, window.width * 0.7, "the to-do isn't at the right")
+        if demo != nil {
+            // Its comments start below what shows; the newest is in the bubble over the field.
+            XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS \"Coffee's on me\"")).firstMatch.isHittable, "the newest comment's bubble isn't there")
+        }
+
+        // Another row: its to-do instead. The open one's row again: closed.
+        row(second).tap()
+        XCTAssert(comment.waitForExistence(timeout: 5))
+        row(second).tap()
+        XCTAssert(comment.waitForNonExistence(timeout: 5), "tapping its row again didn't close it")
+        app.typeKey("k", modifierFlags: .command)
+        let commands = app.navigationBars["Commands"].firstMatch
+        XCTAssert(commands.waitForExistence(timeout: 5), "no commands on ⌘K:\n\(app.debugDescription)")
+        sleep(1)
+        picture("pad-commands")
+        commands.buttons["Done"].tap()
+        XCTAssert(commands.waitForNonExistence(timeout: 5), "Done didn't close the commands:\n\(app.debugDescription)")
+
+        // Adding, at the top.
+        if demo == nil {
+            add.tap()
+            add.typeText("Buy adapters\n")
+            XCTAssert(row("Buy adapters").waitForExistence(timeout: 10), "not added:\n\(app.debugDescription)")
+            // While typing, the first tap on a row only closes the keyboard.
+            row(first).tap()
+            XCTAssert(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "a tap didn't close the keyboard")
+            XCTAssertFalse(comment.exists, "the tap that closed the keyboard opened a to-do too")
+        }
+
+        // Portrait.
+        XCUIDevice.shared.orientation = .portrait
+        sleep(2)
+        picture("pad-portrait-list")
+        if !row(first).isHittable { picture("pad-portrait-covered") }
+        row(first).tap()
+        XCTAssert(comment.waitForExistence(timeout: 10), "its pane didn't open in portrait:\n\(app.debugDescription)")
+        sleep(1)
+        picture("pad-portrait-todo")
+        XCTAssertGreaterThan(any("addCapsule").frame.width, comment.frame.width, "in portrait the list hasn't the most room")
+    }
+}

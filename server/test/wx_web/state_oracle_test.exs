@@ -430,7 +430,7 @@ defmodule WxWeb.StateOracleTest do
     ui = [{"cmd_run", %{"id" => "command:completed"}}]
     replay(view, ui)
     html = assert_fresh(view, conn, path, ui)
-    assert html =~ "Hide completed" and html =~ ~s(id="t-#{milk.id}")
+    assert html =~ ~r/class="wx-show-completed"[^>]*aria-expanded="true"/ and html =~ ~s(id="t-#{milk.id}")
 
     render_click(view, "cmd_run", %{"id" => "command:settings"})
     assert_patch(view, "/app/settings")

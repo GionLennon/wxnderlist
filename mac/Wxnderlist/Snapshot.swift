@@ -1117,10 +1117,11 @@ enum Snapshot {
                     }
                 case "pagePointer":
                     // Moves the pointer over a subtask's box or its title on the page ("Taxi|box",
-                    // "Taxi|title"), as the mouse does, and reports the cursor shown ("pointers").
+                    // "Taxi|title"), or a tile's picture ("Grout|picture"), as the mouse does, and
+                    // reports the cursor shown ("pointers").
                     let parts = arg.split(separator: "|").map(String.init)
                     if parts.count == 2, let page = controller.detail.pageEditor, let window = controller.window,
-                       let point = parts[1] == "box" ? page.subtaskBoxPoint(of: parts[0]) : page.titlePoint(of: parts[0]),
+                       let point = parts[1] == "box" ? page.subtaskBoxPoint(of: parts[0]) : parts[1] == "picture" ? page.picturePoint(of: parts[0]) : page.titlePoint(of: parts[0]),
                        let moved = NSEvent.mouseEvent(with: .mouseMoved, location: page.textView.convert(point, to: nil), modifierFlags: [],
                                                       timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
                                                       context: nil, eventNumber: 0, clickCount: 0, pressure: 0) {
@@ -2132,6 +2133,8 @@ extension Snapshot {
                 "quick_look": quickLook(),
                 // Files and web pages drawn as tiles (as on the iPhone): whether each one's picture is in.
                 "tiles": page.tileReport,
+                "tile_layout": page.tileLayout,
+                "hovered": page.hoveredTitle,
                 "format_bar": ["shown": page.formatBar.isShown, "on": page.formatBar.marksOn],
                 // A file item's own file, above the page ("": none shown).
                 "own_file": controller.detail.itemPreview.isHidden || controller.detail.task?.kind == .link ? "" : controller.detail.itemPreview.toolTip ?? "",

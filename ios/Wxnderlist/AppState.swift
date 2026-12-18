@@ -43,8 +43,12 @@ final class AppState {
     /// to Another Server… can open it with the address field showing.
     var signInServer = AppState.freshSignInServer()
     static func freshSignInServer() -> SignInServer {
-        SignInServer(preset: Bundle.main.object(forInfoDictionaryKey: "WXServerURL") as? String, development: SignInView.isDevelopment,
-                     thisMac: SignInView.thisMacReachable, lastUsed: LastServer.saved(in: .standard))
+        var preset = Bundle.main.object(forInfoDictionaryKey: "WXServerURL") as? String
+        #if DEBUG
+        preset = Automation.env["WX_THIS_MAC_URL"] ?? preset
+        #endif
+        return SignInServer(preset: preset, development: SignInView.isDevelopment,
+                            thisMac: SignInView.thisMacReachable, lastUsed: LastServer.saved(in: .standard))
     }
     /// A sign-in link opened in the app (SignInLinks.swift): what's asked or said about it.
     var signInLink: SignInLinkStep? {

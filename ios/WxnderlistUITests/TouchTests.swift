@@ -49,6 +49,9 @@ final class TouchTests: XCTestCase {
         XCTAssert(app.searchFields.firstMatch.waitForNonExistence(timeout: 10), "the list didn't finish opening:\n\(app.debugDescription)")
     }
 
+    /// Signed out, and the app's own server is one where nothing answers (not whatever runs on this Mac's port 4000).
+    static let signedOut = ["WX_SIGNED_OUT": "1", "WX_THIS_MAC_URL": "http://localhost:1"]
+
     /// Opens a new account's "Errands" list with two to-dos in it. `animations: false` for
     /// rows held with their menu open: UIKit's lift keeps animating, and XCUITest waits out
     /// its idle timeout (a minute) at each step.
@@ -451,7 +454,7 @@ final class TouchTests: XCTestCase {
     /// (every other build outside the App Store), it isn't there.
     @MainActor func testTippingSaysThankYou() throws {
         let bundleID = try XCTUnwrap(Bundle(for: Self.self).bundleIdentifier).replacingOccurrences(of: ".uitests", with: "")
-        let tips = [("coffee", "A coffee", "2.99"), ("lunch", "A lunch", "7.99"), ("thanks", "A big thank-you", "19.99")]
+        let tips = [("cookie", "A cookie", "0.99"), ("coffee", "A coffee", "2.99"), ("lunch", "A lunch", "7.99"), ("thanks", "A big thank-you", "19.99")]
         let config: [String: Any] = [
             "identifier": "7C0FFEE1", "nonRenewingSubscriptions": [], "settings": [:] as [String: Any], "subscriptionGroups": [], "version": ["major": 4, "minor": 0],
             "products": tips.map { id, name, price in
@@ -478,8 +481,9 @@ final class TouchTests: XCTestCase {
         row.tap()
         let coffee = element(app, "tip-coffee")
         XCTAssert(coffee.waitForExistence(timeout: 10), "no tips:\n\(app.debugDescription)")
-        XCTAssert(coffee.label.contains("2.99") && element(app, "tip-lunch").label.contains("7.99") && element(app, "tip-thanks").label.contains("19.99"), "not the store's prices:\n\(app.debugDescription)")
+        XCTAssert(element(app, "tip-cookie").label.contains("0.99") && coffee.label.contains("2.99") && element(app, "tip-lunch").label.contains("7.99") && element(app, "tip-thanks").label.contains("19.99"), "not the store's prices:\n\(app.debugDescription)")
         keep(app, "tip-jar")
+        keepPicture(app, "tip-jar")
         coffee.tap()
         let thanks = element(app, "tip-message")
         XCTAssert(thanks.waitForExistence(timeout: 15), "nothing said after a tip:\n\(app.debugDescription)")
@@ -813,14 +817,15 @@ final class TouchTests: XCTestCase {
         XCTAssert(app.buttons["batteries"].firstMatch.waitForExistence(timeout: 5) && !back.exists, "Back didn't go to the list:\n\(app.debugDescription)")
     }
 
-    /// A completed to-do opens on a tap, as an open one does (Show completed, then its title).
+    /// A completed to-do opens on a tap, as an open one does (the Completed heading, then its title).
     @MainActor func testTappingACompletedToDoOpensIt() {
         let app = launch(then: "complete:batteries")
-        let show = app.buttons["Show completed"].firstMatch
-        XCTAssert(show.waitForExistence(timeout: 10), "no Show completed:\n\(app.debugDescription)")
+        let toggle = app.buttons["completed-toggle"].firstMatch
+        XCTAssert(toggle.waitForExistence(timeout: 10), "no Completed heading:\n\(app.debugDescription)")
+        XCTAssertEqual(toggle.value as? String, "Hidden")
         // Past its words: the whole row is the button.
-        show.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5)).tap()
-        XCTAssert(app.buttons["Hide completed"].firstMatch.waitForExistence(timeout: 5), "Show completed didn't show them:\n\(app.debugDescription)")
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5)).tap()
+        XCTAssert(toggle.waitForValue("Shown"), "the Completed heading didn't show them:\n\(app.debugDescription)")
         let row = app.buttons["batteries"].firstMatch
         XCTAssert(row.waitForExistence(timeout: 5), "the completed to-do isn't showing:\n\(app.debugDescription)")
         // Its title, left of centre: where people tap a row.
@@ -833,8 +838,8 @@ final class TouchTests: XCTestCase {
         }
     }
 
-    /// Show completed lists the completed to-dos under it (it reads Hide completed then),
-    /// and Hide completed hides them again. A screenshot after each tap.
+    /// A tap on the Completed heading lists the completed to-dos under it (its chevron
+    /// points down then), and another hides them again. A screenshot after each tap.
     @MainActor func testShowAndHideCompleted() {
         let app = launch(then: "add-to:Errands=light bulbs; add-to:Errands=postcards; add-to:Errands=milk; complete:batteries; complete:light bulbs; complete:milk", timeout: 120)
         let completed = ["batteries", "light bulbs", "milk"]
@@ -842,20 +847,20 @@ final class TouchTests: XCTestCase {
             let s = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
             s.name = name; s.lifetime = .keepAlways; add(s)
         }
-        let show = app.buttons["Show completed"].firstMatch
-        XCTAssert(show.waitForExistence(timeout: 10), "no Show completed:\n\(app.debugDescription)")
+        let toggle = app.buttons["completed-toggle"].firstMatch
+        XCTAssert(toggle.waitForExistence(timeout: 10), "no Completed heading:\n\(app.debugDescription)")
+        XCTAssertEqual(toggle.value as? String, "Hidden")
         XCTAssert(app.buttons["postcards"].firstMatch.exists, "the open to-dos aren't listed")
-        for title in completed { XCTAssertFalse(app.buttons[title].firstMatch.exists, "\(title) shows before Show completed") }
-        show.tap()
-        let hide = app.buttons["Hide completed"].firstMatch
-        _ = hide.waitForExistence(timeout: 5)
+        for title in completed { XCTAssertFalse(app.buttons[title].firstMatch.exists, "\(title) shows before the heading is tapped") }
+        toggle.tap()
+        _ = toggle.waitForValue("Shown")
         Thread.sleep(forTimeInterval: 1)
         shot("after-show")
-        XCTAssert(hide.exists, "Show completed didn't show them:\n\(app.debugDescription)")
+        XCTAssertEqual(toggle.value as? String, "Shown", "the Completed heading didn't show them:\n\(app.debugDescription)")
         for title in completed { XCTAssert(app.buttons[title].firstMatch.waitForExistence(timeout: 5), "\(title) isn't showing:\n\(app.debugDescription)") }
-        hide.tap()
-        XCTAssert(show.waitForExistence(timeout: 5), "Hide completed didn't go back to Show completed:\n\(app.debugDescription)")
-        for title in completed { XCTAssert(app.buttons[title].firstMatch.waitForNonExistence(timeout: 5), "\(title) still shows after Hide completed") }
+        toggle.tap()
+        XCTAssert(toggle.waitForValue("Hidden"), "a second tap didn't hide them:\n\(app.debugDescription)")
+        for title in completed { XCTAssert(app.buttons[title].firstMatch.waitForNonExistence(timeout: 5), "\(title) still shows after the second tap") }
         Thread.sleep(forTimeInterval: 1)
         shot("after-hide")
         XCTAssert(app.buttons["postcards"].firstMatch.exists && app.buttons["stamps"].firstMatch.exists, "the open to-dos went too")
@@ -2010,7 +2015,7 @@ final class TouchTests: XCTestCase {
     @MainActor func testASignInLinkSignedOut() async throws {
         let (email, link) = try await personWithLink("ann")
         let app = XCUIApplication()
-        app.launchEnvironment = ["WX_SIGNED_OUT": "1"]
+        app.launchEnvironment = Self.signedOut
         app.launch()
         XCTAssert(app.buttons["Email Me a Code"].firstMatch.waitForExistence(timeout: 30), "not the sign-in screen:\n\(app.debugDescription)")
 
@@ -2093,7 +2098,7 @@ final class TouchTests: XCTestCase {
         let stub = try OptionsServer(#"{"apple":false,"apple_web":false,"email_codes":false,"new_accounts":false,"try_without_account":false}"#)
         defer { stub.stop(); XCUIDevice.shared.appearance = .light }
         let app = XCUIApplication()
-        app.launchEnvironment = ["WX_SIGNED_OUT": "1"]
+        app.launchEnvironment = Self.signedOut
         app.launch()
         let more = app.buttons["use-another-server"].firstMatch
         XCTAssert(more.waitForExistence(timeout: 30), "\(app.debugDescription)")
@@ -2148,7 +2153,7 @@ final class TouchTests: XCTestCase {
         let email = "touch-\(UUID().uuidString.prefix(8).lowercased())@example.com"
         _ = try await ask("dev/session", ["email": email, "name": "Ann"])
         let app = XCUIApplication()
-        app.launchEnvironment = ["WX_SIGNED_OUT": "1"]
+        app.launchEnvironment = Self.signedOut
         app.launch()
         let more = app.buttons["use-another-server"].firstMatch
         XCTAssert(more.waitForExistence(timeout: 30), "\(app.debugDescription)")
@@ -2188,7 +2193,7 @@ final class TouchTests: XCTestCase {
     @MainActor func testTheReviewersPath() {
         let app = XCUIApplication()
         let released = Self.server == "hosted"
-        if !released { app.launchEnvironment = ["WX_SIGNED_OUT": "1"] }
+        if !released { app.launchEnvironment = Self.signedOut }
         app.launch()
         if !released {
             let another = app.buttons["use-another-server"].firstMatch
@@ -2272,4 +2277,12 @@ final class OptionsServer: @unchecked Sendable {
     }
 
     func stop() { listener.cancel() }
+}
+
+extension XCUIElement {
+    /// Waits until the element's accessibility value is `value`.
+    func waitForValue(_ value: String, timeout: TimeInterval = 5) -> Bool {
+        let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", value), object: self)
+        return XCTWaiter.wait(for: [expectation], timeout: timeout) == .completed
+    }
 }

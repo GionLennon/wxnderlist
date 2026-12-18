@@ -41,14 +41,17 @@ simulator() {
   local devices runtimes runtime
   devices="$("$REPO/bin/simctl_limits.py" list devices available)"
   if ! grep -qF "$SIMULATOR (" <<< "$devices"; then
-    # The newest iOS that runs an iPhone 18 Pro (some runtimes are for one device only).
+    # An iPhone 18 Pro, or the smallest iPad when its name says iPad ("Wx Test iPad"), on the
+    # newest iOS that runs it (some runtimes are for one device only).
+    local device=com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro
+    case "$SIMULATOR" in *iPad*) device=com.apple.CoreSimulator.SimDeviceType.iPad-mini-A20-Pro ;; esac
     runtimes="$("$REPO/bin/simctl_limits.py" list runtimes available --json)"
-    runtime="$(python3 -I -c '
-import json, sys
-phone = "com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro"
+    runtime="$(DEVICE="$device" python3 -I -c '
+import json, os, sys
+phone = os.environ["DEVICE"]
 ios = [r for r in json.load(sys.stdin)["runtimes"] if r.get("platform") == "iOS" and any(d["identifier"] == phone for d in r.get("supportedDeviceTypes", []))]
 print(max(ios, key=lambda r: [int(x) for x in r["version"].split(".")])["identifier"])' <<< "$runtimes")"
-    "$REPO/bin/simctl_limits.py" create "$SIMULATOR" com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro "$runtime" > /dev/null
+    "$REPO/bin/simctl_limits.py" create "$SIMULATOR" "$device" "$runtime" > /dev/null
   fi
   echo "$SIMULATOR"
 }

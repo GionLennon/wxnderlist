@@ -1,6 +1,7 @@
 {
   "comment": "The tip jar's tiers (docs/tip-jar.md), the same on every client. Prices are set in App Store Connect and Stripe; usd is only what to show before the store answers.",
   "tiers": [
+    { "id": "cookie", "label": "A cookie", "symbol": "🍪", "usd": "1" },
     { "id": "coffee", "label": "A coffee", "symbol": "☕️", "usd": "3" },
     { "id": "lunch", "label": "A lunch", "symbol": "🥪", "usd": "8" },
     { "id": "thanks", "label": "A big thank-you", "symbol": "💚", "usd": "20" }
