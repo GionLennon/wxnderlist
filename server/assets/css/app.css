@@ -1243,7 +1243,7 @@ html[data-platform=mac] .wx-mod-other, html:not([data-platform=mac]) .wx-mod-mac
 /* Short of room (fixtures/row_meta.json): numbers go first, then the icons; new comments keep their filled icon. */
 @container (max-width: 560px) { .wx-app .wx-row-meta .wx-n { display: none; } }
 /* Short of room the capsule's avatars give way, then its eyes go with the other icons (fixtures/row_meta.json). */
-@container (max-width: 640px) { .wx-app .wx-row-meta .wx-here-capsule { --wx-here-max: 1; } }
+@container (max-width: 600px) { .wx-app .wx-row-meta .wx-here-capsule { --wx-here-max: 1; } }
 @container (max-width: 560px) { .wx-app .wx-row-meta .wx-here-capsule { --wx-here-max: 0; } }
 @container (max-width: 440px) { .wx-app .wx-row-meta > .wx-here-capsule, .wx-app .wx-row-meta > .wx-sub-chip, .wx-app .wx-row-meta > .wx-count:not(.wx-unread) { display: none; } }
 
