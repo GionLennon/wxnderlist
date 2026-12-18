@@ -771,14 +771,15 @@ final class TouchTests: XCTestCase {
         XCTAssert(app.buttons["batteries"].firstMatch.waitForExistence(timeout: 5) && !back.exists, "Back didn't go to the list:\n\(app.debugDescription)")
     }
 
-    /// A completed to-do opens on a tap, as an open one does (Show completed, then its title).
+    /// A completed to-do opens on a tap, as an open one does (the Completed heading, then its title).
     @MainActor func testTappingACompletedToDoOpensIt() {
         let app = launch(then: "complete:batteries")
-        let show = app.buttons["Show completed"].firstMatch
-        XCTAssert(show.waitForExistence(timeout: 10), "no Show completed:\n\(app.debugDescription)")
+        let toggle = app.buttons["completed-toggle"].firstMatch
+        XCTAssert(toggle.waitForExistence(timeout: 10), "no Completed heading:\n\(app.debugDescription)")
+        XCTAssertEqual(toggle.value as? String, "Hidden")
         // Past its words: the whole row is the button.
-        show.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5)).tap()
-        XCTAssert(app.buttons["Hide completed"].firstMatch.waitForExistence(timeout: 5), "Show completed didn't show them:\n\(app.debugDescription)")
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5)).tap()
+        XCTAssert(toggle.waitForValue("Shown"), "the Completed heading didn't show them:\n\(app.debugDescription)")
         let row = app.buttons["batteries"].firstMatch
         XCTAssert(row.waitForExistence(timeout: 5), "the completed to-do isn't showing:\n\(app.debugDescription)")
         // Its title, left of centre: where people tap a row.
@@ -791,8 +792,8 @@ final class TouchTests: XCTestCase {
         }
     }
 
-    /// Show completed lists the completed to-dos under it (it reads Hide completed then),
-    /// and Hide completed hides them again. A screenshot after each tap.
+    /// A tap on the Completed heading lists the completed to-dos under it (its chevron
+    /// points down then), and another hides them again. A screenshot after each tap.
     @MainActor func testShowAndHideCompleted() {
         let app = launch(then: "add-to:Errands=light bulbs; add-to:Errands=postcards; add-to:Errands=milk; complete:batteries; complete:light bulbs; complete:milk", timeout: 120)
         let completed = ["batteries", "light bulbs", "milk"]
@@ -800,20 +801,20 @@ final class TouchTests: XCTestCase {
             let s = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
             s.name = name; s.lifetime = .keepAlways; add(s)
         }
-        let show = app.buttons["Show completed"].firstMatch
-        XCTAssert(show.waitForExistence(timeout: 10), "no Show completed:\n\(app.debugDescription)")
+        let toggle = app.buttons["completed-toggle"].firstMatch
+        XCTAssert(toggle.waitForExistence(timeout: 10), "no Completed heading:\n\(app.debugDescription)")
+        XCTAssertEqual(toggle.value as? String, "Hidden")
         XCTAssert(app.buttons["postcards"].firstMatch.exists, "the open to-dos aren't listed")
-        for title in completed { XCTAssertFalse(app.buttons[title].firstMatch.exists, "\(title) shows before Show completed") }
-        show.tap()
-        let hide = app.buttons["Hide completed"].firstMatch
-        _ = hide.waitForExistence(timeout: 5)
+        for title in completed { XCTAssertFalse(app.buttons[title].firstMatch.exists, "\(title) shows before the heading is tapped") }
+        toggle.tap()
+        _ = toggle.waitForValue("Shown")
         Thread.sleep(forTimeInterval: 1)
         shot("after-show")
-        XCTAssert(hide.exists, "Show completed didn't show them:\n\(app.debugDescription)")
+        XCTAssertEqual(toggle.value as? String, "Shown", "the Completed heading didn't show them:\n\(app.debugDescription)")
         for title in completed { XCTAssert(app.buttons[title].firstMatch.waitForExistence(timeout: 5), "\(title) isn't showing:\n\(app.debugDescription)") }
-        hide.tap()
-        XCTAssert(show.waitForExistence(timeout: 5), "Hide completed didn't go back to Show completed:\n\(app.debugDescription)")
-        for title in completed { XCTAssert(app.buttons[title].firstMatch.waitForNonExistence(timeout: 5), "\(title) still shows after Hide completed") }
+        toggle.tap()
+        XCTAssert(toggle.waitForValue("Hidden"), "a second tap didn't hide them:\n\(app.debugDescription)")
+        for title in completed { XCTAssert(app.buttons[title].firstMatch.waitForNonExistence(timeout: 5), "\(title) still shows after the second tap") }
         Thread.sleep(forTimeInterval: 1)
         shot("after-hide")
         XCTAssert(app.buttons["postcards"].firstMatch.exists && app.buttons["stamps"].firstMatch.exists, "the open to-dos went too")
@@ -2170,4 +2171,12 @@ final class OptionsServer: @unchecked Sendable {
     }
 
     func stop() { listener.cancel() }
+}
+
+extension XCUIElement {
+    /// Waits until the element's accessibility value is `value`.
+    func waitForValue(_ value: String, timeout: TimeInterval = 5) -> Bool {
+        let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", value), object: self)
+        return XCTWaiter.wait(for: [expectation], timeout: timeout) == .completed
+    }
 }

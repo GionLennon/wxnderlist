@@ -20,7 +20,7 @@ extension AppModel {
 }
 
 /// The middle pane: the quick-add field and the selected list's to-dos, with
-/// completed ones behind a "Show completed" row.
+/// completed ones behind a "Completed" heading with a chevron.
 final class TaskListViewController: NSViewController, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate {
     /// Each row carries everything it draws, so comparing rows is comparing
     /// what's on screen: a row redraws exactly when its value changes.
@@ -1016,7 +1016,7 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
 
     /// Room under the last row, so a scrolled list never ends flush on the window's edge. A list
     /// with completed to-dos ends on its
-    /// "Show completed" row; every other list (a smart list, a list showing its completed ones)
+    /// "Completed" heading; every other list (a smart list, a list showing its completed ones)
     /// ends with the same space empty.
     static func bottomSpace(after rows: [Row]) -> CGFloat {
         if case .completedToggle? = rows.last { 0 } else { completedToggleHeight }
@@ -1299,11 +1299,20 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
             let cell = tableView.makeView(withIdentifier: .init("TaskCell"), owner: self) as? TaskCell ?? TaskCell(model: model)
             cell.configure(content)
             return cell
-        case .completedToggle(let count, let shown):
+        case .completedToggle(_, let shown):
+            // A heading with a chevron: right while they're hidden, down while they show.
             let palette = model.palette
-            let button = NSButton(title: shown ? String(localized: "Hide completed") : String(localized: "Show completed"), target: self, action: #selector(toggleShowCompleted))
+            let button = NSButton(title: String(localized: "Completed"), target: self, action: #selector(toggleShowCompleted))
             button.isBordered = false
-            button.attributedTitle = NSAttributedString(string: button.title, attributes: [.foregroundColor: palette.buttons, .font: palette.font(13, .medium)])
+            button.image = NSImage(systemSymbolName: shown ? "chevron.down" : "chevron.right", accessibilityDescription: nil)?
+                .withSymbolConfiguration(.init(pointSize: 11, weight: .bold))
+            button.imagePosition = .imageLeading
+            button.imageHugsTitle = true
+            button.contentTintColor = palette.buttons
+            button.attributedTitle = NSAttributedString(string: " " + button.title, attributes: [.foregroundColor: palette.buttons, .font: palette.font(13, .bold)])
+            button.setAccessibilityLabel(String(localized: "Completed"))
+            button.setAccessibilityValue(shown ? String(localized: "Shown") : String(localized: "Hidden"))
+            button.setAccessibilityIdentifier("completed-toggle")
             let container = NSView()
             button.translatesAutoresizingMaskIntoConstraints = false
             container.addSubview(button)

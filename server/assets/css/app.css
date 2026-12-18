@@ -409,6 +409,8 @@ dialog.wx-settings :is(.wx-quiet, .wx-hint, small) { color: var(--quiet); font-s
 .wx-header-actions button { color: var(--buttons); background: var(--bg-raised); }
 .wx-empty, .wx-group { color: var(--fg-secondary); text-shadow: none; }
 .wx-show-completed { background: transparent; color: var(--buttons); }
+.wx-show-completed { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; }
+.wx-show-completed-chevron { width: 16px; height: 16px; }
 .wx-nav.wx-active, .wx-nav.wx-drop-target { background: var(--nav-selected); color: var(--nav-active); }
 .wx-nav.wx-active .wx-count { color: var(--fg-secondary); }
 .wx-settings button, .wx-button { background: var(--btn); color: var(--on-btn); }
