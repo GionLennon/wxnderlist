@@ -8,6 +8,9 @@ defmodule WxWeb.AgentsPane do
   the control that failed.
   """
   use WxWeb, :live_component
+  # The templates' fixed texts go through gettext (see the module).
+  import Phoenix.Component, except: [sigil_H: 2]
+  import WxWeb.TranslatedTemplates
   alias Wx.MCP.OAuth
   alias WxWeb.{AppLogo, ConnectApp, SettingsPage}
 
@@ -387,7 +390,7 @@ defmodule WxWeb.AgentsPane do
         <input type="checkbox" class="wx-switch" checked={in_folder?(@agent, @places, f.id)} phx-click="agent_folder" phx-target="#settings-pane" phx-value-agent={@agent.id} phx-value-folder={f.id}
           phx-value-on={to_string(!in_folder?(@agent, @places, f.id))} />
       </label>
-      <p :if={lists != []} class="wx-quiet" id={"agent-lists-" <> @agent.id}>Also shared directly: {and_list(Enum.map(lists, & &1.title))}.</p>
+      <p :if={lists != []} class="wx-quiet" id={"agent-lists-" <> @agent.id}>{gettext("Also shared directly: %{lists}.", lists: and_list(Enum.map(lists, & &1.title)))}</p>
       <p :if={@errors[{@agent.id, :folder}]} class="wx-error">{@errors[{@agent.id, :folder}]}</p>
 
       <SettingsPage.heading title="Sign-in methods" />
@@ -455,5 +458,5 @@ defmodule WxWeb.AgentsPane do
 
   # "Groceries, Home and Trip planning".
   defp and_list([one]), do: one
-  defp and_list(several), do: Enum.join(Enum.drop(several, -1), ", ") <> " and " <> List.last(several)
+  defp and_list(several), do: Enum.join(Enum.drop(several, -1), ", ") <> " " <> gettext("and") <> " " <> List.last(several)
 end

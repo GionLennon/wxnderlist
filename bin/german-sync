@@ -1,0 +1,22 @@
+#!/bin/bash
+# Brings the German texts up to date after the original's changes were merged in. Run it on the
+# merge branch; it lists what still has no German.
+#
+#   bin/german-sync
+#
+# Web: `mix gettext.extract --merge` finds the new texts (the settings templates' fixed texts are
+# found too: WxWeb.TranslatedTemplates) and writes them into server/priv/gettext/de/LC_MESSAGES/default.po
+# with no German; `mix test test/wx_web/german_test.exs` lists them.
+# iPhone: `make ios`, then `bin/german-check --carry` gives a text the original only reworded the
+# German of the old wording and lists every other text without German with the closest old one.
+set -uo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+status=0
+
+echo "== Web"
+(cd "$root/server" && mix gettext.extract --merge >/dev/null && mix test test/wx_web/german_test.exs test/wx_web/translations_test.exs 2>&1 | sed -n '/No German yet/,/^$/p;/Result/p;/Failed/p') || status=1
+
+echo "== iPhone"
+(cd "$root" && make ios >/dev/null && bin/german-check --carry) || status=1
+
+exit $status

@@ -30,6 +30,9 @@ defmodule WxWeb.TranslationsTest do
     texts = Wx.SignInText.all()
     for text <- WxWeb.FixtureTexts.sign_in(), do: assert(text in texts, "#{inspect(text)} isn't in fixtures/sign_in_text.json")
     assert Enum.sort(WxWeb.FixtureTexts.empty_states()) == Enum.sort(Wx.EmptyState.all())
+
+    labels = "../fixtures/settings.json" |> File.read!() |> Jason.decode!() |> Map.fetch!("labels") |> Map.values() |> Enum.flat_map(fn choices -> Enum.map(choices, &hd/1) end)
+    assert Enum.sort(WxWeb.FixtureTexts.setting_choices()) == Enum.sort(Enum.uniq(labels))
   end
 
   test "German is chosen from the browser's languages, or the setting" do
