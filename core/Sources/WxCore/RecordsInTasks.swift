@@ -314,7 +314,7 @@ extension Store {
         "new_todo_position": "top", "smart_dates": "true", "sounds": "true", "background": "default",
         "theme": Theme.defaultName, "appearance": "system", "font": "theme",
         // No app badge unless you ask for one (or use the widget).
-        "badge": "off", "activity_read_at": "", "email_notifications": "true",
+        "badge": "off", "activity_read_at": "", "muted_lists": "", "email_notifications": "true",
         "notify_reminders": "true", "notify_comments": "true", "notify_activity": "true",
         "start_week": "monday", "language": "system",
         // Unknown until an app writes the device's zone (`SyncEngine.adoptTimeZone`).

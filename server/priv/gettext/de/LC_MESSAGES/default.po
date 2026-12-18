@@ -4938,3 +4938,13 @@ msgid "1 icon"
 msgid_plural "%{count} icons"
 msgstr[0] "1 Icon"
 msgstr[1] "%{count} Icons"
+
+#: lib/wx_web/live/app_live.ex
+#, elixir-autogen, elixir-format
+msgid "Mute notifications"
+msgstr "Mitteilungen stummschalten"
+
+#: lib/wx_web/live/app_live.ex
+#, elixir-autogen, elixir-format
+msgid "Notifications off ✓"
+msgstr "Mitteilungen aus ✓"

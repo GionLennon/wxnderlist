@@ -193,6 +193,111 @@ defmodule Wx.PushTest do
     end
   end
 
+  describe "activity in a shared list" do
+    defp add!(user, list, title), do: {:ok, _} = Router.call("POST", "tasks", %{"id" => Wx.UUIDv7.generate(), "list_id" => list.id, "title" => title}, user)
+
+    defp mute!(user, list_id) do
+      {:ok, _} = Router.call("POST", "settings", %{"id" => Wx.UUIDv7.generate(), "key" => "muted_lists", "value" => list_id}, user)
+    end
+
+    test "a to-do someone else adds is pushed to the others, never to the one who added it, never emailed" do
+      ann = user!("ann")
+      bob = user!("bob")
+      list = list!(ann, "Groceries")
+      share!(ann, list, bob)
+      device!(ann)
+      device!(bob)
+
+      add!(ann, list, "Milk")
+      run_jobs()
+      assert_received {:push, _, %{kind: "added", title: "ann added to Groceries", body: "Milk", list_id: list_id}}
+      assert list_id == list.id
+      refute_received {:push, _, %{kind: "added"}}
+      refute_email_sent()
+    end
+
+    test "several in a row become one message with a count, replacing the one before" do
+      ann = user!("ann")
+      bob = user!("bob")
+      list = list!(ann, "Groceries")
+      share!(ann, list, bob)
+      device!(bob)
+
+      for t <- ~w(Milk Bread Eggs), do: add!(ann, list, t)
+      run_jobs()
+      assert_received {:push, _, %{kind: "added", body: "3 new to-dos", collapse: c}}
+      assert_received {:push, _, %{kind: "added", collapse: ^c}}
+    end
+
+    test "a silenced list, the setting off, or no devices: nothing" do
+      ann = user!("ann")
+      bob = user!("bob")
+      list = list!(ann, "Groceries")
+      share!(ann, list, bob)
+      device!(bob)
+
+      mute!(bob, list.id)
+      add!(ann, list, "Milk")
+      run_jobs()
+      refute_received {:push, _, _}
+
+      other = list!(ann, "Trip")
+      share!(ann, other, bob)
+      {:ok, _} = Router.call("POST", "settings", %{"id" => Wx.UUIDv7.generate(), "key" => "notify_activity", "value" => "false"}, bob)
+      add!(ann, other, "Tent")
+      run_jobs()
+      refute_received {:push, _, _}
+      refute_email_sent()
+    end
+
+    test "a to-do added already assigned says assigned, not added too" do
+      ann = user!("ann")
+      bob = user!("bob")
+      list = list!(ann, "Trip")
+      share!(ann, list, bob)
+      device!(bob)
+
+      {:ok, _} = Router.call("POST", "tasks", %{"id" => Wx.UUIDv7.generate(), "list_id" => list.id, "title" => "Pack", "assignee_id" => bob.id}, ann)
+      run_jobs()
+      assert_received {:push, _, %{kind: "assigned"}}
+      refute_received {:push, _, %{kind: "added"}}
+    end
+
+    test "ticking off: the maker and the assignee hear, others don't, not for your own tick" do
+      ann = user!("ann")
+      bob = user!("bob")
+      cat = user!("cat")
+      list = list!(ann, "Trip")
+      share!(ann, list, bob)
+      share!(ann, list, cat)
+      for u <- [ann, bob, cat], do: device!(u)
+      task = task!(ann, list, "Pack")
+
+      t = reload(task)
+      {:ok, _} = Router.call("PUT", "tasks/#{t.id}", %{"revision" => t.revision, "completed" => true}, bob)
+      run_jobs()
+      assert_received {:push, %{}, %{kind: "completed", title: "bob completed a to-do", body: "Pack", user_id: user_id}}
+      assert user_id == ann.id
+      refute_received {:push, _, %{kind: "completed"}}
+
+      own = task!(ann, list, "Own")
+      o = reload(own)
+      run_jobs()
+      flush_pushes()
+      {:ok, _} = Router.call("PUT", "tasks/#{o.id}", %{"revision" => o.revision, "completed" => true}, ann)
+      run_jobs()
+      refute_received {:push, _, %{kind: "completed"}}
+    end
+
+    defp flush_pushes do
+      receive do
+        {:push, _, _} -> flush_pushes()
+      after
+        0 -> :ok
+      end
+    end
+  end
+
   describe "a test notification (Wx.Release.send_test_push)" do
     defp said(email), do: ExUnit.CaptureIO.capture_io(fn -> :ok = Wx.Release.send_test_push(email) end)
 

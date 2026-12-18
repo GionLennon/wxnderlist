@@ -2,7 +2,7 @@
 
 Wxnderlist tells you about things that happen in shared lists: an invitation, a to-do
 assigned to you, a comment on a to-do of yours, an @mention, someone joining by
-your invite link. `Wx.Notify` decides who to tell after every write; this is how
+your invite link, a to-do someone else adds, a to-do of yours someone else ticks off. `Wx.Notify` decides who to tell after every write; this is how
 it reaches you.
 
 ## Push or email
@@ -16,6 +16,14 @@ it reaches you.
 - `notify_reminders`, `notify_comments` and `notify_activity` turn a kind off for
   push and email alike. `email_notifications` is email's own switch.
 - Agents and guests get no pushes.
+- **A to-do someone else adds** goes to everyone else in the list, and **one someone else ticks
+  off** to whoever made it or has it. Both are pushed only, never emailed (a busy list would
+  fill the inbox), and follow `notify_activity`. Several adds by one person within a minute
+  become one notification ("3 new to-dos") that replaces the one before. A repeat's next
+  to-do, and a to-do added already assigned (that one says "assigned"), don't count.
+- **Silencing a list:** the `muted_lists` setting holds the ids of the lists you muted
+  (comma-separated). The web's ⋯ menu and the iPhone's list menu write it; it silences the two
+  pushes above, not invitations, assignments or comments.
 
 ## When it pushes
 

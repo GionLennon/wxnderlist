@@ -20,6 +20,7 @@ defmodule Wx.Setting do
   def default("font"), do: "theme"
   def default("badge"), do: "off"
   def default("activity_read_at"), do: ""
+  def default("muted_lists"), do: ""
   def default("start_week"), do: "monday"
   def default("time_zone"), do: ""
   def default("language"), do: "system"

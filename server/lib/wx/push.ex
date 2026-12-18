@@ -227,6 +227,41 @@ defmodule Wx.Push do
     end
   end
 
+  def note(%{"kind" => "added", "task_id" => id, "to" => to, "by" => by}) do
+    with %Wx.Task{deleted_at: nil} = task <- Repo.get(Wx.Task, id),
+         %Wx.List{deleted_at: nil} = list <- Repo.get(Wx.List, task.list_id),
+         %User{} = user <- Repo.get(User, to),
+         true <- Wx.Sync.Reads.member_of_list?(user, task.list_id),
+         false <- Wx.Notify.muted?(to, task.list_id) do
+      # Abkürzung: Eine Sammelmeldung zählt, was die Person in der letzten Minute hinzugefügt hat.
+      # Der Push zur selben Liste und Person ersetzt den vorigen (gleiche Collapse-ID), ein Einkauf
+      # mit zehn Einträgen bleibt eine Meldung. Genau wäre ein eigener Zeitgeber, ausbauen wenn nötig.
+      since = DateTime.add(DateTime.utc_now(), -60)
+
+      count =
+        Repo.aggregate(
+          from(t in Wx.Task, where: t.list_id == ^task.list_id and t.created_by_id == ^by and t.kind == "todo" and is_nil(t.deleted_at) and t.created_at >= ^since),
+          :count
+        )
+
+      body = if count > 1, do: "#{count} new to-dos", else: task.title
+      note("added", to, "#{name(by)} added to #{list.title}", body, task.id, task.list_id, "added:#{:erlang.phash2({task.list_id, by})}")
+    else
+      _ -> nil
+    end
+  end
+
+  def note(%{"kind" => "completed", "task_id" => id, "to" => to, "by" => by}) do
+    with %Wx.Task{deleted_at: nil, completed: true} = task <- Repo.get(Wx.Task, id),
+         %User{} = user <- Repo.get(User, to),
+         true <- Wx.Sync.Reads.member_of_list?(user, task.list_id),
+         false <- Wx.Notify.muted?(to, task.list_id) do
+      note("completed", to, "#{name(by)} completed a to-do", task.title, task.id, task.list_id, task.id)
+    else
+      _ -> nil
+    end
+  end
+
   def note(_), do: nil
 
   defp note(kind, to, title, body, task_id, list_id, collapse) do

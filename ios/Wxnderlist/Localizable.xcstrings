@@ -6375,6 +6375,16 @@
         }
       }
     },
+    "Mute notifications": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mitteilungen stummschalten"
+          }
+        }
+      }
+    },
     "Shopping List": {
       "localizations": {
         "de": {

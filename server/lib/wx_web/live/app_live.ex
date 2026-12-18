@@ -187,6 +187,8 @@ defmodule WxWeb.AppLive do
       # The list's sort (mine) and the list as text for the ⋯ menu's copy (not filtered by the pills).
       sort: (mixed && Web.list_sort(user, current_list_id(socket))) || "shared",
       list_text: (mixed && lists_by_id[current_list_id(socket)] && Wx.ListText.for_tasks(lists_by_id[current_list_id(socket)].title, all_tasks)) || nil,
+      # Silenced for pushes about to-dos others add or tick off (the muted_lists setting).
+      list_muted: current_list_id(socket) in String.split(Web.setting(user, "muted_lists", ""), ",", trim: true),
       unread_activity: Web.unread_activity(user),
       sounds: Web.setting(user, "sounds", "true") == "true",
       # Selected to-dos that are no longer shown aren't selected.
@@ -829,6 +831,22 @@ defmodule WxWeb.AppLive do
         # Turned on: what is there gets its aisle, so the aisles show something at once.
         if on and match?({:ok, _}, result), do: for({tid, aisle} <- Wx.Aisles.missing(id), do: Web.update(user, Wx.Task, "tasks", tid, %{"aisle" => aisle}))
         write(socket, result)
+
+      _ ->
+        {:noreply, socket}
+    end
+  end
+
+  # Silence a list: no push about to-dos others add or tick off in it. The ids sit in one setting
+  # (`muted_lists`) that every device reads, so the iPhone follows. Abkürzung: zwei Geräte, die
+  # gleichzeitig stummschalten, überschreiben sich; ausbauen, wenn es je stört.
+  def handle_event("toggle_mute", _, socket) do
+    case socket.assigns.view do
+      {:list, id} ->
+        user = socket.assigns.current_user
+        ids = String.split(Web.setting(user, "muted_lists", ""), ",", trim: true)
+        ids = if id in ids, do: List.delete(ids, id), else: ids ++ [id]
+        write(socket, set_setting(user, "muted_lists", Enum.join(ids, ",")))
 
       _ ->
         {:noreply, socket}
@@ -3000,6 +3018,9 @@ defmodule WxWeb.AppLive do
             </form>
             <button :if={@open_list && not @open_list.is_inbox} phx-click="toggle_shopping" id="toggle-shopping" class="wx-quiet" aria-pressed={to_string(@open_list.shopping)}>
               {if @open_list.shopping, do: gettext("Shopping list ✓"), else: gettext("Shopping list")}
+            </button>
+            <button :if={@open_list && not @open_list.is_inbox} phx-click="toggle_mute" id="toggle-mute" class="wx-quiet" aria-pressed={to_string(@list_muted)}>
+              {if @list_muted, do: gettext("Notifications off ✓"), else: gettext("Mute notifications")}
             </button>
             <%!-- How I see this list (the apps' Sort): the Inbox isn't shared, so it has no "my own order". --%>
             <form :if={@mixed} phx-change="set_sort" class="wx-inline" id={"list-sort-#{@epoch}"}>

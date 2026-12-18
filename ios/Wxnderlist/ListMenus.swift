@@ -163,12 +163,26 @@ struct ListOptionsMenu: View {
                     Toggle(isOn: Binding(get: { list.shopping }, set: { on in session.perform { try await $0.setShopping(id, on) } })) {
                         Label("Shopping List", systemImage: "cart")
                     }
+                    // No push about to-dos others add or tick off here: the ids sit in the muted_lists setting, shared with the web.
+                    Toggle(isOn: Binding(get: { Self.mutedIDs(session).contains(id) }, set: { off in
+                        var ids = Self.mutedIDs(session).filter { $0 != id }
+                        if off { ids.append(id) }
+                        let value = ids.joined(separator: ",")
+                        session.perform { try await $0.setSetting("muted_lists", value) }
+                    })) {
+                        Label("Mute notifications", systemImage: "bell.slash")
+                    }
                 }
             }
         } label: { DetailControl(symbol: "ellipsis", swatch: swatch) }
         .buttonStyle(PressScale())
         .accessibilityLabel("List options")
         .accessibilityIdentifier("list-menu")
+    }
+
+    /// The lists silenced for pushes about others' to-dos (the `muted_lists` setting, comma-separated).
+    @MainActor static func mutedIDs(_ session: Session) -> [String] {
+        ((try? session.store.setting("muted_lists")) ?? "").split(separator: ",").map(String.init)
     }
 
     @ViewBuilder func item(_ item: ListMenu.Item) -> some View {

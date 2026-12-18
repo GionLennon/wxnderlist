@@ -4,6 +4,8 @@ defmodule Wx.Notify do
   push when the person has devices for it (`Wx.Push.deliver/3`), else an email:
 
     * invited to a list or folder: always emailed (you can't see it otherwise)
+    * a to-do someone else adds to a shared list, or ticks off when you made it or
+      have it: pushed only (never emailed), not for lists you silenced (`muted_lists`)
     * assigned a to-do, a comment on a to-do you created or are assigned, or
       a comment that @mentions you anywhere you can read ("Ann mentioned
       you on …"): emailed when none of your devices is connected
@@ -21,7 +23,9 @@ defmodule Wx.Notify do
   alias Wx.{Repo, User}
 
   def after_write(%Wx.Sync.Result{changes: changes}, %User{} = actor) do
-    for row <- changes, do: notify(row, actor)
+    # A repeating to-do ticked off makes its next one: that isn't "added" by anyone.
+    repeats = for %Wx.Task{next_occurrence_id: id} when is_binary(id) <- changes, do: id
+    for row <- changes, not (is_struct(row, Wx.Task) and row.id in repeats), do: notify(row, actor)
     :ok
   end
 
@@ -44,12 +48,78 @@ defmodule Wx.Notify do
     end
   end
 
-  defp notify(%Wx.Task{assignee_id: to, assigned_by_id: by, assigned_at: %DateTime{} = at} = t, actor)
-       when is_binary(to) and to != actor.id and by == actor.id do
-    if DateTime.diff(DateTime.utc_now(), at) < 10, do: tell(to, "notify_activity", "assigned", %{task_id: t.id, to: to, at: DateTime.to_iso8601(at)})
+  defp notify(%Wx.Task{} = t, actor) do
+    assigned_to = assigned(t, actor)
+    added_or_finished(t, actor, assigned_to)
+    :ok
   end
 
   defp notify(_, _), do: :ok
+
+  # Assigned to someone else just now: they hear "assigned". Returns who, so "added" skips them.
+  defp assigned(%Wx.Task{assignee_id: to, assigned_by_id: by, assigned_at: %DateTime{} = at} = t, actor)
+       when is_binary(to) and to != actor.id and by == actor.id do
+    if DateTime.diff(DateTime.utc_now(), at) < 10 do
+      tell(to, "notify_activity", "assigned", %{task_id: t.id, to: to, at: DateTime.to_iso8601(at)})
+      to
+    end
+  end
+
+  defp assigned(_, _), do: nil
+
+  # Others in a shared list hear about a to-do someone adds; the person who made or was given
+  # a to-do hears when someone else ticks it off. Push only, never email: a busy list would
+  # fill the inbox. A list you silenced (`muted_lists`) says nothing.
+  defp added_or_finished(%Wx.Task{kind: "todo", deleted_at: nil, revision: 1, completed: false} = t, actor, assigned_to) do
+    if Wx.Push.enabled?() do
+      for to <- people_with_devices(t.list_id), to != actor.id, to != assigned_to, not muted?(to, t.list_id) do
+        push_only(to, "added", %{task_id: t.id, to: to, by: actor.id})
+      end
+    end
+  end
+
+  defp added_or_finished(%Wx.Task{kind: "todo", deleted_at: nil, completed: true, completed_by_id: by, completed_at: %DateTime{} = at} = t, actor, _)
+       when by == actor.id do
+    if Wx.Push.enabled?() and DateTime.diff(DateTime.utc_now(), at) < 10 do
+      for to <- Enum.uniq([t.created_by_id, t.assignee_id]), to, to != actor.id, not muted?(to, t.list_id) do
+        push_only(to, "completed", %{task_id: t.id, to: to, by: actor.id})
+      end
+    end
+  end
+
+  defp added_or_finished(_, _, _), do: :ok
+
+  defp push_only(to, kind, args) do
+    Wx.Push.deliver(to, "notify_activity", Map.put(args, :kind, kind))
+    :ok
+  end
+
+  # Who has accepted a place in the list, directly or through its shared folder, and has a
+  # device that takes pushes: one query, so adding a to-do costs nothing extra where pushes are off.
+  defp people_with_devices(list_id) do
+    direct =
+      from(m in Wx.ListMembership,
+        join: d in Wx.PushDevice,
+        on: d.user_id == m.user_id,
+        where: m.list_id == ^list_id and m.status == "accepted" and is_nil(m.deleted_at),
+        select: m.user_id
+      )
+
+    via_folder =
+      from(m in Wx.FolderMembership,
+        join: l in Wx.List,
+        on: l.shared_folder_id == m.shared_folder_id,
+        join: d in Wx.PushDevice,
+        on: d.user_id == m.user_id,
+        where: l.id == ^list_id and m.status == "accepted" and is_nil(m.deleted_at),
+        select: m.user_id
+      )
+
+    Repo.all(union(direct, ^via_folder))
+  end
+
+  @doc "Has this person silenced the list (setting `muted_lists`: ids, comma-separated)?"
+  def muted?(user_id, list_id), do: list_id in String.split(setting(user_id, "muted_lists") || "", ",", trim: true)
 
   @doc "Someone joined by an invite link: the link's maker hears (by email when offline)."
   def joined_by_link(%Wx.InviteLink{created_by_id: owner_id} = link, %User{id: joiner_id}) do
