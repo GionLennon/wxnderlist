@@ -6,7 +6,7 @@ import WxCore
 // What bin/mac-check drives the app with. Development builds only: none of it is in a release.
 
 /// What `wait:N` waits for in a check: the app settled, at most N ms. Settled
-/// is sync idle with nothing left to send, nothing changed (the store, sync)
+/// is no edit being written, sync idle with nothing left to send, nothing changed (the store, sync)
 /// for `quiet`, and at least `quiet` since the wait began (for the animation a
 /// click starts); after a `run:` (another device's write), its change has
 /// arrived too. Most waits end in a few hundred ms instead of their cap.
@@ -48,7 +48,7 @@ import WxCore
             let sent = Self.noServer || !((try? model.store.hasPending()) ?? true)
             let reached = root.map { root in ((try? model.store.revision(of: .root, id: root.id)) ?? nil).map { $0 >= root.revision } ?? false } ?? true
             let arrived = (mark.map { changes > $0 } ?? true) && reached
-            let ready = idle && sent && arrived && Deferred.count == 0
+            let ready = idle && sent && arrived && Deferred.count == 0 && model.writing == 0
             let calmAt = max(lastChange, start).addingTimeInterval(quiet)
             if ready, Date() >= calmAt { return }
             // Woken by the next change, or when it would be calm (if the rest already holds).

@@ -20,11 +20,14 @@ public enum StartingPlace {
         return lists.first { !$0.isInbox && $0.open > 0 }?.id ?? inbox.id
     }
 
-    /// From the store: its lists in sidebar order and their open to-dos.
-    public static func forNewAccount(store: Store) -> String? {
-        let lists = (try? store.lists()) ?? []
-        return forNewAccount(lists.map { list in
+    /// Whether that's the last word: some list has to-dos. Until then the first sync may still be
+    /// bringing them (a list arrives before what's in it), so a client keeps looking.
+    public static func isFinal(_ lists: [List]) -> Bool { lists.contains { $0.open > 0 } }
+
+    /// A store's lists in sidebar order and their open to-dos.
+    public static func lists(in store: Store) -> [List] {
+        ((try? store.lists()) ?? []).map { list in
             List(id: list.id, isInbox: list.isInbox, open: ((try? store.sortedTasks(inList: list.id)) ?? []).filter { !$0.completed }.count)
-        })
+        }
     }
 }
