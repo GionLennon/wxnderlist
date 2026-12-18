@@ -1279,8 +1279,12 @@ struct TasksView: View {
                 // A heading with a chevron: right while they're hidden, down while they show.
                 Button { showCompleted.toggle() } label: {
                     HStack(spacing: 6) {
-                        Image(systemName: showCompleted ? "chevron.down" : "chevron.right")
+                        // One symbol that turns, not two swapped: a rotation is drawn by the
+                        // render server, so it stays smooth at a lower frame rate (Low Power Mode)
+                        // while the rows below are inserted or removed.
+                        Image(systemName: "chevron.right")
                             .font(.footnote.weight(.bold))
+                            .rotationEffect(.degrees(showCompleted ? 90 : 0))
                             .frame(width: 14)
                             .accessibilityHidden(true)
                         Text("Completed")
