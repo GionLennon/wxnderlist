@@ -166,7 +166,31 @@ final class Session {
     /// What the last report or block ended with (its thanks, or why not), for the checks' report.
     var reportOutcome: String?
     /// Presence (ephemeral): who else has the open list open, and which item.
-    var present: [ListPresence.Person] = []
+    var present: [ListPresence.Person] = [] {
+        didSet {
+            guard present != oldValue else { return }
+            here = here.updated(people: present.map { ($0.userID, $0.open) }, listID: presenceListID, at: PresenceCapsuleView.now)
+        }
+    }
+    /// Who has each to-do open, and since when (PresenceTimeline): the rows' capsules are drawn
+    /// from it and the time. What has finished leaving is let go of when it has.
+    private(set) var here = PresenceTimeline() {
+        didSet { if here != oldValue { schedulePrune() } }
+    }
+    @ObservationIgnored private var pruning: Task<Void, Never>?
+    /// The list presence was last told this copy has open.
+    @ObservationIgnored private var presenceListID: String?
+
+    private func schedulePrune() {
+        pruning?.cancel()
+        guard let at = here.nextPrune else { return }
+        let wait = max(at - PresenceCapsuleView.now, 0) + 0.005
+        pruning = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(wait))
+            guard !Task.isCancelled, let self else { return }
+            self.here = self.here.pruned(at: PresenceCapsuleView.now)
+        }
+    }
     @ObservationIgnored var presence: ListPresence?
 
     /// Joins a list or shared folder with an invite link, then opens it.
@@ -196,6 +220,7 @@ final class Session {
             case .smart, .folderInvitation: break
             }
         }
+        presenceListID = listID
         let presence = presence
         Task { await presence?.open(listID: listID, taskID: taskID) }
     }

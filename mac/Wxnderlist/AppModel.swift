@@ -161,7 +161,31 @@ final class AppModel {
     /// Presence (ephemeral): who else has the open list open, and which item.
     var presence: ListPresence!
     var present: [ListPresence.Person] = [] {
-        didSet { if present != oldValue { NotificationCenter.default.post(name: .storeDidChange, object: self) } }
+        didSet {
+            guard present != oldValue else { return }
+            let listID: String? = { if case .list(let id) = selection { id } else { nil } }()
+            here = here.updated(people: present.map { ($0.userID, $0.open) }, listID: listID, at: PresenceCapsuleView.now)
+            NotificationCenter.default.post(name: .storeDidChange, object: self)
+        }
+    }
+
+    /// Who has each to-do open, and since when (PresenceTimeline): the rows' capsules are drawn
+    /// from it and the time. What has finished leaving is let go of when it has.
+    private(set) var here = PresenceTimeline() {
+        didSet { if here != oldValue { schedulePrune() } }
+    }
+    private var pruneTimer: Timer?
+
+    private func schedulePrune() {
+        pruneTimer?.invalidate()
+        guard let at = here.nextPrune else { return }
+        pruneTimer = Timer.scheduledTimer(withTimeInterval: max(at - PresenceCapsuleView.now, 0) + 0.005, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.here = self.here.pruned(at: PresenceCapsuleView.now)
+                NotificationCenter.default.post(name: .storeDidChange, object: self)
+            }
+        }
     }
 
     /// Tells the list's other copies what this one has open.

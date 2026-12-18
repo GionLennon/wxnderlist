@@ -47,7 +47,7 @@ defmodule WxWeb.AppLive do
      |> assign(groupings: %{})
      # The Agents smart list's switcher: my agents' to-dos or everyone's ("mine", "everyone").
      |> assign(agents_scope: "mine")
-     |> assign(cmd_open: false, cmd_query: "", cmd_index: 0, cmd_drill: nil, cmd_add: nil, cmd_sections: [], sidebar_hidden: false, presence_topic: nil, present: [], idle: false)
+     |> assign(cmd_open: false, cmd_query: "", cmd_index: 0, cmd_drill: nil, cmd_add: nil, cmd_sections: [], sidebar_hidden: false, presence_topic: nil, present: [], here: %Wx.PresenceTimeline{}, here_now: 0, idle: false)
      |> allow_upload(:item_file, accept: :any, max_entries: 20, max_file_size: 100_000_000, external: &presign_item_upload/2, auto_upload: true, progress: &item_upload_progress/3)
      |> allow_upload(:file, accept: :any, max_entries: 5, max_file_size: 100_000_000, external: &presign_upload/2, auto_upload: true, progress: &upload_progress/3)}
   end
@@ -253,6 +253,7 @@ defmodule WxWeb.AppLive do
       # Others with this list open (and what they have open): the header and row pills.
       present: present(socket.assigns.presence_topic, user)
     )
+    |> track_here()
     |> then(&assign(&1, header_people: header_people(&1.assigns, user)))
     |> split_cmd()
     |> reload_settings()
@@ -427,8 +428,15 @@ defmodule WxWeb.AppLive do
   # Someone opened or left the list, or opened another item.
   # Only who's here changes: the header's people and the rows' pills.
   def handle_info(%Phoenix.Socket.Broadcast{event: "presence_diff"}, socket) do
-    socket = assign(socket, present: present(socket.assigns.presence_topic, socket.assigns.current_user))
+    socket = socket |> assign(present: present(socket.assigns.presence_topic, socket.assigns.current_user)) |> track_here()
     {:noreply, assign(socket, header_people: header_people(socket.assigns, socket.assigns.current_user))}
+  end
+
+  # Someone has finished leaving a to-do: their avatar (or the capsule) goes.
+  def handle_info(:prune_here, socket) do
+    now = here_now()
+    socket = assign(socket, here: Wx.PresenceTimeline.prune(socket.assigns.here, now), here_now: now)
+    {:noreply, schedule_here_prune(socket)}
   end
   def handle_info(_, socket), do: {:noreply, socket}
 
@@ -2402,6 +2410,27 @@ defmodule WxWeb.AppLive do
 
   defp header_people(_assigns, _user), do: []
 
+  # Who has each to-do open and since when (Wx.PresenceTimeline): the rows' capsules animate from it.
+  defp track_here(socket) do
+    now = here_now()
+    list_id = with "list:" <> id <- socket.assigns.presence_topic, do: id
+    here = Wx.PresenceTimeline.update(socket.assigns.here, socket.assigns.present, list_id, now)
+    if here == socket.assigns.here, do: socket, else: socket |> assign(here: here, here_now: now) |> schedule_here_prune()
+  end
+
+  defp schedule_here_prune(socket) do
+    if connected?(socket) do
+      case Wx.PresenceTimeline.next_prune(socket.assigns.here) do
+        nil -> socket
+        at -> (Process.send_after(self(), :prune_here, max(round((at - here_now()) * 1000), 0) + 5); socket)
+      end
+    else
+      socket
+    end
+  end
+
+  defp here_now, do: System.os_time(:millisecond) / 1000
+
   # Everyone else with the list open (not me: my other copies don't count).
   defp present(nil, _user), do: []
   defp present("list:" <> list_id, user), do: Enum.reject(Wx.Presence.summary(list_id), &(&1.user_id == user.id))
@@ -3154,7 +3183,7 @@ defmodule WxWeb.AppLive do
               <h2 class="wx-group"><%= if m = section_member(@users, section) do %><.member m={m} /><% else %>{heading}<% end %></h2>
               <ul class="wx-tasks">
                 <li :for={t <- tasks} id={row_dom_id(n, t.id)} data-id={t.id} draggable="true" class={["wx-task", @task_id == t.id && "wx-selected", MapSet.member?(@selected, t.id) && "wx-multi"]}>
-                  <.task_row task={t} lists={@lists} view={@view} meta={@row_meta[t.id]} today={@today} epoch={@epoch} file_type={@file_types[t.id]} mark={@link_marks[t.id]} here={Enum.filter(@present, &(&1.open == t.id))} names={names(@users)} users={@users} grouped={@group_by in [nil, "list"]} key={"#{n}-#{t.id}"} />
+                  <.task_row task={t} lists={@lists} view={@view} meta={@row_meta[t.id]} today={@today} epoch={@epoch} file_type={@file_types[t.id]} mark={@link_marks[t.id]} here={@here.capsules[t.id]} here_now={@here_now} names={names(@users)} users={@users} grouped={@group_by in [nil, "list"]} key={"#{n}-#{t.id}"} />
                 </li>
               </ul>
             </section>
@@ -3163,7 +3192,7 @@ defmodule WxWeb.AppLive do
           <% else %>
             <ul class="wx-tasks">
               <li :for={t <- @open} id={"t-#{t.id}"} data-id={t.id} draggable="true" class={["wx-task", @task_id == t.id && "wx-selected", MapSet.member?(@selected, t.id) && "wx-multi"]}>
-                <.task_row task={t} lists={@lists} view={@view} meta={@row_meta[t.id]} today={@today} epoch={@epoch} file_type={@file_types[t.id]} mark={@link_marks[t.id]} here={Enum.filter(@present, &(&1.open == t.id))} names={names(@users)} users={@users} />
+                <.task_row task={t} lists={@lists} view={@view} meta={@row_meta[t.id]} today={@today} epoch={@epoch} file_type={@file_types[t.id]} mark={@link_marks[t.id]} here={@here.capsules[t.id]} here_now={@here_now} names={names(@users)} users={@users} />
               </li>
               <li :if={@open == [] and @done == [] and match?({:search, _}, @view)} class="wx-empty">Nothing found.</li>
               <%!-- An empty Inbox or smart list says what shows up there (Wx.EmptyState, the same words as the apps). --%>
@@ -3175,7 +3204,7 @@ defmodule WxWeb.AppLive do
           </button>
           <ul :if={@show_completed or @view == {:smart, "completed"}} class="wx-tasks">
             <li :for={t <- @done} id={"t-#{t.id}"} data-id={t.id} class={["wx-task wx-done", @task_id == t.id && "wx-selected", MapSet.member?(@selected, t.id) && "wx-multi"]}>
-              <.task_row task={t} lists={@lists} view={@view} meta={@row_meta[t.id]} today={@today} epoch={@epoch} file_type={@file_types[t.id]} mark={@link_marks[t.id]} here={Enum.filter(@present, &(&1.open == t.id))} names={names(@users)} users={@users} />
+              <.task_row task={t} lists={@lists} view={@view} meta={@row_meta[t.id]} today={@today} epoch={@epoch} file_type={@file_types[t.id]} mark={@link_marks[t.id]} here={@here.capsules[t.id]} here_now={@here_now} names={names(@users)} users={@users} />
             </li>
           </ul>
         </div>
@@ -4495,7 +4524,8 @@ defmodule WxWeb.AppLive do
   attr :epoch, :integer, default: 0
   attr :file_type, :string, default: nil
   attr :mark, :any, default: nil
-  attr :here, :list, default: []
+  attr :here, :map, default: nil, doc: "The to-do's presence capsule (Wx.PresenceTimeline), when someone else has it open or just left."
+  attr :here_now, :any, default: 0
   attr :names, :map, default: %{}
   attr :users, :map, default: %{}
 
@@ -4521,7 +4551,7 @@ defmodule WxWeb.AppLive do
          8 apart. Short of room it gives way as fixtures/row_meta.json says (numbers go, then icons; new comments stay):
          container queries on the row's width in app.css. --%>
     <span class="wx-row-meta">
-      <span :for={p <- @here} class="wx-here-pill" title={"#{@names[p.user_id]} has it open"} aria-label={"#{@names[p.user_id]} has it open"}><span class="wx-n">{String.first(@names[p.user_id] || "?")}</span> <b>···</b></span>
+      <.here_capsule :if={@here} capsule={@here} now={@here_now} id={"here-#{@key || @task.id}"} names={@names} users={@users} />
       <span :if={@total > 0} class="wx-sub-chip" title="Subtasks" aria-label={"#{@done} of #{@total} subtasks done"}><span class="wx-sub-icon" aria-hidden="true">☑</span><span class="wx-n">{@done}/{@total}</span></span>
       <span :if={@links > 0} class="wx-count" title="Links" aria-label={"#{@links} link#{if @links != 1, do: "s"}"}><.icon name="hero-link" class="wx-line-icon" /><span class="wx-n">{@links}</span></span>
       <%!-- New comments (someone else's, since you last opened it): a filled bubble and a bold count, as in the apps. --%>
@@ -4544,6 +4574,33 @@ defmodule WxWeb.AppLive do
         <path fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M12 2.8L14.8 8.6 21.1 9.5 16.5 13.9 17.6 20.2 12 17.2 6.4 20.2 7.5 13.9 2.9 9.5 9.2 8.6Z" />
       </svg>
     </button>
+    """
+  end
+
+  attr :capsule, :map, required: true
+  attr :now, :any, required: true
+  attr :id, :string, required: true
+  attr :names, :map, default: %{}
+  attr :users, :map, default: %{}
+
+  @doc """
+  Someone else has the to-do open: a capsule with a pair of eyes and their avatars
+  (WxCore's PresenceCapsule). Drawn here as it settles; presence_capsule.js animates
+  arrivals and departures from the capsule's times, and gives way when the row is narrow.
+  """
+  def here_capsule(assigns) do
+    staying = Enum.filter(assigns.capsule.viewers, &(&1.left == nil or &1.left == assigns.capsule.vanished))
+    label = Wx.PresenceTimeline.label(Enum.map(staying, &(assigns.names[&1.user] || "Someone")))
+    assigns = assign(assigns, staying: staying, label: label, width: if(staying == [], do: 23, else: 28 + 13 * length(staying)))
+
+    ~H"""
+    <span id={@id} phx-hook="PresenceCapsule" class="wx-here-capsule" role="img" title={@label} aria-label={@label}
+          data-capsule={Jason.encode!(@capsule)} data-now={@now} style={"width:#{@width}px#{if @capsule.vanished, do: ";opacity:0"}"}>
+      <svg class="wx-here-eyes" width="23" height="22" viewBox="0 0 23 22" aria-hidden="true"><g :for={cx <- [7.5, 15.25]} class="wx-eye"><ellipse
+           class="wx-eye-white" cx={cx} cy="11" rx="3.5" ry="5.25" /><ellipse class="wx-eye-pupil" cx={cx - 0.575} cy="11" rx="1.925" ry="3" /></g></svg>
+      <span :for={v <- @capsule.viewers} class="wx-here-avatar" data-user={v.user} hidden={v not in @staying}
+            style={"left:#{22 + 13 * max(Enum.find_index(@staying, &(&1 == v)) || 0, 0)}px"}><.avatar user={@users[v.user]} size={16} /></span>
+    </span>
     """
   end
 

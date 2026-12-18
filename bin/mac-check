@@ -1030,7 +1030,7 @@ def state_command_bar_here():
 
 
 def state_presence_of_a_friend():
-    # A friend has the shared list open, with Milk open: an online dot on their avatar, a pill on Milk.
+    # A friend has the shared list open, with Milk open: an online dot on their avatar, the presence capsule on Milk.
     email = f"maccheck-presence-{TAG}@example.com"
     friend_email = f"friend-presence-{TAG}@example.com"
     me, friend = other(email, "presence-me"), other(friend_email, "presence-friend")
@@ -1045,7 +1045,7 @@ def state_presence_of_a_friend():
         oracle("presence", "wait:1500", "show:Trip; wait:3000")
         live = open(os.path.join(OUT, "presence.live.txt")).read()
         expect("is here" in live, "the friend's presence ring isn't shown")
-        expect("C ···" in live, "the pill on Milk isn't shown")
+        expect('presence "Check has it open"' in live, "the presence capsule on Milk isn't shown")
     finally:
         holder.kill()
 

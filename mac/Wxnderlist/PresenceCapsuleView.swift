@@ -1,0 +1,185 @@
+import AppKit
+import WxCore
+
+/// Someone else has the to-do open: the row's presence capsule (WxCore's PresenceCapsule),
+/// drawn from the model's PresenceTimeline and the time. Its clock runs only until the
+/// capsule settles (PresenceCapsule.settlesAt), and only on screen; nothing here is kept
+/// but the avatars' views, reused per person.
+final class PresenceCapsuleView: NSView, DumpLeaf {
+    let model: AppModel
+    /// The to-do's capsule (nil: nobody, and nothing leaving).
+    var capsule: PresenceTimeline.Capsule? {
+        didSet { if capsule != oldValue { changed() } }
+    }
+    /// How many avatars there's room for (RowMeta's steps, PresenceCapsule.steps).
+    var maxAvatars = Int.max {
+        didSet { if maxAvatars != oldValue { changed() } }
+    }
+    /// The capsule's colour: the empty checkbox's (the ring between avatars too).
+    var fill: NSColor = .quaternaryLabelColor { didSet { needsDisplay = true; rings.values.forEach { $0.ring = fill } } }
+    /// The eyes' colours: the theme's (PresenceCapsule.colors).
+    var colors: PresenceCapsule.Colors? { didSet { if colors != oldValue { needsDisplay = true } } }
+
+    private var rings: [String: Ring] = [:]
+    private var link: CADisplayLink?
+
+    init(model: AppModel) {
+        self.model = model
+        super.init(frame: NSRect(x: 0, y: 0, width: PresenceCapsule.eyesOnly, height: PresenceCapsule.height))
+        translatesAutoresizingMaskIntoConstraints = false
+        setAccessibilityElement(true)
+        setAccessibilityRole(.image)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var isFlipped: Bool { true }
+
+    /// For the checks: who, and how many avatars it shows once it has settled.
+    var dumpDescription: String {
+        guard let capsule else { return "presence none" }
+        let staying = capsule.viewers.filter { $0.left == nil || $0.left == capsule.vanished }.count
+        return "presence \"\(accessibilityLabel() ?? "")\" avatars=\(min(staying, maxAvatars))"
+    }
+
+    static var now: Double { Date().timeIntervalSince1970 }
+
+    var frameNow: PresenceCapsule.Frame? {
+        capsule.map { PresenceCapsule.frame($0, at: Self.now, reducedMotion: Motion.reduced, maxAvatars: maxAvatars) }
+    }
+
+    override var intrinsicContentSize: NSSize {
+        NSSize(width: (frameNow?.width ?? PresenceCapsule.eyesOnly).rounded(.up), height: PresenceCapsule.height)
+    }
+
+    private func changed() {
+        let users = Set(capsule?.viewers.map(\.user) ?? [])
+        for (user, ring) in rings where !users.contains(user) {
+            ring.removeFromSuperview()
+            rings[user] = nil
+        }
+        for user in capsule?.viewers.map(\.user) ?? [] where rings[user] == nil {
+            let ring = Ring(avatar: AvatarView(model: model, size: CGFloat(PresenceCapsule.avatarSide)))
+            ring.avatar.userID = user
+            ring.ring = fill
+            addSubview(ring)
+            rings[user] = ring
+        }
+        updateClock()
+        redraw()
+    }
+
+    /// The clock: only while something in it still moves, and it's on screen.
+    func updateClock() {
+        let onScreen = window.map { $0.occlusionState.contains(.visible) && $0.isVisible } == true && !isHiddenOrHasHiddenAncestor
+        let moving = capsule.map { Self.now < PresenceCapsule.settlesAt($0, reducedMotion: Motion.reduced) } ?? false
+        if onScreen && moving, link == nil {
+            let link = displayLink(target: self, selector: #selector(tick))
+            link.add(to: .main, forMode: .common)
+            self.link = link
+        } else if !(onScreen && moving), let link {
+            link.invalidate()
+            self.link = nil
+            redraw()
+        }
+    }
+
+    @objc private func tick() {
+        redraw()
+        if let capsule, Self.now >= PresenceCapsule.settlesAt(capsule, reducedMotion: Motion.reduced) { updateClock() }
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        NotificationCenter.default.removeObserver(self, name: NSWindow.didChangeOcclusionStateNotification, object: nil)
+        if let window { NotificationCenter.default.addObserver(self, selector: #selector(visibilityChanged), name: NSWindow.didChangeOcclusionStateNotification, object: window) }
+        updateClock()
+    }
+
+    @objc private func visibilityChanged() { updateClock() }
+    override func viewDidHide() { super.viewDidHide(); updateClock() }
+    override func viewDidUnhide() { super.viewDidUnhide(); updateClock() }
+
+    /// One frame: the width (the row makes room), the avatars where they are now, the eyes.
+    private func redraw() {
+        invalidateIntrinsicContentSize()
+        let frame = frameNow
+        alphaValue = CGFloat(frame?.opacity ?? 0)
+        let scale = CGFloat(frame?.scale ?? 1)
+        let width = CGFloat(frame?.width ?? PresenceCapsule.eyesOnly)
+        let centre = NSPoint(x: width / 2, y: CGFloat(PresenceCapsule.height) / 2)
+        let drawn = Dictionary((frame?.avatars ?? []).map { ($0.user, $0) }, uniquingKeysWith: { a, _ in a })
+        var last: NSView?
+        for user in capsule?.viewers.map(\.user) ?? [] {
+            guard let ring = rings[user] else { continue }
+            guard let a = drawn[user] else { ring.isHidden = true; continue }
+            ring.isHidden = false
+            // The avatar's 16 and its 1-point ring, scaled about its own centre, then the capsule's about its own.
+            let side = CGFloat(PresenceCapsule.avatarSide + 2 * PresenceCapsule.separator) * CGFloat(a.scale) * scale
+            let mid = NSPoint(x: centre.x + (CGFloat(a.x + PresenceCapsule.avatarSide / 2) - centre.x) * scale, y: centre.y)
+            ring.frame = NSRect(x: mid.x - side / 2, y: mid.y - side / 2, width: side, height: side)
+            ring.alphaValue = CGFloat(a.opacity)
+            ring.ringed = last != nil
+            // Later ones on top.
+            if let last { addSubview(ring, positioned: .above, relativeTo: last) }
+            last = ring
+        }
+        needsDisplay = true
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let frame = frameNow else { return }
+        let scale = CGFloat(frame.scale)
+        let width = CGFloat(frame.width), height = CGFloat(PresenceCapsule.height)
+        let context = NSGraphicsContext.current!.cgContext
+        context.saveGState()
+        context.translateBy(x: width / 2, y: height / 2)
+        context.scaleBy(x: scale, y: scale)
+        context.translateBy(x: -width / 2, y: -height / 2)
+        fill.setFill()
+        NSBezierPath(roundedRect: NSRect(x: 0, y: 0, width: width, height: height), xRadius: height / 2, yRadius: height / 2).fill()
+        guard let colors else { context.restoreGState(); return }
+        let white = Palette.color(colors.white)
+        for eye in frame.eyes {
+            if eye.whiteOpacity > 0 {
+                white.withAlphaComponent(CGFloat(eye.whiteOpacity)).setFill()
+                NSBezierPath(ovalIn: NSRect(x: eye.cx - eye.whiteWidth / 2, y: eye.cy - eye.whiteHeight / 2, width: eye.whiteWidth, height: eye.whiteHeight)).fill()
+            }
+            Palette.color(PresenceCapsule.pupil(colors, open: eye.whiteOpacity)).setFill()
+            NSBezierPath(ovalIn: NSRect(x: eye.pupilX - eye.pupilWidth / 2, y: eye.cy - eye.pupilHeight / 2, width: eye.pupilWidth, height: eye.pupilHeight)).fill()
+        }
+        context.restoreGState()
+    }
+
+    /// An avatar with the 1-point ring in the capsule's colour that parts it from the one before.
+    final class Ring: NSView {
+        let avatar: AvatarView
+        var ring: NSColor = .clear { didSet { needsDisplay = true } }
+        var ringed = false { didSet { if ringed != oldValue { needsDisplay = true } } }
+
+        init(avatar: AvatarView) {
+            self.avatar = avatar
+            super.init(frame: .zero)
+            // Sized by the capsule, frame by frame.
+            avatar.removeConstraints(avatar.constraints)
+            avatar.translatesAutoresizingMaskIntoConstraints = true
+            avatar.autoresizingMask = [.width, .height]
+            addSubview(avatar)
+            setAccessibilityElement(false)
+        }
+
+        required init?(coder: NSCoder) { fatalError() }
+
+        override func layout() {
+            super.layout()
+            let inset = bounds.width * CGFloat(PresenceCapsule.separator / (PresenceCapsule.avatarSide + 2 * PresenceCapsule.separator))
+            avatar.frame = bounds.insetBy(dx: inset, dy: inset)
+        }
+
+        override func draw(_ dirtyRect: NSRect) {
+            guard ringed else { return }
+            ring.setFill()
+            NSBezierPath(ovalIn: bounds).fill()
+        }
+    }
+}
