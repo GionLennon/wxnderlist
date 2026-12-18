@@ -1,5 +1,5 @@
 {
-  "_doc": "The sign-in screens' words, the same on every client (WxCore's SignInText, core/Tests/WxCoreTests/SignInTextTests.swift; the web's Wx.SignInText, which reads this file). The apps' sign-in is for our server; 'other_server' shows one field for another one's address, and 'use_ours' takes it away again (sign_in_server.json). The web is its own server, so it has no choice to make.",
+  "_doc": "The sign-in screens' words, the same on every client (WxCore's SignInText, core/Tests/WxCoreTests/SignInTextTests.swift; the web's Wx.SignInText, which reads this file). The apps' sign-in is for our server; 'other_server' shows one field for another one's address, and 'use_ours' takes it away again (sign_in_server.json). The web is its own server, so it has no choice to make. 'agree' (with 'terms' and 'privacy' as its two links) shows only for our own servers: whoever runs another one sets its rules.",
   "texts": {
     "tagline": "To-do lists for you and the people you share them with. Free, and run by volunteers.",
     "email_button": "Email Me a Code",
@@ -15,6 +15,11 @@
     "nothing_answered": "Nothing answered at %@. Check the address, and that the server is on.",
     "without_https": "If it has no https, type http:// in front of the address.",
     "no_email": "This server doesn't send email. The easiest way in is to open a sign-in link here: from whoever runs the server, or from a device you're signed in on (Settings ▸ Account ▸ Add a Device).",
-    "or_code": "Or type your email and the code from that device."
+    "or_code": "Or type your email and the code from that device.",
+    "agree": "By continuing, you agree to our %@. Our %@ says what we do with your data.",
+    "terms": "Terms of Service",
+    "terms_url": "https://wxnderlist.app/terms",
+    "privacy": "Privacy Policy",
+    "privacy_url": "https://wxnderlist.app/privacy"
   }
 }

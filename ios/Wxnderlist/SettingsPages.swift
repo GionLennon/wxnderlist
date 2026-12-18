@@ -91,6 +91,8 @@ struct SettingsView: View {
                     Button("Share Diagnostic Report") { Task { await session.openDiagnosticReport() } }
                         .accessibilityIdentifier("diagnostic-report")
                     if tipJar { NavigationLink("Tip Jar", value: SettingsPage.tipJar) }
+                    Link(SignInText.privacy, destination: URL(string: SignInText.privacyURL)!).accessibilityIdentifier("privacy-policy")
+                    Link(SignInText.terms, destination: URL(string: SignInText.termsURL)!).accessibilityIdentifier("terms")
                 }
             }
             .task { tipJar = await session.engine.tipJarEnabled() }

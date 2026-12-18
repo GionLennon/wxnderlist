@@ -63,6 +63,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func showKeyboardShortcuts(_ sender: Any?) { HelpPanel.show(.shortcuts) }
     @objc func showQuickAddTips(_ sender: Any?) { HelpPanel.show(.quickAdd) }
     /// Help ▸ Send Diagnostic Report… (signed out too: then it can only be copied).
+    @objc func showPrivacyPolicy(_ sender: Any?) { if let url = URL(string: SignInText.privacyURL) { NSWorkspace.shared.open(url) } }
+    @objc func showTerms(_ sender: Any?) { if let url = URL(string: SignInText.termsURL) { NSWorkspace.shared.open(url) } }
     @objc func sendDiagnosticReport(_ sender: Any?) { DiagnosticDialog.run(model: model, window: mainWindow?.window) }
 
     /// Adds what was shared (the Share menu) to the Inbox or the chosen list.

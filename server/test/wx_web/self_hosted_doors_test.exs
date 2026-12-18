@@ -233,6 +233,8 @@ defmodule WxWeb.SelfHostedDoorsTest do
     self_host()
     html = build_conn() |> get("/sign_in") |> html_response(200)
     assert html =~ "No account? " <> @ask
+    # Whoever runs the server sets its rules, not our Terms.
+    refute html =~ "wxnderlist.app/terms"
     refute html =~ "creates your account"
   end
 end

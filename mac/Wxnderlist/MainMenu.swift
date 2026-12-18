@@ -1,4 +1,5 @@
 import AppKit
+import WxCore
 
 /// The menu bar, built in code. Actions go up the responder chain (nil target),
 /// so whichever pane is focused handles them.
@@ -119,6 +120,9 @@ enum MainMenu {
         help.addItem(withTitle: String(localized: "Quick Add Tips"), action: Selector(("showQuickAddTips:")), keyEquivalent: "")
         help.addItem(.separator())
         help.addItem(withTitle: String(localized: "Send Diagnostic Report…"), action: Selector(("sendDiagnosticReport:")), keyEquivalent: "")
+        help.addItem(.separator())
+        help.addItem(withTitle: SignInText.privacy, action: #selector(AppDelegate.showPrivacyPolicy(_:)), keyEquivalent: "")
+        help.addItem(withTitle: SignInText.terms, action: #selector(AppDelegate.showTerms(_:)), keyEquivalent: "")
         NSApp.helpMenu = help
 
         return main

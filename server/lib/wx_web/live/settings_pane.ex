@@ -410,6 +410,10 @@ defmodule WxWeb.SettingsPane do
       <.link href="/sign_out" method="delete" class="wx-button" id="sign-out" data-confirm="Sign out of this browser?">Sign Out…</.link>
       <button :if={!@confirm_delete} type="button" phx-click="ask_delete" phx-target="#settings-pane" class="wx-link-danger" id="ask-delete">Delete Account…</button>
     </div>
+    <p :if={!Wx.SelfHosted.on?()} id="legal" class="wx-quiet">
+      <a href={Wx.SignInText.text("privacy_url")} target="_blank" rel="noopener" class="wx-link">{Wx.SignInText.text("privacy")}</a> ·
+      <a href={Wx.SignInText.text("terms_url")} target="_blank" rel="noopener" class="wx-link">{Wx.SignInText.text("terms")}</a>
+    </p>
 
     <section :if={@confirm_delete} id="delete">
       <SettingsPage.heading title="Delete account" />

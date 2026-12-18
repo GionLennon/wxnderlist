@@ -56,6 +56,12 @@ public struct SignInServer: Equatable, Sendable {
 
     // ── What shows ──
 
+    /// Whether our Terms and Privacy Policy are what people agree to here: on our servers, also
+    /// typed in the field. Whoever runs another server sets its rules.
+    public var asksToAgree: Bool {
+        !showsField || candidates.contains { [.production, .staging].contains(ServerChoice.named($0)) }
+    }
+
     /// The quiet link: to the field, or back to our server.
     public var link: String { showsField ? SignInText.useOurs : SignInText.otherServer }
 

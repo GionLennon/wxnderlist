@@ -262,6 +262,13 @@ struct SignInView: View {
                         Text("Add your email later to share lists and use other devices. Until then, deleting the app deletes what's in it.")
                     }
                 }
+                if server.asksToAgree {
+                    Section {
+                        Text(SignInText.agreement).font(.footnote).foregroundStyle(.secondary)
+                            .listRowBackground(Color.clear)
+                            .accessibilityIdentifier("agree")
+                    }
+                }
                 Section {
                     Button(server.link) {
                         if app.signInServer.showsField { app.signInServer.useOurs() } else { app.signInServer.useAnother() }

@@ -185,6 +185,8 @@ final class SignInWindowController: NSWindowController, NSTextFieldDelegate, ASA
     let status = NSTextField(wrappingLabelWithString: "")
     var problem = "" { didSet { render() } }
     let newHere = NSTextField(wrappingLabelWithString: MacSignInText.newHere)
+    /// Our Terms and Privacy Policy, as links (our servers only).
+    let agree = NSTextField(wrappingLabelWithString: "")
     let button = FilledButton(title: MacSignInText.emailButton)
     /// "Use another server…", or the way back ("Use Wxnderlist").
     let moreServers = QuietLink(title: SignInText.otherServer)
@@ -275,7 +277,9 @@ final class SignInWindowController: NSWindowController, NSTextFieldDelegate, ASA
             apple.widthAnchor.constraint(equalToConstant: Self.formWidth).isActive = true
             apple.heightAnchor.constraint(equalToConstant: FilledButton.height).isActive = true
         }
-        for label in [status, newHere, noEmail, codeNote, nameNote] {
+        agree.allowsEditingTextAttributes = true
+        agree.isSelectable = true
+        for label in [status, newHere, agree, noEmail, codeNote, nameNote] {
             label.font = .systemFont(ofSize: 12)
             label.preferredMaxLayoutWidth = Self.formWidth
         }
@@ -308,7 +312,7 @@ final class SignInWindowController: NSWindowController, NSTextFieldDelegate, ASA
         serverRows = Self.column([serverLabel, serverField, lastServer], spacing: 6)
         // An even rhythm: 12 between the field and the buttons and around "or", 18 after the heading
         // and before the small print.
-        emailForm = Self.column([heading, noEmail, serverRows, email, button, orRow, appleButton, appleButtonDark, newHere], spacing: 12)
+        emailForm = Self.column([heading, noEmail, serverRows, email, button, orRow, appleButton, appleButtonDark, newHere, agree], spacing: 12)
         emailForm.setCustomSpacing(18, after: heading)
         emailForm.setCustomSpacing(18, after: noEmail)
         emailForm.setCustomSpacing(16, after: appleButton)
@@ -357,6 +361,17 @@ final class SignInWindowController: NSWindowController, NSTextFieldDelegate, ASA
         askServer()
         window.initialFirstResponder = server.showsField && server.typed.isEmpty ? serverField : email
         window.center()
+    }
+
+    /// The shared words, small, with their two links underlined in the same ink.
+    static func agreement(_ ink: NSColor) -> NSAttributedString {
+        let words = SignInText.agreement, text = NSMutableAttributedString(string: "")
+        for run in words.runs {
+            var look: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: ink]
+            if let link = run.link { look[.link] = link; look[.underlineStyle] = NSUnderlineStyle.single.rawValue }
+            text.append(NSAttributedString(string: String(words[run.range].characters), attributes: look))
+        }
+        return text
     }
 
     static func heading(_ text: String) -> NSTextField {
@@ -410,6 +425,8 @@ final class SignInWindowController: NSWindowController, NSTextFieldDelegate, ASA
         noEmail.isHidden = offer.emailCodes
         newHere.stringValue = offer.newAccounts ? MacSignInText.newHere : SignInText.askToBeAdded
         newHere.isHidden = offer.newAccounts && !offer.emailCodes
+        agree.isHidden = !server.asksToAgree
+        agree.attributedStringValue = Self.agreement(ink.secondary)
         button.title = offer.emailCodes ? MacSignInText.emailButton : MacSignInText.continueButton
         codeHeading.stringValue = offer.emailCodes ? MacSignInText.codeHeading : MacSignInText.otherCodeHeading
         status.stringValue = problem

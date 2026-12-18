@@ -10,4 +10,15 @@ defmodule Wx.SignInText do
 
   @doc "A text by its key in the fixture (`\"email_button\"`, `\"tagline\"`…)."
   def text(key), do: Map.fetch!(@texts, key)
+
+  @doc """
+  `agree` in pieces: words, and `{title, address}` for the Terms and the Privacy Policy. Nil on a
+  self-hosted server: whoever runs it sets its rules.
+  """
+  def agreement do
+    unless Wx.SelfHosted.on?() do
+      [a, b, c] = String.split(text("agree"), "%@")
+      [a, {text("terms"), text("terms_url")}, b, {text("privacy"), text("privacy_url")}, c]
+    end
+  end
 end
