@@ -1193,6 +1193,26 @@ enum Snapshot {
                 case "format":
                     // Presses B, I or U on the format bar (bold, italic, underline).
                     if let name = PageMark.Name(rawValue: arg) { controller.detail.pageEditor?.formatBar.press(name) }
+                case "formatHover":
+                    // Points at an option on the format bar ("style", "bold"…): its tip shows above it.
+                    controller.detail.pageEditor?.formatBar.hover(named: arg)
+                case "screen", "screenWithStyleMenu":
+                    // A picture of the window as it is on screen, panels and glass too (the pull
+                    // requests' pictures): `screencapture` of the window's frame, at the screen's scale.
+                    // With the style menu: it opens, the picture is taken, then it closes.
+                    if let window = controller.window, let top = NSScreen.screens.first?.frame.maxY {
+                        // In front, so nothing else on the screen is in the picture.
+                        NSApp.activate(ignoringOtherApps: true)
+                        window.orderFrontRegardless()
+                        try? await Task.sleep(for: .milliseconds(500))
+                        let f = window.frame
+                        let process = Process()
+                        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+                        let region = "\(Int(f.minX)),\(Int(top - f.maxY)),\(Int(f.width)),\(Int(f.height))"
+                        process.arguments = ["-c", (verb == "screen" ? "" : "sleep 0.8; ") + "screencapture -x -o -R\(region) \"$0\"", arg]
+                        try? process.run()
+                        if verb == "screen" { process.waitUntilExit() } else { controller.detail.pageEditor?.formatBar.openStyleMenu(closingAfter: 1.6) }
+                    }
                 case "formatStyle":
                     // Picks a style under the format bar's ¶ by its title.
                     controller.detail.pageEditor?.formatBar.chooseStyle(arg)
@@ -2135,7 +2155,7 @@ extension Snapshot {
                 "tiles": page.tileReport,
                 "tile_layout": page.tileLayout,
                 "hovered": page.hoveredTitle,
-                "format_bar": ["shown": page.formatBar.isShown, "on": page.formatBar.marksOn],
+                "format_bar": ["shown": page.formatBar.isShown, "on": page.formatBar.marksOn, "options": page.formatBar.options, "tip": page.formatBar.tipShown],
                 // A file item's own file, above the page ("": none shown).
                 "own_file": controller.detail.itemPreview.isHidden || controller.detail.task?.kind == .link ? "" : controller.detail.itemPreview.toolTip ?? "",
                 // Each stored mark with the words it covers: "bold:Grout".
