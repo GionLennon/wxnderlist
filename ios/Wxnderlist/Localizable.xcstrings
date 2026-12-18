@@ -9428,22 +9428,62 @@
         }
       }
     },
-    "Undo Delete?": {
+    "Undo?": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Löschen rückgängig machen?"
+            "value": "Rückgängig machen?"
           }
         }
       }
     },
-    "“%@” comes back.": {
+    "“%@” was starred.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "«%@» kommt zurück."
+            "value": "«%@» wurde mit einem Stern markiert."
+          }
+        }
+      }
+    },
+    "The star on “%@” was removed.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Stern bei «%@» wurde entfernt."
+          }
+        }
+      }
+    },
+    "“%@” was deleted.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» wurde gelöscht."
+          }
+        }
+      }
+    },
+    "“%@” was reopened.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» wurde wieder geöffnet."
+          }
+        }
+      }
+    },
+    "“%@” was completed.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» wurde erledigt."
           }
         }
       }

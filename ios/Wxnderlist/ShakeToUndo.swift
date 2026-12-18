@@ -13,22 +13,22 @@ extension UIWindow {
     }
 }
 
-/// Shake to undo, as everywhere on iPhone: a shake asks whether to bring back the to-do deleted last
-/// (the engine remembers the last 20 deletes). Nothing happens when there is nothing to bring back.
+/// Shake to undo, as everywhere on iPhone: a shake asks whether to take back the last delete, tick or
+/// star (the last 20 are kept). Nothing happens when there is nothing to take back.
 struct ShakeToUndo: ViewModifier {
     @Environment(Session.self) var session
-    @State private var title: String?
+    @State private var message: String?
 
     func body(content: Content) -> some View {
         content
             .onReceive(NotificationCenter.default.publisher(for: .deviceDidShake)) { _ in
-                title = session.store.lastDeletedTitle()
+                message = session.nextUndoMessage
             }
-            .alert("Undo Delete?", isPresented: Binding(get: { title != nil }, set: { if !$0 { title = nil } })) {
-                Button("Undo") { session.undoLastDelete() }
+            .alert("Undo?", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
+                Button("Undo") { session.undoNextStep() }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("“\(title ?? "")” comes back.")
+                Text(message ?? "")
             }
     }
 }

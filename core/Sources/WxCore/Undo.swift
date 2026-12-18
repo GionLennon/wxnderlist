@@ -27,15 +27,6 @@ extension Store {
         try db.execute(sql: "DELETE FROM undo_log WHERE seq NOT IN (SELECT seq FROM undo_log ORDER BY seq DESC LIMIT 20)")
     }
 
-    /// The title of the to-do the next undo would bring back; nil when there's none.
-    public func lastDeletedTitle() -> String? {
-        let object = try? read { db in try String.fetchOne(db, sql: "SELECT object FROM undo_log ORDER BY seq DESC LIMIT 1") }
-        guard let text = object ?? nil,
-              let value = try? JSONDecoder().decode(JSONValue.self, from: Data(text.utf8)),
-              let task = try? TaskRecord.decode(value) else { return nil }
-        return task.title
-    }
-
     /// The server deleted it: bringing it back is the server's to do, even if it was made here.
     static func deletedOnServer(_ db: Database, _ id: String) throws {
         try db.execute(sql: "UPDATE undo_log SET prior_pending = NULL WHERE entity_id = ?", arguments: [id])

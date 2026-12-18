@@ -539,6 +539,29 @@ final class Session {
         let (id, value) = (task.id, !task.starred)
         if value { feedback(.star(id)) }
         perform { try await $0.updateTask(id) { $0.starred = value } }
+        let name = task.title
+        rememberUndo(value ? String(localized: "“\(name)” was starred.") : String(localized: "The star on “\(name)” was removed.")) { [weak self] in
+            self?.perform { try await $0.updateTask(id) { $0.starred = !value } }
+        }
+    }
+
+    // MARK: Shake to undo
+
+    /// What a shake can take back, newest last: a delete, a tick, a star. Kept in memory (the last 20);
+    /// a delete is also remembered by the engine, for the Undo in the message at the bottom.
+    @ObservationIgnored private(set) var undoSteps: [(message: String, isDelete: Bool, undo: () -> Void)] = []
+
+    func rememberUndo(_ message: String, isDelete: Bool = false, _ undo: @escaping () -> Void) {
+        undoSteps.append((message, isDelete, undo))
+        if undoSteps.count > 20 { undoSteps.removeFirst() }
+    }
+
+    /// The message the shake's question shows: what the next undo takes back.
+    var nextUndoMessage: String? { undoSteps.last?.message }
+
+    func undoNextStep() {
+        guard let step = undoSteps.popLast() else { return }
+        step.undo()
     }
 
     func toggleSubtask(_ id: String, completed: Bool) {
@@ -566,6 +589,8 @@ final class Session {
         case .reopen:
             pendingCompletions.end(id)
             perform { try await $0.completeTask(id, false) }
+            let name = task.title
+            rememberUndo(String(localized: "“\(name)” was reopened.")) { [weak self] in self?.perform { try await $0.completeTask(id, true) } }
         case .cancel:
             pendingCompletions.end(id)
         case .complete:
@@ -578,6 +603,8 @@ final class Session {
             DispatchQueue.main.asyncAfter(deadline: .now() + pause) { [weak self] in
                 guard let self, pendingCompletions.isCurrent(id, token: token) else { return }
                 perform({ try await $0.completeTask(id, true) }, then: { [weak self] in self?.pendingCompletions.end(id) })
+                let name = task.title
+                rememberUndo(String(localized: "“\(name)” was completed.")) { [weak self] in self?.perform { try await $0.completeTask(id, false) } }
             }
         }
         return tap
@@ -698,10 +725,14 @@ final class Session {
         let id = task.id
         perform { try await $0.deleteTask(id) }
         showToast(String(localized: "Deleted “\(task.title)”"), undo: true)
+        let name = task.title
+        rememberUndo(String(localized: "“\(name)” was deleted."), isDelete: true) { [weak self] in self?.undoLastDelete(fromShake: true) }
     }
 
-    func undoLastDelete() {
+    func undoLastDelete(fromShake: Bool = false) {
         toast = nil
+        // The Undo in the message at the bottom took it back: the shake has nothing left to take back there.
+        if !fromShake, let i = undoSteps.lastIndex(where: { $0.isDelete }) { undoSteps.remove(at: i) }
         perform { try await $0.undoDelete() }
     }
 
