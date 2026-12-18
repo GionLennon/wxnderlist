@@ -3,7 +3,7 @@ import Testing
 @testable import Wxnderlist
 
 /// Edit ▸ Undo and Redo (⌘Z, ⇧⌘Z) with the cursor on a to-do's page. The page keeps an undo
-/// history of its own (PageEditor.undoManager(for:)); the window's `undo:` only knows the window's.
+/// history of its own (PageEditor.undoManager(for:)), and AppKit's `undo:` uses it.
 @MainActor @Suite(.serialized) struct PageUndoTests {
     final class Page: NSObject, NSTextViewDelegate {
         let undo = UndoManager()
@@ -31,34 +31,15 @@ import Testing
     /// As the menu sends it: to the first responder, then up.
     func send(_ action: String, in window: NSWindow) -> Bool { window.firstResponder?.tryToPerform(Selector((action + ":")), with: nil) ?? false }
 
-    func enabled(_ action: String, _ view: PageTextView) -> Bool {
-        view.validateUserInterfaceItem(NSMenuItem(title: action, action: Selector((action + ":")), keyEquivalent: ""))
-    }
-
     @Test func undoBringsBackWhatWasDeleted() {
-        let (window, storage, view, _) = deleted()
+        let (window, storage, _, _) = deleted()
         defer { window.close() }
         // Something in the window's own history too (a to-do added before).
         window.undoManager?.registerUndo(withTarget: window) { _ in Issue.record("undid the window's step, not the page's") }
         #expect(storage.string == "Buy eggs")
-        #expect(enabled("undo", view) && !enabled("redo", view))
         #expect(send("undo", in: window))
         #expect(storage.string == "Buy green eggs")
-        #expect(enabled("redo", view))
         #expect(send("redo", in: window))
         #expect(storage.string == "Buy eggs")
-    }
-
-    /// Nothing left to undo on the page: the window's history is next (a to-do just completed, say).
-    @Test func thenTheWindowsHistory() {
-        final class Star: NSObject { var on = true }
-        let (window, _, view, page) = deleted(), star = Star()
-        defer { window.close() }
-        page.undo.removeAllActions()
-        #expect(!enabled("undo", view))
-        window.undoManager?.registerUndo(withTarget: star) { $0.on = false }
-        #expect(enabled("undo", view))
-        #expect(send("undo", in: window))
-        #expect(!star.on)
     }
 }

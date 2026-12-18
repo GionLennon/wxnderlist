@@ -348,7 +348,9 @@ final class PageEditor: NSView, NSTextViewDelegate, NSTextStorageDelegate {
             // store doesn't have them at the save's refresh. They stay while you're on the page, as the caret does.
             let emptyLinesHere = rendered.length == 0 && Self.onlyEmptyLines(storage.string) && window?.firstResponder === textView
             if !styledEmptyLine && !emptyLinesHere {
-                if Self.key(rendered) != Self.key(storage) || trailing != info { apply(rendered) }
+                // Only when it draws something else: putting a drawing in forgets the undo steps, so
+                // after a save that changed nothing here, ⌘Z would have nothing to bring back.
+                if Self.key(rendered) != Self.key(storage) { apply(rendered) }
                 trailing = info
                 trailingAfter = paragraphs(resolveFinal: false).dropLast().last?.blockID
             }
@@ -2678,27 +2680,6 @@ final class PageTextView: NSTextView, DumpDescribed {
         let first = storage.length > 0 ? storage.attribute(.pageKind, at: 0, effectiveRange: nil) as? String
             : (isEnd || isLeftovers ? nil : editor?.lastLineInfo?.kind.rawValue)
         return first == PageBlock.Kind.subtask.rawValue ? PageLayoutManager.rowPad : 0
-    }
-
-    // ── Edit ▸ Undo and Redo ──
-    // The page keeps its own history (PageEditor.undoManager(for:)). Left to the window, ⌘Z would undo
-    // the window's last step (a to-do added or ticked) and leave the writing as it is. With nothing
-    // to undo here, the window's is next.
-
-    @objc func undo(_ sender: Any?) {
-        if let undoManager, undoManager.canUndo { undoManager.undo() } else { window?.undoManager?.undo() }
-    }
-
-    @objc func redo(_ sender: Any?) {
-        if let undoManager, undoManager.canRedo { undoManager.redo() } else { window?.undoManager?.redo() }
-    }
-
-    override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
-        switch item.action {
-        case #selector(undo(_:)): undoManager?.canUndo == true || window?.undoManager?.canUndo == true
-        case #selector(redo(_:)): undoManager?.canRedo == true || window?.undoManager?.canRedo == true
-        default: super.validateUserInterfaceItem(item)
-        }
     }
 
     override var textContainerOrigin: NSPoint {
