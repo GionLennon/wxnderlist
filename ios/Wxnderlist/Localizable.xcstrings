@@ -271,6 +271,16 @@
         }
       }
     },
+    "%lld days ago": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "vor %lld Tagen"
+          }
+        }
+      }
+    },
     "%lld People": {
       "localizations": {
         "de": {
@@ -701,12 +711,42 @@
         }
       }
     },
+    "Accept tasks from": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufgaben annehmen von"
+          }
+        }
+      }
+    },
     "Access": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Zugriff"
+          }
+        }
+      }
+    },
+    "Account": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konto"
+          }
+        }
+      }
+    },
+    "Account access": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zugriff auf das Konto"
           }
         }
       }
@@ -797,6 +837,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Weitere E-Mail-Adresse hinzufügen"
+          }
+        }
+      }
+    },
+    "Add Email": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "E-Mail-Adresse hinzufügen"
           }
         }
       }
@@ -1053,6 +1103,16 @@
         }
       }
     },
+    "Address": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adresse"
+          }
+        }
+      }
+    },
     "Address or place": {
       "localizations": {
         "de": {
@@ -1083,6 +1143,16 @@
         }
       }
     },
+    "Agent color": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Farbe des Agents"
+          }
+        }
+      }
+    },
     "Agent status": {
       "localizations": {
         "de": {
@@ -1099,6 +1169,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Agent · "
+          }
+        }
+      }
+    },
+    "Agent · %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent · %@"
           }
         }
       }
@@ -1223,6 +1303,16 @@
         }
       }
     },
+    "Also shared directly: %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auch direkt geteilt: %@."
+          }
+        }
+      }
+    },
     "An agent": {
       "localizations": {
         "de": {
@@ -1263,12 +1353,42 @@
         }
       }
     },
+    "Anyone in its lists": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle in seinen Listen"
+          }
+        }
+      }
+    },
     "Anyone with the Link": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Alle mit dem Link"
+          }
+        }
+      }
+    },
+    "Anyone with the link can join. Send it in a message or an email.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle mit dem Link können beitreten. Schick ihn per Nachricht oder E-Mail."
+          }
+        }
+      }
+    },
+    "App": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App"
           }
         }
       }
@@ -1309,6 +1429,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Erscheinungsbild…"
+          }
+        }
+      }
+    },
+    "Apple ID": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple-ID"
           }
         }
       }
@@ -1393,6 +1523,16 @@
         }
       }
     },
+    "Assignments": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zuweisungen"
+          }
+        }
+      }
+    },
     "At %@": {
       "localizations": {
         "de": {
@@ -1423,6 +1563,16 @@
         }
       }
     },
+    "Automatic shows a list only when it has to-dos.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatisch zeigt eine Liste nur, wenn sie Aufgaben hat."
+          }
+        }
+      }
+    },
     "Back": {
       "localizations": {
         "de": {
@@ -1439,6 +1589,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zurück zu %@"
+          }
+        }
+      }
+    },
+    "Badge": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zähler"
           }
         }
       }
@@ -1523,6 +1683,16 @@
         }
       }
     },
+    "By continuing, you agree to our %@. Our %@ says what we do with your data.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit dem Fortfahren stimmst du unseren %@ zu. In unserer %@ steht, was wir mit deinen Daten tun."
+          }
+        }
+      }
+    },
     "By date": {
       "localizations": {
         "de": {
@@ -1569,6 +1739,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nach Tag"
+          }
+        }
+      }
+    },
+    "Calendar": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kalender"
           }
         }
       }
@@ -1719,6 +1899,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ort ändern"
+          }
+        }
+      }
+    },
+    "Changes that haven't synced yet are lost, and this device forgets your lists until you sign in again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Änderungen, die noch nicht synchronisiert sind, gehen verloren, und dieses Gerät vergisst deine Listen, bis du dich wieder anmeldest."
           }
         }
       }
@@ -1953,12 +2143,32 @@
         }
       }
     },
+    "Completion sound": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ton beim Erledigen"
+          }
+        }
+      }
+    },
     "Completion sound: %@": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Erledigt-Ton: %@"
+          }
+        }
+      }
+    },
+    "Connect App": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App verbinden"
           }
         }
       }
@@ -2009,6 +2219,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Weiter"
+          }
+        }
+      }
+    },
+    "Copied": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopiert"
           }
         }
       }
@@ -2343,6 +2563,16 @@
         }
       }
     },
+    "Couldn’t turn on": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konnte nicht eingeschaltet werden"
+          }
+        }
+      }
+    },
     "Create": {
       "localizations": {
         "de": {
@@ -2423,6 +2653,16 @@
         }
       }
     },
+    "Dated to-dos appear as all-day events. Subscribing again replaces the previous link.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufgaben mit Datum erscheinen als ganztägige Termine. Ein neues Abonnement ersetzt den bisherigen Link."
+          }
+        }
+      }
+    },
     "Decline": {
       "localizations": {
         "de": {
@@ -2469,6 +2709,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Konto löschen…"
+          }
+        }
+      }
+    },
+    "Delete Agent": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent löschen"
+          }
+        }
+      }
+    },
+    "Delete Agent…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent löschen…"
           }
         }
       }
@@ -2613,6 +2873,16 @@
         }
       }
     },
+    "Delivery": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zustellung"
+          }
+        }
+      }
+    },
     "Development build": {
       "localizations": {
         "de": {
@@ -2653,6 +2923,16 @@
         }
       }
     },
+    "Devices unused for 90 days are signed out automatically. If you don't recognize one, sign it out.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geräte, die 90 Tage nicht benutzt wurden, werden automatisch abgemeldet. Erkennst du eines nicht, melde es ab."
+          }
+        }
+      }
+    },
     "Disconnect": {
       "localizations": {
         "de": {
@@ -2669,6 +2949,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "«%@» trennen? Er funktioniert erst wieder, wenn du ihn erneut verbindest."
+          }
+        }
+      }
+    },
+    "Disconnect App": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App trennen"
+          }
+        }
+      }
+    },
+    "Disconnect App…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App trennen…"
           }
         }
       }
@@ -2699,6 +2999,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Backup herunterladen…"
+          }
+        }
+      }
+    },
+    "Download Backup": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backup herunterladen"
           }
         }
       }
@@ -2803,6 +3113,16 @@
         }
       }
     },
+    "Each one signs you in. Emails from Wxnderlist go to the primary one.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit jeder kannst du dich anmelden. E-Mails von Wxnderlist gehen an die primäre."
+          }
+        }
+      }
+    },
     "Edit": {
       "localizations": {
         "de": {
@@ -2843,6 +3163,16 @@
         }
       }
     },
+    "Email arrives only when Wxnderlist is closed on all devices.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "E-Mails kommen nur, wenn Wxnderlist auf allen Geräten geschlossen ist."
+          }
+        }
+      }
+    },
     "Email Me a Code": {
       "localizations": {
         "de": {
@@ -2879,6 +3209,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "E-Mail senden, wenn ich weg bin"
+          }
+        }
+      }
+    },
+    "Email me when I’m away": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Per E-Mail benachrichtigen, wenn ich weg bin"
           }
         }
       }
@@ -3003,6 +3343,16 @@
         }
       }
     },
+    "Export": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exportieren"
+          }
+        }
+      }
+    },
     "Export First…": {
       "localizations": {
         "de": {
@@ -3049,6 +3399,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Datei"
+          }
+        }
+      }
+    },
+    "Folder access": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zugriff auf Ordner"
           }
         }
       }
@@ -3635,6 +3995,16 @@
         }
       }
     },
+    "Keep a copy of each page you capture from Safari.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Kopie jeder Seite behalten, die du aus Safari sicherst."
+          }
+        }
+      }
+    },
     "Keep Going": {
       "localizations": {
         "de": {
@@ -3671,6 +4041,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Behalte deine Listen"
+          }
+        }
+      }
+    },
+    "Last used": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zuletzt benutzt"
           }
         }
       }
@@ -3835,6 +4215,16 @@
         }
       }
     },
+    "Linked": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verknüpft"
+          }
+        }
+      }
+    },
     "Linked from %@": {
       "localizations": {
         "de": {
@@ -3951,6 +4341,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Verliert Zugriff: "
+          }
+        }
+      }
+    },
+    "Make Invite Link": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einladungslink erstellen"
           }
         }
       }
@@ -4091,6 +4491,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ erwähnen"
+          }
+        }
+      }
+    },
+    "Mode": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modus"
           }
         }
       }
@@ -4445,6 +4855,16 @@
         }
       }
     },
+    "New to-dos": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neue Aufgaben"
+          }
+        }
+      }
+    },
     "New to-dos go": {
       "localizations": {
         "de": {
@@ -4675,6 +5095,16 @@
         }
       }
     },
+    "Not available in this build": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In diesem Build nicht verfügbar"
+          }
+        }
+      }
+    },
     "Notes (on the to-do's page), subtasks, dates, repeats and upcoming reminders come along where the app exports them. Importing twice makes two copies.": {
       "localizations": {
         "de": {
@@ -4805,6 +5235,16 @@
         }
       }
     },
+    "Notify me about": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Benachrichtigen bei"
+          }
+        }
+      }
+    },
     "Numbered List": {
       "localizations": {
         "de": {
@@ -4921,6 +5361,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nur %1$@, %2$@ und eine weitere Person können Personen einladen."
+          }
+        }
+      }
+    },
+    "Only people you invite can join.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur eingeladene Personen können beitreten."
           }
         }
       }
@@ -5305,6 +5755,16 @@
         }
       }
     },
+    "Places": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orte"
+          }
+        }
+      }
+    },
     "Place…": {
       "localizations": {
         "de": {
@@ -5345,6 +5805,16 @@
         }
       }
     },
+    "Preview sound": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ton anhören"
+          }
+        }
+      }
+    },
     "Preview: %@": {
       "localizations": {
         "de": {
@@ -5381,6 +5851,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vorheriger Monat"
+          }
+        }
+      }
+    },
+    "Primary": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Primär"
+          }
+        }
+      }
+    },
+    "Privacy Policy": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datenschutzerklärung"
           }
         }
       }
@@ -5521,6 +6011,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Letzte Aktivität"
+          }
+        }
+      }
+    },
+    "Recent Sign-ins": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letzte Anmeldungen"
           }
         }
       }
@@ -5795,6 +6295,16 @@
         }
       }
     },
+    "Remove…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entfernen…"
+          }
+        }
+      }
+    },
     "Removing a permission takes effect immediately. Sign in again to add permissions. Disconnecting keeps the agent and its assignments.": {
       "localizations": {
         "de": {
@@ -6055,6 +6565,16 @@
         }
       }
     },
+    "Safari": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safari"
+          }
+        }
+      }
+    },
     "Same day": {
       "localizations": {
         "de": {
@@ -6081,6 +6601,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Speichern"
+          }
+        }
+      }
+    },
+    "Save page snapshots": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seitenkopien speichern"
           }
         }
       }
@@ -6275,6 +6805,16 @@
         }
       }
     },
+    "Share Diagnostic Report": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagnosebericht teilen"
+          }
+        }
+      }
+    },
     "Share Folder": {
       "localizations": {
         "de": {
@@ -6331,6 +6871,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Geteilt"
+          }
+        }
+      }
+    },
+    "Shared list activity": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktivität in geteilten Listen"
           }
         }
       }
@@ -6463,6 +7013,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Erledigte anzeigen"
+          }
+        }
+      }
+    },
+    "Show in sidebar": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In der Seitenleiste zeigen"
           }
         }
       }
@@ -6667,12 +7227,62 @@
         }
       }
     },
+    "Sign out “%@”?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» abmelden?"
+          }
+        }
+      }
+    },
+    "Sign out?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abmelden?"
+          }
+        }
+      }
+    },
+    "Sign-in methods": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anmeldearten"
+          }
+        }
+      }
+    },
+    "Signed in": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Angemeldet"
+          }
+        }
+      }
+    },
     "Signed in %@": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Angemeldet %@"
+          }
+        }
+      }
+    },
+    "Signed in on": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Angemeldet auf"
           }
         }
       }
@@ -6797,6 +7407,16 @@
         }
       }
     },
+    "Sound": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ton"
+          }
+        }
+      }
+    },
     "Star": {
       "localizations": {
         "de": {
@@ -6907,6 +7527,16 @@
         }
       }
     },
+    "Suggest dates as I type": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daten beim Tippen vorschlagen"
+          }
+        }
+      }
+    },
     "Suggested": {
       "localizations": {
         "de": {
@@ -6923,6 +7553,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sonntag"
+          }
+        }
+      }
+    },
+    "Support": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Support"
           }
         }
       }
@@ -7037,6 +7677,16 @@
         }
       }
     },
+    "Terms of Service": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nutzungsbedingungen"
+          }
+        }
+      }
+    },
     "Thank you! That means a lot.": {
       "localizations": {
         "de": {
@@ -7083,6 +7733,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dieser Kommentar ist zu lang"
+          }
+        }
+      }
+    },
+    "That device stops syncing right away and has to sign in again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Gerät synchronisiert sofort nicht mehr und muss sich neu anmelden."
           }
         }
       }
@@ -7297,6 +7957,16 @@
         }
       }
     },
+    "The language of the texts, on all your devices. The app closes after a change; open it again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Sprache der Texte, auf allen deinen Geräten. Die App schliesst sich nach einer Änderung; öffne sie wieder."
+          }
+        }
+      }
+    },
     "The link needs a connection to the server.": {
       "localizations": {
         "de": {
@@ -7467,6 +8137,16 @@
         }
       }
     },
+    "These choices apply to both push and email.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Auswahl gilt für Push und E-Mail."
+          }
+        }
+      }
+    },
     "They Can": {
       "localizations": {
         "de": {
@@ -7513,6 +8193,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Things (JSON)"
+          }
+        }
+      }
+    },
+    "This device": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Gerät"
+          }
+        }
+      }
+    },
+    "This iPad": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses iPad"
+          }
+        }
+      }
+    },
+    "This iPhone": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses iPhone"
           }
         }
       }
@@ -7593,6 +8303,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Diese Liste ist voll"
+          }
+        }
+      }
+    },
+    "This server doesn't send email. The easiest way in is to open a sign-in link here: from whoever runs the server, or from a device you're signed in on (Settings ▸ Account ▸ Add a Device).": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Server sendet keine E-Mails. Am einfachsten öffnest du hier einen Anmeldelink: von der Person, die den Server betreibt, oder von einem Gerät, auf dem du angemeldet bist (Einstellungen ▸ Konto ▸ Gerät hinzufügen)."
           }
         }
       }
@@ -7947,6 +8667,26 @@
         }
       }
     },
+    "Try “Call Sam tomorrow at 5pm”.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Probier «Sam morgen um 17 Uhr anrufen»."
+          }
+        }
+      }
+    },
+    "Turn Into Page": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Seite umwandeln"
+          }
+        }
+      }
+    },
     "Turn Into To-Do": {
       "localizations": {
         "de": {
@@ -7963,6 +8703,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ausschalten"
+          }
+        }
+      }
+    },
+    "Turn Off Link": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link ausschalten"
           }
         }
       }
@@ -8207,6 +8957,16 @@
         }
       }
     },
+    "Waiting to Join": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warten auf Beitritt"
+          }
+        }
+      }
+    },
     "Waiting to sync": {
       "localizations": {
         "de": {
@@ -8273,6 +9033,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wir sehen, wer du bist, wen du meldest, %@ und deine Notiz. Die gemeldete Person erfährt nicht, dass du sie gemeldet hast."
+          }
+        }
+      }
+    },
+    "Week starts on": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Woche beginnt am"
           }
         }
       }
@@ -8763,6 +9533,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dein Agent"
+          }
+        }
+      }
+    },
+    "Your data": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Daten"
           }
         }
       }
