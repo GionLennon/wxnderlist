@@ -440,7 +440,9 @@ struct HomeView: View {
         let _ = Draws.count("home")
         #endif
         @Bindable var session = session
-        if sizeClass == .regular {
+        // Only on an iPad: a large iPhone turned sideways is regular too, and its split view showed only
+        // the empty to-do column.
+        if sizeClass == .regular && UIDevice.current.userInterfaceIdiom == .pad {
             // iPad: lists, to-dos and the open to-do side by side, driven by the
             // same path as the phone (so Spotlight, widgets and links work alike).
             NavigationSplitView {

@@ -75,6 +75,23 @@ final class TouchTests: XCTestCase {
         return app
     }
 
+    /// A phone turned sideways keeps the list it shows, and Back still goes to the lists. On a large
+    /// iPhone (Air, Pro Max) landscape is a regular width, which drew the iPad's columns: only
+    /// "No to-do selected". Run it on one of those (WX_SIMULATOR) to mean something.
+    @MainActor func testTurningThePhoneSidewaysKeepsTheList() {
+        let app = launch()
+        defer { XCUIDevice.shared.orientation = .portrait }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssert(app.buttons["stamps"].firstMatch.waitForExistence(timeout: 5), "the list went away sideways:\n\(app.debugDescription)")
+        XCTAssertFalse(app.staticTexts["No to-do selected"].exists, "the iPad's columns on a phone")
+        let back = app.buttons["Back"].firstMatch
+        XCTAssert(back.waitForExistence(timeout: 5), "no Back:\n\(app.debugDescription)")
+        back.tap()
+        XCTAssert(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Errands'")).firstMatch.waitForExistence(timeout: 5),
+                  "Back didn't show the lists:\n\(app.debugDescription)")
+    }
+
     @MainActor func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
         app.descendants(matching: .any).matching(identifier: id).firstMatch
     }
