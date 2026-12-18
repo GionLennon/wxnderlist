@@ -1293,13 +1293,24 @@ struct TasksView: View {
             if !done.isEmpty, selection != .smart(.completed) {
                 // Plain, across the whole row: a list's own button is the cell's selection,
                 // which the list's tap below the rows (RuledLinesBehind) cancels, so it never toggled.
+                // A heading with a chevron: right while they're hidden, down while they show.
                 Button { showCompleted.toggle() } label: {
-                    Text(showCompleted ? "Hide completed" : "Show completed")
+                    HStack(spacing: 6) {
+                        Image(systemName: showCompleted ? "chevron.down" : "chevron.right")
+                            .font(.footnote.weight(.bold))
+                            .frame(width: 14)
+                            .accessibilityHidden(true)
+                        Text("Completed")
+                    }
                         .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                         .contentShape(Rectangle())
                 }
                     .buttonStyle(.plain)
-                    .font(.footnote.weight(.semibold))
+                    .font(.footnote.weight(.bold))
+                    // On the button itself (a wrapping element would hide it from VoiceOver and the touch tests as a button).
+                    .accessibilityLabel("Completed")
+                    .accessibilityValue(showCompleted ? "Shown" : "Hidden")
+                    .accessibilityIdentifier("completed-toggle")
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 16))
                     .listRowSeparator(.hidden)
