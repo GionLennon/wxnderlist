@@ -16,7 +16,7 @@ extension UIWindow {
 /// Shake to undo, as everywhere on iPhone: a shake asks whether to take back the last delete, tick or
 /// star (the last 20 are kept). Nothing happens when there is nothing to take back.
 struct ShakeToUndo: ViewModifier {
-    @Environment(Session.self) var session
+    let session: Session
     @State private var message: String?
 
     func body(content: Content) -> some View {
@@ -34,5 +34,5 @@ struct ShakeToUndo: ViewModifier {
 }
 
 extension View {
-    func shakeToUndo() -> some View { modifier(ShakeToUndo()) }
+    func shakeToUndo(_ session: Session) -> some View { modifier(ShakeToUndo(session: session)) }
 }
