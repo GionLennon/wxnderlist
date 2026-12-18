@@ -67,6 +67,10 @@ final class PadTests: XCTestCase {
             add.tap()
             add.typeText("Buy adapters\n")
             XCTAssert(row("Buy adapters").waitForExistence(timeout: 10), "not added:\n\(app.debugDescription)")
+            // While typing, the first tap on a row only closes the keyboard.
+            row(first).tap()
+            XCTAssert(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "a tap didn't close the keyboard")
+            XCTAssertFalse(comment.exists, "the tap that closed the keyboard opened a to-do too")
         }
 
         // Portrait.
