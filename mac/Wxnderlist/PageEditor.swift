@@ -508,6 +508,21 @@ final class PageEditor: NSView, NSTextViewDelegate, NSTextStorageDelegate {
         return AttachmentGrid.slots(tiles)[i]
     }
 
+    /// Each tile on the page, in order: its picture's box and what a click finds in the middle
+    /// of the picture and on its × (the key of the tile there, "" for nothing). For the checks.
+    var tileLayout: [[String: Any]] {
+        var out: [[String: Any]] = []
+        storage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: storage.length)) { value, _, _ in
+            guard let a = value as? PageAttachment, let key = a.key, look(a)?.tile == true, let (view, box) = tileBox(key) else { return }
+            let frame = NSRect(x: box.minX, y: box.minY - 1, width: box.width, height: box.height)
+            let x = Self.removeRect(in: frame)
+            out.append(["key": key, "box": [box.minX, box.minY, box.width, box.height].map { Double($0.rounded()) },
+                        "middle": block(at: NSPoint(x: box.midX, y: box.midY), in: view)?.key ?? "",
+                        "x": block(at: NSPoint(x: x.midX, y: x.midY), in: view)?.key ?? ""])
+        }
+        return out
+    }
+
     /// Where a row's tile is now: the text view drawing it and its picture's box there.
     func tileBox(_ key: String) -> (PageTextView, NSRect)? {
         for view in [textView, leftovers] {
@@ -2257,8 +2272,12 @@ final class PageEditor: NSView, NSTextViewDelegate, NSTextStorageDelegate {
 
     /// The block under a point in the page: an attachment, or a subtask's line.
     func block(at event: NSEvent, in view: PageTextView) -> (blockID: String?, key: String?, kind: PageBlock.Kind, x: CGFloat, rect: NSRect)? {
+        block(at: view.convert(event.locationInWindow, from: nil), in: view)
+    }
+
+    /// The same for a point in the text view's coordinates.
+    func block(at point: NSPoint, in view: PageTextView) -> (blockID: String?, key: String?, kind: PageBlock.Kind, x: CGFloat, rect: NSRect)? {
         guard let layout = view.layoutManager, let container = view.textContainer, let s = view.textStorage, s.length > 0 else { return nil }
-        let point = view.convert(event.locationInWindow, from: nil)
         let origin = view.textContainerOrigin
         let hit = layout.glyphIndex(for: NSPoint(x: point.x - origin.x, y: point.y - origin.y), in: container)
         var index = layout.characterIndexForGlyph(at: hit)
@@ -2540,6 +2559,18 @@ final class PageEditor: NSView, NSTextViewDelegate, NSTextStorageDelegate {
         guard let p = paragraphs().first(where: { $0.isBlock && self.title(of: $0) == title }) else { return leftoverTitlePoint(of: title) }
         let r = rect(of: p)
         return NSPoint(x: r.minX + PageEmbedDrawing.textStart + 8, y: r.midY)
+    }
+
+    /// The middle of a tile's picture on the page, by its title.
+    func picturePoint(of title: String) -> NSPoint? {
+        guard let p = paragraphs().first(where: { $0.isBlock && self.title(of: $0) == title }), let key = p.attachment?.key,
+              let (view, box) = tileBox(key), view === textView else { return nil }
+        return NSPoint(x: box.midX, y: box.midY)
+    }
+
+    /// The title of the attached thing the pointer is over ("" for none).
+    var hoveredTitle: String {
+        hoveredBlock.flatMap { id in paragraphs().first { $0.blockID == id } }.map(title(of:)) ?? ""
     }
 
     /// The same for a subtask drawn after the page (added elsewhere), in the page's text view's coordinates.

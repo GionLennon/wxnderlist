@@ -219,7 +219,7 @@ enum PageEmbedDrawing {
     static let tileHeight = CGFloat(PhoneDetail.tileWide)
     static let pairedTileHeight = CGFloat(PhoneDetail.tilePaired)
     /// Between two tiles in a row: the iPhone's 8.
-    static let tileColumnGap = CGFloat(PhoneDetail.tileGap)
+    nonisolated static let tileColumnGap = CGFloat(PhoneDetail.tileGap)
     static let tileNameGap: CGFloat = 6
     static let tileNameLine: CGFloat = 18
     /// Space under a tile (as between the iPhone's tiles and the next row).
@@ -232,7 +232,7 @@ enum PageEmbedDrawing {
     }
 
     /// A tile's width when it shares its row: half the page, less half the gap.
-    static func pairedWidth(_ available: CGFloat) -> CGFloat { max(30, floor((available - tileColumnGap) / 2)) }
+    nonisolated static func pairedWidth(_ available: CGFloat) -> CGFloat { max(30, floor((available - tileColumnGap) / 2)) }
 
     /// The picture's height in a tile's frame: a paired tile's frame is shorter than one alone.
     static func pictureHeight(in frame: NSRect) -> CGFloat {
@@ -419,16 +419,19 @@ nonisolated final class PageLayoutManager: NSLayoutManager, NSLayoutManagerDeleg
         var rect = lineFragmentRect.pointee
         var used = lineFragmentUsedRect.pointee
         if slot.column == 1 {
-            // Beside the tile before it: that paragraph's line, already laid out.
+            // Beside the tile before it: that paragraph's line, already laid out. It takes that line's
+            // place exactly (its top and height), so the line after follows the row; its tile sits as
+            // far down in it as the first's (the page's first paragraph has no space above it, the
+            // second has 8: the baseline moves by the difference).
             let paragraph = (storage.string as NSString).paragraphRange(for: NSRange(location: index, length: 0))
             guard paragraph.location > 0 else { return false }
-            let left = lineFragmentRect(forGlyphAt: glyphIndexForCharacter(at: paragraph.location - 1), effectiveRange: nil, withoutAdditionalLayout: true)
-            let dx = textContainer.size.width - width - rect.minX
-            let dy = left.minY - rect.minY
-            rect.origin.x += dx
-            rect.origin.y += dy
-            used.origin.x += dx
-            used.origin.y += dy
+            let leftGlyph = glyphIndexForCharacter(at: paragraph.location - 1)
+            let left = layoutManager.lineFragmentRect(forGlyphAt: leftGlyph, effectiveRange: nil, withoutAdditionalLayout: true)
+            let leftUsed = layoutManager.lineFragmentUsedRect(forGlyphAt: leftGlyph, effectiveRange: nil, withoutAdditionalLayout: true)
+            let x = textContainer.size.width - width
+            baselineOffset.pointee += (leftUsed.minY - left.minY) - (used.minY - rect.minY)
+            rect = NSRect(x: x, y: left.minY, width: rect.width, height: left.height)
+            used = NSRect(x: x + (used.minX - lineFragmentRect.pointee.minX), y: leftUsed.minY, width: used.width, height: leftUsed.height)
         }
         rect.size.width = width
         used.size.width = min(used.width, width - (used.minX - rect.minX))
