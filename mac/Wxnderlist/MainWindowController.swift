@@ -44,7 +44,7 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSWindo
         let sidebarItem = NSSplitViewItem(sidebarWithViewController: sidebar)
         // Its top row holds the toggle, the bell and back/forward: any narrower and back/forward go
         // into the toolbar's » menu.
-        sidebarItem.minimumThickness = 248
+        sidebarItem.minimumThickness = TaskListViewController.sidebarMinimum
         // First layout pins the sidebar at its maximum: start at the design's 248, relax once shown.
         sidebarItem.maximumThickness = 248
         self.sidebarItem = sidebarItem
