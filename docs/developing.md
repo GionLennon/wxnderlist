@@ -198,3 +198,14 @@ Run them with `make mac-check`, `bin/ios-check state_` and `mix test test/wx_web
 **Rows are a function of state.** A to-do row draws from `TaskRowContent` in WxCore: the to-do, its comments, notes and list, the day, and `TaskRowState(task:pending:)`, which covers the to-dos ticked a moment ago and not yet written (`PendingCompletions`, held by the iPhone's `Session` and the Mac's `AppModel`). Rows keep no state of their own that affects how they look. SwiftUI keeps a row's `@State` when it moves between sections, so a row that kept its own tick could show the wrong one. `CompletionTests` pin down that function, `RowsKeepNoStateTests` fails if the iPhone's `TaskRow` gains such state, and both `complete_then_reopen` scenarios check it end to end. `server/test/wx_web/socket_test.exs` tests the sync socket over real WebSockets.
 
 The convergence harness needs the test server (`bin/test-server start`) running. It signs in fresh users with several devices each, performs seeded random edits (including going offline, moving to-dos between lists, and removing and re-inviting members), lets everyone sync, and checks that every device matches what the server says that user can see. A failure prints the seed to replay; `--trace u1d1` prints one device's sync log.
+
+### A second Mac
+
+A Mac that's always on can take the heavy work, so it isn't on the Mac you work on. It has to log in by itself, never sleep and not lock its screen: the app checks need a screen. `bin/setup-mac` sets it up.
+
+| What | Where | Notes |
+|---|---|---|
+| The full run | The second Mac | `bin/full-run install`: 05:00 and 17:00, about 40 minutes. Results in `~/.wxnderlist/full-runs/`. Run nothing else with a simulator or Xcode then. |
+| Long app checks | The second Mac | In a worktree of their own, with `bin/test-server start`. |
+| A self-hosted server | The second Mac | In a clone of its own, so pulling in the checkout doesn't touch it. `brew services start colima` starts Docker at login. See [self-hosting](self-hosting.md). |
+| Releases of the apps | The Mac with the signing certificates | `bin/ios-release`, `bin/mac-release`. |
