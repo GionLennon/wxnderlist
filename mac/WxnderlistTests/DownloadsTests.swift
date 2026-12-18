@@ -3,7 +3,7 @@ import Testing
 @testable import Wxnderlist
 
 /// A file's Download: a copy in the folder, never over a file that's there.
-@Suite struct DownloadsTests {
+@MainActor @Suite struct DownloadsTests {
     @Test(arguments: [("map.png", "map 2.png", "map 3.png"), ("notes", "notes 2", "notes 3"), ("a.tar.gz", "a.tar 2.gz", "a.tar 3.gz")])
     func keepsWhatIsThere(_ name: String, _ second: String, _ third: String) throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

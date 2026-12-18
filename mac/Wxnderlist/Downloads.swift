@@ -2,7 +2,7 @@ import AppKit
 import WxCore
 
 /// Download, in a file's menus: puts a copy in the Downloads folder.
-enum Downloads {
+@MainActor enum Downloads {
     /// Copies `file` into `folder` under its own name, or "name 2.png" if that's taken (nothing is
     /// ever replaced). The copy keeps macOS's "downloaded from the internet" mark.
     static func copy(_ file: URL, into folder: URL) throws -> URL {
@@ -21,7 +21,7 @@ enum Downloads {
     }
 
     /// Fetches the files (kept ones aren't fetched again), copies them to Downloads and says so in the toast.
-    @MainActor static func save(_ files: [FileRecord], model: AppModel) {
+    static func save(_ files: [FileRecord], model: AppModel) {
         let engine = model.engine
         Task { @MainActor in
             func say(_ message: String) { NotificationCenter.default.post(name: .showToast, object: model, userInfo: ["message": message]) }
