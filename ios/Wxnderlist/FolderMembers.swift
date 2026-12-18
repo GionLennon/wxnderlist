@@ -105,7 +105,7 @@ struct FolderInvitationView: View {
                         session.path = []
                         session.perform { try await $0.acceptFolderInvite(membershipID: id) }
                     }
-                    .buttonStyle(.borderedProminent)
+                    .filledButton(swatch)
                 }
                 .padding(.top, 8)
                 if let prompt = session.invitationPrompt(folderMembership: m) {

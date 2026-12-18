@@ -144,4 +144,13 @@ struct ColorSystemTests {
         }
         #expect(failing == known)
     }
+
+    /// Join and Accept: the text on a filled button reads in every theme, light and dark.
+    @Test func textOnAFilledButtonReads() {
+        for theme in Theme.all {
+            for (mode, colors) in [("light", theme.light.colors), ("dark", theme.dark.colors)] {
+                #expect(ColorSystem.M.contrast(colors.onControl, colors.control) >= 4.5, "\(theme.name) \(mode)")
+            }
+        }
+    }
 }
