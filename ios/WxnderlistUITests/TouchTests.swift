@@ -451,7 +451,7 @@ final class TouchTests: XCTestCase {
     /// (every other build outside the App Store), it isn't there.
     @MainActor func testTippingSaysThankYou() throws {
         let bundleID = try XCTUnwrap(Bundle(for: Self.self).bundleIdentifier).replacingOccurrences(of: ".uitests", with: "")
-        let tips = [("coffee", "A coffee", "2.99"), ("lunch", "A lunch", "7.99"), ("thanks", "A big thank-you", "19.99")]
+        let tips = [("cookie", "A cookie", "0.99"), ("coffee", "A coffee", "2.99"), ("lunch", "A lunch", "7.99"), ("thanks", "A big thank-you", "19.99")]
         let config: [String: Any] = [
             "identifier": "7C0FFEE1", "nonRenewingSubscriptions": [], "settings": [:] as [String: Any], "subscriptionGroups": [], "version": ["major": 4, "minor": 0],
             "products": tips.map { id, name, price in
@@ -478,8 +478,9 @@ final class TouchTests: XCTestCase {
         row.tap()
         let coffee = element(app, "tip-coffee")
         XCTAssert(coffee.waitForExistence(timeout: 10), "no tips:\n\(app.debugDescription)")
-        XCTAssert(coffee.label.contains("2.99") && element(app, "tip-lunch").label.contains("7.99") && element(app, "tip-thanks").label.contains("19.99"), "not the store's prices:\n\(app.debugDescription)")
+        XCTAssert(element(app, "tip-cookie").label.contains("0.99") && coffee.label.contains("2.99") && element(app, "tip-lunch").label.contains("7.99") && element(app, "tip-thanks").label.contains("19.99"), "not the store's prices:\n\(app.debugDescription)")
         keep(app, "tip-jar")
+        keepPicture(app, "tip-jar")
         coffee.tap()
         let thanks = element(app, "tip-message")
         XCTAssert(thanks.waitForExistence(timeout: 15), "nothing said after a tip:\n\(app.debugDescription)")

@@ -13,7 +13,7 @@ It shows when the server says it's on (`GET /tip_jar`). The apps also need the A
 
 ## Tiers
 
-Three, the same everywhere (`fixtures/tip_jar.json`): a coffee, a lunch, a big thank-you. Prices are set in App Store Connect and in Stripe. The fixture's US prices only show until the store answers.
+Four, the same everywhere (`fixtures/tip_jar.json`): a cookie, a coffee, a lunch, a big thank-you. Prices are set in App Store Connect and in Stripe. The fixture's US prices only show until the store answers.
 
 App Store product ids are the app's bundle id plus `.tip.<tier>` (for example `<bundle id>.tip.coffee`), read from the built app.
 
@@ -24,6 +24,6 @@ App Store product ids are the app's bundle id plus `.tip.<tier>` (for example `<
 
 ## Turning it on
 
-1. For your own builds of the apps, make three consumable in-app purchases in App Store Connect, with the product ids above.
+1. For your own builds of the apps, make four consumable in-app purchases in App Store Connect, with the product ids above.
 2. In Stripe, make three Payment Links, each set to redirect after payment to `https://<server>/app/settings?thanks=1`.
 3. On the server, set `TIP_JAR=on` and the links: `TIP_JAR_STRIPE_COFFEE=https://buy.stripe.com/…` and the same for the other tiers. A tier without a link doesn't show on the web.

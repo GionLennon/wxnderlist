@@ -15,8 +15,9 @@ public enum TipJar {
         public let usd: String
     }
 
-    /// The same three everywhere (fixtures/tip_jar.json).
+    /// The same everywhere (fixtures/tip_jar.json).
     public static let tiers: [Tier] = [
+        Tier(id: "cookie", label: "A cookie", symbol: "🍪", usd: "1"),
         Tier(id: "coffee", label: "A coffee", symbol: "☕️", usd: "3"),
         Tier(id: "lunch", label: "A lunch", symbol: "🥪", usd: "8"),
         Tier(id: "thanks", label: "A big thank-you", symbol: "💚", usd: "20"),
