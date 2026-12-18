@@ -1253,6 +1253,8 @@ html[data-platform=mac] .wx-mod-other, html:not([data-platform=mac]) .wx-mod-mac
 .wx-signin-themed .wx-signin-card button { background: var(--solid-base); color: var(--on-solid); border-radius: 8px; padding: 9px; font-weight: 600; cursor: pointer; }
 .wx-signin-themed .wx-signin-card button:hover { background: var(--solid-hover); }
 .wx-signin-themed .wx-hint { color: var(--fg-secondary); font-size: 13px; }
+.wx-signin-themed #agree a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.wx-signin-themed #agree a:hover { color: var(--fg-primary); }
 .wx-signin-themed .wx-apple { border-radius: 8px; }
 .wx-signin-themed .wx-skip { align-self: center; padding: 6px 12px; font-size: 14px; color: var(--fg-secondary); text-decoration: none; }
 .wx-signin-themed .wx-skip:hover { color: var(--fg-primary); text-decoration: underline; }
