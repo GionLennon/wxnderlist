@@ -225,8 +225,10 @@ struct ListOptionsMenu: View {
         }
     }
 
-    /// "Shared Order" → "Shared order".
+    /// "Shared Order" → "Shared order". Only in English: German nouns keep their capitals
+    /// ("Gemeinsame Reihenfolge"), lowercasing them made "Gemeinsame reihenfolge".
     static func sentence(_ title: String) -> String {
+        guard Bundle.main.preferredLocalizations.first == "en" else { return title }
         guard let space = title.firstIndex(of: " ") else { return title }
         return String(title[..<space]) + title[space...].lowercased()
     }
