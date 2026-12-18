@@ -166,13 +166,28 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
     static let headerStack = AvatarStack.header
     static let headerAvatar = CGFloat(headerStack.size)
 
+    /// The sidebar's narrowest: shown, it's never narrower, so the list starts at least this far in.
+    static let sidebarMinimum: CGFloat = 248
+
+    /// Where the header's top goes, from how far the list starts from the window's left edge.
+    /// With the sidebar shown (the list at least `sidebarMinimum` in) it's in the window's top row;
+    /// with it hidden (the list at the edge) it's under the toolbar. While the sidebar slides, it
+    /// goes between the two with the list's edge, so it moves with the sidebar's own animation
+    /// instead of jumping at its end.
+    static func titleTop(listX: CGFloat, belowToolbar: CGFloat) -> CGFloat {
+        let hidden = min(1, max(0, 1 - listX / sidebarMinimum))
+        // On whole pixels (2x), so the title stays sharp while it moves.
+        return ((titleInRow + (belowToolbar - titleInRow) * hidden) * 2).rounded() / 2
+    }
+
     override func viewDidLayout() {
         super.viewDidLayout()
-        // Nothing to its left in the window: the sidebar is hidden.
-        let alone = view.window != nil && view.convert(NSPoint.zero, to: nil).x < 1
-        let top = alone ? view.safeAreaInsets.top + 6 : Self.titleInRow
+        guard view.window != nil else { return }
+        let x = view.convert(NSPoint.zero, to: nil).x
+        let top = Self.titleTop(listX: x, belowToolbar: view.safeAreaInsets.top + 6)
         if let titleTop, titleTop.constant != top { titleTop.constant = top }
-        if view.window != nil { onSidebarShown?(!alone) }
+        // Nothing to its left in the window: the sidebar is hidden.
+        onSidebarShown?(x >= 1)
     }
 
     override func loadView() {
