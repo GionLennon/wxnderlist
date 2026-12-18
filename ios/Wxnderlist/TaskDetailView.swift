@@ -243,7 +243,9 @@ struct TaskDetailView: View {
                             Color.clear.frame(height: 0).id("files")
                         }
                         .padding(.horizontal, D.bodyInset)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { aboveHeight = $0 }
+                        // The header's height is where the body starts: measured on the (pinned) header itself,
+                        // it kept the height of a narrower first layout (an iPad's pane opening).
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.contentSpace)) } action: { (headerHeight, aboveHeight) = ($0.minY, $0.height) }
                         if !comments.isEmpty {
                             // Comments start below the fold (the screen's bottom: nothing of them shows behind the navigation).
                             writeHere(height: CommentsFold.spacer(visible: visibleHeight, above: headerHeight + aboveHeight))
@@ -261,7 +263,6 @@ struct TaskDetailView: View {
                     }
                 } header: {
                     header(task, swatch: swatch)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
                         .measured("pinned-header", global: true)
                 }
             }
@@ -477,7 +478,7 @@ struct TaskDetailView: View {
                         .transition(.scale(scale: 0.01, anchor: .center).combined(with: .opacity))
                 }
             } else {
-            if !writingComment {
+            if !writingComment, closeDetail?.goesBack != false {
                 Button { saveTitle(); goBack() } label: { DetailControl(symbol: "chevron.left", swatch: swatch) }
                     .buttonStyle(PressScale())
                     .measured("control-back", global: true)

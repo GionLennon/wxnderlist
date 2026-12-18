@@ -35,3 +35,12 @@ public enum SideBySide {
         return parts.left + parts.right.prefix(1) + deeper
     }
 }
+
+/// The iPad's three panes, shaped as the Mac's: the lists narrow on the left, the open to-do narrow on
+/// the right (gone when none is open), and the list with all the room between them.
+public enum PadPanes {
+    public static let lists = (least: 230.0, usual: 264.0, most: 320.0)
+
+    /// The open to-do's width in a window this wide.
+    public static func todo(window: Double) -> Double { min(max((window * 0.28).rounded(), 340), 440) }
+}
