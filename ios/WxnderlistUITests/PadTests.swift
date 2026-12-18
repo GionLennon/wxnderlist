@@ -60,7 +60,7 @@ final class PadTests: XCTestCase {
         sleep(1)
         picture("pad-commands")
         commands.buttons["Done"].tap()
-        XCTAssert(commands.waitForNonExistence(timeout: 5))
+        XCTAssert(commands.waitForNonExistence(timeout: 5), "Done didn't close the commands:\n\(app.debugDescription)")
 
         // Adding, at the top.
         if demo == nil {

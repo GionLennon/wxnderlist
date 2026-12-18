@@ -49,6 +49,9 @@ final class TouchTests: XCTestCase {
         XCTAssert(app.searchFields.firstMatch.waitForNonExistence(timeout: 10), "the list didn't finish opening:\n\(app.debugDescription)")
     }
 
+    /// Signed out, and the app's own server is one where nothing answers (not whatever runs on this Mac's port 4000).
+    static let signedOut = ["WX_SIGNED_OUT": "1", "WX_THIS_MAC_URL": "http://localhost:1"]
+
     /// Opens a new account's "Errands" list with two to-dos in it. `animations: false` for
     /// rows held with their menu open: UIKit's lift keeps animating, and XCUITest waits out
     /// its idle timeout (a minute) at each step.
@@ -2012,7 +2015,7 @@ final class TouchTests: XCTestCase {
     @MainActor func testASignInLinkSignedOut() async throws {
         let (email, link) = try await personWithLink("ann")
         let app = XCUIApplication()
-        app.launchEnvironment = ["WX_SIGNED_OUT": "1"]
+        app.launchEnvironment = Self.signedOut
         app.launch()
         XCTAssert(app.buttons["Email Me a Code"].firstMatch.waitForExistence(timeout: 30), "not the sign-in screen:\n\(app.debugDescription)")
 
@@ -2095,7 +2098,7 @@ final class TouchTests: XCTestCase {
         let stub = try OptionsServer(#"{"apple":false,"apple_web":false,"email_codes":false,"new_accounts":false,"try_without_account":false}"#)
         defer { stub.stop(); XCUIDevice.shared.appearance = .light }
         let app = XCUIApplication()
-        app.launchEnvironment = ["WX_SIGNED_OUT": "1"]
+        app.launchEnvironment = Self.signedOut
         app.launch()
         let more = app.buttons["use-another-server"].firstMatch
         XCTAssert(more.waitForExistence(timeout: 30), "\(app.debugDescription)")
@@ -2150,7 +2153,7 @@ final class TouchTests: XCTestCase {
         let email = "touch-\(UUID().uuidString.prefix(8).lowercased())@example.com"
         _ = try await ask("dev/session", ["email": email, "name": "Ann"])
         let app = XCUIApplication()
-        app.launchEnvironment = ["WX_SIGNED_OUT": "1"]
+        app.launchEnvironment = Self.signedOut
         app.launch()
         let more = app.buttons["use-another-server"].firstMatch
         XCTAssert(more.waitForExistence(timeout: 30), "\(app.debugDescription)")
@@ -2190,7 +2193,7 @@ final class TouchTests: XCTestCase {
     @MainActor func testTheReviewersPath() {
         let app = XCUIApplication()
         let released = Self.server == "hosted"
-        if !released { app.launchEnvironment = ["WX_SIGNED_OUT": "1"] }
+        if !released { app.launchEnvironment = Self.signedOut }
         app.launch()
         if !released {
             let another = app.buttons["use-another-server"].firstMatch
