@@ -38,6 +38,8 @@ import Testing
     @Test func undoBringsBackWhatWasDeleted() {
         let (window, storage, view, _) = deleted()
         defer { window.close() }
+        // Something in the window's own history too (a to-do added before).
+        window.undoManager?.registerUndo(withTarget: window) { _ in Issue.record("undid the window's step, not the page's") }
         #expect(storage.string == "Buy eggs")
         #expect(enabled("undo", view) && !enabled("redo", view))
         #expect(send("undo", in: window))

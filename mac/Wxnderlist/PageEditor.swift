@@ -2680,6 +2680,27 @@ final class PageTextView: NSTextView, DumpDescribed {
         return first == PageBlock.Kind.subtask.rawValue ? PageLayoutManager.rowPad : 0
     }
 
+    // ── Edit ▸ Undo and Redo ──
+    // The page keeps its own history (PageEditor.undoManager(for:)). Left to the window, ⌘Z would undo
+    // the window's last step (a to-do added or ticked) and leave the writing as it is. With nothing
+    // to undo here, the window's is next.
+
+    @objc func undo(_ sender: Any?) {
+        if let undoManager, undoManager.canUndo { undoManager.undo() } else { window?.undoManager?.undo() }
+    }
+
+    @objc func redo(_ sender: Any?) {
+        if let undoManager, undoManager.canRedo { undoManager.redo() } else { window?.undoManager?.redo() }
+    }
+
+    override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+        switch item.action {
+        case #selector(undo(_:)): undoManager?.canUndo == true || window?.undoManager?.canUndo == true
+        case #selector(redo(_:)): undoManager?.canRedo == true || window?.undoManager?.canRedo == true
+        default: super.validateUserInterfaceItem(item)
+        }
+    }
+
     override var textContainerOrigin: NSPoint {
         var origin = super.textContainerOrigin
         origin.y += topExtra

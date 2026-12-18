@@ -197,7 +197,9 @@ enum Snapshot {
             for step in (env["WX_SNAPSHOT_ACTIONS"] ?? "").split(separator: ";").map({ $0.trimmingCharacters(in: .whitespaces) }) where !step.isEmpty {
                 let (verb, arg) = step.firstIndex(of: ":").map { (String(step[..<$0]), String(step[step.index(after: $0)...])) } ?? (step, "")
                 // No real events here, so each page step is one undo step by hand (as a key press is for a person).
-                let pageUndo = verb.hasPrefix("page") && !["pageUndo", "pageRedo"].contains(verb) ? controller.detail.pageEditor?.textView.undoManager : nil
+                // Steps that only select or look make none: an empty one would take a ⌘Z of its own.
+                let noUndoStep = ["pageUndo", "pageRedo", "pageSelect", "pageSelectWords", "pageLineStart", "pageLineEnd", "pageNow", "pageLeave"]
+                let pageUndo = verb.hasPrefix("page") && !noUndoStep.contains(verb) ? controller.detail.pageEditor?.textView.undoManager : nil
                 pageUndo?.groupsByEvent = false
                 pageUndo?.beginUndoGrouping()
                 defer {
@@ -1109,7 +1111,8 @@ enum Snapshot {
                     let parts = arg.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
                     if parts.count == 2 { controller.detail.pageEditor?.moveBlock(titled: parts[0], before: parts[1]) }
                 case "pageUndo":
-                    controller.detail.pageEditor?.textView.undoManager?.undo()
+                    // As Edit ▸ Undo does it: whoever answers from the page up.
+                    if !(controller.detail.pageEditor?.textView.tryToPerform(Selector(("undo:")), with: nil) ?? false) { Snapshot.unhandled.append(step) }
                 case "pageTap":
                     // Clicks a subtask's box on the page (or after it), by its title.
                     if let page = controller.detail.pageEditor, let key = page.childKey(titled: arg) {
