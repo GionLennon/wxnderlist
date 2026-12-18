@@ -7,8 +7,9 @@ catalog. The keys come from the compiler, so interpolations are exact (`%@`, `%l
 - The app, widget and share sheet: the `.stringsdata` files the last `make ios` left in ios/.build.
 
 Run `make ios` first, then `bin/german-check`. Exit 1 lists the keys that have no German text.
-Texts with no letters ("%lld", "↗") need none. Section headings given to `Heading(...)` are looked
-up while the app runs, so the compiler doesn't see them: the check reads them from the source.
+Texts with no letters ("%lld", "↗") need none. Section headings given to `Heading(...)` and the
+choices of a setting (fixtures/settings.json) are looked up while the app runs, so the compiler
+doesn't see them: the check reads them from the source and the fixture.
 """
 import glob, json, os, re, subprocess, sys, tempfile
 
@@ -23,6 +24,12 @@ def headings():
     for path in glob.glob(f"{ROOT}/ios/Wxnderlist/*.swift"):
         found.update(HEADING.findall(open(path, encoding="utf-8").read()))
     return found
+
+
+def fixture_labels():
+    """The words of a setting's choices come from fixtures/settings.json and are looked up while the app runs."""
+    labels = json.load(open(f"{ROOT}/fixtures/settings.json"))["labels"]
+    return {label for choices in labels.values() for label, _ in choices}
 
 
 def keys_in(pattern):
@@ -56,7 +63,7 @@ def core_keys():
 
 def main():
     checks = [
-        ("app and WxCore", APP, keys_in(f"{BUILD}/Wxnderlist.build/Objects-normal/arm64/*.stringsdata") | core_keys() | headings()),
+        ("app and WxCore", APP, keys_in(f"{BUILD}/Wxnderlist.build/Objects-normal/arm64/*.stringsdata") | core_keys() | headings() | fixture_labels()),
         ("widget", WIDGET, keys_in(f"{BUILD}/WxnderlistWidget.build/Objects-normal/arm64/*.stringsdata")),
         ("share sheet", SHARE, keys_in(f"{BUILD}/WxnderlistShare.build/Objects-normal/arm64/*.stringsdata")),
     ]
