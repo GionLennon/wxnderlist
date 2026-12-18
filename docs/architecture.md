@@ -598,7 +598,7 @@ Who has a list open, and which item each has open, is ephemeral: never stored, n
 
 The server creates the next occurrence.
 
-- When a write sets `completed = true` on a task with a recurrence, the same transaction creates the next task (server-generated UUIDv7, next due date, same title, list, star, assignee, recurrence; the page's writing copied: its text blocks and dividers, as a new page, not the rows it places) and stores its id in the completed task's `next_occurrence_id`.
+- When a write sets `completed = true` on a task with a recurrence, the same transaction creates the next task (server-generated UUIDv7, next due date (the first date in the rhythm after the completer's today, so an overdue repeat never lands in the past), same title, list, star, assignee, recurrence; the page's writing copied: its text blocks and dividers, as a new page, not the rows it places) and stores its id in the completed task's `next_occurrence_id`.
 - If `next_occurrence_id` is already set, nothing new is created, so complete → uncomplete → complete makes one occurrence, not two.
 - Clients see the new task through the normal push and walk. Completing offline means the next occurrence appears after the next sync.
 

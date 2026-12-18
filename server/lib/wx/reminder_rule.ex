@@ -72,5 +72,18 @@ defmodule Wx.ReminderRule do
     %{mode: "fixed", day_offset: nil, local_time: nil, time_zone: r.time_zone, remind_at: at(date, DateTime.to_time(local), zone)}
   end
 
+  @doc """
+  A fixed reminder on a repeat's next to-do: `days` calendar days on (how far
+  the due date moved), or, when the to-do had no due date (`days` is nil), to
+  the first date of its own rhythm after `today`. Same wall-clock time, same zone.
+  """
+  def carry_fixed(%Reminder{} = r, type, interval, fallback_zone, days, %Date{} = today) do
+    zone = if known_zone?(r.time_zone), do: r.time_zone, else: fallback_zone
+    local = DateTime.shift_zone!(r.remind_at, zone)
+    from = DateTime.to_date(local)
+    date = if days, do: Date.add(from, days), else: Wx.Repeat.next_due(from, type, interval || 1, today)
+    %{mode: "fixed", day_offset: nil, local_time: nil, time_zone: r.time_zone, remind_at: at(date, DateTime.to_time(local), zone)}
+  end
+
   defp to_usec(%DateTime{microsecond: {us, _}} = dt), do: %{dt | microsecond: {us, 6}}
 end

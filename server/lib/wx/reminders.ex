@@ -113,6 +113,30 @@ defmodule Wx.Repeat do
   def next_date(%Date{} = date, "year", n), do: Date.shift(date, year: n)
 
   @doc """
+  The next due date for a repeat completed on `today`: the first date in the
+  rhythm (`date` + k times the interval) that lies after `today`. Done early
+  (or on the day) it is one step on, as `next_date/3`; done late it skips the
+  missed dates and keeps the rhythm, so it never lands in the past.
+  Months and years count from the original `date` (the 31st stays the 31st).
+  """
+  def next_due(%Date{} = date, type, n, %Date{} = today) when type in ["day", "week"] do
+    step = if type == "week", do: 7 * n, else: n
+    k = max(1, div(Date.diff(today, date), step) + 1)
+    Date.add(date, k * step)
+  end
+
+  def next_due(%Date{} = date, type, n, %Date{} = today) when type in ["month", "year"] do
+    m = if type == "year", do: 12 * n, else: n
+    missed = (today.year - date.year) * 12 + (today.month - date.month)
+    climb(date, m, max(1, div(missed, m)), today)
+  end
+
+  defp climb(date, m, k, today) do
+    candidate = Date.shift(date, month: k * m)
+    if Date.compare(candidate, today) == :gt, do: candidate, else: climb(date, m, k + 1, today)
+  end
+
+  @doc """
   Creates the next occurrence if `task` was just completed and repeats.
   Returns `{shared_rows, reminder_rows}`: the new to-do (and its page) for
   everyone on the list, and the reminders carried to it, each private to its
@@ -125,7 +149,9 @@ defmodule Wx.Repeat do
   def maybe_create_next(%Task{completed: true, recurrence_type: type, next_occurrence_id: nil} = task, user, reminders, members)
       when is_binary(type) do
     # Undated: from the completer's today, in their time zone.
-    from = task.due_date || elem(Wx.Web.today(user), 0)
+    today = elem(Wx.Web.today(user), 0)
+    from = task.due_date || today
+    next_due = next_due(from, type, task.recurrence_interval || 1, today)
     next_id = Wx.UUIDv7.generate()
 
     next =
@@ -136,7 +162,7 @@ defmodule Wx.Repeat do
         position: task.position,
         aisle: task.aisle,
         starred: task.starred,
-        due_date: next_date(from, type, task.recurrence_interval || 1),
+        due_date: next_due,
         recurrence_type: type,
         recurrence_interval: task.recurrence_interval,
         assignee_id: task.assignee_id,
@@ -147,21 +173,29 @@ defmodule Wx.Repeat do
 
     Repo.update_all(where(Task, id: ^task.id), set: [next_occurrence_id: next_id])
 
-    {[next | copy_writing(task, next_id, user)], carry_reminders(reminders, members, next)}
+    {[next | copy_writing(task, next_id, user)], carry_reminders(reminders, members, next, task.due_date, today)}
   end
 
   def maybe_create_next(_task, _user, _reminders, _members), do: {[], []}
 
   # Each owner's reminder, onto the next to-do: a relative one from its due
-  # date, a fixed one advanced by the interval. One whose time has already
+  # date, a fixed one moved as far as the due date moved. One whose time has already
   # passed (the to-do was completed late) is kept for the occurrences after
   # it, but not delivered.
-  defp carry_reminders(reminders, members, next) do
+  defp carry_reminders(reminders, members, next, old_due, today) do
     now = DateTime.utc_now()
 
     for %Wx.Reminder{deleted_at: nil} = r <- reminders, r.user_id in members do
       fallback = Wx.Web.time_zone(Repo.get!(Wx.User, r.user_id))
-      attrs = Wx.ReminderRule.carry(r, next.due_date, next.recurrence_type, next.recurrence_interval, fallback)
+      attrs =
+        if r.mode in ["relative", "place"] do
+          Wx.ReminderRule.carry(r, next.due_date, next.recurrence_type, next.recurrence_interval, fallback)
+        else
+          # A fixed one moves as far as the due date did (so its offset to it stays); with no due date
+          # it catches up on its own, to the first date of its rhythm after today.
+          Wx.ReminderRule.carry_fixed(r, next.recurrence_type, next.recurrence_interval, fallback, old_due && Date.diff(next.due_date, old_due), today)
+        end
+
       row = Repo.insert!(struct(Wx.Reminder, Map.merge(attrs, %{id: Wx.UUIDv7.generate(), user_id: r.user_id, task_id: next.id})))
       if row.remind_at && DateTime.compare(row.remind_at, now) == :gt, do: Wx.Reminders.schedule(row, row.revision)
       row

@@ -52,14 +52,14 @@ defmodule Wx.RemindersTest do
   test "completing a repeating to-do creates the next one exactly once, with its page's writing (no note rows)" do
     ann = user!("ann")
     list = list!(ann, "Chores")
-    task = task!(ann, list, "Water plants", %{"due_date" => "2026-11-30", "recurrence_type" => "week", "recurrence_interval" => 2})
+    task = task!(ann, list, "Water plants", %{"due_date" => "2099-11-30", "recurrence_type" => "week", "recurrence_interval" => 2})
     {:ok, _} = Wx.ListItems.create(ann, :note, %{"id" => UUIDv7.generate(), "task_id" => task.id, "body" => Base.encode64("x"), "plain_text" => "an old note"})
     {:ok, sub} = Wx.Api.Router.call("POST", "subtasks", %{"id" => UUIDv7.generate(), "task_id" => task.id, "title" => "Ferns", "position" => "a0"}, ann)
     {:ok, _} = Wx.Pages.create(ann, task.id, [Wx.PageBlocks.text_block("the ferns too"), Wx.PageBlocks.block("subtask", sub.object.id)])
 
     {:ok, %{changes: changes}} = Tasks.update(ann, task.id, %{"revision" => task.revision, "completed" => true})
     next = Enum.find(changes, &match?(%Wx.Task{completed: false}, &1))
-    assert next.due_date == ~D[2026-12-14]
+    assert next.due_date == ~D[2099-12-14]
     assert next.title == "Water plants"
     refute Enum.any?(changes, &match?(%Wx.Note{}, &1))
     assert [%Wx.Page{plain_text: "the ferns too"} = page] = Enum.filter(changes, &match?(%Wx.Page{}, &1))
@@ -218,7 +218,7 @@ defmodule Wx.RemindersTest do
     assert Wx.Reminder |> where(task_id: ^next.id) |> Wx.Repo.aggregate(:count) == 2
   end
 
-  test "a reminder carried past its time (completed late) is kept but not delivered" do
+  test "a reminder carried by a late completion lands on the next due date after today and is scheduled" do
     ann = user!("ann")
     task = task!(ann, list!(ann), "Late", %{"due_date" => "2020-01-06", "recurrence_type" => "day", "recurrence_interval" => 1})
     remind!(ann, task, relative(0, "09:00"))
@@ -226,7 +226,8 @@ defmodule Wx.RemindersTest do
     next = Enum.find(changes, &match?(%Wx.Task{completed: false}, &1))
     [carried] = Wx.Reminder |> where(task_id: ^next.id) |> Wx.Repo.all()
     assert carried.mode == "relative"
-    refute Enum.any?(all_enqueued(worker: Reminders.Job), &(&1.args["reminder_id"] == carried.id))
+    assert Date.compare(next.due_date, Date.utc_today()) == :gt
+    assert Enum.any?(all_enqueued(worker: Reminders.Job), &(&1.args["reminder_id"] == carried.id))
   end
 
   test "reminders serialize their rule" do
@@ -240,5 +241,41 @@ defmodule Wx.RemindersTest do
     assert Repeat.next_date(~D[2026-01-31], "month", 1) == ~D[2026-02-28]
     assert Repeat.next_date(~D[2026-11-30], "day", 3) == ~D[2026-12-03]
     assert Repeat.next_date(~D[2024-02-29], "year", 1) == ~D[2025-02-28]
+  end
+
+  test "next due keeps the rhythm and lands after today" do
+    # Alle 3 Tage, ein Jahr überfällig: das 3-Tage-Raster ab dem 25.12.2025.
+    assert Repeat.next_due(~D[2025-12-25], "day", 3, ~D[2026-12-18]) == ~D[2026-12-20]
+    # Früh erledigt oder am Fälligkeitstag: ein Schritt, wie next_date/3.
+    assert Repeat.next_due(~D[2026-12-20], "day", 3, ~D[2026-12-18]) == ~D[2026-12-23]
+    assert Repeat.next_due(~D[2026-12-18], "day", 3, ~D[2026-12-18]) == ~D[2026-12-21]
+    # Das Raster trifft heute: der Termin liegt trotzdem danach.
+    assert Repeat.next_due(~D[2026-12-15], "day", 3, ~D[2026-12-18]) == ~D[2026-12-21]
+    # Wochen: der Wochentag bleibt (Montag, alle 2 Wochen).
+    assert Repeat.next_due(~D[2026-11-30], "week", 2, ~D[2026-12-18]) == ~D[2026-12-28]
+    # Monate und Jahre zählen vom Original: der 31. bleibt der 31.
+    assert Repeat.next_due(~D[2026-01-31], "month", 1, ~D[2026-03-15]) == ~D[2026-03-31]
+    assert Repeat.next_due(~D[2026-01-31], "month", 1, ~D[2026-03-31]) == ~D[2026-04-30]
+    assert Repeat.next_due(~D[2026-01-31], "month", 1, ~D[2026-01-01]) == ~D[2026-02-28]
+    assert Repeat.next_due(~D[2026-01-15], "month", 3, ~D[2026-12-18]) == ~D[2027-01-15]
+    assert Repeat.next_due(~D[2024-02-29], "year", 1, ~D[2026-12-18]) == ~D[2027-02-28]
+  end
+
+  test "completing a to-do long overdue puts the next one in the rhythm, after today; fixed reminders keep their offset" do
+    ann = user!("ann")
+    today = Date.utc_today()
+    due = Date.add(today, -360)
+    task = task!(ann, list!(ann, "Chores"), "Bins", %{"due_date" => Date.to_iso8601(due), "recurrence_type" => "day", "recurrence_interval" => 3})
+    remind!(ann, task, %{"mode" => "fixed", "remind_at" => DateTime.to_iso8601(DateTime.new!(Date.add(due, -1), ~T[18:00:00], "Etc/UTC"))})
+
+    %{changes: changes} = update_task!(ann, task, %{"completed" => true})
+    next = Enum.find(changes, &match?(%Wx.Task{completed: false}, &1))
+    assert Date.compare(next.due_date, today) == :gt
+    assert Date.diff(next.due_date, due) |> rem(3) == 0
+    assert Date.diff(next.due_date, today) <= 3
+
+    [carried] = Wx.Reminder |> where(task_id: ^next.id) |> Wx.Repo.all()
+    assert DateTime.to_date(carried.remind_at) == Date.add(next.due_date, -1)
+    assert DateTime.to_time(carried.remind_at) == ~T[18:00:00.000000]
   end
 end
