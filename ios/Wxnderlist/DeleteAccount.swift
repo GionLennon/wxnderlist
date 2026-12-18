@@ -2,7 +2,7 @@ import SwiftUI
 import WxCore
 
 /// Settings ▸ Account ▸ Delete Account. A code from your email confirms it, so a phone left
-/// signed in can't delete you. Every step draws from session state (the question,
+/// signed in can't delete you (an account with no email has only the question). Every step draws from session state (the question,
 /// where the code went, what went wrong), so a fresh launch shows the same thing.
 ///
 /// The question, the code prompt and any problem. They hang on the whole Settings
@@ -14,10 +14,14 @@ struct DeleteAccountPrompts: ViewModifier {
     func body(content: Content) -> some View {
         @Bindable var session = session
         content
-            .confirmationDialog("Delete your account?", isPresented: $session.askToDeleteAccount, titleVisibility: .visible) {
-                Button("Email Me a Code", role: .destructive) { Task { await session.requestAccountDeletion() } }
+            .confirmationDialog(DeleteAccountQuestion.title, isPresented: $session.askToDeleteAccount, titleVisibility: .visible) {
+                if session.isGuest {
+                    Button("Delete Account", role: .destructive) { Task { await session.deleteGuestAccount() } }
+                } else {
+                    Button("Email Me a Code", role: .destructive) { Task { await session.requestAccountDeletion() } }
+                }
             } message: {
-                Text("Lists you share go to the longest-standing member; everything else is deleted. This can't be undone.")
+                Text(DeleteAccountQuestion.message(isGuest: session.isGuest))
             }
             .alert("Enter the code from your email", isPresented: Binding(
                 get: { session.deletionCodeSent != nil },
@@ -48,6 +52,17 @@ extension Session {
             let sent = try await engine.requestAccountDeletion()
             deletionCode = sent.devCode ?? ""
             deletionCodeSent = (sent.email, sent.devCode)
+        } catch {
+            deletionProblem = Session.describe(error)
+        }
+    }
+
+    /// With no email there's no step two.
+    func deleteGuestAccount() async {
+        askToDeleteAccount = false
+        do {
+            try await engine.deleteGuestAccount()
+            accountDeleted = true
         } catch {
             deletionProblem = Session.describe(error)
         }

@@ -3133,6 +3133,12 @@ def check_try_without_an_account():
     r = run_app("guest", f"wait:1500; add:Buy milk; wait:1500; answer:OK|OK; addEmail:{email}; wait:1500", tempfile.mkdtemp(prefix="wx-mac-check-guest-"), "guest", select="Inbox")
     expect([d["title"] for d in r["dialogs"]] == ["Add your email", "Enter the code from your email"], f"dialogs: {r['dialogs']}")
     expect(mine(email, "count(*) filter (where t.title = 'Buy milk')") == "1", "the to-do isn't in the kept account")
+    # Deleting one with no email asks once, with no code from an email it hasn't got.
+    guests = "select count(*) from users where email like '%@guests.wxnderlist.invalid' and deleted_at is null"
+    before = int(sql(guests))
+    r = run_app("guest-delete", "wait:1500; answer:Delete Account; deleteAccount; wait:3000", tempfile.mkdtemp(prefix="wx-mac-check-guest-delete-"), "guest", select="Inbox")
+    expect([d["title"] for d in r["dialogs"]] == ["Delete your account?"], f"dialogs: {r['dialogs']}")
+    expect(int(sql(guests)) == before, "the account is still there")
 
 
 def check_sign_in_window():

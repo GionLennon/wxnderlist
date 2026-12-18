@@ -1065,12 +1065,19 @@ final class SettingsWindowController: NSWindowController {
     }
 
     @objc func deleteAccount() {
-        guard Prompt.confirm(String(localized: "Delete your account?"),
-                             message: "Lists you share go to the longest-standing member; everything else is deleted. Export first if you want a copy. This can't be undone.",
-                             button: "Continue") else { return }
+        let isGuest = ((try? model.store.me()) ?? nil)?.isGuest == true
+        guard Prompt.confirm(DeleteAccountQuestion.title,
+                             message: DeleteAccountQuestion.message(isGuest: isGuest) + " Export first if you want a copy.",
+                             button: isGuest ? "Delete Account" : "Continue") else { return }
         let model = model
         Task {
             do {
+                if isGuest {
+                    try await model.engine.deleteGuestAccount()
+                    window?.close()
+                    (NSApp.delegate as? AppDelegate)?.forgetAndSignIn()
+                    return
+                }
                 // A code from your email confirms it (a device left signed in can't delete you).
                 let sent = try await model.engine.requestAccountDeletion()
                 guard let code = await Dialog.run({ Prompt.text(String(localized: "Enter the code from your email"),

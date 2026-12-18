@@ -258,6 +258,15 @@ defmodule WxWeb.SettingsPane do
     end
   end
 
+  # With no email there's nobody to send a code to: the question was enough (Wx.Guests).
+  def handle_event("delete_guest", _, %{assigns: %{user: user}} = socket) do
+    with true <- Wx.Guests.guest?(user), {:ok, %{code: code}} <- Wx.AccountDeletion.start(user), :ok <- Wx.AccountDeletion.finish(user, code) do
+      {:noreply, redirect(socket, to: "/sign_in")}
+    else
+      _ -> {:noreply, assign(socket, delete_problem: "Couldn't delete the account. Try again.")}
+    end
+  end
+
   def handle_event("delete_account", %{"code" => code}, socket) do
     case Wx.AccountDeletion.finish(socket.assigns.user, code) do
       :ok -> {:noreply, redirect(socket, to: "/sign_in")}
@@ -418,8 +427,9 @@ defmodule WxWeb.SettingsPane do
     <section :if={@confirm_delete} id="delete">
       <SettingsPage.heading title="Delete account" />
       <p>Your lists, to-dos and files are deleted. A list you share goes to whoever has been on it longest. This can't be undone.</p>
-      <p class="wx-quiet">To keep a copy, download a backup first. We email you a code, so nobody else can do this.</p>
-      <div :if={@confirm_delete == :asked}><button type="button" phx-click="send_delete_code" phx-target="#settings-pane" class="wx-danger" id="send-delete-code">Email Me a Code</button></div>
+      <p class="wx-quiet">To keep a copy, download a backup first. <span :if={!Wx.Guests.guest?(@user)}>We email you a code, so nobody else can do this.</span></p>
+      <div :if={@confirm_delete == :asked and Wx.Guests.guest?(@user)}><button type="button" phx-click="delete_guest" phx-target="#settings-pane" class="wx-danger" id="delete-guest">Delete Account</button></div>
+      <div :if={@confirm_delete == :asked and not Wx.Guests.guest?(@user)}><button type="button" phx-click="send_delete_code" phx-target="#settings-pane" class="wx-danger" id="send-delete-code">Email Me a Code</button></div>
       <form :if={@confirm_delete == :sent} phx-submit="delete_account" phx-target="#settings-pane" class="wx-row" id="delete-account">
         <label for="delete-code">Code sent to {@user.email}</label>
         <input id="delete-code" name="code" inputmode="numeric" autocomplete="one-time-code" value={@delete_dev_code} required phx-mounted={JS.focus()} />

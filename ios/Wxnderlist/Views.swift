@@ -557,6 +557,8 @@ struct HomeView: View {
                 List { sidebarRows }
             }
         }
+            // Cards with round corners: an iPad's left pane is a sidebar otherwise, with square ones.
+            .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
             // The title close under the bar's controls (the system leaves a group's top margin too).
             .contentMargins(.top, 0, for: .scrollContent)

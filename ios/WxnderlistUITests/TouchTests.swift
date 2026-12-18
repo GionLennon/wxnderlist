@@ -2182,7 +2182,7 @@ final class TouchTests: XCTestCase {
     }
 
     /// What the App Store's reviewer is told to do: Try It Without an Account, the Welcome list's to-dos,
-    /// one of their own, then Settings ▸ Account ▸ Delete Account, its code filled in.
+    /// one of their own, then Settings ▸ Account ▸ Delete Account, which asks once (there's no email to send a code to).
     /// `WX_CONFIGURATION=Release bin/ios-touch TouchTests/testTheReviewersPath` does it with a release
     /// build, freshly installed, on the hosted server.
     @MainActor func testTheReviewersPath() {
@@ -2234,17 +2234,11 @@ final class TouchTests: XCTestCase {
         delete.tap()
         XCTAssert(app.staticTexts["Delete your account?"].firstMatch.waitForExistence(timeout: 5), "it didn't ask:\n\(app.debugDescription)")
         keepPicture(app, "review-5-delete")
-        // The question's button: the other with these words is the page's, for adding your email.
-        app.buttons.matching(identifier: "Email Me a Code").allElementsBoundByIndex.last?.tap()
-        let prompt = app.alerts["Enter the code from your email"].firstMatch
-        XCTAssert(prompt.waitForExistence(timeout: 20), "no code prompt:\n\(app.debugDescription)")
-        let code = prompt.textFields.firstMatch.value as? String ?? ""
-        XCTAssertEqual(code.filter(\.isNumber).count, 6, "the code isn't filled in: \(code)")
-        keepPicture(app, "review-6-code")
-        prompt.buttons["Delete Account"].tap()
-        XCTAssert(app.buttons["Email Me a Code"].firstMatch.waitForExistence(timeout: 30) && app.textFields["Email"].firstMatch.exists,
+        // The question's button; the page's is the other with these words.
+        app.buttons.matching(identifier: "Delete Account").allElementsBoundByIndex.last?.tap()
+        XCTAssert(app.textFields["Email"].firstMatch.waitForExistence(timeout: 30) && settings.waitForNonExistence(timeout: 5),
                   "not back at the sign-in screen:\n\(app.debugDescription)")
-        keepPicture(app, "review-7-gone")
+        keepPicture(app, "review-6-gone")
     }
 
     /// The home screen, once launch-time automation is done.
