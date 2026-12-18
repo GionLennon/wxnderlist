@@ -33,7 +33,7 @@ defmodule WxWeb.AppLive do
      # and a refused reminder time's message.
      |> assign(when_month: nil, when_problem: nil)
      |> assign(tz_offset: offset * 60, show_completed: false, shop_notice: nil, error: nil, sharing: nil, renaming: nil, look: nil, refresh_queued: false)
-     |> assign(folder_sharing: nil, moving: nil, page_pending: MapSet.new(), inviting: nil, invite_problems: [], invite_not_here: [])
+     |> assign(folder_sharing: nil, moving: nil, private_sharing: nil, page_pending: MapSet.new(), inviting: nil, invite_problems: [], invite_not_here: [])
      # Report or block (WxWeb.Reporting): what's being reported, nil when the dialog is closed.
      |> assign(reporting: nil)
      # The add field's date to tap ({label, quick}) and the one tapped (it's what the add uses).
@@ -93,7 +93,7 @@ defmodule WxWeb.AppLive do
   defp open_settings(socket, at, nav, uri) do
     socket =
       assign(socket, settings: at, settings_nav: nav, origin: origin(uri), page_title: "#{SettingsPage.name(at.section)} · Settings",
-        activity_open: false, help_open: false, cmd_open: false, history: nil, sharing: nil, folder_sharing: nil, inviting: nil)
+        activity_open: false, help_open: false, cmd_open: false, history: nil, sharing: nil, folder_sharing: nil, private_sharing: nil, inviting: nil)
 
     if socket.assigns[:open], do: socket, else: show_view(%{}, socket)
   end
@@ -178,6 +178,7 @@ defmodule WxWeb.AppLive do
     # A shared folder's members panel closes when the folder goes away (deleted, or you left).
     folder = Enum.find_value(sidebar.items, fn {:shared_folder, f, _} -> f.id == socket.assigns.folder_sharing && f; _ -> nil end)
     move_change = move_change(user, socket.assigns.moving)
+    share_change = share_change(user, socket.assigns.private_sharing)
     users = Web.users_by_id(user)
 
     # Group by (nil in a search: results group by list).
@@ -249,6 +250,8 @@ defmodule WxWeb.AppLive do
       sharing_folder: folder,
       moving: move_change && socket.assigns.moving,
       move_change: move_change,
+      private_sharing: share_change && socket.assigns.private_sharing,
+      share_change: share_change,
       activity: activity_open && Wx.Web.activity_feed(user),
       history: reload_history(socket.assigns.history, user),
       cmd: command_matches(socket.assigns, detail, lists, user),
@@ -902,21 +905,45 @@ defmodule WxWeb.AppLive do
     title = String.trim(title)
 
     result =
-      if params["shared"] == "true",
-        do: Web.api(user, "POST", "shared_folders", %{"id" => Web.new_id(), "title" => title, "membership_id" => Web.new_id()}),
-        else: Web.api(user, "POST", "private_folders", Map.merge(%{"id" => Web.new_id(), "title" => title}, parent_param(params)))
+      cond do
+        params["shared"] == "true" ->
+          Web.api(user, "POST", "shared_folders", %{"id" => Web.new_id(), "title" => title, "membership_id" => Web.new_id()})
+
+        # Inside a shared folder, or one of its subfolders.
+        params["kind"] in ["shared", "sub"] ->
+          {folder_id, parent} = inside_shared(socket, params["kind"], params["parent_id"])
+          Web.api(user, "POST", "shared_folders/#{folder_id}/subfolders", %{"id" => Web.new_id(), "title" => title, "parent_id" => parent})
+
+        true ->
+          Web.api(user, "POST", "private_folders", Map.merge(%{"id" => Web.new_id(), "title" => title}, parent_param(params)))
+      end
 
     write(socket, result)
   end
 
   # A folder into another one, or back to the top level (the ⋯ menu's "Move to").
+  def handle_event("move_folder", %{"folder_id" => id, "kind" => "sub", "parent" => parent}, socket),
+    do: write(socket, write_sub(socket, id, "PUT", %{"parent_id" => blank(parent)}))
+
+  # Into a shared folder ("shared:<id>") or a subfolder of one ("sub:<id>"): its lists get the folder's members, so it asks first.
+  def handle_event("move_folder", %{"folder_id" => id, "parent" => parent}, socket) when parent not in ["", nil] and (binary_part(parent, 0, 4) == "sub:" or binary_part(parent, 0, 7) == "shared:") do
+    [kind, target] = String.split(parent, ":", parts: 2)
+    {folder_id, sub} = inside_shared(socket, kind, target)
+    {:noreply, socket |> assign(private_sharing: %{id: id, into: folder_id, parent_id: sub}) |> load()}
+  end
+
   def handle_event("move_folder", %{"folder_id" => id, "parent" => parent}, socket),
     do: write(socket, Web.update(socket.assigns.current_user, Wx.PrivateFolder, "private_folders", id, %{"parent_id" => blank(parent)}))
+
+  def handle_event("rename_folder", %{"folder_id" => id, "kind" => "sub", "title" => title}, socket),
+    do: write(socket, write_sub(socket, id, "PUT", %{"title" => String.trim(title)}))
 
   def handle_event("rename_folder", %{"folder_id" => id, "kind" => kind, "title" => title}, socket) do
     {schema, path} = folder_route(kind)
     write(socket, Web.update(socket.assigns.current_user, schema, path, id, %{"title" => String.trim(title)}))
   end
+
+  def handle_event("delete_folder", %{"id" => id, "kind" => "sub"}, socket), do: write(socket, write_sub(socket, id, "DELETE", %{}))
 
   def handle_event("delete_folder", %{"id" => id, "kind" => kind}, socket) do
     {schema, path} = folder_route(kind)
@@ -968,13 +995,25 @@ defmodule WxWeb.AppLive do
 
   # ── Sharing folders, leaving, moving lists between shared folders (as the Mac's sidebar menu) ──
 
-  # A private folder becomes a shared one (lists someone else owns stay out); then its members open.
-  def handle_event("share_folder", %{"id" => id}, socket) do
-    shared_id = Web.new_id()
+  # Sharing a private folder takes the folders inside it along: confirm first, saying what goes and whose access changes.
+  def handle_event("propose_share", %{"id" => id}, socket),
+    do: {:noreply, socket |> assign(private_sharing: %{id: id, into: nil, parent_id: nil}) |> load()}
 
-    case Web.api(socket.assigns.current_user, "POST", "private_folders/#{id}/share", %{"shared_folder_id" => shared_id, "membership_id" => Web.new_id()}) do
+  def handle_event("cancel_share", _, socket), do: {:noreply, socket |> assign(private_sharing: nil, epoch: socket.assigns.epoch + 1) |> load()}
+
+  # A private folder becomes a shared one (lists someone else owns stay out); then its members open.
+  # Or it goes into a shared folder that's there.
+  def handle_event("share_folder", _, %{assigns: %{private_sharing: nil}} = socket), do: {:noreply, socket}
+
+  def handle_event("share_folder", _, socket) do
+    %{id: id, into: into, parent_id: parent} = socket.assigns.private_sharing
+    shared_id = Web.new_id()
+    socket = assign(socket, private_sharing: nil)
+    params = %{"shared_folder_id" => shared_id, "membership_id" => Web.new_id(), "into" => into, "parent_id" => parent}
+
+    case Web.api(socket.assigns.current_user, "POST", "private_folders/#{id}/share", params) do
       {:ok, reply} ->
-        socket = socket |> assign(folder_sharing: shared_id) |> write({:ok, reply}) |> elem(1)
+        socket = socket |> assign(folder_sharing: if(into, do: socket.assigns.folder_sharing, else: shared_id)) |> write({:ok, reply}) |> elem(1)
 
         case length(reply[:skipped] || []) do
           0 -> {:noreply, socket}
@@ -1046,6 +1085,12 @@ defmodule WxWeb.AppLive do
       nil -> {:noreply, socket}
       m -> write(socket, Web.update(socket.assigns.current_user, Wx.ListMembership, "list_memberships", m.id, %{"private_folder_id" => folder_id}))
     end
+  end
+
+  # A list into a subfolder of its shared folder, or (no subfolder) right inside the folder: the list's menu, and dragging.
+  def handle_event("place_in_subfolder", %{"subfolder" => sub} = params, socket) do
+    id = params["id"] || current_list_id(socket)
+    write(socket, Web.update(socket.assigns.current_user, Wx.List, "lists", id, %{"subfolder_id" => blank(sub)}))
   end
 
   # To-dos dropped on a smart list: Starred stars them, Today makes them due today, Tomorrow due tomorrow, Assigned to me assigns you.
@@ -1671,6 +1716,7 @@ defmodule WxWeb.AppLive do
       case params do
         %{"folder_id" => f, "kind" => "private"} -> %{"private_folder_id" => f}
         %{"folder_id" => f, "kind" => "shared"} -> %{"shared_folder_id" => f}
+        %{"folder_id" => f, "kind" => "sub"} -> %{"shared_folder_id" => socket |> inside_shared("sub", f) |> elem(0), "subfolder_id" => f}
         _ -> %{}
       end
 
@@ -1683,7 +1729,7 @@ defmodule WxWeb.AppLive do
   # ── Icon and colour of a list or folder ──
   # The picker is a dialog holding what is chosen so far; Done writes it, Cancel drops it. Its search
   # is `Wx.ListIcons.search/1`, the same as the iPhone's.
-  def handle_event("open_look", %{"kind" => kind, "id" => id} = params, socket) when kind in ~w(list private shared) do
+  def handle_event("open_look", %{"kind" => kind, "id" => id} = params, socket) when kind in ~w(list private shared sub) do
     look = %{kind: kind, id: id, title: params["title"] || "", icon: blank(params["icon"]), color: blank(params["color"]), query: "", results: Wx.ListIcons.search("")}
     {:noreply, assign(socket, look: look)}
   end
@@ -1706,6 +1752,9 @@ defmodule WxWeb.AppLive do
     do: {:noreply, assign(socket, look: %{look | icon: nil, color: nil})}
 
   def handle_event("look_cancel", _, socket), do: {:noreply, assign(socket, look: nil)}
+
+  def handle_event("look_save", _, %{assigns: %{look: %{kind: "sub"} = look}} = socket),
+    do: socket |> assign(look: nil) |> write(write_sub(socket, look.id, "PUT", %{"icon" => look.icon || "", "color" => look.color || ""}))
 
   def handle_event("look_save", _, %{assigns: %{look: look}} = socket) when is_map(look) do
     {schema, path} = if look.kind == "list", do: {Wx.List, "lists"}, else: folder_route(look.kind)
@@ -1969,6 +2018,43 @@ defmodule WxWeb.AppLive do
 
     for f <- all, not MapSet.member?(banned, f.id), length(path.(path, f)) + own_height <= 3, f.id != nil,
         do: {f.id, Enum.join(path.(path, f), " › ")}
+  end
+
+  # A shared folder's subfolder in the sidebar, by id.
+  defp subfolder(sidebar, id),
+    do: Enum.find_value(sidebar.subfolders, fn {_, rows} -> Enum.find_value(rows, fn {:shared_subfolder, s, _} -> s.id == id && s; _ -> nil end) end)
+
+  # Where "in this folder" is: {the shared folder's id, the subfolder's id or nil}.
+  defp inside_shared(_socket, "shared", id), do: {id, nil}
+
+  defp inside_shared(socket, "sub", id) do
+    case subfolder(socket.assigns.sidebar, id) do
+      nil -> {"gone", id}
+      sub -> {sub.shared_folder_id, id}
+    end
+  end
+
+  defp write_sub(socket, id, method, params) do
+    {folder_id, _} = inside_shared(socket, "sub", id)
+    Web.api(socket.assigns.current_user, method, "shared_folders/#{folder_id}/subfolders/#{id}", params)
+  end
+
+  @doc "The subfolders of the shared folder `id`, as the folder carries them (Wx.SubFolders)."
+  def shared_subfolders(sidebar, id), do: Enum.find_value(sidebar.items, [], fn {:shared_folder, f, _} -> f.id == id && f.subfolders; _ -> nil end)
+
+  @doc "Whether I can add lists and folders to a shared folder."
+  def can_fill?(sidebar, folder_id), do: Wx.Permissions.can?(sidebar.my_folders[folder_id], :write_tasks)
+
+  @doc "The shared folders and subfolders a private folder may go into, as `{\"shared:<id>\" | \"sub:<id>\", path}`."
+  def shared_targets(sidebar, id) do
+    kids = fn fid -> for {:private_folder, f, _} <- Map.get(sidebar.subfolders, fid, []), do: f.id end
+    height = fn height, fid -> 1 + Enum.max([0 | Enum.map(kids.(fid), &height.(height, &1))]) end
+    own = height.(height, id)
+
+    for {:shared_folder, f, _} <- sidebar.items, can_fill?(sidebar, f.id),
+        {value, path} <- [{"shared:" <> f.id, f.title} | Enum.map(Wx.SubFolders.paths(f.subfolders), fn {s, path} -> {"sub:" <> s, f.title <> " › " <> path} end)],
+        Wx.SubFolders.fits?(f.subfolders, if(match?("sub:" <> _, value), do: binary_part(value, 4, byte_size(value) - 4)), own),
+        do: {value, path}
   end
 
   defp folder_route("shared"), do: {Wx.SharedFolder, "shared_folders"}
@@ -3027,6 +3113,16 @@ defmodule WxWeb.AppLive do
     end
   end
 
+  # What sharing a private folder (or putting it into a shared one) does, for its confirmation; nil when there's none.
+  defp share_change(_user, nil), do: nil
+
+  defp share_change(user, %{id: id, into: into}) do
+    case Wx.SubFolders.share_change(user, id, into) do
+      {:ok, change} -> %{change | gains: Enum.map(change.gains, & &1.name), loses: Enum.map(change.loses, & &1.name)}
+      _ -> nil
+    end
+  end
+
   # The Sort choices, worded as on the iPhone (Extras.swift's list settings).
   def sort_choices(true = _inbox), do: [{gettext("Manual order"), "shared"}, {gettext("Alphabetically"), "alpha"}, {gettext("Newest first"), "recent"}]
   def sort_choices(false), do: [{gettext("Shared order"), "shared"}, {gettext("Alphabetically"), "alpha"}, {gettext("Newest first"), "recent"}, {gettext("My own order"), "manual"}]
@@ -3180,6 +3276,14 @@ defmodule WxWeb.AppLive do
               <select name="folder">
                 <option value="">{gettext("No folder")}</option>
                 <option :for={{id, label, inside} <- private_folder_choices(@sidebar)} value={id} selected={Enum.any?(inside, fn {l, _} -> {:list, l.id} == @view end)}>{label}</option>
+              </select>
+            </form>
+            <%!-- In a shared folder: which of its subfolders. --%>
+            <form :if={@open_list && @open_list.shared_folder_id && shared_subfolders(@sidebar, @open_list.shared_folder_id) != [] && can_fill?(@sidebar, @open_list.shared_folder_id)}
+                  phx-change="place_in_subfolder" class="wx-inline" id={"place-subfolder-#{@epoch}"}>
+              <select name="subfolder" aria-label={gettext("Folder")}>
+                <option value="">{gettext("No subfolder")}</option>
+                <option :for={{id, label} <- Wx.SubFolders.paths(shared_subfolders(@sidebar, @open_list.shared_folder_id))} value={id} selected={@open_list.subfolder_id == id}>{label}</option>
               </select>
             </form>
             <button :if={@open_list && not @open_list.is_inbox} phx-click="toggle_shopping" id="toggle-shopping" class="wx-quiet" aria-pressed={to_string(@open_list.shopping)}>
@@ -3653,6 +3757,20 @@ defmodule WxWeb.AppLive do
         <div class="wx-row">
           <button phx-click="cancel_move" class="wx-quiet">{gettext("Cancel")}</button>
           <button phx-click="move_list" id="confirm-move">{gettext("Move")}</button>
+        </div>
+      </.dialog>
+
+      <.dialog :if={@share_change} id="share-private" title={if @private_sharing.into, do: gettext("Move into the shared folder?"), else: gettext("Share this folder?")} on_close="cancel_share">
+        <p :if={@private_sharing.into}>{gettext("Everyone in the shared folder can open every list in it. This can't be undone.")}</p>
+        <p :if={!@private_sharing.into}>{gettext("It becomes a shared folder: people you invite can open every list in it. This can't be undone.")}</p>
+        <p :if={@share_change.folders != []} id="share-folders">{gettext("Folders inside that go along: %{names}", names: Enum.join(@share_change.folders, ", "))}</p>
+        <p :if={@share_change.lists != []} id="share-lists">{gettext("Lists that go along: %{names}", names: Enum.join(@share_change.lists, ", "))}</p>
+        <p :if={@share_change.skipped != []} id="share-skipped">{gettext("Lists that stay out because they belong to someone else: %{names}", names: Enum.join(@share_change.skipped, ", "))}</p>
+        <p :if={@share_change.gains != []}>{gettext("Gains access: %{names}", names: Enum.join(@share_change.gains, ", "))}</p>
+        <p :if={@share_change.loses != []}>{gettext("Loses access: %{names}", names: Enum.join(@share_change.loses, ", "))}</p>
+        <div class="wx-row">
+          <button phx-click="cancel_share" class="wx-quiet">{gettext("Cancel")}</button>
+          <button phx-click="share_folder" id="confirm-share">{if @private_sharing.into, do: gettext("Move"), else: gettext("Share")}</button>
         </div>
       </.dialog>
 
@@ -4370,13 +4488,17 @@ defmodule WxWeb.AppLive do
   def sidebar_folder(assigns) do
     ~H"""
     <div class="wx-folder-row" id={"folder-#{@folder.id}"} style={@depth > 0 && "--d: #{@depth}"}>
-        <div class="wx-folder" draggable={to_string(@depth == 0)} data-sidebar-kind={Atom.to_string(@kind)} data-sidebar-id={@folder.id} data-sidebar-group="top"><.icon name="hero-chevron-down-mini" class="wx-nav-icon wx-folder-chevron" /><.list_icon :if={@folder.icon && Wx.ListIcons.valid_icon?(@folder.icon)} name={@folder.icon} color={@folder.color} class="wx-nav-icon wx-folder-icon" /><span class="wx-grow">{@folder.title}</span><.icon :if={@kind == :shared_folder} name="hero-users" class="wx-nav-icon wx-folder-shared" /></div>
-        <.folder_menu kind={@kind} folder={@folder} owns={@kind == :shared_folder and owns_folder?(@sidebar, @folder.id)} sidebar={@sidebar} />
+        <div class="wx-folder" draggable={to_string(@depth == 0)} data-sidebar-kind={Atom.to_string(@kind)} data-sidebar-id={@folder.id} data-sidebar-group={if @kind == :shared_subfolder, do: "sub:#{@folder.shared_folder_id}", else: "top"}><.icon name="hero-chevron-down-mini" class="wx-nav-icon wx-folder-chevron" /><.list_icon :if={@folder.icon && Wx.ListIcons.valid_icon?(@folder.icon)} name={@folder.icon} color={@folder.color} class="wx-nav-icon wx-folder-icon" /><span class="wx-grow">{@folder.title}</span><.icon :if={@kind == :shared_folder} name="hero-users" class="wx-nav-icon wx-folder-shared" /></div>
+        <.folder_menu :if={@kind != :shared_subfolder or can_fill?(@sidebar, @folder.shared_folder_id)} kind={@kind} folder={@folder} owns={@kind == :shared_folder and owns_folder?(@sidebar, @folder.id)} sidebar={@sidebar} />
     </div>
     <.nav_list :for={{l, n} <- @lists} list={l} count={n} title={sidebar_name(l)} emoji={sidebar_emoji(l)} look_icon={l.icon} color={l.color} view={@view} indent depth={@depth} shared={MapSet.member?(@sidebar.shared, l.id)}
-               group={if @kind == :shared_folder, do: "shared:#{@folder.id}", else: "folder:#{@folder.id}"} />
-    <.sidebar_folder :for={{:private_folder, sub, sub_lists} <- if(@kind == :private_folder, do: Map.get(@sidebar.subfolders, @folder.id, []), else: [])}
-                     kind={:private_folder} folder={sub} lists={sub_lists} sidebar={@sidebar} view={@view} depth={@depth + 1} />
+               group={case @kind do
+                 :shared_folder -> "shared:#{@folder.id}:"
+                 :shared_subfolder -> "shared:#{@folder.shared_folder_id}:#{@folder.id}"
+                 _ -> "folder:#{@folder.id}"
+               end} />
+    <.sidebar_folder :for={{kind, sub, sub_lists} <- Map.get(@sidebar.subfolders, @folder.id, [])}
+                     kind={kind} folder={sub} lists={sub_lists} sidebar={@sidebar} view={@view} depth={@depth + 1} />
     """
   end
 
@@ -4389,26 +4511,28 @@ defmodule WxWeb.AppLive do
   attr :sidebar, :map, default: nil
 
   def folder_menu(assigns) do
-    assigns = assign(assigns, menu: "folder-more-#{assigns.folder.id}", kind_value: if(assigns.kind == :shared_folder, do: "shared", else: "private"))
+    assigns = assign(assigns, menu: "folder-more-#{assigns.folder.id}", kind_value: %{shared_folder: "shared", shared_subfolder: "sub", private_folder: "private"}[assigns.kind])
+    # What I may do in it: anything in my own folder, adding lists and folders where I'm an editor.
+    assigns = assign(assigns, can_fill: assigns.kind == :private_folder or (assigns.sidebar && can_fill?(assigns.sidebar, Map.get(assigns.folder, :shared_folder_id, assigns.folder.id))))
 
     ~H"""
     <details class="wx-more wx-folder-more" id={@menu} phx-mounted={JS.ignore_attributes(["open"])}>
       <summary aria-label={gettext("Options for %{title}", title: @folder.title)} title={gettext("Folder options")} aria-haspopup="true">⋯</summary>
       <div class="wx-menu" role="group" aria-label={gettext("%{title} options", title: @folder.title)}>
-        <form phx-submit="rename_folder" class="wx-menu-form" id={"rename-folder-#{@folder.id}"}>
+        <form :if={@kind != :shared_subfolder or @can_fill} phx-submit="rename_folder" class="wx-menu-form" id={"rename-folder-#{@folder.id}"}>
           <input type="hidden" name="folder_id" value={@folder.id} /><input type="hidden" name="kind" value={@kind_value} />
           <input name="title" value={@folder.title} aria-label={gettext("Folder name")} required autocomplete="off" />
           <button>{gettext("Rename")}</button>
         </form>
-        <form phx-submit="new_list" class="wx-menu-form" id={"new-list-in-#{@folder.id}"} phx-hook="ResetOnSubmit">
+        <form :if={@kind != :shared_subfolder or @can_fill} phx-submit="new_list" class="wx-menu-form" id={"new-list-in-#{@folder.id}"} phx-hook="ResetOnSubmit">
           <input type="hidden" name="folder_id" value={@folder.id} /><input type="hidden" name="kind" value={@kind_value} />
           <input name="title" placeholder={gettext("New list in this folder")} autocomplete="off" aria-label={gettext("New list in %{title}", title: @folder.title)} required />
           <button>{gettext("Add")}</button>
         </form>
-        <button type="button" phx-click="open_look" phx-value-kind={@kind_value} phx-value-id={@folder.id} phx-value-title={@folder.title}
+        <button :if={@kind != :shared_subfolder or @can_fill} type="button" phx-click="open_look" phx-value-kind={@kind_value} phx-value-id={@folder.id} phx-value-title={@folder.title}
                 phx-value-icon={@folder.icon} phx-value-color={@folder.color}>{gettext("Icon and color…")}</button>
-        <form :if={@kind == :private_folder} phx-submit="new_folder" class="wx-menu-form" id={"new-folder-in-#{@folder.id}"} phx-hook="ResetOnSubmit">
-          <input type="hidden" name="parent_id" value={@folder.id} />
+        <form :if={@can_fill and (@kind != :shared_subfolder or Wx.SubFolders.fits?(shared_subfolders(@sidebar, @folder.shared_folder_id), @folder.id, 1))} phx-submit="new_folder" class="wx-menu-form" id={"new-folder-in-#{@folder.id}"} phx-hook="ResetOnSubmit">
+          <input type="hidden" name="parent_id" value={@folder.id} /><input type="hidden" name="kind" value={@kind_value} />
           <input name="title" placeholder={gettext("New folder in this folder")} autocomplete="off" aria-label={gettext("New folder in %{title}", title: @folder.title)} required />
           <button>{gettext("Add")}</button>
         </form>
@@ -4417,12 +4541,22 @@ defmodule WxWeb.AppLive do
           <select name="parent" aria-label={gettext("Move %{title} into", title: @folder.title)}>
             <option value="" selected={is_nil(@folder.parent_id)}>{gettext("Move to: top level")}</option>
             <option :for={{id, title} <- folder_targets(@sidebar, @folder.id)} value={id} selected={@folder.parent_id == id}>{gettext("Move to: %{title}", title: title)}</option>
+            <optgroup :if={shared_targets(@sidebar, @folder.id) != []} label={gettext("Into a shared folder")}>
+              <option :for={{value, title} <- shared_targets(@sidebar, @folder.id)} value={value}>{gettext("Move to: %{title}", title: title)}</option>
+            </optgroup>
           </select>
         </form>
-        <button :if={@kind == :private_folder} type="button" phx-click="share_folder" phx-value-id={@folder.id}
-                data-confirm={gettext("Share “%{title}”? It becomes a shared folder: people you invite can open every list in it. This can't be undone.", title: @folder.title)}>{gettext("Share Folder…")}</button>
+        <form :if={@kind == :shared_subfolder and @can_fill} phx-change="move_folder" class="wx-menu-form" id={"move-folder-#{@folder.id}"}>
+          <input type="hidden" name="folder_id" value={@folder.id} /><input type="hidden" name="kind" value="sub" />
+          <select name="parent" aria-label={gettext("Move %{title} into", title: @folder.title)}>
+            <option value="" selected={@folder.parent_id == @folder.shared_folder_id}>{gettext("Right in the shared folder")}</option>
+            <option :for={{id, title} <- Wx.SubFolders.targets(shared_subfolders(@sidebar, @folder.shared_folder_id), @folder.id)} value={id} selected={@folder.parent_id == id}>{gettext("Move to: %{title}", title: title)}</option>
+          </select>
+        </form>
+        <button :if={@kind == :private_folder} type="button" phx-click="propose_share" phx-value-id={@folder.id}>{gettext("Share Folder…")}</button>
         <button :if={@kind == :shared_folder} type="button" phx-click="open_folder_sharing" phx-value-id={@folder.id}>{gettext("Share…")}</button>
         <button :if={@kind == :private_folder} type="button" phx-click="delete_folder" phx-value-id={@folder.id} phx-value-kind="private" data-confirm={gettext("Delete the folder? Its lists stay.")} class="wx-menu-danger">{gettext("Delete Folder…")}</button>
+        <button :if={@kind == :shared_subfolder and @can_fill} type="button" phx-click="delete_folder" phx-value-id={@folder.id} phx-value-kind="sub" data-confirm={gettext("Delete this folder for everyone? Its lists stay in the shared folder.")} class="wx-menu-danger">{gettext("Delete Folder…")}</button>
         <button :if={@kind == :shared_folder and @owns} type="button" phx-click="delete_folder" phx-value-id={@folder.id} phx-value-kind="shared" data-confirm={gettext("Delete this folder and every list in it, for everyone?")} class="wx-menu-danger">{gettext("Delete Folder…")}</button>
         <button :if={@kind == :shared_folder and not @owns} type="button" phx-click="leave_folder" phx-value-id={@folder.id} data-confirm={gettext("Leave “%{title}”? You lose access to every list in it.", title: @folder.title)} class="wx-menu-danger">{gettext("Leave Folder…")}</button>
       </div>
@@ -4651,7 +4785,7 @@ defmodule WxWeb.AppLive do
   attr :look_icon, :string, default: nil, doc: "the icon it was given (Wx.ListIcons); it comes before the title's emoji"
   attr :color, :string, default: nil, doc: "the colour it was given (a Wx.ListIcons key)"
   attr :shared, :boolean, default: false
-  attr :group, :string, default: nil, doc: "where it can be dragged among (top, folder:<id>, shared:<id>); nil: it can't (the Inbox)"
+  attr :group, :string, default: nil, doc: "where it can be dragged among (top, folder:<id>, shared:<folder>:<subfolder>); nil: it can't (the Inbox)"
 
   # To-dos dropped on a list move there, and lists drag around the sidebar (the Sidebar hook on the nav).
   def nav_list(assigns) do

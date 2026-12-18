@@ -424,7 +424,10 @@ struct HomeView: View {
     /// New List in Folder: which folder ("private" or "shared", its id, its sidebar item's id).
     @State private var newListIn: (kind: String, id: String, item: String)?
     /// A new folder inside this folder (its id, and its row's key so it opens to show it).
-    @State private var newFolderIn: (id: String, item: String)?
+    /// `kind`: "private", "shared" (right inside a shared folder) or "sub" (in a folder inside one).
+    @State private var newFolderIn: (kind: String, id: String, item: String)?
+    /// A private folder about to be shared, waiting for its confirmation.
+    @State private var folderShare: FolderShare?
     @State private var newFolderName = ""
     @State private var newListName = ""
     /// A delete or leave waiting for its confirmation (the same words as the Mac's).
@@ -443,6 +446,7 @@ struct HomeView: View {
         switch kind {
         case "private": let f = (try? session.store.fetch(PrivateFolderRecord.self, id: id)) ?? nil; return (f?.icon, f?.color)
         case "shared": let f = (try? session.store.fetch(SharedFolderRecord.self, id: id)) ?? nil; return (f?.icon, f?.color)
+        case "sub": let f = ((try? session.store.sharedFolder(holding: id)) ?? nil)?.subfolders.first { $0.id == id }; return (f?.icon, f?.color)
         default: let l = session.list(id); return (l?.icon, l?.color)
         }
     }
@@ -452,6 +456,7 @@ struct HomeView: View {
             switch t.kind {
             case "private": try await engine.setPrivateFolderLook(t.id, icon: icon, color: color)
             case "shared": try await engine.setSharedFolderLook(t.id, icon: icon, color: color)
+            case "sub": try await engine.setSubfolderLook(t.id, icon: icon, color: color)
             default: try await engine.setListLook(t.id, icon: icon, color: color)
             }
         }
@@ -573,6 +578,7 @@ struct HomeView: View {
                 if let target = session.sharing { ShareSheetView(target: target) }
             }
             .modifier(SharedFolderMovePrompt(move: $sharedMove))
+            .modifier(FolderSharePrompt(share: $folderShare))
             .sheet(isPresented: $session.showActivity) { ActivityView() }
             .sheet(isPresented: $session.showCommandBar) { CommandBarView() }
             .alert(confirming?.title ?? "", isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }), presenting: confirming) { c in
@@ -590,7 +596,8 @@ struct HomeView: View {
                     session.perform { engine in
                         _ = try await engine.createList(title: title,
                                                         inPrivateFolder: folder.kind == "private" ? folder.id : nil,
-                                                        inSharedFolder: folder.kind == "shared" ? folder.id : nil)
+                                                        inSharedFolder: folder.kind == "shared" ? folder.id : folder.kind == "sub" ? engine.store.sharedFolder(holding: folder.id)?.id : nil,
+                                                        inSubfolder: folder.kind == "sub" ? folder.id : nil)
                     }
                 }
                 Button("Cancel", role: .cancel) { newListName = "" }
@@ -603,7 +610,15 @@ struct HomeView: View {
                     newFolderName = ""
                     // The folder opens, so the new one shows.
                     if !openFolders.contains(parent.item) { toggleFolder(parent.item) }
-                    session.perform { _ = try await $0.createPrivateFolder(title: title, inside: parent.id) }
+                    session.perform { engine in
+                        switch parent.kind {
+                        case "shared": _ = try await engine.createSubfolder(title: title, inSharedFolder: parent.id)
+                        case "sub":
+                            guard let folder = try engine.store.sharedFolder(holding: parent.id) else { return }
+                            _ = try await engine.createSubfolder(title: title, inSharedFolder: folder.id, inside: parent.id)
+                        default: _ = try await engine.createPrivateFolder(title: title, inside: parent.id)
+                        }
+                    }
                 }
                 Button("Cancel", role: .cancel) { newFolderName = "" }
             }
@@ -616,6 +631,7 @@ struct HomeView: View {
                         switch r.kind {
                         case "private": try await engine.renamePrivateFolder(r.id, title: title)
                         case "shared": try await engine.renameSharedFolder(r.id, title: title)
+                        case "sub": try await engine.renameSubfolder(r.id, title: title)
                         default: try await engine.renameList(r.id, title: title)
                         }
                     }
@@ -630,6 +646,7 @@ struct HomeView: View {
                             switch r.kind {
                             case "private": try await engine.renamePrivateFolder(r.id, title: title)
                             case "shared": try await engine.renameSharedFolder(r.id, title: title)
+                            case "sub": try await engine.renameSubfolder(r.id, title: title)
                             default: try await engine.renameList(r.id, title: title)
                             }
                         }
@@ -729,10 +746,18 @@ struct HomeView: View {
                                 .padding(.leading, FolderRow.levelIndent * CGFloat(depth - 1))
                                 .homeRowCard(session.swatch.bgRaised, first: first, last: last)
                                 .contextMenu { privateFolderMenu(f, item: "folder:" + f.id) }
-                        case .deepChild(let l, let folder, let depth):
+                        case .sharedSub(let s, let folder, let count, let depth):
+                            let item = "folder:" + s.id
+                            let canAdd = (try? session.store.canFill(sharedFolder: folder.id)) ?? false
+                            FolderRow(title: s.title, icon: s.icon, color: s.color, count: count, open: openFolders.contains(item), shared: false, toggle: { toggleFolder(item) },
+                                      add: canAdd ? { newListIn = ("sub", s.id, item) } : nil)
+                                .padding(.leading, FolderRow.levelIndent * CGFloat(depth - 1))
+                                .homeRowCard(session.swatch.bgRaised, first: first, last: last)
+                                .contextMenu { if canAdd { sharedSubfolderMenu(s, in: folder, item: item) } }
+                        case .deepChild(let l, let folder, let depth), .sharedDeepChild(let l, let folder, _, let depth):
                             NavigationLink(value: Destination.list(l.id)) { Row(symbol: l.symbol, title: l.sidebarName, count: session.openCount(l.id), shared: session.isShared(l.id), emoji: l.emoji, icon: l.icon, color: l.color, share: { session.sharing = .list(l.id) }).padding(.leading, FolderRow.childIndent + FolderRow.levelIndent * CGFloat(depth - 1)) }
                                 .homeRowCard(session.swatch.bgRaised, first: first, last: last)
-                                .contextMenu { LazyMenu { listMenu(l, inFolder: folder) } }
+                                .contextMenu { LazyMenu { listMenu(l, inFolder: l.sharedFolderID == nil ? folder : nil) } }
                         }
                     }
                     .cardEdges(first: first, last: last)
@@ -758,12 +783,17 @@ struct HomeView: View {
         /// A private folder inside another (`depth` 2 or 3; a top-level folder is 1) and its lists.
         case sub(PrivateFolderRecord, count: Int, depth: Int)
         case deepChild(ListRecord, folder: String, depth: Int)
+        /// A folder inside a shared folder (`depth` 2 or 3), and its lists.
+        case sharedSub(SharedSubfolder, in: SharedFolderRecord, count: Int, depth: Int)
+        case sharedDeepChild(ListRecord, sub: String, in: String, depth: Int)
         var id: String {
             switch self {
             case .item(let item): item.id
             case .child(let l, _, let parent): parent + "/" + l.id
             case .sub(let f, _, _): "folder:" + f.id
             case .deepChild(let l, let folder, _): "folder:" + folder + "/" + l.id
+            case .sharedSub(let s, _, _, _): "folder:" + s.id
+            case .sharedDeepChild(let l, let sub, _, _): "folder:" + sub + "/" + l.id
             }
         }
     }
@@ -782,6 +812,17 @@ struct HomeView: View {
         return rows
     }
 
+    /// The same for the folders inside a shared folder (`lists`: every list in it, in order).
+    func sharedRows(in folder: SharedFolderRecord, under parent: String?, lists: [ListRecord], depth: Int, open: Set<String>) -> [SidebarRow] {
+        folder.subfolders.children(of: parent).flatMap { sub -> [SidebarRow] in
+            let inside = lists.filter { $0.subfolderID == sub.id }
+            let row = SidebarRow.sharedSub(sub, in: folder, count: inside.count, depth: depth)
+            guard open.contains("folder:" + sub.id) else { return [row] }
+            return [row] + inside.map { .sharedDeepChild($0, sub: sub.id, in: folder.id, depth: depth) }
+                + sharedRows(in: folder, under: sub.id, lists: lists, depth: depth + 1, open: open)
+        }
+    }
+
     func toggleFolder(_ id: String) {
         var open = session.openFolders
         if open.contains(id) { open.remove(id) } else { open.insert(id) }
@@ -797,8 +838,12 @@ struct HomeView: View {
             case .privateFolder(let f, let lists) where open.contains(item.id):
                 rows += lists.map { .child($0, folder: f.id, parent: item.id) }
                 rows += nestedRows(in: f.id, depth: 2, open: open)
-            case .sharedFolder(_, _, let lists) where open.contains(item.id):
+            case .sharedFolder(let f, _, let lists) where open.contains(item.id):
                 rows += lists.map { .child($0, folder: nil, parent: item.id) }
+                if !f.subfolders.isEmpty {
+                    let all = ((try? session.store.lists()) ?? []).filter { $0.sharedFolderID == f.id }.sorted { ($0.position, $0.id) < ($1.position, $1.id) }
+                    rows += sharedRows(in: f, under: nil, lists: all, depth: 2, open: open)
+                }
             default: break
             }
         }
@@ -813,10 +858,10 @@ struct HomeView: View {
         guard let from = source.first else { return }
         let list: ListRecord
         switch rows[from] {
-        case .child(let l, _, _): list = l
+        case .child(let l, _, _), .sharedDeepChild(let l, _, _, _): list = l
         case .item(.list(let l, _)): list = l
         // Folders inside folders stay where they are (Move Folder in their menu moves them).
-        case .sub, .deepChild: return
+        case .sub, .deepChild, .sharedSub: return
         case .item:
             func topLevel(before index: Int) -> Int { rows[..<index].filter { if case .item = $0 { true } else { false } }.count }
             moveInSidebar(items, from: IndexSet(integer: topLevel(before: from)), to: topLevel(before: destination))
@@ -830,7 +875,11 @@ struct HomeView: View {
         case .item(.privateFolder(let f, _)) where openFolders.contains("folder:" + f.id):
             (home, placement) = (.privateFolder(f.id), .top)
         case .item(.sharedFolder(let f, _, _)) where openFolders.contains("shared:" + f.id):
-            (home, placement) = (.sharedFolder(f.id), .top)
+            (home, placement) = (.sharedSubfolder(nil, in: f.id), .top)
+        case .sharedSub(let s, let f, _, _) where openFolders.contains("folder:" + s.id):
+            (home, placement) = (.sharedSubfolder(s.id, in: f.id), .top)
+        case .sharedDeepChild(let prev, let sub, let folder, _):
+            (home, placement) = (.sharedSubfolder(sub, in: folder), .after(prev.id))
         case .sub(let f, _, _) where openFolders.contains("folder:" + f.id):
             (home, placement) = (.privateFolder(f.id), .top)
         case .deepChild(let prev, let folder, _):
@@ -839,7 +888,7 @@ struct HomeView: View {
             let folder = items.first { $0.id == parent }
             switch folder {
             case .privateFolder(let f, _): (home, placement) = (.privateFolder(f.id), .after(prev.id))
-            case .sharedFolder(let f, _, _): (home, placement) = (.sharedFolder(f.id), .after(prev.id))
+            case .sharedFolder(let f, _, _): (home, placement) = (.sharedSubfolder(nil, in: f.id), .after(prev.id))
             default: return
             }
         default:
@@ -923,6 +972,7 @@ struct HomeView: View {
                     .contextMenu {
                         if canAdd {
                             Button("New List in Folder", systemImage: "plus") { newListIn = ("shared", f.id, item.id) }
+                            Button("New Folder in Folder", systemImage: "folder.badge.plus") { newFolderIn = ("shared", f.id, item.id) }
                             Divider()
                         }
                         Button("Share…") { session.sharing = .folder(f.id) }
@@ -952,26 +1002,48 @@ struct HomeView: View {
         let depth = (try? session.store.folderDepth(f.id)) ?? 1
         Button("New List in Folder", systemImage: "plus") { newListIn = ("private", f.id, item) }
         if depth < Store.maxFolderDepth {
-            Button("New Folder in Folder", systemImage: "folder.badge.plus") { newFolderIn = (f.id, item) }
+            Button("New Folder in Folder", systemImage: "folder.badge.plus") { newFolderIn = ("private", f.id, item) }
         }
         Divider()
         Button("Rename") { newName = f.title; renaming = ("private", f.id, f.title) }
         Button("Icon and Color…", systemImage: "paintpalette") { lookTarget = LookTarget(kind: "private", id: f.id, title: f.title, icon: f.icon, color: f.color) }
         let parents = ((try? session.store.folderParents(for: f.id)) ?? []).filter { $0.id != f.parentID }
-        if f.parentID != nil || !parents.isEmpty {
+        let shared = (try? session.store.sharedParents(forPrivateFolder: f.id)) ?? []
+        if f.parentID != nil || !parents.isEmpty || !shared.isEmpty {
             Menu("Move Folder", systemImage: "folder") {
                 if f.parentID != nil { Button("Top Level") { session.perform { try await $0.moveFolder(f.id, inside: nil) } } }
                 ForEach(parents, id: \.id) { p in
                     Button((try? session.store.folderPath(p.id)) ?? p.title) { session.perform { try await $0.moveFolder(f.id, inside: p.id) } }
                 }
+                // Its lists get the shared folder's members, so it asks first.
+                if !shared.isEmpty {
+                    Section("Into a Shared Folder") {
+                        ForEach(shared, id: \.path) { t in
+                            Button(t.path) { FolderShare.ask(session, folder: f, into: t.folder, parent: t.parent) { folderShare = $0 } }
+                        }
+                    }
+                }
             }
         }
-        if f.parentID == nil { Button("Share Folder") { Task { _ = try? await session.engine.sharePrivateFolder(f.id); await session.coordinator.nudge() } } }
+        if f.parentID == nil { Button("Share Folder…") { FolderShare.ask(session, folder: f) { folderShare = $0 } } }
         Button("Delete Folder", role: .destructive) {
             confirming = .init(title: String(localized: "Delete the folder “\(f.title)”?"), message: String(localized: "Its lists stay; they move back to the top of your sidebar. Folders inside it move up one level."), button: String(localized: "Delete")) {
                 session.perform { try await $0.deletePrivateFolder(f.id) }
             }
         }
+    }
+
+    func sharedSubfolderMenu(_ s: SharedSubfolder, in folder: SharedFolderRecord, item: String) -> some View {
+        SharedSubfolderMenu(sub: s, folder: folder,
+                            newList: { newListIn = ("sub", s.id, item) },
+                            newFolder: { newFolderIn = ("sub", s.id, item) },
+                            rename: { newName = s.title; renaming = ("sub", s.id, s.title) },
+                            look: { lookTarget = LookTarget(kind: "sub", id: s.id, title: s.title, icon: s.icon, color: s.color) },
+                            delete: {
+                                confirming = .init(title: String(localized: "Delete the folder “\(s.title)”?"), message: String(localized: "It goes for everyone in the shared folder. Its lists stay there, and folders inside it move up one level."), button: String(localized: "Delete")) {
+                                    session.perform { try await $0.deleteSubfolder(s.id) }
+                                }
+                            })
     }
 
     @ViewBuilder func listMenu(_ l: ListRecord, inFolder: String?) -> some View {
@@ -988,6 +1060,7 @@ struct HomeView: View {
                 if inFolder != nil { Button("Out of the Folder") { session.perform { try await $0.placeList(l.id, inPrivateFolder: nil) } } }
             }
         }
+        MoveToSubfolderMenu(list: l)
         MoveToSharedFolderMenu(list: l) { folderID in SharedFolderMove.ask(session, listID: l.id, folderID: folderID) { sharedMove = $0 } }
         ListTextButtons(list: l)
         Divider()
@@ -1361,7 +1434,7 @@ struct TasksView: View {
                         Button("Decline") { session.perform { try await $0.removeMembership(m.id) } }
                             .buttonStyle(.bordered)
                         Button("Accept") { session.perform { try await $0.acceptInvite(membershipID: m.id) } }
-                            .buttonStyle(.borderedProminent)
+                            .filledButton(swatch)
                     }
                     .padding(.top, 8)
                     if let prompt = session.invitationPrompt(listMembership: m) {

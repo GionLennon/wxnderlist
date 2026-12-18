@@ -97,7 +97,8 @@ defmodule Wx.Web do
   The sidebar: `%{inbox, items, invitations}` where items are
   `{:list, list, open}`, `{:private_folder, folder, [{list, open}]}` or
   `{:shared_folder, folder, [{list, open}]}` in the user's order (top level only: `subfolders` holds
-  the private folders inside a private folder, by parent id, as `{:private_folder, folder, [{list, open}]}`). `shared` is
+  the private folders inside a private folder, by parent id, as `{:private_folder, folder, [{list, open}]}`,
+  and a shared folder's subfolders as `{:shared_subfolder, %{id, title, …}, [{list, open}]}`). `shared` is
   the ids of lists with someone else in them (they show the shared icon).
   """
   def sidebar(%User{} = user) do
@@ -133,10 +134,25 @@ defmodule Wx.Web do
     private_items = for f <- rooted, do: {f.sidebar_position, folder_row.(f)}
     subfolders = nested |> Enum.sort_by(&{&1.sidebar_position, &1.id}) |> Enum.group_by(& &1.parent_id, folder_row)
 
+    # The lists of shared folders, by folder and by the subfolder they're in (nil: right inside it).
+    in_shared =
+      lists
+      |> Map.values()
+      |> Enum.filter(&folders[&1.shared_folder_id])
+      |> Enum.sort_by(&{&1.position, &1.id})
+      |> Enum.group_by(&{&1.shared_folder_id, Wx.SubFolders.known(folders[&1.shared_folder_id].subfolders, &1.subfolder_id)}, with_count)
+
     shared_items =
       for fm <- folder_memberships, fm.status == "accepted", f = folders[fm.shared_folder_id] do
-        inside = lists |> Map.values() |> Enum.filter(&(&1.shared_folder_id == f.id)) |> Enum.sort_by(&{&1.position, &1.id}) |> Enum.map(with_count)
-        {fm.sidebar_position, {:shared_folder, f, inside}}
+        {fm.sidebar_position, {:shared_folder, f, Map.get(in_shared, {f.id, nil}, [])}}
+      end
+
+    subfolders =
+      for fm <- folder_memberships, fm.status == "accepted", f = folders[fm.shared_folder_id], s <- f.subfolders, reduce: subfolders do
+        acc ->
+          parent = Wx.SubFolders.known(f.subfolders, s["parent_id"]) || f.id
+          row = {:shared_subfolder, %{id: s["id"], title: s["title"], icon: s["icon"], color: s["color"], parent_id: parent, shared_folder_id: f.id}, Map.get(in_shared, {f.id, s["id"]}, [])}
+          Map.update(acc, parent, [row], &(&1 ++ [row]))
       end
 
     invitations =
@@ -992,7 +1008,7 @@ defmodule Wx.Web do
   def sort_sidebar(%User{} = user) do
     user
     |> sidebar_entries()
-    |> Enum.reject(&match?({:shared, _}, &1.group))
+    |> Enum.reject(&match?({:shared, _, _}, &1.group))
     |> Enum.group_by(& &1.group)
     |> Enum.each(fn {_, group} -> place_a_to_z(user, group) end)
   end
@@ -1020,7 +1036,8 @@ defmodule Wx.Web do
   just `before` or `after` the row it was dropped on, among that row's group.
   The groups: the top level (lists and folders, in each user's own order), a
   private folder's lists, and a shared folder's lists (their shared order, so
-  it moves for everyone in the folder). A list from a private folder dropped
+  it moves for everyone in the folder; each subfolder is a group, and a list
+  dropped in another one goes there). A list from a private folder dropped
   among the top level leaves the folder. Refs are `{kind, id}` with kind
   "list", "private_folder" or "shared_folder". Writes one row, through the API.
   """
@@ -1031,7 +1048,7 @@ defmodule Wx.Web do
     with %{} = moving <- find.(dragged) || {:error, "That's gone."},
          %{} = at <- find.(target) || {:error, "That's gone."},
          true <- moving.ref != at.ref || {:error, "That's where it is."},
-         {:ok, leaves} <- movable(moving, at) do
+         {:ok, extra} <- movable(moving, at) do
       others = entries |> Enum.filter(&(&1.group == at.group and &1.ref != moving.ref)) |> Enum.sort_by(&{&1.key, elem(&1.ref, 1)})
       i = Enum.find_index(others, &(&1.ref == at.ref))
       key_at = fn j -> if j >= 0 and j < length(others), do: Enum.at(others, j).key end
@@ -1043,13 +1060,15 @@ defmodule Wx.Web do
         end
 
       {schema, path, id, field} = moving.write
-      update(user, schema, path, id, if(leaves, do: %{field => key, "private_folder_id" => nil}, else: %{field => key}))
+      update(user, schema, path, id, Map.put(extra, field, key))
     end
   end
 
   # Within its own group; or a list from a private folder out to the top level.
-  defp movable(%{group: g}, %{group: g}), do: {:ok, false}
-  defp movable(%{ref: {"list", _}, group: {:private, _}}, %{group: :top}), do: {:ok, true}
+  defp movable(%{group: g}, %{group: g}), do: {:ok, %{}}
+  defp movable(%{ref: {"list", _}, group: {:private, _}}, %{group: :top}), do: {:ok, %{"private_folder_id" => nil}}
+  # Between the subfolders of one shared folder.
+  defp movable(%{group: {:shared, f, _}}, %{group: {:shared, f, sub}}), do: {:ok, %{"subfolder_id" => sub}}
   defp movable(_, _), do: {:error, "It can't go there."}
 
   # Every sidebar row that moves: its ref, its group, its key, its title, and the row a move writes.
@@ -1073,7 +1092,7 @@ defmodule Wx.Web do
       for fm <- Reads.folder_memberships_for_user(user), fm.status == "accepted", f = Repo.get(Wx.SharedFolder, fm.shared_folder_id), f && is_nil(f.deleted_at) do
         [%{ref: {"shared_folder", f.id}, group: :top, key: fm.sidebar_position, title: f.title, write: {Wx.FolderMembership, "folder_memberships", fm.id, "sidebar_position"}}] ++
           for l <- Map.values(lists), l.shared_folder_id == f.id,
-              do: %{ref: {"list", l.id}, group: {:shared, f.id}, key: l.position, title: l.title, write: {Wx.List, "lists", l.id, "position"}}
+              do: %{ref: {"list", l.id}, group: {:shared, f.id, Wx.SubFolders.known(f.subfolders, l.subfolder_id)}, key: l.position, title: l.title, write: {Wx.List, "lists", l.id, "position"}}
       end
 
     mine ++ folders ++ List.flatten(shared)

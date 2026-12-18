@@ -140,9 +140,9 @@ public actor SyncEngine {
     // MARK: - Local edits
 
     /// Creates a list: at the top of the sidebar, in one of my private folders,
-    /// or inside a shared folder (where access comes from the folder).
+    /// or inside a shared folder (where access comes from the folder), in one of its subfolders if given.
     @discardableResult
-    public func createList(title: String, inPrivateFolder privateFolderID: String? = nil, inSharedFolder sharedFolderID: String? = nil) throws -> ListRecord {
+    public func createList(title: String, inPrivateFolder privateFolderID: String? = nil, inSharedFolder sharedFolderID: String? = nil, inSubfolder subfolderID: String? = nil) throws -> ListRecord {
         let lastSidebar = try store.lastSidebarPosition()
         return try store.write { db in
             try Self.check(title.count, limits.titleLength, String(localized: "That name is too long"))
@@ -150,9 +150,10 @@ public actor SyncEngine {
                            limits.listsPerPerson - 1, String(localized: "You have too many lists"))
             if let sharedFolderID {
                 let last = try String.fetchOne(db, sql: "SELECT MAX(position) FROM lists WHERE shared_folder_id = ?", arguments: [sharedFolderID])
-                let list = ListRecord(
+                var list = ListRecord(
                     id: UUIDv7.generate(), revision: 0, title: title, position: try FractionalIndex.keyAfter(last),
                     sharedFolderID: sharedFolderID, createdByID: userID)
+                list.subfolderID = subfolderID
                 try list.insert(db)
                 try Store.markPending(db, .list, list.id, .create)
                 return list
@@ -487,25 +488,34 @@ public actor SyncEngine {
 
     /// Moves a list into a shared folder, out of one (nil), or between two.
     /// Changes who can see it, so it needs the server.
-    public func moveList(_ listID: String, toSharedFolder folderID: String?) async throws {
+    public func moveList(_ listID: String, toSharedFolder folderID: String?, subfolder subfolderID: String? = nil) async throws {
         guard !isOffline else { throw EngineError.offline }
         try await withNetworkLock {
             var params: [String: JSONValue] = ["membership_id": .string(UUIDv7.generate())]
             params["shared_folder_id"] = folderID.map(JSONValue.string) ?? .null
+            if let subfolderID { params["subfolder_id"] = .string(subfolderID) }
             let reply = try await transport.request("POST", "/lists/\(listID)/move", .object(params))
             try applyCommandReply(reply)
         }
     }
 
-    /// Turns a private folder into a shared one. Returns the lists left out
-    /// because someone else owns them.
+    /// Turns a private folder into a shared one, or puts it in one that's there (`into`, in its subfolder
+    /// `parent`). The folders inside it go along. Returns the lists left out because someone else owns them.
     @discardableResult
-    public func sharePrivateFolder(_ id: String) async throws -> (folder: SharedFolderRecord, skipped: [String]) {
+    public func sharePrivateFolder(_ id: String, into folderID: String? = nil, inside parent: String? = nil) async throws -> (folder: SharedFolderRecord, skipped: [String]) {
         guard !isOffline else { throw EngineError.offline }
         return try await withNetworkLock {
-            let params: JSONValue = ["shared_folder_id": .string(UUIDv7.generate()), "membership_id": .string(UUIDv7.generate())]
-            let reply = try await transport.request("POST", "/private_folders/\(id)/share", params)
-            try store.write { db in _ = try PrivateFolderRecord.deleteOne(db, key: id) }
+            var params: [String: JSONValue] = ["shared_folder_id": .string(UUIDv7.generate()), "membership_id": .string(UUIDv7.generate())]
+            if let folderID { params["into"] = .string(folderID) }
+            if let parent { params["parent_id"] = .string(parent) }
+            let folders = try store.myFolders()
+            let reply = try await transport.request("POST", "/private_folders/\(id)/share", .object(params))
+            try store.write { db in
+                // It and the folders inside it.
+                for gone in folders.keys where gone == id || Store.folderAncestors(folders, gone).contains(id) {
+                    _ = try PrivateFolderRecord.deleteOne(db, key: gone)
+                }
+            }
             try applyCommandReply(reply)
             let skipped = (reply["skipped"]?.arrayValue ?? []).compactMap(\.stringValue)
             return (try SharedFolderRecord.decode(reply["object"] ?? .null), skipped)

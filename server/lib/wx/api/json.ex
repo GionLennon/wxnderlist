@@ -23,6 +23,7 @@ defmodule Wx.Api.Json do
       icon: l.icon,
       color: l.color,
       shared_folder_id: l.shared_folder_id,
+      subfolder_id: l.subfolder_id,
       created_by_id: l.created_by_id
     })
   end
@@ -75,7 +76,7 @@ defmodule Wx.Api.Json do
   end
 
   def encode(%Wx.SharedFolder{} = f) do
-    base("shared_folder", f) |> Map.merge(%{title: f.title, icon: f.icon, color: f.color, created_by_id: f.created_by_id})
+    base("shared_folder", f) |> Map.merge(%{title: f.title, icon: f.icon, color: f.color, subfolders: f.subfolders, created_by_id: f.created_by_id})
   end
 
   def encode(%Wx.FolderMembership{} = m) do

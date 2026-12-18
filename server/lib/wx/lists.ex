@@ -49,7 +49,7 @@ defmodule Wx.Lists do
   defp person_for(_user, _opts), do: nil
 
   defp insert(user, id, membership_id, params, nil) do
-    attrs = Map.put_new(params, "position", "a0")
+    attrs = params |> Map.delete("subfolder_id") |> Map.put_new("position", "a0")
 
     with :ok <- Wx.Limits.list(user),
          {:ok, list} <- %Wx.List{id: id, created_by_id: user.id} |> Wx.List.changeset(attrs) |> insert_row(),
@@ -72,7 +72,7 @@ defmodule Wx.Lists do
   # list with is invited to own it (pending, like any invitation: they accept or decline,
   # and accepting checks their list limit), so no agent fills someone's sidebar unasked.
   defp insert(agent, id, membership_id, params, person) do
-    attrs = Map.put_new(params, "position", "a0")
+    attrs = params |> Map.delete("subfolder_id") |> Map.put_new("position", "a0")
     own? = person.id == agent.owner_id
 
     with :ok <- Wx.Limits.list(person),
@@ -108,7 +108,7 @@ defmodule Wx.Lists do
          {:ok, position} <- next_position_in_folder(folder_id, params),
          {:ok, list} <-
            %Wx.List{id: id, created_by_id: user.id, shared_folder_id: folder_id}
-           |> Wx.List.changeset(Map.put(params, "position", position))
+           |> Wx.List.changeset(list_params(folder_id, Map.put(params, "position", position)))
            |> insert_row() do
       users = Tree.bump(%{shared_folders: [folder_id], memberships: Access.seeing(access)})
       %Result{value: list, changes: [list], users: users}
@@ -147,7 +147,7 @@ defmodule Wx.Lists do
              :ok <- authorize(Access.member(access, id, user.id), :rename),
              :ok <- Params.check_revision(list, base),
              :ok <- if(list.is_inbox and Map.get(params, "title", list.title) != list.title, do: {:error, :forbidden}, else: :ok),
-             {:ok, changeset} <- list_changeset(list, Map.take(params, ["title", "position", "shopping", "icon", "color"])),
+             {:ok, changeset} <- list_changeset(list, list_params(list.shared_folder_id, Map.take(params, ["title", "position", "shopping", "icon", "color", "subfolder_id"]))),
              # Nothing changed: no write, no bumps for every member.
              :changed <- if(changeset.valid? and changeset.changes == %{}, do: {:unchanged, list}, else: :changed),
              {:ok, _} <- update_row(changeset) do
@@ -161,6 +161,14 @@ defmodule Wx.Lists do
       end)
     end
   end
+
+  # A list sits only in a subfolder its shared folder has: any other (deleted meanwhile, say) is none.
+  defp list_params(folder_id, %{"subfolder_id" => sub} = params) do
+    subs = (folder_id && Repo.one(from f in Wx.SharedFolder, where: f.id == ^folder_id, select: f.subfolders)) || []
+    %{params | "subfolder_id" => Wx.SubFolders.known(subs, sub)}
+  end
+
+  defp list_params(_folder_id, params), do: params
 
   defp list_changeset(list, params), do: {:ok, Wx.List.changeset(list, params)}
 

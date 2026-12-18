@@ -199,7 +199,7 @@ defmodule Wx.MCP do
                  "updated_at (the to-do's own fields; a new comment doesn't change it), and counts (subtasks, subtasks_done, comments, links, files). " <>
                  "In a shopping list also aisle (an id) and aisle_name; place (yours: name, latitude, longitude, radius in metres, trigger arrive or leave) when it has a reminder at a place."
   @list_fields "Each list: id, title, inbox, shared, member_count, owner (id, name), my_role (owner, editor, commenter or viewer), " <>
-                 "folder (id, title, shared, icon, color, and parent_id for a private folder inside another), icon and color (what it looks like in the sidebar; null when none), shopping (true for a shopping list), open and completed to-do counts, " <>
+                 "folder (id, title, shared, icon, color, parent_id for a private folder inside another, and subfolder (id, title) when it's in a folder inside its shared folder), icon and color (what it looks like in the sidebar; null when none), shopping (true for a shopping list), open and completed to-do counts, " <>
                  "created_by/created_by_id, created_at, and updated_at (the last change to the list or anything in it)."
 
   @icon_help "An icon's name (from icons), or none to take it away. Lists and folders show it in the sidebar."
@@ -229,7 +229,7 @@ defmodule Wx.MCP do
           due_before: str("Only to-dos due on or before this day (YYYY-MM-DD)."), due_after: str("Only to-dos due on or after this day (YYYY-MM-DD)."),
           kind: %{type: "string", enum: ["todo", "page", "link", "file"], description: "Only this kind of item."},
           tag: str("Only to-dos with this hashtag in their title, page or comments: #groceries or groceries (see tags).")}, [], true),
-      tool("folders", "Your folders, private (with parent_id when one sits inside another, up to three levels) and shared, by title. Each: id, title, shared, parent_id, icon and color (null when none). " <>
+      tool("folders", "Your folders, private and shared, by title, with the folders inside them (parent_id, up to three levels). Each: id, title, shared, parent_id, icon and color (null when none). One inside a shared folder also has shared_folder_id: it groups lists for everyone there and has no members of its own. " <>
              "Empty folders show here too; lists shows each list's folder.", %{}, [], true),
       tool("icons", "Find an icon for a list or folder (update_list or update_folder, icon). Matches English and German words together and forgives a typo: query \"coffee\", \"Katze\", \"flugzug\". " <>
              "Answers with up to 30 icons (name, title, title_de, category; best first, every icon for no query) and the colours (key, hex).",
@@ -285,15 +285,15 @@ defmodule Wx.MCP do
       tool("accept_invitation", "Accept an invitation (from invitations): the list or shared folder joins your lists. Answers with the invitation (accepted).",
         %{invitation: str("The invitation's id.")}, ["invitation"]),
       tool("decline_invitation", "Decline an invitation (from invitations). Answers with the invitation (declined).", %{invitation: str("The invitation's id.")}, ["invitation"]),
-      tool("update_list", "Rename a list, give it an icon and a colour, move it to a folder by id, or switch it to a shopping list (aisles, ticked names come back). Moving into or out of a shared folder changes access.",
+      tool("update_list", "Rename a list, give it an icon and a colour, move it to a folder by id, or switch it to a shopping list (aisles, ticked names come back). Moving into or out of a shared folder changes access; between the folders inside one it doesn't.",
            %{list: str("List id or title."), title: str("New title."), folder: str("Destination folder id or none to leave the folder."), shopping: bool("Make it a shopping list (true) or an ordinary one (false)."), icon: str(@icon_help), color: str(@color_help)}, ["list"]),
       tool("delete_list", "Delete a list and its contents.",
            %{list: str("List id or title.")}, ["list"]),
-      tool("create_folder", "Create a private or shared folder. A private one can sit inside another private folder (parent), up to three levels.",
-           %{title: str("Folder name."), shared: bool("Make a shared folder."), parent: str("A private folder to put it in: its id or exact title.")}, ["title"]),
-      tool("update_folder", "Rename a private folder, give it an icon and a colour, or move it inside another private folder (parent) or back to the top (parent none). Its lists and subfolders go with it.",
-           %{folder: str("The folder: its id or exact title."), title: str("New name."), parent: str("The private folder to put it in (id or exact title), or none for the top level."), icon: str(@icon_help), color: str(@color_help)}, ["folder"]),
-      tool("delete_folder", "Delete a private folder. Its lists stay (back at the top of the sidebar) and its subfolders move up one level. Shared folders aren't deleted here.",
+      tool("create_folder", "Create a private or shared folder, or one inside another (parent), up to three levels. Inside a shared folder it groups lists for everyone there.",
+           %{title: str("Folder name."), shared: bool("Make a shared folder."), parent: str("The folder to put it in, private or shared: its id or exact title.")}, ["title"]),
+      tool("update_folder", "Rename a private folder or one inside a shared folder, give it an icon and a colour, or move it (parent). Its lists and subfolders go with it. Putting a private folder in a shared one, or sharing it (shared true), gives the members every list in it and can't be undone: say so and ask first. The answer names what went along (folders_along, lists_along), the lists that stayed out because someone else owns them (lists_left_out), and who gained_access or lost_access.",
+           %{folder: str("The folder: its id or exact title."), title: str("New name."), parent: str("The folder to put it in (id or exact title), or none for the top level (for one inside a shared folder: right inside that folder)."), shared: bool("Make a private folder a shared one (true)."), icon: str(@icon_help), color: str(@color_help)}, ["folder"]),
+      tool("delete_folder", "Delete a private folder or one inside a shared folder. Its lists stay (at the top of the sidebar, or in the shared folder) and its subfolders move up one level. Shared folders themselves aren't deleted here.",
            %{folder: str("The folder: its id or exact title.")}, ["folder"]),
       tool("invite", "Invite someone by email to a list or shared folder. Give exactly one destination.",
            %{list: str("List id or title."), folder: str("Shared folder id."), email: str("Email address."), role: str("Role, default editor.")}, ["email"]),
@@ -419,14 +419,7 @@ defmodule Wx.MCP do
      }}
   end
 
-  def call("folders", _args, user) do
-    private = for f <- Wx.Sync.Reads.private_folders(user), do: %{id: f.id, title: f.title, shared: false, parent_id: f.parent_id, icon: f.icon, color: f.color}
-
-    folder_ids = for m <- Wx.Sync.Reads.folder_memberships_for_user(user), m.status == "accepted", do: m.shared_folder_id
-    shared = for f <- Wx.Sync.Reads.shared_folders_by_ids(user, folder_ids), do: %{id: f.id, title: f.title, shared: true, parent_id: nil, icon: f.icon, color: f.color}
-
-    {:ok, %{folders: Enum.sort_by(private ++ shared, &String.downcase(&1.title || ""))}}
-  end
+  def call("folders", _args, user), do: {:ok, %{folders: Wx.MCP.Folders.all(user)}}
 
   def call("tags", _args, user) do
     ids = for l <- readable_lists(user), do: l.id
@@ -546,30 +539,9 @@ defmodule Wx.MCP do
          do: {:ok, %{added_link: l.id, link: link_json(Repo.get!(Wx.Link, l.id), people(user))}}
   end
 
-  def call("create_folder", %{"title" => title} = args, user) when is_binary(title) do
-    shared = args["shared"] == true
-    path = if shared, do: "shared_folders", else: "private_folders"
-    params = %{"id" => Web.new_id(), "title" => title, "membership_id" => Web.new_id()}
-
-    with {:ok, parent} <- (if shared and args["parent"] not in [nil, "none"], do: {:error, "A shared folder can't sit inside another."}, else: private_folder_ref(args["parent"], user)),
-         params = if(parent, do: Map.put(params, "parent_id", parent.id), else: params),
-         {:ok, %{object: folder}} <- Web.api(user, "POST", path, params),
-         do: {:ok, %{folder: folder.id}}
-  end
-
-  def call("delete_folder", %{"folder" => ref}, user) do
-    with {:ok, folder} <- private_folder_ref(ref, user) |> found("No private folder matching \"#{ref}\" (see folders)."),
-         {:ok, _} <- Web.delete(user, Wx.PrivateFolder, "private_folders", folder.id),
-         do: {:ok, %{deleted: folder.id}}
-  end
-
-  def call("update_folder", %{"folder" => ref} = args, user) do
-    with {:ok, folder} <- private_folder_ref(ref, user) |> found("No private folder matching \"#{ref}\" (see folders)."),
-         {:ok, changes} <- folder_changes(args, user),
-         {:ok, _} <- (if changes == %{}, do: {:ok, nil}, else: Web.update(user, Wx.PrivateFolder, "private_folders", folder.id, changes)) do
-      {:ok, %{updated: folder.id}}
-    end
-  end
+  def call("create_folder", %{"title" => title} = args, user) when is_binary(title), do: Wx.MCP.Folders.create(args, user)
+  def call("delete_folder", %{"folder" => _} = args, user), do: Wx.MCP.Folders.delete(args, user)
+  def call("update_folder", %{"folder" => _} = args, user), do: Wx.MCP.Folders.update(args, look_params(args), user)
 
   def call("update_list", %{"list" => ref} = args, user) do
     with {:ok, list} <- find_list(ref, user),
@@ -894,29 +866,6 @@ defmodule Wx.MCP do
 
   defp membership(_, _, _, _, _, _, _), do: {:error, "Give an email or member id."}
 
-  defp found({:ok, nil}, message), do: {:error, message}
-  defp found(other, _message), do: other
-
-  # A private folder by id or exact title (case aside); nil when none is named.
-  defp private_folder_ref(ref, _user) when ref in [nil, "", "none"], do: {:ok, nil}
-
-  defp private_folder_ref(ref, user) when is_binary(ref) do
-    folders = Wx.Sync.Reads.private_folders(user)
-    wanted = String.downcase(String.trim(ref))
-
-    case Enum.find(folders, &(&1.id == ref)) || Enum.find(folders, &(String.downcase(&1.title || "") == wanted)) do
-      nil -> {:error, "No private folder matching \"#{ref}\" (see folders)."}
-      f -> {:ok, f}
-    end
-  end
-
-  defp folder_changes(args, user) do
-    with {:ok, parent} <- (if Map.has_key?(args, "parent"), do: private_folder_ref(args["parent"], user), else: {:ok, :keep}) do
-      changes = args |> Map.take(["title"]) |> Map.merge(look_params(args))
-      {:ok, if(parent == :keep, do: changes, else: Map.put(changes, "parent_id", parent && parent.id))}
-    end
-  end
-
   # An icon or colour given as none (or empty) takes it away; a list's own change comes with its other changes.
   defp look_params(args) do
     for {k, v} <- Map.take(args, ["icon", "color"]), is_binary(v), into: %{}, do: {k, if(String.downcase(v) in ["none", "null"], do: "", else: v)}
@@ -944,28 +893,7 @@ defmodule Wx.MCP do
 
   defp move_list(_, _, nil), do: {:ok, nil}
 
-  defp move_list(user, list, folder) do
-    dest = if folder != "none", do: folder
-    private = Enum.any?(Wx.Sync.Reads.private_folders(user), &(&1.id == dest))
-
-    cond do
-      private and list.shared_folder_id != nil ->
-        {:error, "Move out of the shared folder first."}
-
-      private or (is_nil(dest) and is_nil(list.shared_folder_id)) ->
-        m = Enum.find(Wx.Sync.Reads.memberships_for_user(user), &(&1.list_id == list.id))
-
-        if m,
-          do: Web.update(user, Wx.ListMembership, "list_memberships", m.id, %{"private_folder_id" => dest}),
-          else: {:error, "Not a member."}
-
-      dest == list.shared_folder_id ->
-        {:ok, nil}
-
-      true ->
-        Web.api(user, "POST", "lists/#{list.id}/move", %{"membership_id" => Web.new_id(), "shared_folder_id" => dest})
-    end
-  end
+  defp move_list(user, list, folder), do: Wx.MCP.Folders.move_list(user, list, folder)
 
   defp position_change(task, changes, args) do
     case {args["before"], args["after"]} do
@@ -1424,7 +1352,9 @@ defmodule Wx.MCP do
     cond do
       l.shared_folder_id && ctx.shared_folders[l.shared_folder_id] ->
         f = ctx.shared_folders[l.shared_folder_id]
-        %{id: f.id, title: f.title, shared: true, icon: f.icon, color: f.color}
+        sub = Enum.find(f.subfolders, &(&1["id"] == l.subfolder_id))
+        folder = %{id: f.id, title: f.title, shared: true, icon: f.icon, color: f.color}
+        if sub, do: Map.put(folder, :subfolder, %{id: sub["id"], title: sub["title"]}), else: folder
 
       mine && mine.private_folder_id && ctx.private_folders[mine.private_folder_id] ->
         f = ctx.private_folders[mine.private_folder_id]

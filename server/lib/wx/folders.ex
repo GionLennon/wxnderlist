@@ -15,6 +15,7 @@ defmodule Wx.Folders do
       the folder; the list becomes private to the person who moved it.
     * Sharing a private folder turns it into a shared folder. Lists the user
       owns move in; lists owned by others are left out (and reported).
+      The folders inside it go along (`Wx.SubFolders`).
     * Shared never becomes private.
   """
 
@@ -135,78 +136,8 @@ defmodule Wx.Folders do
     end
   end
 
-  @doc """
-  Turns a private folder into a shared one: creates the shared folder and an
-  owner membership, moves in the lists the user owns, deletes the private
-  folder. Lists owned by others stay out; their ids come back as `skipped`.
-  """
-  def share_private(%User{} = user, id, params) do
-    with {:ok, shared_id} <- Params.id(params, "shared_folder_id"),
-         {:ok, membership_id} <- Params.id(params, "membership_id") do
-      Result.transact(fn ->
-        with {:ok, private} <- own_private(user, id),
-             nil <- Repo.get(SharedFolder, shared_id) || nil do
-          mine =
-            ListMembership
-            |> where([m], m.user_id == ^user.id and m.private_folder_id == ^id and is_nil(m.deleted_at))
-            |> Repo.all()
-
-          lists = Tree.lock_lists(Enum.map(mine, & &1.list_id)) |> Enum.filter(&is_nil(&1.deleted_at))
-          access = Tree.lock_access(lists, statuses: ListMembership.statuses())
-
-          {owned, skipped} =
-            Enum.split_with(lists, fn list ->
-              m = Tree.Access.member(access, list.id, user.id)
-              m && m.role == "owner" && m.status == "accepted" && not list.is_inbox
-            end)
-
-          {:ok, folder} =
-            %SharedFolder{id: shared_id, created_by_id: user.id}
-            |> SharedFolder.changeset(%{"title" => Map.get(params, "title", private.title)})
-            |> Repo.insert()
-
-          {:ok, rows} = insert_makers(%FolderMembership{shared_folder_id: folder.id}, user, membership_id, private.sidebar_position)
-
-          now = DateTime.utc_now()
-          owned_ids = Enum.map(owned, & &1.id)
-          removed = Enum.filter(access.list_memberships, &(&1.list_id in owned_ids))
-          removed_ids = Enum.map(removed, & &1.id)
-          Repo.update_all(where(ListMembership, [m], m.id in ^removed_ids), set: [deleted_at: now])
-
-          Enum.reduce(owned, nil, fn list, previous ->
-            position = FractionalIndex.key_between!(previous, nil)
-            Repo.update_all(where(Wx.List, id: ^list.id), set: [shared_folder_id: folder.id, position: position])
-            position
-          end)
-
-          skipped_memberships = Enum.filter(mine, &(&1.list_id not in owned_ids))
-          skipped_ids = Enum.map(skipped_memberships, & &1.id)
-          Repo.update_all(where(ListMembership, [m], m.id in ^skipped_ids), set: [private_folder_id: nil])
-          lifted = lift_children(user, private)
-          Repo.update_all(where(PrivateFolder, id: ^id), set: [deleted_at: now, parent_id: nil])
-
-          users =
-            Tree.bump(%{
-              lists: owned_ids,
-              private_folders: [id | Enum.map(lifted, & &1.id)],
-              memberships: removed ++ skipped_memberships,
-              users: Enum.map(rows, & &1.user_id)
-            })
-
-          moved = Repo.all(where(Wx.List, [l], l.id in ^owned_ids))
-
-          changes =
-            [folder, Repo.get!(PrivateFolder, id)] ++ rows ++
-              moved ++ reload(lifted) ++ reload(removed) ++ reload(skipped_memberships)
-
-          %Result{value: %{shared_folder: folder, skipped: Enum.map(skipped, & &1.id)}, changes: changes, users: users}
-        else
-          %SharedFolder{} -> {:error, :id_taken}
-          other -> other
-        end
-      end)
-    end
-  end
+  @doc "Turns a private folder into a shared one, with the folders inside it (`Wx.SubFolders.share_private/3`)."
+  defdelegate share_private(user, id, params), to: Wx.SubFolders
 
   # ── Shared folders ───────────────────────────────────────────────────────
 
@@ -439,7 +370,8 @@ defmodule Wx.Folders do
 
   @doc """
   Moves a list into a shared folder (`shared_folder_id`), out of one
-  (`shared_folder_id: nil`), or between two.
+  (`shared_folder_id: nil`), or between two. `subfolder_id`: which of the folders
+  inside it (`Wx.SubFolders`).
   """
   def move_list(%User{} = user, list_id, params) do
     dest_id = Map.get(params, "shared_folder_id")
@@ -455,7 +387,8 @@ defmodule Wx.Folders do
              :ok <- all_live_folders(folders, Enum.reject([source_id, dest_id], &is_nil/1)),
              access = Tree.lock_access([list], folder_ids: Enum.reject([dest_id], &is_nil/1), statuses: ListMembership.statuses()),
              :ok <- may_move(access, list, dest_id, user) do
-          do_move(user, list, access, dest_id, membership_id)
+          subs = Enum.find_value(folders, [], &(&1.id == dest_id && &1.subfolders))
+          do_move(user, list, access, dest_id, Wx.SubFolders.known(subs, params["subfolder_id"]), membership_id)
         end
       end)
     end
@@ -487,7 +420,7 @@ defmodule Wx.Folders do
     with :ok <- source_ok, do: dest_ok
   end
 
-  defp do_move(user, list, access, dest_id, membership_id) do
+  defp do_move(user, list, access, dest_id, subfolder_id, membership_id) do
     now = DateTime.utc_now()
     removed = access.list_memberships
     removed_ids = Enum.map(removed, & &1.id)
@@ -506,7 +439,7 @@ defmodule Wx.Folders do
           |> FractionalIndex.key_between!(nil)
       end
 
-    Repo.update_all(where(Wx.List, id: ^list.id), set: [shared_folder_id: dest_id, position: position])
+    Repo.update_all(where(Wx.List, id: ^list.id), set: [shared_folder_id: dest_id, subfolder_id: subfolder_id, position: position])
 
     # Moving out of a shared folder: the mover becomes the owner of a private list.
     makers =
@@ -579,7 +512,8 @@ defmodule Wx.Folders do
 
   # The first memberships of a folder, or of a list taken out of one: whoever made it owns it.
   # An agent's is its person's, and the agent is an editor there, as with its lists (`Wx.Lists.create/3`).
-  defp insert_makers(%schema{} = row, user, membership_id, position) do
+  @doc false
+  def insert_makers(%schema{} = row, user, membership_id, position) do
     insert = fn id, user_id, role, position ->
       %{row | id: id, user_id: user_id, created_by_id: user.id}
       |> schema.changeset(%{"role" => role, "status" => "accepted", "sidebar_position" => position})

@@ -64,6 +64,7 @@ erDiagram
     bool is_inbox
     bool mixed
     uuid shared_folder_id FK
+    uuid subfolder_id "in the folder's subfolders, no FK"
   }
   list_memberships {
     uuid id PK
@@ -85,6 +86,7 @@ erDiagram
   shared_folders {
     uuid id PK
     text title
+    jsonb_array subfolders "id, title, parent_id, icon, color"
   }
   folder_memberships {
     uuid id PK
@@ -283,7 +285,8 @@ New rows start at revision 1 and aren't bumped themselves. "Chain" means: the li
 | Shared folder create / rename / delete | creator only / folder + memberships / lists + folder + memberships | `lib/wx/folders.ex` |
 | Folder invite, membership change, leave | same pattern as list memberships, on the folder | `folders.ex` |
 | Move a list between folders | list, source and destination folders, removed list memberships, accepted folder members, the mover | `folders.ex` |
-| Share a private folder | moved lists, the private folder, removed and skipped memberships, the sharer | `folders.ex` |
+| Share a private folder | moved lists, the private folders (it and those inside), removed and skipped memberships, the sharer; put in a shared folder, that folder and its members too | `lib/wx/sub_folders.ex` |
+| Folder inside a shared folder create / change / delete | folder + memberships (delete: the lists that were in it too) | `sub_folders.ex` |
 | Private folder create / rename / delete | user and root / folder + user / folder + ungrouped memberships + user | `folders.ex` |
 | Setting, reminder, read marker, block | the row + user and root | `lib/wx/user_items.ex` |
 | List preference | the row + user and root | `lib/wx/preferences.ex` |

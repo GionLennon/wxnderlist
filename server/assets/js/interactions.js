@@ -188,7 +188,15 @@ export const Sidebar = {
       const y = (e.clientY - rect.top) / rect.height
       if (r.sidebarKind === "private_folder" && d.sidebarKind === "list" && !d.sidebarGroup.startsWith("shared:") && y > 0.25 && y < 0.75)
         return {el: row, mark: "wx-drop-into", event: "sidebar_into_folder", params: {id: d.sidebarId, folder: r.sidebarId}}
-      const fits = r.sidebarGroup === d.sidebarGroup || (r.sidebarGroup === "top" && d.sidebarKind === "list" && d.sidebarGroup.startsWith("folder:"))
+      // Within one shared folder: onto the middle of a subfolder (into it), or of the folder itself (out of its subfolders).
+      const home = d.sidebarKind === "list" && d.sidebarGroup.startsWith("shared:") ? d.sidebarGroup.split(":") : null
+      if (home && y > 0.25 && y < 0.75) {
+        const into = {el: row, mark: "wx-drop-into", event: "place_in_subfolder"}
+        if (r.sidebarGroup === "sub:" + home[1] && r.sidebarId !== home[2]) return {...into, params: {id: d.sidebarId, subfolder: r.sidebarId}}
+        if (r.sidebarId === home[1] && home[2]) return {...into, params: {id: d.sidebarId, subfolder: ""}}
+      }
+      const sameShared = home && r.sidebarKind === "list" && r.sidebarGroup.startsWith("shared:" + home[1] + ":")
+      const fits = sameShared || r.sidebarGroup === d.sidebarGroup || (r.sidebarGroup === "top" && d.sidebarKind === "list" && d.sidebarGroup.startsWith("folder:"))
       if (!fits) return null
       const edge = y < 0.5 ? "before" : "after"
       return {el: row, mark: "wx-drop-" + edge, event: "sidebar_move",

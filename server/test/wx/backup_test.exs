@@ -122,6 +122,26 @@ defmodule Wx.BackupTest do
     assert length(kitchens) == 2
   end
 
+  test "the folders inside a shared folder come back as private folders, with their lists", c do
+    home = post!(c.ann, "shared_folders", %{"title" => "House", "membership_id" => UUIDv7.generate()})
+    [rooms, bath] = [UUIDv7.generate(), UUIDv7.generate()]
+    {:ok, _} = Router.call("POST", "shared_folders/#{home.id}/subfolders", %{"id" => rooms, "title" => "Rooms"}, c.ann)
+    {:ok, _} = Router.call("POST", "shared_folders/#{home.id}/subfolders", %{"id" => bath, "title" => "Bath", "parent_id" => rooms}, c.ann)
+    list = list!(c.ann, "Towels")
+    {:ok, _} = Router.call("POST", "lists/#{list.id}/move", %{"membership_id" => UUIDv7.generate(), "shared_folder_id" => home.id, "subfolder_id" => bath}, c.ann)
+
+    {:ok, zip, []} = Backup.export(c.ann)
+    carol = user!("carol")
+    {:ok, _} = Backup.restore(carol, zip)
+
+    folders = Map.new(Wx.Sync.Reads.private_folders(carol), &{&1.title, &1})
+    assert folders["House"].parent_id == nil
+    assert folders["Rooms"].parent_id == folders["House"].id
+    assert folders["Bath"].parent_id == folders["Rooms"].id
+    towels = Repo.one!(from l in Wx.List, where: l.title == "Towels" and l.created_by_id == ^carol.id)
+    assert Enum.find(Wx.Sync.Reads.memberships_for_user(carol), &(&1.list_id == towels.id)).private_folder_id == folders["Bath"].id
+  end
+
   # A zip on disk, as an upload would be.
   defp file!(bytes) do
     path = Path.join(System.tmp_dir!(), "wx-test-#{UUIDv7.generate()}.wxbackup")

@@ -212,7 +212,10 @@ defmodule WxWeb.AppLiveSidebarTest do
     home = private_folder!(ann, "Home")
     file!(ann, list, home)
     {:ok, view, _} = live(conn, path)
-    view |> element("#folder-#{home.id} button[phx-click=share_folder]") |> render_click()
+    view |> element("#folder-#{home.id} button[phx-click=propose_share]") |> render_click()
+    assert view |> element("#share-lists") |> render() =~ list.title
+    refute Repo.get!(Wx.PrivateFolder, home.id).deleted_at
+    view |> element("#confirm-share") |> render_click()
 
     shared = Repo.get_by!(Wx.SharedFolder, title: "Home")
     assert Repo.get!(Wx.PrivateFolder, home.id).deleted_at
@@ -412,5 +415,99 @@ defmodule WxWeb.AppLiveSidebarTest do
     added = Repo.get_by!(Wx.Task, title: "Pack the car")
     assert added.due_date == tomorrow
     assert has_element?(tview, "#t-#{added.id}")
+  end
+
+  test "a shared folder's subfolders: made, filled, renamed, moved and deleted from their menus, for everyone in it", %{conn: conn, ann: ann} do
+    bob = user!("bob")
+    folder = shared_folder!(ann, "Team", bob)
+    {:ok, view, _} = live(conn, "/app")
+    view |> form("#new-folder-in-#{folder.id}", %{"title" => "Trips"}) |> render_submit()
+    [%{"id" => trips}] = Repo.get!(Wx.SharedFolder, folder.id).subfolders
+    view |> form("#new-folder-in-#{trips}", %{"title" => "Rome"}) |> render_submit()
+    [_, %{"id" => rome, "parent_id" => ^trips}] = Repo.get!(Wx.SharedFolder, folder.id).subfolders
+    view |> form("#new-list-in-#{rome}", %{"title" => "Packing"}) |> render_submit()
+    packing = Repo.get_by!(Wx.List, title: "Packing")
+    assert packing.subfolder_id == rome and packing.shared_folder_id == folder.id
+
+    {:ok, bobs, _} = live(sign_in(build_conn(), bob), "/app")
+    assert bobs |> element("#folder-#{rome}") |> render() =~ "Rome"
+    assert has_element?(bobs, "#nav-#{packing.id}[data-sidebar-group='shared:#{folder.id}:#{rome}']")
+
+    view |> form("#rename-folder-#{rome}", %{"title" => "Naples"}) |> render_submit()
+    view |> form("#move-folder-#{rome}", %{"parent" => ""}) |> render_change()
+    assert %{"title" => "Naples", "parent_id" => nil} = Enum.find(Repo.get!(Wx.SharedFolder, folder.id).subfolders, &(&1["id"] == rome))
+    settle(bobs)
+    assert bobs |> element("#folder-#{rome}") |> render() =~ "Naples"
+
+    view |> element("#folder-#{rome} button[phx-click=delete_folder]") |> render_click()
+    assert %{subfolder_id: nil, deleted_at: nil} = Repo.get!(Wx.List, packing.id)
+    assert_fresh(view, conn, "/app/lists/#{packing.id}")
+  end
+
+  test "a viewer sees subfolders without a menu", %{ann: ann} do
+    bob = user!("bob")
+    folder = shared_folder!(ann, "Team", bob)
+    m = Repo.get_by!(Wx.FolderMembership, shared_folder_id: folder.id, user_id: bob.id)
+    api!(ann, "PUT", "folder_memberships/#{m.id}", %{"revision" => m.revision, "role" => "viewer"})
+    id = Wx.UUIDv7.generate()
+    api!(ann, "POST", "shared_folders/#{folder.id}/subfolders", %{"id" => id, "title" => "Trips"})
+    {:ok, view, _} = live(sign_in(build_conn(), bob), "/app")
+    assert has_element?(view, "#folder-#{id}")
+    refute has_element?(view, "#folder-more-#{id}")
+    refute has_element?(view, "#new-folder-in-#{folder.id}")
+  end
+
+  test "sharing a folder with folders inside says so first and takes them along; Cancel changes nothing", %{conn: conn, ann: ann, list: list, path: path} do
+    home = private_folder!(ann, "Home")
+    inside = Wx.UUIDv7.generate()
+    api!(ann, "POST", "private_folders", %{"id" => inside, "title" => "Kitchen", "parent_id" => home.id})
+    file!(ann, list, %{id: inside})
+    {:ok, view, _} = live(conn, path)
+    view |> element("#folder-#{home.id} button[phx-click=propose_share]") |> render_click()
+    assert view |> element("#share-folders") |> render() =~ "Kitchen"
+    view |> element("#share-private button[phx-click=cancel_share]", "Cancel") |> render_click()
+    refute has_element?(view, "#share-private")
+    refute Repo.get!(Wx.PrivateFolder, home.id).deleted_at
+
+    view |> element("#folder-#{home.id} button[phx-click=propose_share]") |> render_click()
+    view |> element("#confirm-share") |> render_click()
+    shared = Repo.get_by!(Wx.SharedFolder, title: "Home")
+    assert [%{"id" => ^inside, "title" => "Kitchen"}] = shared.subfolders
+    assert Repo.get!(Wx.List, list.id).subfolder_id == inside
+    assert has_element?(view, "#folder-#{inside}")
+  end
+
+  test "a private folder moves into a shared one after asking", %{conn: conn, ann: ann, list: list, path: path} do
+    bob = user!("bob")
+    team = shared_folder!(ann, "Team", bob)
+    home = private_folder!(ann, "Home")
+    file!(ann, list, home)
+    {:ok, view, _} = live(conn, path)
+    view |> form("#move-folder-#{home.id}", %{"parent" => "shared:#{team.id}"}) |> render_change()
+    assert view |> element("#share-private") |> render() =~ "Gains access: bob"
+    refute Repo.get!(Wx.List, list.id).shared_folder_id
+    view |> element("#confirm-share") |> render_click()
+    assert %{shared_folder_id: into, subfolder_id: sub} = Repo.get!(Wx.List, list.id)
+    assert into == team.id and sub == home.id
+    assert_fresh(view, conn, path)
+  end
+
+  test "dragging and the list's menu move a list between subfolders", %{conn: conn, ann: ann} do
+    folder = shared_folder!(ann, "Team")
+    [a, b] = for title <- ["A", "B"] do
+      id = Wx.UUIDv7.generate()
+      api!(ann, "POST", "shared_folders/#{folder.id}/subfolders", %{"id" => id, "title" => title})
+      id
+    end
+    [one, two] = for {title, sub} <- [{"One", a}, {"Two", b}], do: api!(ann, "POST", "lists", %{"id" => Wx.UUIDv7.generate(), "title" => title, "shared_folder_id" => folder.id, "subfolder_id" => sub}).object
+
+    {:ok, view, _} = live(conn, "/app/lists/#{one.id}")
+    render_hook(view, "sidebar_move", %{"kind" => "list", "id" => one.id, "target_kind" => "list", "target" => two.id, "edge" => "before"})
+    moved = Repo.get!(Wx.List, one.id)
+    assert moved.subfolder_id == b and moved.position < Repo.get!(Wx.List, two.id).position
+    render_hook(view, "place_in_subfolder", %{"id" => one.id, "subfolder" => ""})
+    assert Repo.get!(Wx.List, one.id).subfolder_id == nil
+    view |> form("form[phx-change=place_in_subfolder]", %{"subfolder" => a}) |> render_change()
+    assert Repo.get!(Wx.List, one.id).subfolder_id == a
   end
 end

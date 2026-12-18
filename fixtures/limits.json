@@ -3,6 +3,7 @@
   "lists_per_person": 1000,
   "lists_per_folder": 500,
   "folders_per_person": 200,
+  "subfolders_per_folder": 200,
   "members_per_list": 100,
   "invitations_per_person": 200,
   "emailed_invitations_per_day": 20,
