@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Brings the original's new commits into a fork's working branch, on a branch of their own.
+#
+#   bin/sync-upstream [--dry-run] [BRANCH]
+#
+# BRANCH is the fork's working branch (default: gionlennon). The script
+#   1. needs a clean tree and a remote called `upstream`,
+#   2. fast-forwards `main` on `origin` to `upstream/main` (main stays a plain mirror),
+#   3. makes sync/upstream-DATE from BRANCH and merges upstream/main into it.
+# With --dry-run it lists the conflicts and undoes the merge. Otherwise a merge with
+# conflicts stays open for you to fix (git rerere remembers fixes), and a clean one is
+# committed. Nothing is merged into BRANCH or pushed: review the sync branch, run the
+# tests, then merge it into BRANCH yourself.
+set -euo pipefail
+
+dry=0
+if [ "${1:-}" = "--dry-run" ]; then dry=1; shift; fi
+branch="${1:-gionlennon}"
+
+git diff --quiet && git diff --cached --quiet || { echo "The tree has changes: commit or stash them first." >&2; exit 1; }
+git remote get-url upstream >/dev/null 2>&1 || { echo "No remote called upstream (git remote add upstream <original's url>)." >&2; exit 1; }
+
+git fetch --quiet upstream
+git fetch --quiet origin
+
+behind=$(git rev-list --count "$branch..upstream/main")
+if [ "$behind" -eq 0 ]; then echo "$branch already has everything in upstream/main."; exit 0; fi
+echo "upstream/main has $behind commits that $branch doesn't."
+
+# main is a mirror: a fast-forward only, refused if it ever held anything of ours.
+if [ "$dry" -eq 0 ]; then
+  git push origin upstream/main:refs/heads/main
+fi
+
+sync="sync/upstream-$(date +%Y-%m-%d)"
+git switch --quiet -c "$sync" "$branch"
+git config rerere.enabled true
+
+if git merge --no-ff --no-commit upstream/main >/tmp/sync-upstream.log 2>&1; then
+  git commit --quiet -m "Merge upstream/main"
+  echo "Merged without conflicts into $sync. Run the tests, then merge $sync into $branch."
+  exit 0
+fi
+
+echo "Conflicts: $(git diff --name-only --diff-filter=U | wc -l) files (hunks first):"
+git diff --name-only --diff-filter=U | while read -r f; do
+  printf '%4s  %s\n' "$(grep -c "^<<<<<<<" "$f" 2>/dev/null || true)" "$f"
+done | sort -rn
+
+if [ "$dry" -eq 1 ]; then
+  git merge --abort
+  git switch --quiet "$branch"
+  git branch --quiet -D "$sync"
+  echo "Dry run: merge undone."
+else
+  echo "The merge is open on $sync. Fix the files, git add them, git commit."
+fi
