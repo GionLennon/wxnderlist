@@ -115,10 +115,12 @@ defmodule WxWeb.AppLiveMoreTest do
     # Two devices adding at the end at once give two to-dos one position; nothing fits between
     # equal keys, so the drop went after both.
     Repo.get!(Wx.Task, c.id) |> Ecto.Changeset.change(position: Repo.get!(Wx.Task, b.id).position) |> Repo.update!()
+    # Equal positions are ordered by id; ids made in the same millisecond are in random order.
+    [first, second] = Enum.sort_by([b, c], & &1.id)
     {:ok, view, _} = live(conn, "/app/lists/#{list.id}")
-    render_hook(view, "reorder", %{"id" => d.id, "before" => c.id})
-    assert Wx.Web.tasks(ann, {:list, list.id}) |> Enum.map(& &1.title) == ~w(alpha bravo delta charlie)
-    positions = Enum.map([a, b, d, c], &Repo.get!(Wx.Task, &1.id).position)
+    render_hook(view, "reorder", %{"id" => d.id, "before" => second.id})
+    assert Wx.Web.tasks(ann, {:list, list.id}) |> Enum.map(& &1.title) == ["alpha", first.title, "delta", second.title]
+    positions = Enum.map([a, first, d, second], &Repo.get!(Wx.Task, &1.id).position)
     assert positions == Enum.sort(positions) and Enum.uniq(positions) == positions
   end
 
