@@ -57,13 +57,18 @@ defmodule Wx.ClusterWatch do
   def speaker([]), do: nil
   def speaker(booted), do: booted |> Enum.min_by(fn {node, at} -> {at, Atom.to_string(node)} end) |> elem(0)
 
-  @doc "What the message says: how many machines now and before, and each one's sockets."
-  def message(was, now, sockets) do
-    change = if now > was, do: "A machine started", else: "A machine stopped"
+  @doc """
+  What the message says: which server (first, so it's read even where a title is cut short),
+  how many machines now and before, and each one's sockets.
+  """
+  def message(server, was, now, sockets) do
     per = sockets |> Enum.map(&format/1) |> Enum.join(" · ")
     machines = if now == 1, do: "1 machine", else: "#{now} machines"
-    {"#{change}: #{machines} now (was #{was})", "Sockets on each: #{per}."}
+    {"#{server}: #{machines} now (was #{was})", "Sockets on each: #{per}."}
   end
+
+  @doc "A server's short name, from its host: `wx-staging` for `wx-staging.fly.dev`, else the host."
+  def server_name(host), do: String.replace_suffix(host, ".fly.dev", "")
 
   defp format(n) when is_integer(n), do: n |> Integer.to_string() |> String.replace(~r/\B(?=(\d{3})+$)/, ",")
   defp format(_), do: "?"
@@ -94,7 +99,7 @@ defmodule Wx.ClusterWatch do
     {reported, said} = settle(state.reported, nodes, speaker?)
 
     with {was, now} <- said do
-      {title, body} = message(was, now, sockets(nodes))
+      {title, body} = message(server_name(WxWeb.Endpoint.host()), was, now, sockets(nodes))
       tell(state.to, title, body)
     end
 
@@ -137,7 +142,7 @@ defmodule Wx.ClusterWatch do
           Swoosh.Email.new()
           |> Swoosh.Email.to(user.email)
           |> Swoosh.Email.from(Application.get_env(:wxnderlist, :mail_from))
-          |> Swoosh.Email.subject("#{WxWeb.Endpoint.host()}: #{title}")
+          |> Swoosh.Email.subject(title)
           |> Swoosh.Email.text_body(body <> "\n")
           |> Wx.Mailer.send("alert")
         end

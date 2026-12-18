@@ -41,11 +41,16 @@ defmodule Wx.ClusterWatchTest do
     assert W.speaker([]) == nil
   end
 
-  test "the message: what happened, how many now and before, each machine's sockets" do
-    assert W.message(2, 3, [15_230, 15_004, 12]) ==
-             {"A machine started: 3 machines now (was 2)", "Sockets on each: 15,230 · 15,004 · 12."}
+  test "the message: which server, how many now and before, each machine's sockets" do
+    assert W.message("wx-production", 2, 3, [15_230, 15_004, 12]) ==
+             {"wx-production: 3 machines now (was 2)", "Sockets on each: 15,230 · 15,004 · 12."}
 
-    assert W.message(2, 1, [nil]) == {"A machine stopped: 1 machine now (was 2)", "Sockets on each: ?."}
+    assert W.message("wx-staging", 2, 1, [nil]) == {"wx-staging: 1 machine now (was 2)", "Sockets on each: ?."}
+  end
+
+  test "a server's short name" do
+    assert W.server_name("wx-staging.fly.dev") == "wx-staging"
+    assert W.server_name("lists.example.com") == "lists.example.com"
   end
 
   test "off unless someone is named" do
