@@ -157,21 +157,12 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSWindo
         (split.splitView as? ThemedSplitView)?.ground = palette.bgBase
     }
 
+    /// The detail pane is open while one to-do is selected.
     @objc func taskSelectionChanged() {
-        let show = model.selectedTaskIDs.count == 1
-        guard detailItem.isCollapsed == show else { return }
         // It slides in (and out); in snapshots and with Reduce Motion it just appears.
-        if window?.isKeyWindow == true, !Motion.reduced, !Checks.running {
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.2
-                context.allowsImplicitAnimation = true
-                detailItem.animator().isCollapsed = !show
-            }
-            return
-        }
-        // Not animated: the animator doesn't collapse a plain (non-inspector) split item.
-        detailItem.isCollapsed = !show
+        detailPane.follow(animated: window?.isKeyWindow == true && !Motion.reduced && !Checks.running)
     }
+    private lazy var detailPane = DetailPane(item: detailItem) { [weak self] in self?.model.selectedTaskIDs.count == 1 }
 
     @objc func drawSubtitle() {
         if window?.subtitle != model.title { window?.subtitle = model.title }
