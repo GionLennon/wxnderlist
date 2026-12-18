@@ -2356,12 +2356,16 @@ struct TaskRow: View {
                 .padding(.vertical, 6)
                 // The right side in WxCore's order: the rest, then the date, the assignee next to the star,
                 // 8 apart; the first of RowMeta's steps that fits (numbers go, then icons; new comments stay).
-                let here = session.present.filter { $0.open == task.id }.map { session.userName($0.userID) }
-                let shown = RowIndicator.shown(content, here: !here.isEmpty)
+                // Someone else has it open (or has just left): the presence capsule, its avatars giving way first.
+                let capsule = session.here.capsules[task.id]
+                let staying = capsule?.viewers.filter { $0.left == nil || $0.left == capsule?.vanished } ?? []
+                let shown = RowIndicator.shown(content, here: capsule != nil)
                 ViewThatFits(in: .horizontal) {
-                    ForEach(Array(RowMeta.steps(content, here: !here.isEmpty).enumerated()), id: \.offset) { _, forms in
+                    ForEach(Array(PresenceCapsule.steps(RowMeta.steps(content, here: capsule != nil), viewers: staying.count).enumerated()), id: \.offset) { _, step in
                         HStack(spacing: RowMeta.gap) {
-                            ForEach(shown.filter { forms[$0] != .hidden }, id: \.self) { indicator($0, here: here, form: forms[$0] ?? .full) }
+                            ForEach(shown.filter { step.forms[$0] != .hidden }, id: \.self) {
+                                indicator($0, here: capsule, avatars: step.forms[$0] == .icon ? 0 : step.avatars, form: step.forms[$0] ?? .full)
+                            }
                         }
                     }
                 }
@@ -2382,7 +2386,7 @@ struct TaskRow: View {
     }
 
     /// One of the row's right-side indicators (RowIndicator.shown picks which, in order).
-    @ViewBuilder func indicator(_ indicator: RowIndicator, here: [String], form: RowMeta.Form = .full) -> some View {
+    @ViewBuilder func indicator(_ indicator: RowIndicator, here: PresenceTimeline.Capsule?, avatars: Int, form: RowMeta.Form = .full) -> some View {
         let swatch = session.swatch
         switch indicator {
         case .assignee:
@@ -2415,11 +2419,13 @@ struct TaskRow: View {
                 .accessibilityLabel(content.dateDescription ?? "")
             }
         case .here:
-            Text(form == .icon ? "···" : here.map { String($0.prefix(1)) }.joined(separator: " ") + " ···")
-                .font(.caption2.weight(.bold))
-                .foregroundStyle(Color(red: 0.72, green: 0.38, blue: 0.16))
-                .frame(height: 22)  // no pill: indicators are text and icons only
-                .accessibilityLabel(here.map { "\($0) has it open" }.joined(separator: ", "))
+            if let here {
+                let label = PresenceCapsule.label(names: here.viewers.filter { $0.left == nil || $0.left == here.vanished }.map { session.userName($0.user) })
+                PresenceCapsuleView(capsule: here, maxAvatars: avatars)
+                    .accessibilityElement()
+                    .accessibilityLabel(label)
+                    .help(label)
+            }
         case .subtasks:
             CountChipView(symbol: "checkmark.square", text: form == .full ? "\(content.subtasksDone)/\(content.subtasksTotal)" : "", color: swatch.fgSecondary)
                 .fixedSize()  // whole: the title wraps first

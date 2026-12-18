@@ -477,7 +477,7 @@ defmodule WxWeb.StateOracleTest do
     {:ok, _} = Wx.Presence.track(self(), topic, bob.id, %{open: nil, idle: false})
     html = assert_fresh(view, conn, path)
     assert html =~ ~s(class="wx-here wx-active") and html =~ "bob is here"
-    refute html =~ "wx-here-pill"
+    refute html =~ "wx-here-capsule"
 
     # Idle: a yellow ring instead.
     {:ok, _} = Wx.Presence.update(self(), topic, bob.id, %{open: nil, idle: true})
@@ -486,10 +486,13 @@ defmodule WxWeb.StateOracleTest do
 
     {:ok, _} = Wx.Presence.update(self(), topic, bob.id, %{open: milk.id, idle: false})
     html = assert_fresh(view, conn, path)
-    assert html =~ "wx-here-pill" and html =~ "bob has it open"
+    assert html =~ "wx-here-capsule" and html =~ "bob has it open"
 
+    # Leaving, the capsule fades away for a moment (Wx.PresenceTimeline); then it's gone, as on a fresh load.
     Wx.Presence.untrack(self(), topic, bob.id)
+    Process.sleep(300)
     html = assert_fresh(view, conn, path)
+    refute html =~ "wx-here-capsule"
     refute html =~ "bob is here"
     assert html =~ ~s(class="wx-here" title="bob")
   end

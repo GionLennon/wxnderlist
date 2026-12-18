@@ -622,8 +622,18 @@ dialog.wx-settings :is(.wx-quiet, .wx-hint, small) { color: var(--quiet); font-s
 /* An agent in the stack keeps its hexagon: the gap around it follows its outline, not a circle. */
 .wx-app .wx-here:has(.wx-agent-avatar) { box-shadow: none; border-radius: 0; }
 .wx-app .wx-here .wx-agent-avatar path { stroke: var(--bg-base); stroke-width: 2.4; paint-order: stroke; }
-.wx-app .wx-here-pill { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border-radius: 999px; background: rgba(232,137,74,.14); color: #B8622A; font-size: 11px; font-weight: 700; }
-.wx-app .wx-here-pill b { letter-spacing: 1px; }
+/* Someone else has the to-do open (WxCore PresenceCapsule, presence_capsule.js): a capsule in the checkbox's
+   colour (fill.base) with a pair of eyes and their avatars, 13 apart (3 overlapping), each later one ringed in the capsule's colour. */
+/* Light whites and dark pupils in every theme (PresenceCapsule.colors): bg.raised and fg.primary, the other way round when dark. */
+.wx-app .wx-here-capsule { position: relative; display: inline-block; flex: none; height: 22px; border-radius: 11px; background: var(--fill-base); transform-origin: center;
+  --wx-eye-white: light-dark(var(--bg-raised), var(--fg-primary)); --wx-eye-pupil: light-dark(var(--fg-primary), var(--bg-raised)); }
+.wx-app .wx-here-eyes { position: absolute; left: 0; top: 0; }
+.wx-app .wx-eye-white { fill: var(--wx-eye-white); }
+.wx-app .wx-eye-pupil { fill: var(--wx-eye-pupil); }
+.wx-app .wx-here-avatar { position: absolute; top: 3px; width: 16px; height: 16px; border-radius: 50%; transform-origin: center; display: flex; }
+.wx-app .wx-here-avatar[hidden] { display: none; }
+.wx-app .wx-here-avatar ~ .wx-here-avatar { box-shadow: 0 0 0 1px var(--fill-base); }
+.wx-app .wx-here-avatar .wx-avatar { width: 16px; height: 16px; border-radius: 50%; }
 
 /* Invite links in the sharing panel and on shared folders. */
 .wx-app .wx-invite-link { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
@@ -1232,10 +1242,12 @@ html[data-platform=mac] .wx-mod-other, html:not([data-platform=mac]) .wx-mod-mac
 .wx-app .wx-row-meta > * { flex: none; white-space: nowrap; }
 .wx-app .wx-row-meta > .wx-count, .wx-app .wx-row-meta > .wx-sub-chip { display: inline-flex; align-items: center; gap: 2px; font-variant-numeric: tabular-nums; }
 .wx-app .wx-row-meta > .wx-sub-chip { height: auto; padding: 0; background: none; font-size: 12px; opacity: .8; }
-.wx-app .wx-row-meta > .wx-here-pill { padding: 0; background: none; }
 /* Short of room (fixtures/row_meta.json): numbers go first, then the icons; new comments keep their filled icon. */
 @container (max-width: 560px) { .wx-app .wx-row-meta .wx-n { display: none; } }
-@container (max-width: 440px) { .wx-app .wx-row-meta > .wx-here-pill, .wx-app .wx-row-meta > .wx-sub-chip, .wx-app .wx-row-meta > .wx-count:not(.wx-unread) { display: none; } }
+/* Short of room the capsule's avatars give way, then its eyes go with the other icons (fixtures/row_meta.json). */
+@container (max-width: 600px) { .wx-app .wx-row-meta .wx-here-capsule { --wx-here-max: 1; } }
+@container (max-width: 560px) { .wx-app .wx-row-meta .wx-here-capsule { --wx-here-max: 0; } }
+@container (max-width: 440px) { .wx-app .wx-row-meta > .wx-here-capsule, .wx-app .wx-row-meta > .wx-sub-chip, .wx-app .wx-row-meta > .wx-count:not(.wx-unread) { display: none; } }
 
 /* Said to screen readers only (an agent's status changing). */
 .wx-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

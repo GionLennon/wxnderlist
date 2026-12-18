@@ -134,6 +134,7 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
     var drawnDark: Bool?
     /// Who was here when the rows were drawn (the pills).
     var drawnPresence: [ListPresence.Person] = []
+    var drawnHere = PresenceTimeline()
     /// What the row menu's commands act on (RowMenuTarget): set when it opens, kept until it
     /// opens again (NSMenu sends the chosen action after menuDidClose). nil: the selection.
     var menuTargetIDs: [String]?
@@ -989,10 +990,11 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
         if new.isEmpty, let text = emptyText { new = [.empty(text)] }
         holdStarredRow(&new)
         let appearance = model.palette.appearance, dark = model.palette.dark
-        if appearance != drawnAppearance || dark != drawnDark || model.present != drawnPresence {
+        if appearance != drawnAppearance || dark != drawnDark || model.present != drawnPresence || model.here != drawnHere {
             drawnAppearance = appearance
             drawnDark = dark
             drawnPresence = model.present
+            drawnHere = model.here
             if new == drawn { table.reloadData(); reselect() }
         }
         if new != drawn {
@@ -1755,7 +1757,8 @@ final class TaskCell: NSTableCellView, ThemeDrawn {
     /// Whoever it's assigned to: a person round, an agent a hexagon whose eyes show its
     /// status (queued glances, working swaps); whose agent and its status in the tooltip.
     let assignee: AvatarView
-    let herePill = ChipLabel()
+    /// Someone else has it open: their avatars beside a pair of eyes (PresenceCapsule).
+    lazy var hereCapsule = PresenceCapsuleView(model: model)
     /// The row's right side before the star, in WxCore's order (RowIndicator: presence and
     /// the counts, then the date, the assignee next to the star); hidden ones take no room.
     lazy var indicators = NSStackView(views: RowIndicator.allCases.map { indicatorView($0) })
@@ -1764,7 +1767,7 @@ final class TaskCell: NSTableCellView, ThemeDrawn {
         switch indicator {
         case .assignee: assignee
         case .date: date
-        case .here: herePill
+        case .here: hereCapsule
         case .subtasks: chip
         case .links: links
         case .comments: comments
@@ -1868,10 +1871,10 @@ final class TaskCell: NSTableCellView, ThemeDrawn {
         window?.invalidateCursorRects(for: self)
     }
 
-    /// What the meta can give way to (RowMeta.steps, set by `configure`), and the step drawn.
-    private var metaSteps: [[RowIndicator: RowMeta.Form]] = []
+    /// What the meta can give way to (RowMeta.steps, each with how many of the presence capsule's
+    /// avatars: PresenceCapsule.steps, set by `configure`), and the step drawn.
+    private var metaSteps: [(forms: [RowIndicator: RowMeta.Form], avatars: Int)] = []
     private var metaForms: [RowIndicator: RowMeta.Form] = [:]
-    private var hereFull = NSAttributedString(), hereIcon = NSAttributedString()
 
     /// The first of the content's steps that fits beside the title's share of the row
     /// (RowMeta.titleMinimum): drawn from the content and the row's width, nothing kept.
@@ -1879,17 +1882,19 @@ final class TaskCell: NSTableCellView, ThemeDrawn {
         guard let first = metaSteps.first, star.frame.width > 0 else { return }
         let titleMin = CGFloat(RowMeta.titleMinimum(rowWidth: Double(bounds.width), titleWidth: Double(title.intrinsicContentSize.width)))
         let room = star.frame.minX - 4 - title.frame.minX - titleMin - 8
-        apply(metaSteps.first { width(of: $0) <= room } ?? metaSteps.last ?? first)
+        let step = metaSteps.first { width(of: $0.forms, avatars: $0.avatars) <= room } ?? metaSteps.last ?? first
+        apply(step.forms)
+        hereCapsule.maxAvatars = step.avatars
     }
 
     /// The indicators' width drawn in these forms (measured, nothing changed).
-    private func width(of forms: [RowIndicator: RowMeta.Form]) -> CGFloat {
+    private func width(of forms: [RowIndicator: RowMeta.Form], avatars: Int) -> CGFloat {
         var widths: [CGFloat] = []
         if !date.isHidden { widths.append(date.intrinsicContentSize.width) }
         if !assignee.isHidden { widths.append(assignee.fittingSize.width) }
         for (indicator, form) in forms where form != .hidden {
             switch indicator {
-            case .here: widths.append((form == .icon ? hereIcon : hereFull).size().width.rounded(.up) + 18)  // ChipLabel: the text, 14, and the label's own 4
+            case .here: widths.append(CGFloat(PresenceCapsule.width(avatars: form == .icon ? 0 : avatars)))
             case .subtasks: widths.append(chip.width(showingText: form == .full))
             case .links: widths.append(links.width(showingText: form == .full))
             case .comments: widths.append(comments.width(showingText: form == .full))
@@ -1905,8 +1910,7 @@ final class TaskCell: NSTableCellView, ThemeDrawn {
         for (indicator, form) in forms {
             switch indicator {
             case .here:
-                herePill.isHidden = form == .hidden
-                herePill.attributedStringValue = form == .icon ? hereIcon : hereFull
+                hereCapsule.isHidden = form == .hidden
             case .subtasks: chip.isHidden = form == .hidden; chip.showsText = form == .full
             case .links: links.isHidden = form == .hidden; links.showsText = form == .full
             case .comments: comments.isHidden = form == .hidden; comments.showsText = form == .full
@@ -1963,14 +1967,17 @@ final class TaskCell: NSTableCellView, ThemeDrawn {
         chip.ink = palette.fgSecondary
         chip.setAccessibilityLabel("\(content.subtasksDone) of \(content.subtasksTotal) subtasks done")
         chip.fill = .clear  // no pills on row indicators: icon and count only
-        // Someone else has this item open: their initial and "···" (presence); short of room, "···" alone.
-        let here = model.present.filter { $0.open == task.id }.map { model.userName($0.userID) }
-        herePill.isHidden = here.isEmpty
-        let hereInk: [NSAttributedString.Key: Any] = [.foregroundColor: NSColor(srgbRed: 0.72, green: 0.38, blue: 0.16, alpha: 1), .font: palette.font(11, .bold)]
-        hereFull = NSAttributedString(string: here.map { String($0.prefix(1)) }.joined(separator: " ") + " ···", attributes: hereInk)
-        hereIcon = NSAttributedString(string: "···", attributes: hereInk)
-        herePill.attributedStringValue = hereFull
-        herePill.setAccessibilityLabel(here.map { "\($0) has it open" }.joined(separator: ", "))
+        // Someone else has this item open (or has just left it): the presence capsule, drawn from the
+        // model's timeline and the time; who, on hover and for VoiceOver.
+        let capsule = model.here.capsules[task.id]
+        let staying = capsule?.viewers.filter { $0.left == nil || $0.left == capsule?.vanished } ?? []
+        let hereLabel = PresenceCapsule.label(names: staying.map { model.userName($0.user) })
+        hereCapsule.isHidden = capsule == nil
+        hereCapsule.fill = palette.emptyCheckbox
+        hereCapsule.colors = PresenceCapsule.colors(palette.colors)
+        hereCapsule.capsule = capsule
+        hereCapsule.toolTip = hereLabel
+        hereCapsule.setAccessibilityLabel(hereLabel)
         links.isHidden = content.links == 0
         links.symbol = "link"
         links.text = "\(content.links)"
@@ -1986,7 +1993,7 @@ final class TaskCell: NSTableCellView, ThemeDrawn {
         comments.ink = content.unreadComments > 0 ? palette.link : palette.fgSecondary
         comments.fill = .clear
         comments.setAccessibilityLabel(content.unreadComments > 0 ? "\(content.comments) comments, \(content.unreadComments) new" : "\(content.comments) comments")
-        metaSteps = RowMeta.steps(content, here: !here.isEmpty)
+        metaSteps = PresenceCapsule.steps(RowMeta.steps(content, here: capsule != nil), viewers: staying.count)
         metaForms = [:]
         needsLayout = true
         assignee.isHidden = task.assigneeID == nil
