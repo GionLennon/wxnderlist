@@ -111,6 +111,7 @@ targets:
           # Plain http to a self-hosted server on a private network (Tailscale, LAN).
           # Not NSAllowsLocalNetworking as well: with it, this key is ignored.
           NSAllowsArbitraryLoads: true
+        NSDownloadsFolderUsageDescription: Wxnderlist puts a file here when you choose Download.
         NSRemindersFullAccessUsageDescription: Wxnderlist reads your Reminders lists once, when you choose File ▸ Import from Reminders.
         # "Add to Wxnderlist" in the Services menu (ServicesProvider).
         NSAppleEventsUsageDescription: Wxnderlist asks Mail for the email you're capturing and your browser for the page you're on, only when you capture.

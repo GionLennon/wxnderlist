@@ -2395,7 +2395,7 @@ final class PageEditor: NSView, NSTextViewDelegate, NSTextStorageDelegate {
     }
 
     /// A block's actions: subtask Complete or Reopen, Rename, Make a To-Do;
-    /// file Open, Quick Look; link Open, Copy Address, Rename; and Delete.
+    /// file Open, Quick Look, Download; link Open, Copy Address, Rename; and Delete.
     func menu(blockID: String?, key: String?, kind: PageBlock.Kind) -> NSMenu {
         let menu = NSMenu()
         let target = MenuTarget(blockID: blockID, key: key, kind: kind)
@@ -2417,6 +2417,7 @@ final class PageEditor: NSView, NSTextViewDelegate, NSTextStorageDelegate {
         case .file:
             add(String(localized: "Open"), #selector(openItem(_:)))
             add(String(localized: "Quick Look"), #selector(quickLookItem(_:)))
+            add(String(localized: "Download"), #selector(downloadItem(_:)))
         case .note, .divider, .text:
             break
         }
@@ -2447,6 +2448,10 @@ final class PageEditor: NSView, NSTextViewDelegate, NSTextStorageDelegate {
         } else {
             open(key)
         }
+    }
+    @objc func downloadItem(_ sender: NSMenuItem) {
+        guard let key = target(sender)?.key, let file = children.files.first(where: { "file:\($0.id.lowercased())" == key }) else { return }
+        Downloads.save([file], model: model)
     }
     @objc func quickLookItem(_ sender: NSMenuItem) { if let k = target(sender)?.key { quickLook(k) } }
     @objc func copyItem(_ sender: NSMenuItem) {
