@@ -1301,23 +1301,27 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
             return cell
         case .completedToggle(_, let shown):
             // A heading with a chevron: right while they're hidden, down while they show.
+            // The chevron has a slot of its own, so the word stays put as it turns.
             let palette = model.palette
+            let chevron = NSButton(image: NSImage(systemSymbolName: shown ? "chevron.down" : "chevron.right", accessibilityDescription: nil)!
+                .withSymbolConfiguration(.init(pointSize: 11, weight: .bold))!, target: self, action: #selector(toggleShowCompleted))
+            chevron.isBordered = false
+            chevron.imagePosition = .imageOnly
+            chevron.contentTintColor = palette.buttons
+            chevron.setAccessibilityElement(false)
             let button = NSButton(title: String(localized: "Completed"), target: self, action: #selector(toggleShowCompleted))
             button.isBordered = false
-            button.image = NSImage(systemSymbolName: shown ? "chevron.down" : "chevron.right", accessibilityDescription: nil)?
-                .withSymbolConfiguration(.init(pointSize: 11, weight: .bold))
-            button.imagePosition = .imageLeading
-            button.imageHugsTitle = true
-            button.contentTintColor = palette.buttons
-            button.attributedTitle = NSAttributedString(string: " " + button.title, attributes: [.foregroundColor: palette.buttons, .font: palette.font(13, .bold)])
+            button.attributedTitle = NSAttributedString(string: button.title, attributes: [.foregroundColor: palette.buttons, .font: palette.font(13, .bold)])
             button.setAccessibilityLabel(String(localized: "Completed"))
             button.setAccessibilityValue(shown ? String(localized: "Shown") : String(localized: "Hidden"))
             button.setAccessibilityIdentifier("completed-toggle")
             let container = NSView()
-            button.translatesAutoresizingMaskIntoConstraints = false
-            container.addSubview(button)
+            for v in [chevron, button] { v.translatesAutoresizingMaskIntoConstraints = false; container.addSubview(v) }
             NSLayoutConstraint.activate([
-                button.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 10),
+                chevron.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 10),
+                chevron.widthAnchor.constraint(equalToConstant: 14),
+                chevron.centerYAnchor.constraint(equalTo: container.centerYAnchor),
+                button.leadingAnchor.constraint(equalTo: chevron.trailingAnchor, constant: 4),
                 button.centerYAnchor.constraint(equalTo: container.centerYAnchor),
             ])
             return container
