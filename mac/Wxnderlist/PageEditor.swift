@@ -492,6 +492,22 @@ final class PageEditor: NSView, NSTextViewDelegate, NSTextStorageDelegate {
         relayout()
     }
 
+    /// Where the tile at `index` sits in the grid (AttachmentGrid.slots over the text's
+    /// paragraphs: a tile is a paragraph that's one file or web link drawn as a tile). nil: not a tile.
+    func tileSlot(_ text: NSAttributedString?, at index: Int) -> AttachmentGrid.Slot? {
+        guard let text, index < text.length else { return nil }
+        let string = text.string as NSString
+        var ranges: [NSRange] = []
+        var tiles: [Bool] = []
+        string.enumerateSubstrings(in: NSRange(location: 0, length: string.length), options: [.byParagraphs, .substringNotRequired]) { _, range, enclosing, _ in
+            ranges.append(enclosing)
+            guard range.length == 1, let a = text.attribute(.attachment, at: range.location, effectiveRange: nil) as? PageAttachment else { tiles.append(false); return }
+            tiles.append(self.look(a)?.tile == true)
+        }
+        guard let i = ranges.firstIndex(where: { NSLocationInRange(index, $0) }) else { return nil }
+        return AttachmentGrid.slots(tiles)[i]
+    }
+
     /// Where a row's tile is now: the text view drawing it and its picture's box there.
     func tileBox(_ key: String) -> (PageTextView, NSRect)? {
         for view in [textView, leftovers] {
@@ -879,7 +895,23 @@ final class PageEditor: NSView, NSTextViewDelegate, NSTextStorageDelegate {
 
     func textStorage(_ textStorage: NSTextStorage, didProcessEditing editedMask: NSTextStorageEditActions, range editedRange: NSRange, changeInLength delta: Int) {
         guard editedMask.contains(.editedCharacters) else { return }
-        DispatchQueue.main.async { [weak self] in self?.restyle() }
+        DispatchQueue.main.async { [weak self] in
+            self?.restyle()
+            self?.regrid()
+        }
+    }
+
+    /// An edit can join or part two tiles (writing typed or deleted between them, a tile added
+    /// or removed), which changes the tiles on either side of it: lay out a page with tiles again.
+    func regrid() {
+        var tiles = 0
+        storage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: storage.length)) { value, _, _ in
+            if let a = value as? PageAttachment, look(a)?.tile == true { tiles += 1 }
+        }
+        guard tiles > 1, let layout = textView.layoutManager else { return }
+        layout.invalidateLayout(forCharacterRange: NSRange(location: 0, length: storage.length), actualCharacterRange: nil)
+        textView.needsDisplay = true
+        fit()
     }
 
     /// The theme's fonts and colours, from each paragraph's block and style,
@@ -2228,9 +2260,22 @@ final class PageEditor: NSView, NSTextViewDelegate, NSTextStorageDelegate {
         guard let layout = view.layoutManager, let container = view.textContainer, let s = view.textStorage, s.length > 0 else { return nil }
         let point = view.convert(event.locationInWindow, from: nil)
         let origin = view.textContainerOrigin
-        let glyph = layout.glyphIndex(for: NSPoint(x: point.x - origin.x, y: point.y - origin.y), in: container)
-        let index = layout.characterIndexForGlyph(at: glyph)
+        let hit = layout.glyphIndex(for: NSPoint(x: point.x - origin.x, y: point.y - origin.y), in: container)
+        var index = layout.characterIndexForGlyph(at: hit)
         guard index < s.length else { return nil }
+        // Two tiles share a row: the point may be on the other one of the pair (TextKit can
+        // answer either for a point at their height).
+        if let slot = tileSlot(s, at: index), slot.columns == 2 {
+            let string = s.string as NSString
+            let paragraph = string.paragraphRange(for: NSRange(location: index, length: 0))
+            let other = slot.column == 0 ? paragraph.upperBound : string.paragraphRange(for: NSRange(location: max(0, paragraph.location - 1), length: 0)).location
+            if other < s.length, other != index {
+                let otherGlyph = layout.glyphIndexForCharacter(at: other)
+                let otherRect = layout.boundingRect(forGlyphRange: NSRange(location: otherGlyph, length: 1), in: container).offsetBy(dx: origin.x, dy: origin.y)
+                if otherRect.contains(point) { index = other }
+            }
+        }
+        let glyph = layout.glyphIndexForCharacter(at: index)
         let lineRect = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).offsetBy(dx: origin.x, dy: origin.y)
         guard point.y >= lineRect.minY, point.y <= lineRect.maxY else { return nil }
         if let a = s.attribute(.attachment, at: index, effectiveRange: nil) as? PageAttachment {

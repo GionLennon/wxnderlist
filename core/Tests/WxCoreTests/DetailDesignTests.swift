@@ -18,6 +18,18 @@ struct DetailDesignTests {
         #expect(AttachmentGrid.rows(5).last?.height == 130)
     }
 
+    @Test func tilesNextToEachOtherPairUpAndAnythingElseEndsTheRun() {
+        let alone = AttachmentGrid.Slot(column: 0, columns: 1)
+        let left = AttachmentGrid.Slot(column: 0, columns: 2)
+        let right = AttachmentGrid.Slot(column: 1, columns: 2)
+        #expect(AttachmentGrid.slots([]) == [])
+        #expect(AttachmentGrid.slots([false, true, false]) == [nil, alone, nil])
+        #expect(AttachmentGrid.slots([true, true]) == [left, right])
+        #expect(AttachmentGrid.slots([true, true, true]) == [left, right, alone])
+        // Writing between tiles starts a new grid: the tile after it isn't paired with the one before.
+        #expect(AttachmentGrid.slots([true, false, true, true, true, true]) == [alone, nil, left, right, left, right])
+    }
+
     @Test func commentsStartWhereTheVisiblePartEnds() {
         // A short page: the comments are pushed to just below what shows.
         #expect(CommentsFold.spacer(visible: 600, above: 250) == 350)
