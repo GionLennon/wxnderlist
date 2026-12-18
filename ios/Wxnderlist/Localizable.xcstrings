@@ -1313,6 +1313,16 @@
         }
       }
     },
+    "Always": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Immer"
+          }
+        }
+      }
+    },
     "An agent": {
       "localizations": {
         "de": {
@@ -1563,6 +1573,16 @@
         }
       }
     },
+    "Automatic": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatisch"
+          }
+        }
+      }
+    },
     "Automatic shows a list only when it has to-dos.": {
       "localizations": {
         "de": {
@@ -1639,6 +1659,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Blockierte Personen"
+          }
+        }
+      }
+    },
+    "Bottom of list": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unten in der Liste"
           }
         }
       }
@@ -3583,6 +3613,16 @@
         }
       }
     },
+    "Grotesk": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grotesk"
+          }
+        }
+      }
+    },
     "Group By": {
       "localizations": {
         "de": {
@@ -4511,6 +4551,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Montag"
+          }
+        }
+      }
+    },
+    "Mono": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Monospace"
           }
         }
       }
@@ -6565,6 +6615,16 @@
         }
       }
     },
+    "Rounded": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abgerundet"
+          }
+        }
+      }
+    },
     "Safari": {
       "localizations": {
         "de": {
@@ -6751,6 +6811,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gesendet. Wenn du an %1$@ schreibst, nenne %2$@."
+          }
+        }
+      }
+    },
+    "Serif": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serif"
           }
         }
       }
@@ -8107,6 +8177,16 @@
         }
       }
     },
+    "Theme default": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wie im Theme"
+          }
+        }
+      }
+    },
     "Theme: %@": {
       "localizations": {
         "de": {
@@ -8643,6 +8723,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Oberste Ebene"
+          }
+        }
+      }
+    },
+    "Top of list": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oben in der Liste"
           }
         }
       }
