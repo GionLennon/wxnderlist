@@ -85,6 +85,11 @@ def install():
     if not os.path.isdir(os.path.join(CHECKOUT, ".git")):
         os.makedirs(os.path.dirname(CHECKOUT), exist_ok=True)
         subprocess.run(["git", "clone", "-q", remote, CHECKOUT], check=True)
+    # This Mac's own settings, which aren't in git: the team and bundle IDs, and how it signs.
+    for name in ("Signing.local.xcconfig", ".wx-local.mk"):
+        mine, its = os.path.join(ROOT, name), os.path.join(CHECKOUT, name)
+        if ROOT != CHECKOUT and os.path.exists(mine):
+            shutil.copyfile(mine, its)
     # Before each run: the latest main, then its own bin/full-run.
     command = f"cd {CHECKOUT} && git fetch -q origin && git checkout -q --force --detach origin/main && exec bin/full-run"
     # plistlib escapes the command's "&&" (written by hand it made the plist invalid XML).

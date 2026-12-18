@@ -1,17 +1,19 @@
 defmodule Wx.UUIDv7 do
   @moduledoc """
-  UUIDv7: 48-bit Unix millisecond timestamp, version 7, variant, random bits.
+  UUIDv7: 48-bit Unix millisecond timestamp, version 7, variant, random bits. The 12 bits after
+  the version hold the time within the millisecond (RFC 9562, 6.2, method 3), so rows made one
+  after the other sort in that order: history is read by id.
 
   Clients generate ids for what they create. The server generates them only
   for rows it creates itself (seeds, repeating to-dos, tokens).
   """
 
   @doc "Returns a new UUIDv7 as a lowercase hyphenated string."
-  def generate do
-    ms = System.system_time(:millisecond)
-    <<rand_a::12, rand_b::62, _::6>> = :crypto.strong_rand_bytes(10)
-    raw = <<ms::48, 7::4, rand_a::12, 2::2, rand_b::62>>
-    Ecto.UUID.load!(raw)
+  def generate(nanoseconds \\ System.system_time(:nanosecond)) do
+    ms = div(nanoseconds, 1_000_000)
+    within = div(rem(nanoseconds, 1_000_000) * 4096, 1_000_000)
+    <<random::62, _::2>> = :crypto.strong_rand_bytes(8)
+    Ecto.UUID.load!(<<ms::48, 7::4, within::12, 2::2, random::62>>)
   end
 
   @doc "The time in a UUIDv7 (its first 48 bits, milliseconds); the epoch for anything else."
