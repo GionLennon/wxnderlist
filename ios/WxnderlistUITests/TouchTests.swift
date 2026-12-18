@@ -1130,23 +1130,30 @@ final class TouchTests: XCTestCase {
         XCTAssertEqual(field.value as? String, "pasted words", "text didn't paste")
     }
 
-    /// A date typed in the add field is offered to tap, not taken; tapped, its words leave the
-    /// field and it's set until the to-do is added.
-    @MainActor func testTypingADateOffersIt() {
+    /// A date typed in the add field is set (Return takes it, as Reminders does): added, the to-do
+    /// has the date and not its words. Its chip tapped turns it off (the … menu offers it back):
+    /// then the words stay, and no date.
+    @MainActor func testTypingADateSetsIt() {
         let app = launch()
         let field = element(app, "addField")
         field.tap()
         field.typeText("buy milk tomorrow")
-        let offer = app.buttons["Set the date Tomorrow"]
-        XCTAssert(offer.waitForExistence(timeout: 5), "no date offered:\n\(app.debugDescription)")
-        offer.tap()
-        let set = app.buttons["Remove the date Tomorrow"]
+        let set = app.buttons["Don't use the date Tomorrow"]
         XCTAssert(set.waitForExistence(timeout: 5), "the date isn't set:\n\(app.debugDescription)")
-        XCTAssertEqual(field.value as? String, "buy milk", "the date's words stayed in the field")
         field.typeText("\n")
         XCTAssert(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'buy milk'")).firstMatch.waitForExistence(timeout: 5), "not added")
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'buy milk tomorrow'")).firstMatch.exists, "added with the date's words")
         XCTAssert(set.waitForNonExistence(timeout: 5), "the date stayed once added")
+
+        field.typeText("pay rent today")
+        let today = app.buttons["Don't use the date Today"]
+        XCTAssert(today.waitForExistence(timeout: 5), "today isn't set:\n\(app.debugDescription)")
+        today.tap()
+        // Off, it leaves the chips (the … menu offers it back).
+        XCTAssert(today.waitForNonExistence(timeout: 5), "the date didn't turn off:\n\(app.debugDescription)")
+        field.typeText("\n")
+        XCTAssert(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'pay rent today'")).firstMatch.waitForExistence(timeout: 5),
+                  "not added with its words:\n\(app.debugDescription)")
     }
 
     /// With no date typed the add field offers Today and Tomorrow, then Star and Assign: tapped,
