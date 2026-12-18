@@ -2721,6 +2721,17 @@ EDITING_RULES = [
     ("return-in-a-heading", "pageType:#\\sTitle; pageReturn; pageType:^", ["heading:Title", "text:^"], ""),
     ("undo-a-subtask-delete", "pageType:[ ]\\sBuy milk\\n\\n; wait:600; pageSelect:Buy milk; pageDelete; wait:600; pageUndo; wait:600",
      ["subtask:[ ] Buy milk"], ""),
+    # ⌘Z after the save (a moment after the last key) still brings back what was deleted.
+    ("undo-words-after-the-save", "pageType:Buy green eggs; wait:800; pageSelectWords:green; pageDelete; wait:800; pageUndo; wait:800", ["text:Buy green eggs"], ""),
+    ("undo-everything-after-the-save", "pageType:Buy eggs; wait:800; pageSelectWords:Buy eggs; pageDelete; wait:800; pageUndo; wait:800", ["text:Buy eggs"], ""),
+    ("undo-a-line-after-the-save", "pageType:One\\nTwo\\nThree; wait:800; pageSelectWords:Two; pageDelete; wait:800; pageUndo; wait:800",
+     ["text:One", "text:Two", "text:Three"], ""),
+    ("undo-an-item-after-the-save", "pageType:-\\sOne\\nTwo\\nThree; wait:800; pageSelectWords:Two; pageDelete; wait:800; pageUndo; wait:800",
+     ["bullet:One", "bullet:Two", "bullet:Three"], ""),
+    ("undo-a-heading-after-the-save", "pageType:#\\sPlan\\nGo; wait:800; pageSelectWords:Plan; pageDelete; wait:800; pageUndo; wait:800", ["heading:Plan", "text:Go"], ""),
+    ("undo-across-a-subtask-after-the-save", "pageType:Buy eggs\\n[ ]\\sMilk\\n\\nOats later; wait:800; pageSelectWords:eggs…Oat; pageDelete; wait:800; pageUndo; wait:800",
+     ["text:Buy eggs", "subtask:[ ] Milk", "text:Oats later"], ""),
+    ("undo-twice-across-saves", "pageType:Milk; wait:800; pageType:\\sand eggs; wait:800; pageSelectWords:Milk; pageDelete; wait:800; pageUndo; wait:800; pageUndo; wait:800", ["text:Milk"], ""),
     # A selection with blocks in it: one Backspace deletes it all, the rows too.
     ("backspace-selection-across-subtask", "pageType:Buy eggs\\n[ ]\\sMilk\\n\\nOats later; pageSelectWords:eggs…Oat; pageDelete; pageType:^",
      ["text:Buy ^s later"], ""),
