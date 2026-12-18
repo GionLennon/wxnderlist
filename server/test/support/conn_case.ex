@@ -31,6 +31,9 @@ defmodule WxWeb.ConnCase do
     end
   end
 
+  @doc "Settings' open section, for events sent straight to it: `render_click(pane(view), \"ask\", …)`."
+  def pane(view), do: Phoenix.LiveViewTest.with_target(view, "#settings-pane")
+
   setup tags do
     Wx.DataCase.setup_sandbox(tags)
     {:ok, conn: Phoenix.ConnTest.build_conn()}

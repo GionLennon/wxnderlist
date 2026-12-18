@@ -36,9 +36,11 @@ defmodule Wx.SelfHosted do
   The answer to inviting an address nobody here has: elsewhere `:not_found`, and the apps
   say to sign up first. Here nobody can, so it says what to do instead.
   """
-  def nobody(inviter) do
+  def nobody(inviter, why \\ :no_account) do
     cond do
-      not on?() -> {:error, :not_found}
+      # Elsewhere the invite emails them a link instead (Wx.InviteLinks.email_invitation/6); for
+      # someone who blocked the inviter it answers the same and sends nothing.
+      not on?() -> {:error, {:no_account, why}}
       Wx.People.admin?(inviter) -> {:error, {:invalid, not_here_admin()}}
       true -> {:error, {:invalid, "They aren't on this server yet. Ask an admin to add them."}}
     end

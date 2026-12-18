@@ -19,7 +19,7 @@ extension AppDelegate {
                 guard await Dialog.run({ self.ask(question) }) else { return }
                 let old = model
                 let guest = signInLinkAccount?.isGuest == true
-                let signedIn = try await EmailAuth.signIn(with: link, device: Host.current().localizedName ?? "Mac", leaving: old?.account.server) {
+                let signedIn = try await EmailAuth.signIn(with: link, device: Host.current().localizedName ?? "Mac", deviceID: Account.deviceID, leaving: old?.account.server) {
                     guard let old, !guest else { return true }
                     await old.finishEditing()
                     return await old.coordinator.sendEverything()

@@ -65,14 +65,14 @@ extension Grouping {
 extension Store {
     /// What dropping these to-dos (each with the section it was dragged from) on section `to`
     /// changes: one for each that can go there. Empty: the section doesn't take them. Only someone
-    /// its list offers can be assigned a to-do (`assignChoices`).
+    /// on its list (`people(inList:)`) can be assigned a to-do.
     public func groupDrop(_ dragged: [(task: TaskRecord, from: String)], on to: String, by grouping: Grouping,
-                          ownAgents: [String] = [], today: String = Store.localDate()) throws -> [(id: String, change: GroupChange)] {
+                          today: String = Store.localDate()) throws -> [(id: String, change: GroupChange)] {
         let items = try groupingItems(dragged.map(\.task))
         var changes: [(id: String, change: GroupChange)] = []
         for (item, one) in zip(items, dragged) {
             guard let change = grouping.change(item, from: one.from, to: to, today: today) else { continue }
-            if case .assignee(let who?) = change, try !assignChoices(inList: one.task.listID, ownAgents: ownAgents).contains(who) { continue }
+            if case .assignee(let who?) = change, try !people(inList: one.task.listID).contains(who) { continue }
             changes.append((one.task.id, change))
         }
         return changes

@@ -19,4 +19,19 @@ import Testing
             }
         }
     }
+
+    /// The words Settings shows are the fixture's, in its order, and name every value the server accepts.
+    @Test func optionsAreTheFixtures() throws {
+        struct Spec: Decodable { let settings: [String: JSONValue]; let labels: [String: [[String]]] }
+        let spec = try Fixtures.load("settings.json", as: Spec.self)
+        for (key, labels) in spec.labels {
+            let keys = key == "smart_list" ? spec.settings.keys.filter { $0.hasPrefix("smart_list.") } : [key]
+            #expect(!keys.isEmpty)
+            for key in keys {
+                #expect(SettingOptions.of(key) == labels.map { SettingOptions.Option($0[0], $0[1]) }, "\(key)")
+                #expect(Set(labels.map { JSONValue.string($0[1]) }) == Set(spec.settings[key]?.arrayValue ?? []), "\(key)")
+            }
+        }
+        #expect(SettingOptions.of("sounds") == nil)
+    }
 }

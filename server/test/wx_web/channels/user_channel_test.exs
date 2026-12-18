@@ -23,6 +23,15 @@ defmodule WxWeb.UserChannelTest do
     push(socket, "request", %{"method" => method, "path" => path, "params" => params})
   end
 
+  test "an app's devices say which one is asking", %{ann: ann} do
+    Wx.Accounts.issue_token(ann, "iPhone")
+    {:ok, socket} = connect(WxWeb.UserSocket, %{"token" => Wx.Accounts.issue_token(ann, "Mac")})
+    {:ok, _, socket} = subscribe_and_join(socket, "user:#{ann.id}", %{})
+    ref = request(socket, "GET", "/devices")
+    assert_reply ref, :ok, %{devices: devices}
+    assert devices |> Enum.map(&{&1.name, &1.current}) |> Enum.sort() == [{"Mac", true}, {"iPhone", false}]
+  end
+
   test "connecting needs a valid token" do
     assert :error = connect(WxWeb.UserSocket, %{"token" => "nope"})
     assert :error = connect(WxWeb.UserSocket, %{})

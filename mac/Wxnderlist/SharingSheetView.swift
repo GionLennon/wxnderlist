@@ -132,6 +132,10 @@ extension NSHostingView: DumpDescribed, DumpLeaf where Content == SharingSheetVi
     var inviting = false
     /// To:'s tokens when Invite People opens (then it keeps its own draft).
     var invitePrefill: [InviteTokens.Token] = []
+    /// Who was just emailed an invitation (they had no account), said under the people (session state, like a toast).
+    var emailed: String?
+    /// Invitations emailed to people with no account, not used yet (from the server; for those who can invite).
+    private(set) var waiting: [EmailedInvitation] = []
     /// The confirmation showing, if any.
     var confirming: Confirmation?
 
@@ -165,12 +169,15 @@ extension NSHostingView: DumpDescribed, DumpLeaf where Content == SharingSheetVi
         // (InviteLinks.tell_managers): once that sync is done, ask for the link again.
         observers.append(center.addObserver(forName: .syncStatusDidChange, object: model, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, case .idle = self.model.syncStatus, self.sheet.managesLink, !self.linkBusy else { return }
+                guard let self, case .idle = self.model.syncStatus else { return }
+                if self.sheet.adding == .people { self.loadWaiting() }
+                guard self.sheet.managesLink, !self.linkBusy else { return }
                 self.loadLink()
             }
         })
         // (reload asks for the link once the sheet shows it: owners and admins.)
         loadAgents()
+        if sheet.adding == .people { loadWaiting() }
     }
 
     func stop() {
@@ -221,6 +228,29 @@ extension NSHostingView: DumpDescribed, DumpLeaf where Content == SharingSheetVi
             let agents = (try? await engine.agents()) ?? []
             self?.agents = agents
             self?.reload()
+        }
+    }
+
+    /// Who was emailed an invitation and hasn't used it yet (nothing when offline or not allowed).
+    func loadWaiting() {
+        let engine = model.engine, target = membersTarget
+        Task { [weak self] in
+            guard let waiting = try? await engine.emailedInvitations(target) else { return }
+            if self?.waiting != waiting { self?.waiting = waiting }
+        }
+    }
+
+    /// Cancels an emailed invitation: its link stops working.
+    func cancelWaiting(_ invitation: EmailedInvitation) {
+        let engine = model.engine
+        Task { [weak self] in
+            do {
+                try await engine.cancelEmailedInvitation(invitation.id)
+                self?.waiting.removeAll { $0.id == invitation.id }
+            } catch {
+                self?.linkProblem = Self.linkProblem(error)
+            }
+            self?.loadWaiting()
         }
     }
 
@@ -349,10 +379,12 @@ extension NSHostingView: DumpDescribed, DumpLeaf where Content == SharingSheetVi
         (try? model.store.inviteSuggestions(for: target.inviteTarget, agents: agents.map(\.user))) ?? []
     }
 
-    /// Invites everyone in To:, one by one. What failed comes back, with what to say.
+    /// Invites everyone in To:, one by one. What failed comes back, with what to say; who had no
+    /// account and was emailed a link goes in `emailed`.
     func invite(_ tokens: [InviteTokens.Token], role: String) async -> [(token: InviteTokens.Token, message: String)] {
         let engine = model.engine, target = target.inviteTarget
         var failed: [(token: InviteTokens.Token, message: String)] = []
+        var emailedTo: [String] = []
         for token in tokens {
             do {
                 switch (token, target) {
@@ -364,8 +396,8 @@ extension NSHostingView: DumpDescribed, DumpLeaf where Content == SharingSheetVi
                         continue
                     }
                     switch target {
-                    case .list(let l): _ = try await engine.invite(email: email, toList: l, role: role)
-                    case .folder(let f): _ = try await engine.inviteToFolder(email: email, folderID: f, role: role)
+                    case .list(let l): if case .emailed(let to) = try await engine.invite(email: email, toList: l, role: role) { emailedTo.append(to) }
+                    case .folder(let f): if case .emailed(let to) = try await engine.inviteToFolder(email: email, folderID: f, role: role) { emailedTo.append(to) }
                     }
                 }
             } catch {
@@ -373,6 +405,8 @@ extension NSHostingView: DumpDescribed, DumpLeaf where Content == SharingSheetVi
             }
         }
         await model.coordinator.nudge()
+        emailed = InviteTokens.emailedNote(emailedTo)
+        if !emailedTo.isEmpty { loadWaiting() }
         return failed
     }
 
@@ -437,7 +471,24 @@ struct SharingSheetView: View {
                 } header: {
                     Text(sheet.heading)
                 } footer: {
-                    if let note = sheet.note { Text(note).foregroundStyle(.secondary) }
+                    VStack(alignment: .leading, spacing: 4) {
+                        if let emailed = state.emailed { Text(emailed).foregroundStyle(.secondary).accessibilityIdentifier("emailedNote") }
+                        if let note = sheet.note { Text(note).foregroundStyle(.secondary) }
+                    }
+                }
+                if !state.waiting.isEmpty {
+                    Section(String(localized: "Waiting to Join")) {
+                        ForEach(state.waiting) { invitation in
+                            LabeledContent(invitation.email) {
+                                if invitation.canCancel {
+                                    Button(String(localized: "Cancel Invitation")) { state.cancelWaiting(invitation) }
+                                        .buttonStyle(.link)
+                                        .accessibilityIdentifier("cancelInvitation")
+                                }
+                            }
+                            .accessibilityIdentifier("waiting")
+                        }
+                    }
                 }
                 if sheet.managesLink { linkSection }
             }
@@ -485,7 +536,9 @@ struct SharingSheetView: View {
         // A person is 51 points (a 26-point picture with the Form's row insets), a picker row 39.
         h += 32 + CGFloat(sheet.rows.count + (sheet.adding == .none ? 0 : 1)) * 51 + 16
         if sheet.note != nil { h += 22 }
-        if sheet.managesLink { h += 32 + (state.anyoneCanJoin ? 3 : 1) * 39 + 16 + (state.linkProblem == nil ? 0 : 22) }
+        if state.emailed != nil { h += 36 }
+        if !state.waiting.isEmpty { h += 32 + CGFloat(state.waiting.count) * 39 + 16 }
+        if sheet.managesLink { h += 32 + (state.anyoneCanJoin ? 2 : 1) * 39 + 16 + (state.linkProblem == nil && !state.anyoneCanJoin ? 0 : 22) }
         return min(max(h, 240), 720)
     }
 
@@ -505,11 +558,16 @@ struct SharingSheetView: View {
 
     @ViewBuilder var linkSection: some View {
         Section {
-            Picker(String(localized: "Who Can Join"), selection: Binding(get: { state.anyoneCanJoin }, set: { state.setAnyoneCanJoin($0) })) {
-                Text(String(localized: "People You Invite")).tag(false)
-                Text(String(localized: "Anyone with the Link")).tag(true)
+            // No link: say who can join now, and one button that makes the link (then Copy Link is right there).
+            if case .some(nil) = state.link {
+                HStack(spacing: 8) {
+                    Text(String(localized: "Only people you invite can join.")).foregroundStyle(.secondary)
+                    Spacer(minLength: 8)
+                    Button(String(localized: "Make Link")) { state.setAnyoneCanJoin(true) }
+                        .disabled(state.linkBusy)
+                        .accessibilityIdentifier("makeLink")
+                }
             }
-            .disabled(state.link == nil || state.linkBusy)
             if let link = state.link ?? nil {
                 Picker(String(localized: "People Who Join Can"), selection: Binding(get: { link.role }, set: { state.setLinkRole($0) })) {
                     ForEach(SharingSheet.linkRoles + (SharingSheet.linkRoles.contains(link.role) ? [] : [link.role]), id: \.self) { role in
@@ -526,6 +584,7 @@ struct SharingSheetView: View {
                     Button(state.copied ? String(localized: "Copied") : String(localized: "Copy Link")) { state.copyLink() }
                     Menu {
                         Button(String(localized: "Reset Link…")) { confirming = .resetLink }
+                        Button(String(localized: "Turn Off Link")) { state.setAnyoneCanJoin(false) }
                     } label: { Image(systemName: "ellipsis") }
                         .menuStyle(.button).buttonStyle(.borderless).menuIndicator(.hidden).fixedSize()
                         .accessibilityLabel(String(localized: "More"))
@@ -539,6 +598,7 @@ struct SharingSheetView: View {
             }
         } footer: {
             if let problem = state.linkProblem { Text(problem).foregroundStyle(.red) }
+            else if state.anyoneCanJoin { Text(String(localized: "Anyone with the link can join. Send it in a message or an email.")).foregroundStyle(.secondary) }
         }
     }
 

@@ -79,12 +79,7 @@ defmodule WxWeb.Auth do
   # After `:require_user`. The page is open a long time: every event, patch and message looks
   # again whether this browser is still signed in and its person still an admin.
   def on_mount(:require_server_admin, _params, _session, socket) do
-    check = fn socket ->
-      case Wx.Accounts.user_for_token(socket.assigns.token) do
-        %Wx.User{} = user -> if Wx.People.admin?(user), do: {:cont, Phoenix.Component.assign(socket, current_user: user)}, else: leave(socket)
-        _ -> leave(socket)
-      end
-    end
+    check = &still_server_admin/1
 
     with {:cont, socket} <- check.(socket) do
       {:cont,
@@ -105,6 +100,18 @@ defmodule WxWeb.Auth do
         if Phoenix.LiveView.connected?(socket), do: Wx.Rates.put_client_ip(live_client_ip(socket))
         {:cont, Phoenix.Component.assign(socket, current_user: user, token: session["token"], browser_locale: session["browser_locale"])}
       _ -> {:halt, Phoenix.LiveView.redirect(socket, to: "/sign_in")}
+    end
+  end
+
+  @doc """
+  Whether this browser is still signed in and its person still an admin of the server: `{:cont, socket}`,
+  or `{:halt, socket}` on its way out of there. `on_mount :require_server_admin` asks for the page;
+  a component's own events don't pass through the page's, so `WxWeb.PeoplePane` asks for each.
+  """
+  def still_server_admin(socket) do
+    case Wx.Accounts.user_for_token(socket.assigns.token) do
+      %Wx.User{} = user -> if Wx.People.admin?(user), do: {:cont, Phoenix.Component.assign(socket, current_user: user)}, else: leave(socket)
+      _ -> leave(socket)
     end
   end
 
@@ -292,6 +299,8 @@ defmodule WxWeb.SessionHTML do
           <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg>
           {Wx.SignInText.text("apple_button")}
         </a>
+        <%!-- Its spaces are the fixture's own, so nothing is added between the pieces. --%>
+        <p :if={@step == :email and Wx.SignInText.agreement()} id="agree" class="wx-hint"><%= for piece <- Wx.SignInText.agreement() do %><%= case piece do %><% {title, url} -> %><a href={url} target="_blank" rel="noopener">{title}</a><% words -> %>{words}<% end %><% end %></p>
         <p :if={@step == :link_sent} id="link-sent">{Wx.SignIn.link_only_message()}</p>
         <form :if={@step == :code} action="/sign_in/verify" method="post">
           <input type="hidden" name="_csrf_token" value={Phoenix.Controller.get_csrf_token()} />
@@ -322,6 +331,10 @@ defmodule WxWeb.JoinController do
   button joins (a POST with the page's forgery token) and goes to the list. Opening the
   link alone joins nothing and tells nobody who opened it: another site can send a
   signed-in browser to a link.
+
+  An invitation emailed to an address with no account, opened signed out, asks too, and its
+  button makes that account, signs this browser in and joins (Wx.InviteLinks.join_as_newcomer/2):
+  the email it came in shows the address is theirs, as a sign-in link does.
   """
   use WxWeb, :controller
 
@@ -330,7 +343,19 @@ defmodule WxWeb.JoinController do
   def show(conn, %{"token" => token}) do
     case conn.assigns.current_user do
       nil ->
-        conn |> put_session(:join_token, token) |> put_flash(:info, gettext("Sign in to join.")) |> redirect(to: "/sign_in")
+        with :ok <- Wx.Rates.check(:invite_link_join, network: WxWeb.ClientIP.from_conn(conn)),
+             {:ok, email} <- Wx.InviteLinks.newcomer(token),
+             {:ok, %{title: title, kind: kind}} <- Wx.InviteLinks.peek(token) do
+          WxWeb.ConfirmPage.render(conn,
+            id: "join",
+            title: "Join “#{title}”?",
+            text: "You'll make a Wxnderlist account for #{email} and join this #{kind}. The people in it see that you did.",
+            action: "/join/" <> token,
+            button: "Join"
+          )
+        else
+          _ -> conn |> put_session(:join_token, token) |> put_flash(:info, gettext("Sign in to join.")) |> redirect(to: "/sign_in")
+        end
 
       user ->
         # A wrong token counts too: guessing links is what this limits (docs/limits.md).
@@ -355,7 +380,16 @@ defmodule WxWeb.JoinController do
   def join(conn, %{"token" => token}) do
     case conn.assigns.current_user do
       nil ->
-        conn |> put_session(:join_token, token) |> put_flash(:info, gettext("Sign in to join.")) |> redirect(to: "/sign_in")
+        with :ok <- Wx.Rates.check(:invite_link_join, network: WxWeb.ClientIP.from_conn(conn)),
+             {:ok, %{session: session, joined: joined}} <- Wx.InviteLinks.join_as_newcomer(token, device: WxWeb.Browser.name(conn)) do
+          to = case joined do
+            %{list_id: id} -> "/app/lists/#{id}"
+            %{shared_folder_id: id} -> first_list(id)
+          end
+          WxWeb.Auth.sign_in(conn, session.token, to, new_account: session.new_account, new_user: true)
+        else
+          _ -> conn |> put_session(:join_token, token) |> put_flash(:info, gettext("Sign in to join.")) |> redirect(to: "/sign_in")
+        end
 
       user ->
         with :ok <- Wx.Rates.check(:invite_link_join, person: user.id, network: WxWeb.ClientIP.from_conn(conn)) do

@@ -31,12 +31,12 @@ import WxCore
                               : StarImage.ribbon(cloth, star: star, motion: frame)
             }
             let x = detail ? 13 : 18, y = detail ? 27 : 20
-            let (_, h, early) = try ink(ribbon(65, .black, .clear))
+            let (_, h, early) = try ink(ribbon(49, .black, .clear))
             #expect(early(x * 4, 0))
             #expect(!early(x * 4, h - 40))
-            let (_, _, delayed) = try ink(ribbon(95, .clear, .black))
+            let (_, _, delayed) = try ink(ribbon(71, .clear, .black))
             #expect(!delayed(x * 4, y * 4))
-            for ms in [140.0, 190, 320] {
+            for ms in [105.0, 143, 240] {
                 let (_, _, star) = try ink(ribbon(ms, .clear, .black))
                 #expect(star(x * 4, y * 4))
                 #expect(!star(x * 4, (y + 8) * 4))
@@ -71,7 +71,9 @@ import WxCore
             return try #require((0..<frame.height).last { (bitmap.colorAt(x: 18 * scale, y: $0)?.alphaComponent ?? 0) > 0.5 })
         }
         let early = try depth(frames[3])
-        let landed = try depth(frames[10])
+        // The 20 frames span ActionMotion.duration (320 ms, the checkbox's too); the star's cloth is
+        // longest at 128 ms: frame 8.
+        let landed = try depth(frames[8])
         #expect(early > 0 && early < 25 * scale)
         #expect(landed > 34 * scale)
         #expect(try depth(frames.last!) < landed)

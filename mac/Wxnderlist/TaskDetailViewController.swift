@@ -493,6 +493,12 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
         model.perform { try await $0.setKind(id, .todo) }
     }
 
+    @objc func turnIntoPage() {
+        guard let task else { return }
+        let id = task.id
+        model.perform { try await $0.setKind(id, .page) }
+    }
+
     @objc func openLink() {
         guard let url = task?.url.flatMap(URL.init(string:)), ["http", "https"].contains(url.scheme ?? "") else { return }
         NSWorkspace.shared.open(url)
@@ -592,6 +598,8 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
         }
         if let task, task.kind != .todo {
             menu.addItem(withTitle: String(localized: "Turn Into To-Do"), action: #selector(turnIntoTodo), keyEquivalent: "").target = self
+        } else if let task, TaskRowState(task: task, pending: model.pendingCompletions).canTurnIntoPage {
+            menu.addItem(withTitle: String(localized: "Turn Into Page"), action: #selector(turnIntoPage), keyEquivalent: "").target = self
         }
         menu.addItem(withTitle: String(localized: "Copy Link"), action: #selector(copyLink(_:)), keyEquivalent: "").target = self
         menu.addItem(withTitle: String(localized: "History…"), action: #selector(showHistory(_:)), keyEquivalent: "").target = self
@@ -1003,14 +1011,14 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
     /// The same as the row's checkbox: tick (written after the pause), untick, or reopen.
     @objc func toggleCompleted(_ sender: Any?) {
         guard let task = task.flatMap({ model.task($0.id) }) else { return }
-        if model.tapComplete(task, pause: Motion.completionPause) == .complete { Sounds.play(.complete) }
+        if model.tapComplete(task, pause: Motion.completionPause, undo: view.window?.undoManager) == .complete { Sounds.play(.complete) }
         reload()
     }
 
     @objc func toggleStarred(_ sender: Any?) {
         guard let task else { return }
         let (id, value) = (task.id, !task.starred)
-        model.changeStars([id], to: value)
+        model.changeStars([id], to: value, undo: view.window?.undoManager)
     }
 
     func setDue(_ due: String?) {
@@ -1024,14 +1032,11 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
     }
 
 
-    /// Who a to-do in this list can be assigned to: you, then `Store.assignChoices` (the
-    /// list's people, and your own agents where they aren't members yet, except in a
-    /// shared folder). `name` on one line ("Claude (Ann)", for a menu); `member` as drawn
+    /// Who a to-do in this list can be assigned to: you, then the list's people
+    /// (`Store.people(inList:)`). `name` on one line ("Claude (Ann)", for a menu); `member` as drawn
     /// (an agent's with whose it is after it, dimmer: MemberName).
     static func assignable(inList listID: String, model: AppModel) -> [(id: String, name: String, member: MemberName)] {
-        let synced = ((try? model.store.fetchAll(UserRecord.self)) ?? []).filter { $0.isAgent && $0.ownerID == model.me }.map(\.id)
-        let mine = synced + (Agents.shared?.agents ?? []).map(\.id)
-        let choices = (try? model.store.assignChoices(inList: listID, ownAgents: mine)) ?? []
+        let choices = (try? model.store.people(inList: listID)) ?? []
         let people = [model.me] + choices.filter { $0 != model.me }
         return people.map { id in
             if id == model.me { let me = MemberName(name: String(localized: "Me"), isAgent: false, ownerName: nil); return (id, me.plain, me) }

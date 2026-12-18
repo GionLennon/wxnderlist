@@ -56,7 +56,7 @@ flowchart LR
   mail["mail webhook"] -- "/mail/:secret" --> mailc["WxWeb.MailController"] --> mailin["Wx.MailIn"] --> router
   cal["calendar apps"] -- "/calendar/:secret" --> calc["WxWeb.CalendarController"] --> calendar["Wx.Calendar"]
 
-  browser["Browser"] -- "/live LiveView socket" --> lv["WxWeb.AppLive<br/>SettingsLive · AgentsLive"]
+  browser["Browser"] -- "/live LiveView socket" --> lv["WxWeb.AppLive"]
   lv -- "reads" --> web["Wx.Web"]
   lv -- "writes" --> router
   web -- "writes (Wx.Web.api/4)" --> router
@@ -77,9 +77,9 @@ flowchart LR
 | | `/oauth/authorize`, `/oauth/resume`, `/oauth/consent` | `OAuthController`: an assistant asking to connect ([mcp-oauth.md](../mcp-oauth.md)) |
 | | `/connect`, `/connect/:code` | `ConnectController`: allowing `wx login --agent` |
 | | `GET /files/:id`, `/avatars/:id`, `/export.json`, `/export.wxbackup` | `FileController`: checks access, then redirects to a signed URL or sends the export |
-| | `live /app/settings/people/…` (an admin of a self-hosted server; a 404 for anyone else and everywhere else) | `PeopleLive`, guarded by the `server_admin` plug and `on_mount {WxWeb.Auth, :require_server_admin}` |
-| | `live /app`, `/app/lists/:list_id`, `/app/tasks/:task_id`, `/app/smart/:kind`, `/app/settings/…` (a section each), `/app/settings/agents/…` | `AppLive`, `SettingsLive`, `AgentsLive`, guarded by `on_mount {WxWeb.Auth, :require_user}` |
-| `/api` (JSON, `WxWeb.Plugs.BearerAuth`) | `POST /dev/session` (only with `dev_auth`), `GET /sign_in/options` (which ways to sign in this server has: `apple`, `apple_web`, `email_codes`, `new_accounts`, `try_without_account`), `POST /sign_in`, `/sign_in/verify`, `/sign_in/link/check` (whose link: `{token}` gives `{email}`) and `/sign_in/link` (`{token, device}` gives a device token, like `/sign_in/verify`), `/sign_in/apple`, `/sign_in/agent`, `/try` (guests), `DELETE /session`, `GET`/`POST /backup` | `ApiController` |
+| | `live /app/settings/people/…` (an admin of a self-hosted server; a 404 for anyone else and everywhere else) | `AppLive` with `PeoplePane`, guarded by the `server_admin` plug, `on_mount {WxWeb.Auth, :require_server_admin}` and a check in each of the pane's events |
+| | `live /app`, `/app/lists/:list_id`, `/app/tasks/:task_id`, `/app/smart/:kind`, `/app/settings/…` (a section each), `/app/settings/agents/…` | `AppLive` (Settings is a dialog in it: `WxWeb.SettingsPage`, with `SettingsPane`, `AgentsPane` or `PeoplePane`), guarded by `on_mount {WxWeb.Auth, :require_user}` |
+| `/api` (JSON, `WxWeb.Plugs.BearerAuth`) | `POST /dev/session` (only with `dev_auth`), `GET /sign_in/options` (which ways to sign in this server has: `apple`, `apple_web`, `email_codes`, `new_accounts`, `try_without_account`), `POST /sign_in`, `/sign_in/verify`, `/sign_in/link/check` (whose link: `{token}` gives `{email}`) and `/sign_in/link` (`{token, device, device_id}` gives a device token, like `/sign_in/verify`), `/sign_in/apple`, `/sign_in/agent`, `/try` (guests), `DELETE /session`, `GET`/`POST /backup` | `ApiController` |
 | | `match :*, "/*path"` | `ApiController.dispatch/2` → `Wx.Api.Router.request/4` (rate limits, then `call/4`) |
 | `/auth/apple` | `GET /`, `GET /finish`, `POST /callback` | `AppleWebController`: Sign in with Apple on the web and in the Mac download |
 | `/` (no session) | `/.well-known/oauth-*`, `POST /oauth/register`, `/oauth/token`, `/oauth/revoke` | `OAuthController` |
@@ -100,7 +100,7 @@ The API paths themselves (`GET /tasks/revisions?list_id=…`, `PUT /tasks/:id`, 
 
 ### LiveView
 
-`WxWeb.AppLive` (`server/lib/wx_web/live/app_live.ex`, the largest file) is the web app. It subscribes to the user's topic, reads everything it renders in `load/1` (`app_live.ex`) through `Wx.Web`, and writes through `Wx.Web.api/4`, `Wx.Web.update/5` or `Wx.Api.Router.call/4` directly. `WxWeb.SettingsLive` is Settings, a section at a time; `WxWeb.AgentsLive` is Settings ▸ Agents and `WxWeb.PeopleLive` is People and This Server. `WxWeb.SettingsPage` has the list of sections and draws what is around all three.
+`WxWeb.AppLive` (`server/lib/wx_web/live/app_live.ex`, the largest file) is the web app. It subscribes to the user's topic, reads everything it renders in `load/1` (`app_live.ex`) through `Wx.Web`, and writes through `Wx.Web.api/4`, `Wx.Web.update/5` or `Wx.Api.Router.call/4` directly. Settings is a dialog in it. `WxWeb.SettingsPage` reads its addresses, has the list of sections and draws what is around the open one; live components draw that: `WxWeb.SettingsPane`, `WxWeb.AgentsPane` (Settings ▸ Agents) or `WxWeb.PeoplePane` (People and This Server). They read again when `AppLive` does (`reload_settings`).
 
 ## Module map
 
@@ -187,7 +187,7 @@ The API paths themselves (`GET /tasks/revisions?list_id=…`, `PUT /tasks/:id`, 
 | `WxWeb.Auth` | `lib/wx_web/auth.ex` | Browser session (a device token), `fetch_user`, `on_mount :require_user`; also `SessionController`, `SessionHTML`, `JoinController` |
 | `WxWeb.ApiController`, `WxWeb.Plugs.BearerAuth` | `lib/wx_web/controllers/api_controller.ex` | HTTP door to the router, sign-in JSON endpoints |
 | `WxWeb.UserSocket`, `UserChannel`, `ListChannel`, `NoteChannel`, `PageChannel` | `lib/wx_web/channels/` | See above |
-| `WxWeb.AppLive`, `WxWeb.SettingsLive`, `WxWeb.AgentsLive`, `WxWeb.Reporting` | `lib/wx_web/live/` | The web app |
+| `WxWeb.AppLive`, `WxWeb.SettingsPane`, `WxWeb.AgentsPane`, `WxWeb.PeoplePane`, `WxWeb.Reporting` | `lib/wx_web/live/` | The web app |
 | `WxWeb.OAuthController`, `WxWeb.ConnectController`, `WxWeb.AppleWebController` | `lib/wx_web/controllers/` | Connecting assistants, allowing `wx login --agent`, Apple's web sign-in |
 | `WxWeb.CoreComponents`, `WxWeb.Layouts` | `lib/wx_web/components/` | Components and layouts |
 

@@ -36,6 +36,24 @@ import Testing
         #expect(try String(contentsOf: home.appendingPathComponent("profiles/yarrow/store.sqlite"), encoding: .utf8) == "yarrow")
     }
 
+    @Test func signingInAsSomeoneElseForgetsTheOldStore() throws {
+        let home = try home(with: [])
+        defer { try? FileManager.default.removeItem(at: home) }
+        let store = home.appendingPathComponent("profiles/cy/store.sqlite")
+        try Profile(server: "http://localhost:1", email: "cy@example.com", token: "t1", userID: "u1").save("cy", in: home)
+        try Data("cy's lists".utf8).write(to: store)
+        // The same account again (a new token): the store stays.
+        try Profile(server: "http://localhost:1", email: "cy@example.com", token: "t2", userID: "u1").save("cy", in: home)
+        #expect(FileManager.default.fileExists(atPath: store.path))
+        // Another account on the same profile: its lists aren't theirs.
+        try Profile(server: "http://localhost:1", email: "dee@example.com", token: "t3", userID: "u2").save("cy", in: home)
+        #expect(!FileManager.default.fileExists(atPath: store.path))
+        // The same account on another server: so is the store.
+        try Data("dee's lists".utf8).write(to: store)
+        try Profile(server: "http://localhost:2", email: "dee@example.com", token: "t4", userID: "u2").save("cy", in: home)
+        #expect(!FileManager.default.fileExists(atPath: store.path))
+    }
+
     @Test func profilesStillListsByDefault() throws {
         let command = try WX.parseAsRoot(["profiles"])
         #expect(command is Profiles.ListProfiles)

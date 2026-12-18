@@ -37,6 +37,7 @@ struct GroupByTests {
             let smart: String?
             let choices: [String]
             let standard: String
+            let standard_overdue: String
         }
         struct Quiet: Decodable {
             let name: String
@@ -71,7 +72,23 @@ struct GroupByTests {
             let kind = smart ?? nil
             #expect(Grouping.choices(smart: kind).map(\.rawValue) == c.choices, "\(c.smart ?? "list")")
             #expect(Grouping.standard(smart: kind).rawValue == c.standard, "\(c.smart ?? "list")")
+            #expect(Grouping.standard(smart: kind, overdue: true).rawValue == c.standard_overdue, "\(c.smart ?? "list") overdue")
         }
+    }
+
+    @Test func overdueMeansAnOpenToDoDueBeforeToday() {
+        func task(_ due: String?, done: Bool = false) -> TaskRecord {
+            var t = TaskRecord(id: UUIDv7.generate(), revision: 1, listID: "l1", title: "x", position: "a0")
+            t.dueDate = due
+            t.completed = done
+            return t
+        }
+        #expect(!Grouping.overdue([task("2026-12-13"), task(nil), task("2026-12-14")], today: "2026-12-13"))
+        #expect(!Grouping.overdue([task("2026-12-12", done: true)], today: "2026-12-13"))
+        #expect(Grouping.overdue([task("2026-12-13"), task("2026-12-12")], today: "2026-12-13"))
+        // Today's pill and the ⋯ say "By date" then; a pick still wins.
+        #expect(GroupPill.make(pillRow: true, smart: .today, chosen: nil, overdue: true)?.title == "By date")
+        #expect(Grouping.applied(.ungrouped, smart: .today, overdue: true) == .ungrouped)
     }
 
     @Test func quietIsWorkingWithNothingFromTheAgentForADay() throws {

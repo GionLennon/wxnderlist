@@ -221,8 +221,10 @@ final class Session {
     var lookRequest: LookTarget?
     /// The app's Settings sheet. Closing it ends what Settings ▸ Agents showed once.
     var showSettings = false {
-        didSet { if !showSettings { agentsPane = AgentsPaneModel() } }
+        didSet { if !showSettings { agentsPane = AgentsPaneModel(); settingsPath = [] } }
     }
+    /// The page open in Settings (empty: its root).
+    var settingsPath: [SettingsPage] = []
     /// Settings ▸ Agents' shown-once secrets, confirmations in place and errors, while Settings is open.
     var agentsPane = AgentsPaneModel()
     /// Keeping a guest account (KeepAccount.swift): what's typed, and what's showing.
@@ -240,6 +242,9 @@ final class Session {
     var emailsMessage: String?
     /// Settings ▸ Add Another Email: what's typed, what the server said, and the
     /// link itself when a development server sends it back.
+    /// Where the account is signed in, as the server last said, or why it isn't known (Settings ▸ Account).
+    var devices: [Device]?
+    var devicesProblem: String?
     var newEmail = ""
     var newEmailMessage: String?
     var newEmailDevLink: String?
@@ -308,7 +313,8 @@ final class Session {
     /// Automation: words for the open to-do's comment field, sent as Send does (bin/ios-check).
     var sendCommentRequest: String?
     /// A short message at the bottom ("Deleted “Milk”"), with Undo when it applies.
-    var toast: (message: String, undo: Bool)?
+    /// A message at the bottom, with Undo when `undo` takes back what it says.
+    var toast: (message: String, undo: (@MainActor () -> Void)?)?
     @ObservationIgnored private var toastHide: Task<Void, Never>?
     var status: SyncCoordinator.Status = .syncing
     /// When the latest sync began (a fresh session is syncing from the start: the first sign-in shows it).
@@ -371,7 +377,7 @@ final class Session {
                 DispatchQueue.main.async {
                     Notifications.requestPermission()
                     // Unless it's off on this iPhone (Settings ▸ Push notifications).
-                    if PushSetting.wanted { UIApplication.shared.registerForRemoteNotifications() }
+                    if PushSetting.wanted { Notifications.registerForPush() }
                     NotificationCenter.default.post(name: .pushDidChange, object: nil)
                 }
             }
@@ -516,14 +522,37 @@ final class Session {
                                             owner: Grouping.member(ofSection: s.id).flatMap(store.agentOwner)) }
     }
 
-    /// A to-do dragged from one section to another changes so it belongs there (nothing happens where that section doesn't take it).
-    func move(_ id: String, from: String, to section: String, by grouping: Grouping) {
+    /// A to-do dragged from one section to another changes so it belongs there (nothing happens
+    /// where that section doesn't take it: false).
+    @discardableResult
+    func move(_ id: String, from: String, to section: String, by grouping: Grouping) -> Bool {
         guard let task = (try? store.fetch(TaskRecord.self, id: id)) ?? nil,
-              let changes = try? store.groupDrop([(task: task, from: from)], on: section, by: grouping, ownAgents: ownAgents.map(\.id)), !changes.isEmpty else { return }
+              let changes = try? store.groupDrop([(task: task, from: from)], on: section, by: grouping), !changes.isEmpty else { return false }
         perform { try await $0.apply(changes) }
+        return true
+    }
+
+    /// Drops of a to-do that nothing took, by id: its grouped row is drawn anew each time (Views' GroupedLine).
+    private(set) var refusedDrops: [String: Int] = [:]
+    func refuseDrop(_ id: String) { refusedDrops[id, default: 0] += 1 }
+
+    /// A to-do dragged within its section (GroupReorder), dropped above index `above` there: next to
+    /// its neighbours. Today and Tomorrow order by position across lists; another smart list
+    /// (grouped by list) moves it in its list; a list sorted by me, in my own order.
+    func reorder(_ id: String, within section: [String], above: Int, smart: Store.SmartList?, privately: Bool) {
+        guard let placement = GroupReorder.placement(section: section, dragged: [id], above: above) else { return }
+        perform { engine in
+            if let smart, smart == .today || smart == .tomorrow { try await engine.reorderInSmartList(id, smart, placement) }
+            else if privately { try await engine.reorderTaskPrivately(id, placement) } else { try await engine.reorderTask(id, placement) }
+        }
     }
 
     @ObservationIgnored private var actionStarts = ActionMotion.Starts()
+
+    /// Today groups by date while something in it is overdue (Grouping.standard); other views never ask.
+    func groupingOverdue(_ smart: Store.SmartList?) -> Bool {
+        smart == .today && Grouping.overdue((try? store.smartList(.today)) ?? [])
+    }
 
     func actionStart(_ action: ActionMotion.Action) -> Date? { actionStarts.start(action) }
 
@@ -591,8 +620,10 @@ final class Session {
             perform { try await $0.completeTask(id, false) }
             let name = task.title
             rememberUndo(String(localized: "“\(name)” was reopened.")) { [weak self] in self?.perform { try await $0.completeTask(id, true) } }
+            hideCompletedToast(id)
         case .cancel:
             pendingCompletions.end(id)
+            hideCompletedToast(id)
         case .complete:
             feedback(.check(id))
             let look = store.appearance()
@@ -606,8 +637,25 @@ final class Session {
                 let name = task.title
                 rememberUndo(String(localized: "“\(name)” was completed.")) { [weak self] in self?.perform { try await $0.completeTask(id, false) } }
             }
+            // Undo: the to-do is open again, written or not.
+            completedToastID = id
+            showToast("Completed “\(task.title)”", undo: { [weak self] in
+                guard let self else { return }
+                completedToastID = nil
+                // The tick ends (a write not started never starts); a write already on its way is followed by the reopen.
+                pendingCompletions.end(id)
+                perform { try await $0.completeTask(id, false) }
+            })
         }
         return tap
+    }
+
+    /// The to-do the "Completed …" message is about: taken back by hand, the message goes.
+    @ObservationIgnored private var completedToastID: String?
+    private func hideCompletedToast(_ id: String) {
+        guard completedToastID == id else { return }
+        completedToastID = nil
+        toast = nil
     }
 
     func syncNow() async { await coordinator.syncNow() }
@@ -711,7 +759,7 @@ final class Session {
     /// WxCore's one rule for what people are told (the Mac uses it too).
     static func describe(_ error: Error) -> String { UserFacingError.words(for: error) }
 
-    func showToast(_ message: String, undo: Bool = false) {
+    func showToast(_ message: String, undo: (@MainActor () -> Void)? = nil) {
         toast = (message, undo)
         toastHide?.cancel()
         toastHide = Task { [weak self] in
@@ -724,9 +772,16 @@ final class Session {
     func deleteWithUndo(_ task: TaskRecord) {
         let id = task.id
         perform { try await $0.deleteTask(id) }
-        showToast(String(localized: "Deleted “\(task.title)”"), undo: true)
+        showToast(String(localized: "Deleted “\(task.title)”"), undo: { [weak self] in self?.undoLastDelete() })
         let name = task.title
         rememberUndo(String(localized: "“\(name)” was deleted."), isDelete: true) { [weak self] in self?.undoLastDelete(fromShake: true) }
+    }
+
+    /// The message's Undo (the automation's "undo" step too).
+    func undoToast() {
+        let undo = toast?.undo
+        toast = nil
+        undo?()
     }
 
     func undoLastDelete(fromShake: Bool = false) {
@@ -780,7 +835,7 @@ final class Session {
     func isShopping(_ listID: String?) -> Bool { listID.flatMap { list($0)?.shopping } ?? false }
 
     func addTask(_ text: String, to listID: String?, smart: Store.SmartList? = nil, dates: QuickAdd.Dates,
-                 starred: Bool = false, assigneeID: String? = nil, place: PlaceChoice? = nil) {
+                 starred: Bool = false, assigneeID: String? = nil, place: PlaceChoice? = nil, filter: ItemFilter? = nil) {
         guard let listID = listID ?? inbox?.id else { return }
         perform { [self] engine in
             // A shopping list keeps what was ticked: its name typed again brings it back (an open one is only
@@ -795,7 +850,7 @@ final class Session {
                 if let place { try await engine.setPlaceReminder(task: task.id, latitude: place.latitude, longitude: place.longitude, radius: place.radius, name: place.name, trigger: place.trigger) }
                 return
             }
-            let item = try await engine.addItem(text, toList: listID, dates: dates, starred: starred, assigneeID: assigneeID, smart: smart)
+            let item = try await engine.addItem(text, toList: listID, dates: dates, starred: starred, assigneeID: assigneeID, smart: smart, filter: filter)
             if let place { try await engine.setPlaceReminder(task: item.id, latitude: place.latitude, longitude: place.longitude, radius: place.radius, name: place.name, trigger: place.trigger) }
             // A bare address takes its page's title once it's read.
             Task { await engine.titleLinkItemFromPage(item.id) }

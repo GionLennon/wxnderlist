@@ -132,10 +132,12 @@ enum DetailLayout {
 // MARK: - The star
 
 extension StarImage {
-    /// A path from WxCore's points in a 26 × 51 box (y down) drawn in `rect` (y up, as AppKit draws).
-    static func ribbonPath(_ segments: [RibbonPath.Segment], in rect: NSRect) -> NSBezierPath {
-        let sx = rect.width / DetailLayout.ribbonWidth, sy = rect.height / DetailLayout.starHeight
-        func p(_ x: Double, _ y: Double) -> NSPoint { NSPoint(x: rect.minX + x * sx, y: rect.maxY - y * sy) }
+    /// A path from WxCore's points in a `box` (y down; the detail's is 26 × 51) drawn in `rect` (y up,
+    /// as AppKit draws, unless the view is flipped).
+    static func ribbonPath(_ segments: [RibbonPath.Segment], box: NSSize = NSSize(width: DetailLayout.ribbonWidth, height: DetailLayout.starHeight),
+                           flipped: Bool = false, in rect: NSRect) -> NSBezierPath {
+        let sx = rect.width / box.width, sy = rect.height / box.height
+        func p(_ x: Double, _ y: Double) -> NSPoint { NSPoint(x: rect.minX + x * sx, y: flipped ? rect.minY + y * sy : rect.maxY - y * sy) }
         let path = NSBezierPath()
         var at = NSPoint.zero
         for segment in segments {

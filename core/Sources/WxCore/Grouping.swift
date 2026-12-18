@@ -84,20 +84,27 @@ public enum Grouping: String, CaseIterable, Sendable {
     }
 
     /// What a view groups by until something else is picked: Starred, All and Assigned by
-    /// list (as they always have), Agents by status, the rest not at all.
-    public static func standard(smart: Store.SmartList?, shopping: Bool = false) -> Grouping {
+    /// list (as they always have), Agents by status, Today by date while something in it is
+    /// overdue (`overdue`: Overdue is then its first section), a shopping list by aisle, the rest not at all.
+    public static func standard(smart: Store.SmartList?, overdue: Bool = false, shopping: Bool = false) -> Grouping {
         switch smart {
         case nil where shopping: .aisle
         case .starred?, .all?, .assigned?: .list
         case .agents?: .status
+        case .today?: overdue ? .date : .ungrouped
         default: .ungrouped
         }
     }
 
     /// What's applied: the one picked if the view offers it, else the view's standard.
-    public static func applied(_ chosen: Grouping?, smart: Store.SmartList?, shopping: Bool = false) -> Grouping {
+    public static func applied(_ chosen: Grouping?, smart: Store.SmartList?, overdue: Bool = false, shopping: Bool = false) -> Grouping {
         if let chosen, choices(smart: smart, shopping: shopping).contains(chosen) { return chosen }
-        return standard(smart: smart, shopping: shopping)
+        return standard(smart: smart, overdue: overdue, shopping: shopping)
+    }
+
+    /// Whether any open to-do was due before `today` (for Today's `standard`).
+    public static func overdue(_ tasks: [TaskRecord], today: String = Store.localDate()) -> Bool {
+        tasks.contains { !$0.completed && ($0.dueDate.map { $0 < today } ?? false) }
     }
 
     /// Which rows show a selection of to-dos (`ids`) when one to-do can be in two sections
@@ -365,9 +372,9 @@ public struct GroupPill: Equatable, Sendable {
     public var accessibilityLabel: String { applied.spokenGrouped }
 
     /// The pill for a view, or nil for none: no pill row, or nothing to group by.
-    public static func make(pillRow: Bool, smart: Store.SmartList?, chosen: Grouping?, shopping: Bool = false) -> GroupPill? {
+    public static func make(pillRow: Bool, smart: Store.SmartList?, chosen: Grouping?, overdue: Bool = false, shopping: Bool = false) -> GroupPill? {
         let choices = Grouping.choices(smart: smart, shopping: shopping)
         guard pillRow, !choices.isEmpty else { return nil }
-        return GroupPill(applied: Grouping.applied(chosen, smart: smart, shopping: shopping), choices: choices)
+        return GroupPill(applied: Grouping.applied(chosen, smart: smart, overdue: overdue, shopping: shopping), choices: choices)
     }
 }

@@ -45,7 +45,7 @@ They share live changes, who's online, rate limit counts and background jobs. Tw
 
 ### More machines when it's busy
 
-In `fly.production.toml`, two machines always run, and Fly starts a third when they're busy. Make the third once, with `fly scale count 3`. When it stops again, its apps reconnect to the others by themselves.
+In `fly.production.toml`, one machine always runs, and Fly starts another when it's busy (10,000 connections) or down. Make the others once, with `fly scale count 3`. When one stops again, its apps reconnect to the others by themselves. With one running, a deploy cuts people off for about 8 seconds, and a machine that stops for about 5; the apps keep what's changed meanwhile and send it after. For none of that, set `min_machines_running = 2`.
 
 Set `ALERT_USER_ID` to an account's id, and that person gets a push and an email when a machine starts or stops (`Wx.ClusterWatch`).
 

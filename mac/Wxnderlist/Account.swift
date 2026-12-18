@@ -21,6 +21,10 @@ struct Account: Codable {
 
     static var storePath: String { directory.appendingPathComponent("store.sqlite").path }
     static var file: URL { directory.appendingPathComponent("account.json") }
+    /// This app's own (DeviceID), beside its data: an app with its own folder is a device of its
+    /// own. Not the Keychain, which asks before another build of the app may read it.
+    static var deviceIDFile: URL { directory.appendingPathComponent("device-id") }
+    static var deviceID: String? { DeviceID.kept(in: deviceIDFile) }
 
     static func load() -> Account? {
         chmod(file.path, 0o600)  // written by a version that left it readable
@@ -35,9 +39,7 @@ struct Account: Codable {
     }
 
     /// Signing out forgets the account and this Mac's copy of the data.
-    static func forget() {
-        try? FileManager.default.removeItem(at: directory)
-    }
+    static func forget() { DeviceID.emptyFolder(keeping: deviceIDFile) }
 
     #if DEBUG
     /// Development sign-in without a code (tests and snapshots).
@@ -54,7 +56,7 @@ struct Account: Codable {
     static func tryIt(server: String) async throws -> Account {
         guard let url = URL(string: server) else { throw AppError("That server address doesn't look right.") }
         do {
-            let (s, address) = try await EmailAuth.tryWithoutAccount(baseURL: url, device: Host.current().localizedName ?? "Mac")
+            let (s, address) = try await EmailAuth.tryWithoutAccount(baseURL: url, device: Host.current().localizedName ?? "Mac", deviceID: deviceID)
             let account = Account(server: server, email: address, token: s.token, userID: s.userID)
             try account.save()
             return account
@@ -76,7 +78,7 @@ struct Account: Codable {
         guard let url = URL(string: server) else { throw AppError("That server address doesn't look right.") }
         do {
             let device = Host.current().localizedName ?? "Mac"
-            let signedIn = try await EmailAuth.verifyCode(baseURL: url, email: email, code: code, device: device)
+            let signedIn = try await EmailAuth.verifyCode(baseURL: url, email: email, code: code, device: device, deviceID: deviceID)
             let account = Account(server: server, email: email, token: signedIn.session.token, userID: signedIn.session.userID)
             try account.save()
             return (account, signedIn.newAccount ? signedIn.suggestedName : nil)
@@ -126,7 +128,7 @@ enum MacSignInText {
     /// A server that sends no email: the code comes from another device.
     static let continueButton = String(localized: "Continue")
     static let otherCodeHeading = String(localized: "Enter your code")
-    static let otherCodeNote = String(localized: "It's on the device you're signed in on, in Settings ▸ Devices & Security ▸ Add a Device.")
+    static let otherCodeNote = String(localized: "It's on the device you're signed in on, in Settings ▸ Account ▸ Add a Device.")
     static let otherEmail = String(localized: "Use another email")
     static let or = String(localized: "or")
     static let nameHeading = String(localized: "What should we call you?")
@@ -183,6 +185,8 @@ final class SignInWindowController: NSWindowController, NSTextFieldDelegate, ASA
     let status = NSTextField(wrappingLabelWithString: "")
     var problem = "" { didSet { render() } }
     let newHere = NSTextField(wrappingLabelWithString: MacSignInText.newHere)
+    /// Our Terms and Privacy Policy, as links (our servers only).
+    let agree = NSTextField(wrappingLabelWithString: "")
     let button = FilledButton(title: MacSignInText.emailButton)
     /// "Use another server…", or the way back ("Use Wxnderlist").
     let moreServers = QuietLink(title: SignInText.otherServer)
@@ -273,7 +277,9 @@ final class SignInWindowController: NSWindowController, NSTextFieldDelegate, ASA
             apple.widthAnchor.constraint(equalToConstant: Self.formWidth).isActive = true
             apple.heightAnchor.constraint(equalToConstant: FilledButton.height).isActive = true
         }
-        for label in [status, newHere, noEmail, codeNote, nameNote] {
+        agree.allowsEditingTextAttributes = true
+        agree.isSelectable = true
+        for label in [status, newHere, agree, noEmail, codeNote, nameNote] {
             label.font = .systemFont(ofSize: 12)
             label.preferredMaxLayoutWidth = Self.formWidth
         }
@@ -306,7 +312,7 @@ final class SignInWindowController: NSWindowController, NSTextFieldDelegate, ASA
         serverRows = Self.column([serverLabel, serverField, lastServer], spacing: 6)
         // An even rhythm: 12 between the field and the buttons and around "or", 18 after the heading
         // and before the small print.
-        emailForm = Self.column([heading, noEmail, serverRows, email, button, orRow, appleButton, appleButtonDark, newHere], spacing: 12)
+        emailForm = Self.column([heading, noEmail, serverRows, email, button, orRow, appleButton, appleButtonDark, newHere, agree], spacing: 12)
         emailForm.setCustomSpacing(18, after: heading)
         emailForm.setCustomSpacing(18, after: noEmail)
         emailForm.setCustomSpacing(16, after: appleButton)
@@ -355,6 +361,17 @@ final class SignInWindowController: NSWindowController, NSTextFieldDelegate, ASA
         askServer()
         window.initialFirstResponder = server.showsField && server.typed.isEmpty ? serverField : email
         window.center()
+    }
+
+    /// The shared words, small, with their two links underlined in the same ink.
+    static func agreement(_ ink: NSColor) -> NSAttributedString {
+        let words = SignInText.agreement, text = NSMutableAttributedString(string: "")
+        for run in words.runs {
+            var look: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: ink]
+            if let link = run.link { look[.link] = link; look[.underlineStyle] = NSUnderlineStyle.single.rawValue }
+            text.append(NSAttributedString(string: String(words[run.range].characters), attributes: look))
+        }
+        return text
     }
 
     static func heading(_ text: String) -> NSTextField {
@@ -408,6 +425,8 @@ final class SignInWindowController: NSWindowController, NSTextFieldDelegate, ASA
         noEmail.isHidden = offer.emailCodes
         newHere.stringValue = offer.newAccounts ? MacSignInText.newHere : SignInText.askToBeAdded
         newHere.isHidden = offer.newAccounts && !offer.emailCodes
+        agree.isHidden = !server.asksToAgree
+        agree.attributedStringValue = Self.agreement(ink.secondary)
         button.title = offer.emailCodes ? MacSignInText.emailButton : MacSignInText.continueButton
         codeHeading.stringValue = offer.emailCodes ? MacSignInText.codeHeading : MacSignInText.otherCodeHeading
         status.stringValue = problem
@@ -610,7 +629,7 @@ final class SignInWindowController: NSWindowController, NSTextFieldDelegate, ASA
         }
         Task {
             do {
-                let signedIn = try await EmailAuth.finishAppleWebSignIn(baseURL: url, code: code, verifier: verifier)
+                let signedIn = try await EmailAuth.finishAppleWebSignIn(baseURL: url, code: code, verifier: verifier, deviceID: Account.deviceID)
                 let account = Account(server: server, email: signedIn.email ?? "", token: signedIn.session.token, userID: signedIn.session.userID)
                 try account.save()
                 self.signedIn(account, askName: signedIn.newAccount ? signedIn.suggestedName : nil)
@@ -633,7 +652,8 @@ final class SignInWindowController: NSWindowController, NSTextFieldDelegate, ASA
             guard let server = await address() else { return }
             do {
                 guard let url = URL(string: server) else { throw AppError("That server address doesn't look right.") }
-                let signedIn = try await EmailAuth.appleSignIn(baseURL: url, identityToken: token, secret: appleAsk?.secret ?? "", name: fullName, device: "Mac")
+                let signedIn = try await EmailAuth.appleSignIn(baseURL: url, identityToken: token, secret: appleAsk?.secret ?? "",
+                                                                code: credential.authorizationCode.flatMap { String(data: $0, encoding: .utf8) }, name: fullName, device: "Mac", deviceID: Account.deviceID)
                 let account = Account(server: server, email: signedIn.email ?? "", token: signedIn.session.token, userID: signedIn.session.userID)
                 try account.save()
                 self.signedIn(account, askName: signedIn.newAccount ? signedIn.suggestedName : nil)

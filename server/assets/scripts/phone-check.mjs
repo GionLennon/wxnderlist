@@ -275,8 +275,8 @@ try {
   const alone = async (what, shown, hidden) => check(what, await until(`!!document.querySelector("${shown}")?.offsetParent && !document.querySelector("${hidden}")?.offsetParent`))
   await go("/app/settings")
   await alone("Settings is the list of its sections", ".wx-sections-nav", ".wx-section")
-  await tap("#nav-devices")
-  await alone("a section opens instead of the list", "#section-devices", ".wx-sections-nav")
+  await tap("#nav-account")
+  await alone("a section opens instead of the list", "#section-account", ".wx-sections-nav")
   await tap("#back-to-settings")
   await alone("and back to the list", ".wx-sections-nav", ".wx-section")
   await tap("#nav-agents")
@@ -287,6 +287,8 @@ try {
   await alone("and back to the agents", "#agents-list", "#agents-detail")
   await page.run("history.back()")
   await alone("the browser's back goes back too", "#agents-detail", "#agents-list")
+  await tap("#close-settings")
+  check("closing Settings shows the lists", await until(`!document.querySelector("#settings") && !!document.querySelector("#sidebar")?.offsetParent && location.pathname === "/app"`))
 
   // Between a phone and a window with room for three: the to-do takes the lists' place.
   for (const [w, h] of [[740, 1000], [820, 1100]]) {

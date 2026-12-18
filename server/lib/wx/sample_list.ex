@@ -25,7 +25,7 @@ defmodule Wx.SampleList do
     {"Group things with tags, like #home, then choose a tag to see them all", %{}},
     {"Share this list to work on it together: look for Share", %{}},
     {"Get help from an agent, like Claude: set one up in Settings ▸ Agents",
-     %{page: {"An agent is a helper that works in your lists, like a person you share them with (everyone on the list sees it's yours). Choose Settings ▸ Agents, then Add agent: its Setup prompt connects Claude, or another AI assistant, to it. Then assign it a to-do, or mention it with @ and its name, and it gets to work and tells you what it did.", []}}},
+     %{page: {"An agent is a helper that works in your lists, like a person you share them with (everyone on the list sees it's yours). Choose Settings ▸ Agents, then Add Agent: its Setup prompt connects Claude, or another AI assistant, to it. Then assign it a to-do, or mention it with @ and its name, and it gets to work and tells you what it did.", []}}},
     {"Drag to reorder, and delete what you don't need (you can undo)", %{}}
   ]
 

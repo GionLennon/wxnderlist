@@ -64,7 +64,7 @@ defmodule Wx.Blocks do
   (`{:error, :not_found}`), so a blocked inviter learns nothing.
   """
   def may_invite(%User{} = inviter, %User{} = invitee) do
-    if blocks?(invitee.id, inviter), do: Wx.SelfHosted.nobody(inviter), else: :ok
+    if blocks?(invitee.id, inviter), do: Wx.SelfHosted.nobody(inviter, :blocked), else: :ok
   end
 
   @doc """

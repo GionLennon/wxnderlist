@@ -8,6 +8,8 @@ public struct WatchSnapshot: Sendable {
     public var comments: [String: CommentRecord]
     /// Invitations waiting for me (a list or a shared folder), by their membership's id.
     public var invitations: [String: Invitation]
+    /// The comments that @mention me (Mention.inComment, as Activity's "mentioned you"), by id.
+    public var mentioningMe: Set<String>
 
     /// A list or shared folder someone invited me to (my pending membership).
     public struct Invitation: Sendable, Equatable {
@@ -27,7 +29,8 @@ public struct WatchSnapshot: Sendable {
         }
     }
 
-    public init(tasks: [TaskRecord], comments: [CommentRecord], invitations: [Invitation] = []) {
+    public init(tasks: [TaskRecord], comments: [CommentRecord], invitations: [Invitation] = [], mentioningMe: Set<String> = []) {
+        self.mentioningMe = mentioningMe
         self.tasks = Dictionary(tasks.map { ($0.id, $0) }, uniquingKeysWith: { _, b in b })
         self.comments = Dictionary(comments.map { ($0.id, $0) }, uniquingKeysWith: { _, b in b })
         self.invitations = Dictionary(invitations.map { ($0.id, $0) }, uniquingKeysWith: { _, b in b })
@@ -70,7 +73,11 @@ extension Store {
             }
             return out
         }
-        return WatchSnapshot(tasks: try fetchAll(TaskRecord.self), comments: try fetchAll(CommentRecord.self), invitations: invitations)
+        let comments = try fetchAll(CommentRecord.self)
+        // Someone else's comment with "@<my name>" (Activity's rule): a mention of me.
+        let myName = try me.flatMap { try fetch(UserRecord.self, id: $0)?.name } ?? ""
+        let mentioningMe = myName.isEmpty ? [] : Set(comments.filter { $0.authorID != me && !Mention.inComment($0.text, names: [myName]).isEmpty }.map(\.id))
+        return WatchSnapshot(tasks: try fetchAll(TaskRecord.self), comments: comments, invitations: invitations, mentioningMe: mentioningMe)
     }
 }
 
@@ -81,6 +88,8 @@ public struct WatchEvent: Sendable, Equatable {
     public enum Kind: String, CaseIterable, Sendable {
         case newTask = "new-task", newPage = "new-page", newLink = "new-link", newFile = "new-file"
         case completed, assigned, comment, renamed
+        /// Someone @mentioned me in a comment, on any to-do in my lists (it's a comment event too).
+        case mentioned
         /// Someone invited me to a list or a shared folder (see `wx invites`, `wx accept`).
         case invited
 
@@ -154,8 +163,10 @@ public struct WatchEvent: Sendable, Equatable {
         }
         for (id, comment) in new.comments.sorted(by: { $0.key < $1.key }) where !old.comments.contains(id) {
             let task = new.tasks[comment.taskID]
-            events.append(WatchEvent(kind: .comment, taskID: comment.taskID, listID: comment.listID, title: task?.title ?? "",
-                                     byID: comment.authorID, assigneeID: task?.assigneeID, commentID: id, text: comment.text))
+            for kind in new.mentioningMe.contains(id) ? [Kind.comment, .mentioned] : [.comment] {
+                events.append(WatchEvent(kind: kind, taskID: comment.taskID, listID: comment.listID, title: task?.title ?? "",
+                                         byID: comment.authorID, assigneeID: task?.assigneeID, commentID: id, text: comment.text))
+            }
         }
         return events
     }
@@ -196,7 +207,8 @@ public struct WatchFilter: Sendable, Equatable {
         if let kinds, !kinds.contains(event.kind) { return false }
         if let byIDs, !event.byID.map(byIDs.contains).orFalse { return false }
         if let notByID, event.byID == notByID { return false }
-        if let assigneeIDs, !event.assigneeID.map(assigneeIDs.contains).orFalse { return false }
+        // A mention is of me whoever the to-do is assigned to (or nobody): --assignee doesn't leave it out.
+        if let assigneeIDs, event.kind != .mentioned, !event.assigneeID.map(assigneeIDs.contains).orFalse { return false }
         return true
     }
 }

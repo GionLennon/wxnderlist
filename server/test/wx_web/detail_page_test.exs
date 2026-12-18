@@ -411,8 +411,23 @@ defmodule WxWeb.DetailPageTest do
     item!(ann, list, "Packing list", "page")
     {:ok, view, _} = live(conn, "/app/lists/#{list.id}")
     assert has_element?(view, ".wx-task .wx-kind-page svg.wx-page-lines")
-    assert view |> element(".wx-task .wx-kind-page svg.wx-page-lines") |> render() |> then(&length(Regex.scan(~r/<rect /, &1))) == 4
+    mark = view |> element(".wx-task .wx-kind-page svg.wx-page-lines") |> render()
+    assert Regex.scan(~r/<rect x=/, mark) |> length() == 4
+    # With no page yet, the title's bar is all that's drawn over them.
+    assert Regex.scan(~r/<rect class="wx-page-ink"/, mark) |> length() == 1
+    assert Regex.scan(~r/<rect /, mark) |> length() == 5
     refute render(view) =~ "▤"
+  end
+
+  test "a page item's mark shows how much is on its page: the title's line, then the lines fill", %{conn: conn, ann: ann, list: list} do
+    item = item!(ann, list, "Framer", "page")
+    {:ok, _} = Wx.Pages.create(ann, item.id, [Wx.PageBlocks.text_block("Call the framer about the big print")])
+    {:ok, view, _} = live(conn, "/app/lists/#{list.id}")
+    mark = view |> element(".wx-task .wx-kind-page svg.wx-page-lines") |> render()
+    # The title's line whole (y 0); 35 characters of 50 fill 12/18 of the second (y 5/18 of 20); the rest bare.
+    assert mark =~ ~r/class="wx-page-ink" x="0.0" y="0.0" width="20.0"/
+    assert mark =~ ~r/class="wx-page-ink" x="0.0" y="5.56" width="13.33"/
+    assert Regex.scan(~r/class="wx-page-ink"/, mark) |> length() == 2
   end
 
   test "a note item opens as its page: no checkbox or tile, When and Who, and writing on it makes its page", %{conn: conn, ann: ann, list: list} do
@@ -872,12 +887,16 @@ defmodule WxWeb.DetailPageTest do
       assert has_element?(view, "#who-chip summary", "Who")
     end
 
-    test "the Who popover draws an agent as its hexagon, your own one not on the list yet too", %{conn: conn, ann: ann, path: path} do
+    test "the Who popover offers an agent once it's on the list, drawn as its hexagon", %{conn: conn, ann: ann, list: list, path: path} do
       {:ok, %{agent: claude}} = Wx.Agents.create(ann, "Claude")
       claude = Repo.update!(Ecto.Changeset.change(claude, agent_color: "teal"))
-      {:ok, view, _} = live(conn, path)
-      # Not a member yet (assigning adds it): its hexagon in its colour, not "C" in a circle.
       row = "#who-chip .wx-assign-row[phx-value-assignee='#{claude.id}']"
+      # Not on the list: not offered (nothing is shared with it by accident).
+      {:ok, view, _} = live(conn, path)
+      refute has_element?(view, row)
+      {:ok, _} = Wx.Api.Router.call("POST", "list_memberships", %{"id" => Wx.UUIDv7.generate(), "list_id" => list.id, "agent_id" => claude.id}, ann)
+      {:ok, view, _} = live(conn, path)
+      # Its hexagon in its colour, not "C" in a circle.
       assert has_element?(view, "#{row} svg.wx-agent-avatar path[style='fill:var(--agent-teal)']")
       assert has_element?(view, "#{row} svg.wx-agent-avatar rect.wx-agent-eye")
       refute has_element?(view, "#{row} .wx-initials")
@@ -901,6 +920,22 @@ defmodule WxWeb.DetailPageTest do
       view |> element("#comment-bar .wx-more .wx-menu button.wx-turn") |> render_click()
       assert Repo.get!(Wx.Task, note.id).kind == "todo"
       assert has_element?(view, ".wx-detail-head input[type=checkbox]")
+    end
+
+    test "an open to-do: Turn into page is in the ⋯ menu; a completed one has none", %{conn: conn, ann: ann, list: list} do
+      todo = item!(ann, list, "Ideas", "todo")
+      {:ok, view, _} = live(conn, "/app/lists/#{list.id}?task=#{todo.id}")
+      turn = "#comment-bar .wx-more .wx-menu button.wx-turn"
+      view |> element(".wx-detail-head input[type=checkbox]") |> render_click()
+      refute has_element?(view, turn)
+      # Asked for anyway (an old page), it's refused and stays completed.
+      render_click(view, "turn_into_page", %{"id" => todo.id})
+      assert %{kind: "todo", completed: true} = Repo.get!(Wx.Task, todo.id)
+      view |> element(".wx-detail-head input[type=checkbox]") |> render_click()
+      view |> element(turn, "Turn into page") |> render_click()
+      assert Repo.get!(Wx.Task, todo.id).kind == "page"
+      refute has_element?(view, ".wx-detail-head input[type=checkbox]")
+      assert has_element?(view, turn, "Turn into to-do")
     end
   end
 

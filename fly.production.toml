@@ -50,20 +50,20 @@ primary_region = "ams"
 [http_service]
   internal_port = 4000
   force_https = true
-  # Two machines always run (live updates and the nightly sweepers need one awake; two so one can fail or
-  # restart). A third is made and left stopped: the proxy starts it when the two are past soft_limit, and stops
-  # it again when they'd manage without it (its sockets connect again to the others). Wx.ClusterWatch tells
+  # One machine always runs (live updates and the nightly sweepers need one awake). Two more are made and left
+  # stopped: the proxy starts one when those running are past soft_limit or down, and stops it again when
+  # they'd manage without it (its sockets connect again to the others). Wx.ClusterWatch tells
   # ALERT_USER_ID each time. docs/operations.md, "More machines when it's busy".
   auto_stop_machines = "stop"
   auto_start_machines = true
-  min_machines_running = 2
+  min_machines_running = 1
 
   [http_service.concurrency]
     type = "connections"
     # Each app holds a socket of about 0.13 MB, so 4 GB holds about 25,000 at rest; busy moments
     # add about 0.5 GB. Fly's proxy refuses the ones past hard_limit (502).
     # The open-files limit is raised to match (bin/container-entrypoint).
-    soft_limit = 15000
+    soft_limit = 10000
     hard_limit = 21000
 
   [[http_service.checks]]

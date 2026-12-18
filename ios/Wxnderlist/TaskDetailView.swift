@@ -640,6 +640,8 @@ struct TaskDetailView: View {
             } label: { Label(task.starred ? "Remove Star" : "Star", systemImage: task.starred ? "star.slash" : "star") }
             if task.kind != .todo {
                 Button { session.perform { try await $0.setKind(task.id, .todo) } } label: { Label("Turn Into To-Do", systemImage: "checkmark.square") }
+            } else if TaskRowState(task: task, pending: session.pendingCompletions).canTurnIntoPage {
+                Button { session.perform { try await $0.setKind(task.id, .page) } } label: { Label("Turn Into Page", systemImage: "doc.text") }
             }
             Menu {
                 ForEach(((try? session.store.lists()) ?? []).filter { $0.id != task.listID }, id: \.id) { l in

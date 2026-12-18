@@ -59,7 +59,8 @@ defmodule WxWeb.AppleWebController do
           {:error, "cancelled"}
 
         true ->
-          case AppleAuth.sign_in(params["id_token"], name: name(params["user"]), device: state["d"], nonce: state["n"]) do
+          case AppleAuth.sign_in(params["id_token"], name: name(params["user"]), device: state["d"], nonce: state["n"],
+                                 code: params["code"], redirect_uri: base_url(conn) <> "/auth/apple/callback") do
             {:ok, %{user: user, token: token, new_user: new?, new_account: guessed?}} ->
               reply = %{"token" => token, "user_id" => user.id, "email" => user.email, "new_user" => new?, "new_account" => guessed?, "name" => user.name}
               {:ok, Phoenix.Token.encrypt(WxWeb.Endpoint, @code_salt, %{"c" => state["c"], "reply" => reply})}

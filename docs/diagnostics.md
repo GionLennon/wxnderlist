@@ -1,6 +1,6 @@
 # Diagnostic reports
 
-When something's wrong, a person can send a report about their copy of the app to whoever runs the server: **Help ▸ Send Diagnostic Report…** on the Mac, **Settings ▸ Send Diagnostic Report** on the iPhone. The web has none.
+When something's wrong, a person can send a report about their copy of the app to whoever runs the server: **Help ▸ Send Diagnostic Report…** on the Mac, **Settings ▸ Share Diagnostic Report** on the iPhone. The web has none.
 
 ## What they see
 

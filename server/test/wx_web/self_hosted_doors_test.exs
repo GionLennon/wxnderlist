@@ -36,7 +36,7 @@ defmodule WxWeb.SelfHostedDoorsTest do
     assert build_conn() |> get("/sign_in") |> html_response(200) =~ "Signing in creates your account"
     ann = user!("ann")
     list = list!(ann)
-    assert {:error, 404, %{error: "not_found"}} = Wx.Api.Router.request("POST", "list_memberships", %{"id" => Wx.UUIDv7.generate(), "list_id" => list.id, "email" => "nobody@example.com"}, ann)
+    assert {:ok, %{emailed: "nobody@example.com"}} = Wx.Api.Router.request("POST", "list_memberships", %{"id" => Wx.UUIDv7.generate(), "list_id" => list.id, "email" => "nobody@example.com"}, ann)
     # No page for people, whoever asks.
     Repo.update_all(User, set: [server_admin: true])
     conn = build_conn() |> Plug.Test.init_test_session(%{token: Wx.Accounts.issue_token(ann)})
@@ -153,6 +153,19 @@ defmodule WxWeb.SelfHostedDoorsTest do
       assert conn |> recycle() |> post("/sign_in/" <> token(link)) |> redirected_to() == "/join/" <> join
     end
 
+    test "an emailed invitation from before (it makes the account elsewhere) only signs in here", %{ann: ann, count: count} do
+      list = list!(ann)
+      Application.put_env(:wxnderlist, :self_hosted, false)
+      {:ok, %{emailed: _}} = Wx.Api.Router.call("POST", "list_memberships", %{"id" => Wx.UUIDv7.generate(), "list_id" => list.id, "email" => "stranger@example.com"}, ann)
+      Application.put_env(:wxnderlist, :self_hosted, true)
+      [link] = Wx.Repo.all(Wx.InviteLink) |> Enum.filter(&(&1.email == "stranger@example.com"))
+      join = Wx.InviteLinks.emailed_url(link) |> String.split("/join/") |> List.last()
+      assert {:error, :not_found} = Wx.InviteLinks.newcomer(join)
+      assert build_conn() |> get("/join/" <> join) |> redirected_to() == "/sign_in"
+      assert build_conn() |> post("/join/" <> join) |> redirected_to() == "/sign_in"
+      assert people() == count
+    end
+
     test "connecting an assistant and allowing wx: both sign in first, and it's shut", %{count: count} do
       conn = get(build_conn(), "/connect")
       assert redirected_to(conn) == "/sign_in"
@@ -188,6 +201,8 @@ defmodule WxWeb.SelfHostedDoorsTest do
       cat = person!("Cat")
       {:ok, _} = Wx.Blocks.create(cat, %{"id" => Wx.UUIDv7.generate(), "blocked_user_id" => ben.id})
       assert {:error, 422, %{message: ^ask_admin}} = invite.(ben, bens, cat.email)
+      # No invitation emailed to anyone here.
+      assert Enum.all?(Wx.Repo.all(Wx.InviteLink), &is_nil(&1.email))
 
       # A list that isn't there is still that.
       assert {:error, 404, _} = invite.(ben, %{id: Wx.UUIDv7.generate()}, "stranger@example.com")
@@ -218,6 +233,8 @@ defmodule WxWeb.SelfHostedDoorsTest do
     self_host()
     html = build_conn() |> get("/sign_in") |> html_response(200)
     assert html =~ "No account? " <> @ask
+    # Whoever runs the server sets its rules, not our Terms.
+    refute html =~ "wxnderlist.app/terms"
     refute html =~ "creates your account"
   end
 end

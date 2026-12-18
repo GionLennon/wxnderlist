@@ -43,9 +43,9 @@ defmodule WxWeb.PeopleLiveTest do
       # Nothing told the page: the event itself looks.
       for stop <- stops do
         view = page(conn, "/#{ben.id}")
-        render_click(view, "ask", %{"what" => "admin"})
+        render_click(pane(view), "ask", %{"what" => "admin"})
         stop.()
-        assert {:error, {:redirect, %{to: "/app/settings"}}} = render_click(view, "confirm", %{})
+        assert {:error, {:redirect, %{to: "/app/settings"}}} = render_click(pane(view), "confirm", %{})
         refute reload(ben).server_admin
         # As it was, for the next.
         Application.put_env(:wxnderlist, :self_hosted, true)
@@ -94,7 +94,7 @@ defmodule WxWeb.PeopleLiveTest do
     view |> element("#confirm-admin button", "Cancel") |> render_click()
     refute has_element?(view, "#confirm-admin")
     # A confirmation nobody asked for does nothing.
-    render_click(view, "confirm", %{})
+    render_click(pane(view), "confirm", %{})
     refute reload(ben).server_admin
 
     me = page(conn, "/#{ann.id}")
@@ -143,8 +143,8 @@ defmodule WxWeb.PeopleLiveTest do
     admin!("Cleo")
     view = page(conn, "/#{ann.id}")
     for {what, params} <- [{"sign_out", %{}}, {"remove", %{"typed" => "ann@example.com"}}] do
-      render_click(view, "ask", %{"what" => what})
-      render_click(view, "confirm", params)
+      render_click(pane(view), "ask", %{"what" => what})
+      render_click(pane(view), "confirm", params)
       assert has_element?(view, "#person-error", "That's you.")
     end
     assert reload(ann).deleted_at == nil
@@ -164,7 +164,9 @@ defmodule WxWeb.PeopleLiveTest do
     assert has_element?(view, "#people-total", "1 found")
     view |> element("#person-#{ben.id}") |> render_click()
     assert_patch(view, "#{@people}/#{ben.id}?q=ben%40")
-    html = render(view)
+    # Behind it are the admin's own lists.
+    refute render(view) =~ "Secret plans"
+    html = view |> element("#settings") |> render()
     for private <- ["Secret plans", "volcano", "Welcome to Wxnderlist"], do: refute(html =~ private)
   end
 

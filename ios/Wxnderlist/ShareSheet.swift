@@ -36,6 +36,10 @@ struct ShareForm: View {
     /// Your agents (server data), for Add Agent and Invite People's suggestions.
     @State private var agents: [Agent] = []
     @State private var confirming: ShareConfirmation?
+    /// Who was just emailed an invitation (they had no account), said under the people (session state, like a toast).
+    @State private var emailed: String?
+    /// Invitations emailed to people with no account, not used yet (server data, for those who can invite).
+    @State private var waiting: [EmailedInvitation] = []
 
     var body: some View {
         let _ = session.version
@@ -65,7 +69,7 @@ struct ShareForm: View {
                 }
                 switch sheet.adding {
                 case .people:
-                    NavigationLink { InvitePeopleForm(target: target, agents: agents) } label: { ShareAddLabel(title: "Invite People") }
+                    NavigationLink { InvitePeopleForm(target: target, agents: agents, emailed: { emailed = $0 }) } label: { ShareAddLabel(title: "Invite People") }
                         .accessibilityIdentifier("invitePeople")
                 case .agents:
                     Menu {
@@ -82,7 +86,23 @@ struct ShareForm: View {
             } header: {
                 Text(sheet.heading)
             } footer: {
-                if let note = sheet.note { Text(note) }
+                VStack(alignment: .leading, spacing: 4) {
+                    if let emailed { Text(emailed).accessibilityIdentifier("emailedNote") }
+                    if let note = sheet.note { Text(note) }
+                }
+            }
+            if !waiting.isEmpty {
+                Section("Waiting to Join") {
+                    ForEach(waiting) { invitation in
+                        LabeledContent(invitation.email) {
+                            if invitation.canCancel {
+                                Button("Cancel Invitation") { cancel(invitation, context.membersTarget) }
+                                    .accessibilityIdentifier("cancelInvitation")
+                            }
+                        }
+                        .accessibilityIdentifier("waiting")
+                    }
+                }
             }
             if sheet.managesLink { linkSection }
             switch sheet.ending {
@@ -108,6 +128,11 @@ struct ShareForm: View {
         }
         // Server data: your agents, refetched on each change while open (one made elsewhere appears).
         .task(id: session.version) { if let fetched = try? await session.engine.agents() { agents = fetched } }
+        // Who hasn't used their emailed invitation yet: asked again with each change and each invite sent.
+        .task(id: "\(session.version) \(emailed ?? "")") {
+            guard sheet.adding == .people, let fetched = try? await session.engine.emailedInvitations(context.membersTarget) else { return }
+            if fetched != waiting { waiting = fetched }
+        }
         // Links aren't synced: while the link shows, ask again every few seconds.
         .task(id: sheet.managesLink) {
             guard sheet.managesLink else { return }
@@ -120,12 +145,12 @@ struct ShareForm: View {
 
     @ViewBuilder var linkSection: some View {
         Section {
-            Picker("Who Can Join", selection: Binding(get: { (link ?? nil) != nil }, set: { setAnyoneCanJoin($0) })) {
-                Text("People You Invite").tag(false)
-                Text("Anyone with the Link").tag(true)
+            // No link: one button makes it (then Share and Copy are right there).
+            if case .some(nil) = link {
+                Button("Make Invite Link") { setAnyoneCanJoin(true) }
+                    .disabled(linkBusy)
+                    .accessibilityIdentifier("makeLink")
             }
-            .pickerStyle(.menu)
-            .disabled(link == nil || linkBusy)
             if let current = link ?? nil {
                 Picker("People Who Join Can", selection: Binding(get: { current.role }, set: { role in
                     changeLink { try await $0.setInviteLinkRole(current.id, role: role) }
@@ -139,7 +164,10 @@ struct ShareForm: View {
                 if let url = URL(string: current.url) {
                     ShareLink(item: url) { Text("Share Invite Link…") }
                 }
+                Button("Copy Link") { UIPasteboard.general.string = current.url }
                 Button("Reset Link…") { confirming = .resetLink }
+                    .disabled(linkBusy)
+                Button("Turn Off Link") { setAnyoneCanJoin(false) }
                     .disabled(linkBusy)
             }
         } header: {
@@ -149,10 +177,25 @@ struct ShareForm: View {
             }
         } footer: {
             if let linkProblem { Text(linkProblem).foregroundStyle(.red) }
+            else if (link ?? nil) != nil { Text("Anyone with the link can join. Send it in a message or an email.") }
+            else if link != nil { Text("Only people you invite can join.") }
         }
     }
 
     // MARK: Link (online only)
+
+    /// Cancels an emailed invitation: its link stops working.
+    func cancel(_ invitation: EmailedInvitation, _ target: InviteTarget) {
+        Task {
+            do {
+                try await session.engine.cancelEmailedInvitation(invitation.id)
+                waiting.removeAll { $0.id == invitation.id }
+            } catch {
+                linkProblem = UserFacingError.words(for: error)
+            }
+            if let fetched = try? await session.engine.emailedInvitations(target) { waiting = fetched }
+        }
+    }
 
     func loadLink() async {
         do {
@@ -420,6 +463,8 @@ struct InvitePeopleForm: View {
     @Environment(\.dismiss) var dismiss
     let target: InviteTarget
     let agents: [Agent]
+    /// Tells the share sheet who was emailed an invitation (InviteTokens.emailedNote).
+    let emailed: (String?) -> Void
     /// What's being typed (this form's session state).
     @State private var tokens: [InviteTokens.Token] = []
     @State private var typed = ""
@@ -533,6 +578,30 @@ struct InvitePeopleForm: View {
         typed = ""
     }
 
+    /// Invites everyone in To:, one by one (Invite, and the checks' "invite"): what failed, with what
+    /// to say, and the addresses with no account that were emailed a link instead.
+    static func invite(_ all: [InviteTokens.Token], to target: InviteTarget, role: String, engine: SyncEngine) async
+        -> (failed: [(token: InviteTokens.Token, message: String)], emailed: [String]) {
+        var failed: [(token: InviteTokens.Token, message: String)] = []
+        var emailed: [String] = []
+        for token in all {
+            do {
+                switch token {
+                case .agent(let id, _): try await ShareContext.addAgent(id, to: target, role: role, engine: engine)
+                case .email(let email), .person(let email, _):
+                    guard InviteTokens.looksLikeEmail(email) else { failed.append((token, "“\(email)” isn't an email address.")); continue }
+                    switch target {
+                    case .list(let l): if case .emailed(let to) = try await engine.invite(email: email, toList: l, role: role) { emailed.append(to) }
+                    case .folder(let f): if case .emailed(let to) = try await engine.inviteToFolder(email: email, folderID: f, role: role) { emailed.append(to) }
+                    }
+                }
+            } catch {
+                failed.append((token, InviteTokens.message(for: token, error: error)))
+            }
+        }
+        return (failed, emailed)
+    }
+
     func everyone(_ suggestions: [InviteSuggestion]) -> [InviteTokens.Token] {
         tokens + typed.split(whereSeparator: { $0 == "," || $0 == ";" }).compactMap { InviteTokens.token(for: String($0), suggestions: suggestions) }
     }
@@ -544,24 +613,10 @@ struct InvitePeopleForm: View {
         sending = true
         problems = []
         Task {
-            var failed: [(token: InviteTokens.Token, message: String)] = []
-            for token in all {
-                do {
-                    switch token {
-                    case .agent(let id, _): try await ShareContext.addAgent(id, to: target, role: role, engine: engine)
-                    case .email(let email), .person(let email, _):
-                        guard InviteTokens.looksLikeEmail(email) else { failed.append((token, String(localized: "“\(email)” isn't an email address."))); continue }
-                        switch target {
-                        case .list(let l): _ = try await engine.invite(email: email, toList: l, role: role)
-                        case .folder(let f): _ = try await engine.inviteToFolder(email: email, folderID: f, role: role)
-                        }
-                    }
-                } catch {
-                    failed.append((token, InviteTokens.message(for: token, error: error)))
-                }
-            }
+            let (failed, emailedTo) = await Self.invite(all, to: target, role: role, engine: engine)
             await session.coordinator.nudge()
             sending = false
+            emailed(InviteTokens.emailedNote(emailedTo))
             if failed.isEmpty {
                 dismiss()
             } else {

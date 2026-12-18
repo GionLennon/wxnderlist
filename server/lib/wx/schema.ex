@@ -49,6 +49,9 @@ defmodule Wx.User do
     field :assistant, :string
     field :pickup_from, :string, default: "owner"
     field :apple_sub, :string
+    # Apple's refresh token (encrypted) and the client it was given to: revoked with the account (Wx.AppleTokens).
+    field :apple_refresh_token, :string, redact: true
+    field :apple_client_id, :string
     # Manages people on a self-hosted server (Wx.People). Not synced.
     field :server_admin, :boolean, default: false
     synced_fields()
@@ -77,6 +80,7 @@ defmodule Wx.ApiToken do
     field :user_id, :binary_id
     field :token_hash, :binary
     field :name, :string
+    field :device_id, :binary_id
     field :last_used_at, :utc_datetime_usec
     timestamps(type: :utc_datetime_usec, inserted_at: :created_at, updated_at: false)
   end

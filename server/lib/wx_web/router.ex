@@ -57,12 +57,8 @@ defmodule WxWeb.Router do
       # A to-do's own address (Copy Link): opens it in whichever list it's in.
       live "/app/tasks/:task_id", AppLive
       live "/app/smart/:kind", AppLive
-      live "/app/settings", SettingsLive, :index
-      for {section, path} <- WxWeb.SettingsPage.routes(), do: live(path, SettingsLive, section)
-      live "/app/settings/agents", AgentsLive, :index
-      live "/app/settings/agents/new", AgentsLive, :new
-      live "/app/settings/agents/apps/:app", AgentsLive, :app
-      live "/app/settings/agents/:agent", AgentsLive, :agent
+      # Settings, a dialog over the lists: WxWeb.SettingsPage.at/2 reads which page of it.
+      for path <- WxWeb.SettingsPage.addresses(), do: live(path, AppLive, :settings)
     end
   end
 
@@ -72,10 +68,10 @@ defmodule WxWeb.Router do
     pipe_through [:browser, :server_admin]
 
     live_session :people, on_mount: [{WxWeb.Auth, :require_user}, {WxWeb.Auth, :require_server_admin}] do
-      live "/", PeopleLive, :index
-      live "/new", PeopleLive, :new
-      live "/server", PeopleLive, :server
-      live "/:person", PeopleLive, :person
+      live "/", AppLive, :settings
+      live "/new", AppLive, :settings
+      live "/server", AppLive, :settings
+      live "/:person", AppLive, :settings
     end
   end
 

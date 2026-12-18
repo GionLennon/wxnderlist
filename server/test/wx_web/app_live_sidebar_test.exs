@@ -253,7 +253,8 @@ defmodule WxWeb.AppLiveSidebarTest do
 
     view |> element("#invite-people-folder") |> render_click()
     view |> element("#invite-people") |> render_submit(%{"emails" => "nobody@example.com", "role" => "editor"})
-    assert view |> element("#invite-problems") |> render() =~ "Nobody uses nobody@example.com for Wxnderlist yet."
+    assert render(view) =~ "Emailed an invitation to nobody@example.com."
+    refute has_element?(view, "#invite-problems")
   end
 
   test "move a list into a shared folder and out again, confirming who gains and loses access", %{conn: conn, ann: ann, list: list, path: path} do

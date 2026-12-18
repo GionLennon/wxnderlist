@@ -56,7 +56,7 @@ extension AppState {
             // Long enough for it to be in the store; what isn't by then is sent by the second send.
             try? await Task.sleep(for: .milliseconds(300))
             do {
-                let signedIn = try await EmailAuth.signIn(with: link, device: UIDevice.current.model, leaving: old?.account.server,
+                let signedIn = try await EmailAuth.signIn(with: link, device: ThisDevice.name, deviceID: ThisDevice.id, leaving: old?.account.server,
                                                          send: { await old?.sendEverything() ?? true })
                 signInLink = nil
                 if let old {
@@ -130,49 +130,51 @@ extension Session {
     }
 }
 
-// MARK: - Settings ▸ Devices & Security ▸ Add a Device
+// MARK: - Settings ▸ Account ▸ Add a Device
 
 /// A link to sign in on another device, as a QR code and to copy or share, and a code for an
-/// app or `wx` without a camera. Made when asked; one use ends them all.
-struct AddDeviceSection: View {
+/// app or `wx` without a camera. Made as it opens; one use ends them all.
+struct AddDeviceView: View {
     @Environment(Session.self) var session
-    /// What was made (until you leave Security), or why there isn't one.
+    /// What was made (until you leave the page), or why there isn't one.
     @State private var made: NewDevice?
     @State private var problem: String?
     @State private var asking = false
 
     var body: some View {
-        Section {
-            Button(asking ? "Making a Link…" : made == nil ? "Add a Device" : "Make a New Link") { Task { await ask() } }
-                .disabled(asking)
-                .accessibilityIdentifier("add-device")
-            if let link = made?.link {
-                if let qr = QRCode.image(link) {
-                    Image(uiImage: qr).interpolation(.none).resizable().scaledToFit()
-                        .frame(maxWidth: 220).padding(14)
-                        .background(.white, in: RoundedRectangle(cornerRadius: 10))
-                        .frame(maxWidth: .infinity)
-                        .accessibilityLabel("QR code of the sign-in link")
+        Form {
+            Section {
+                if let link = made?.link {
+                    if let qr = QRCode.image(link) {
+                        Image(uiImage: qr).interpolation(.none).resizable().scaledToFit()
+                            .frame(maxWidth: 220).padding(14)
+                            .background(.white, in: RoundedRectangle(cornerRadius: 10))
+                            .frame(maxWidth: .infinity)
+                            .accessibilityLabel("QR code of the sign-in link")
+                    }
+                    if let url = URL(string: link) { ShareLink("Share the Link", item: url) }
                 }
-                if let url = URL(string: link) { ShareLink("Share the Link", item: url) }
-            }
-            if let made {
-                LabeledContent("Code") {
-                    Text(made.code).font(.title3.monospacedDigit().weight(.semibold)).foregroundStyle(.primary).textSelection(.enabled)
+                if let made {
+                    LabeledContent("Code") {
+                        Text(made.code).font(.title3.monospacedDigit().weight(.semibold)).foregroundStyle(.primary).textSelection(.enabled)
+                    }
                 }
-            }
-            if let problem { Text(problem).foregroundStyle(.red) }
-        } header: {
-            Heading("Add a device")
-        } footer: {
-            if made?.link != nil {
-                Text("Scan it with the other device's camera, or open the link there. Or sign in there with \(session.email) and the code. It signs in to your account. It can be used once and expires after 15 minutes.")
-            } else if made != nil {
-                Text("On the other device, sign in with \(session.email) and enter the code. It can be used once and expires after 15 minutes.")
-            } else {
-                Text("Sign in on another phone, tablet or computer with a QR code or a link.")
+                if let problem { Text(problem).foregroundStyle(.red) }
+                Button(asking ? "Making a Link…" : "Make a New Link") { Task { await ask() } }
+                    .disabled(asking)
+            } footer: {
+                if made?.link != nil {
+                    Text("Scan it with the other device's camera, or open the link there. Or sign in there with \(session.email) and the code. It signs in to your account. It can be used once and expires after 15 minutes.")
+                } else if made != nil {
+                    Text("On the other device, sign in with \(session.email) and enter the code. It can be used once and expires after 15 minutes.")
+                } else {
+                    Text("Sign in on another phone, tablet or computer with a QR code or a link.")
+                }
             }
         }
+        .navigationTitle("Add a Device")
+        .navigationBarTitleDisplayMode(.inline)
+        .task { if made == nil { await ask() } }
     }
 
     func ask() async {

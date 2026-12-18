@@ -28,6 +28,26 @@ public struct InviteLink: Equatable, Sendable {
     }
 }
 
+/// An invitation emailed to someone with no account yet, not used yet (it works once, for 30
+/// days): shown in the sharing sheet as waiting to join, with a way to cancel it.
+public struct EmailedInvitation: Equatable, Sendable, Identifiable {
+    public let id: String
+    public let email: String
+    /// Whether you can cancel it: you sent it, or you're an owner or admin.
+    public let canCancel: Bool
+
+    public init(id: String, email: String, canCancel: Bool) {
+        self.id = id
+        self.email = email
+        self.canCancel = canCancel
+    }
+
+    init?(_ json: JSONValue) {
+        guard let id = json["id"]?.stringValue, let email = json["email"]?.stringValue else { return nil }
+        self.init(id: id, email: email, canCancel: json["can_cancel"]?.boolValue ?? false)
+    }
+}
+
 public enum InviteTarget: Sendable, Equatable {
     case list(String)
     case folder(String)
@@ -62,6 +82,17 @@ extension SyncEngine {
         guard !isOffline else { throw EngineError.offline }
         return InviteLink(try await withNetworkLock { try await transport.request("PUT", "/invite_links/\(linkID)", ["role": .string(role)]) }["link"])
     }
+
+    /// The invitations emailed for it that nobody has used yet, oldest first. Throws (403) for
+    /// someone who can't invite (owners, admins and editors can).
+    public func emailedInvitations(_ target: InviteTarget) async throws -> [EmailedInvitation] {
+        guard !isOffline else { throw EngineError.offline }
+        let reply = try await withNetworkLock { try await transport.request("GET", "/invite_links/emailed", .object(target.params)) }
+        return (reply["emailed"]?.arrayValue ?? []).compactMap(EmailedInvitation.init)
+    }
+
+    /// Cancels an emailed invitation: its link stops working (the one who sent it, owners and admins).
+    public func cancelEmailedInvitation(_ id: String) async throws { try await turnOffInviteLink(id) }
 
     public func turnOffInviteLink(_ linkID: String) async throws {
         guard !isOffline else { throw EngineError.offline }

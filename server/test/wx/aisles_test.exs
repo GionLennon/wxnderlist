@@ -132,8 +132,8 @@ defmodule Wx.AislesTest do
 
     assert Wx.Grouping.change(%{title: "x"}, "aisle", "aisle:other", "aisle:pantry", "2026-12-17") == %{"aisle" => "pantry"}
     assert Wx.Grouping.change(%{title: "x"}, "aisle", "aisle:other", "aisle:moon", "2026-12-17") == nil
-    assert Wx.Grouping.applied(nil, nil, true) == "aisle"
-    assert Wx.Grouping.applied(nil, nil, false) == "none"
-    assert Wx.Grouping.applied("none", nil, true) == "none"
+    assert Wx.Grouping.applied(nil, nil, false, true) == "aisle"
+    assert Wx.Grouping.applied(nil, nil, false, false) == "none"
+    assert Wx.Grouping.applied("none", nil, false, true) == "none"
   end
 end

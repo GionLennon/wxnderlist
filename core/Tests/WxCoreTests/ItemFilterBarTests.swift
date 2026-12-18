@@ -31,6 +31,18 @@ struct ItemFilterBarTests {
         let cases: [Case]
     }
 
+    struct Adding: Decodable {
+        struct Case: Decodable { let name, chosen, title, adds: String }
+        let adding: [Case]
+    }
+
+    /// A tag picked: what's added gets its #tag (the add field's title, dates already read).
+    @Test func addingWithATagPickedAddsTheTag() throws {
+        for c in try Fixtures.load("item_filters.json", as: Adding.self).adding {
+            #expect(ItemFilter(id: c.chosen).adding(c.title) == c.adds, "\(c.name)")
+        }
+    }
+
     @Test func pillsForTagsAndKinds() throws {
         for c in try Fixtures.load("item_filters.json", as: Cases.self).cases {
             let items = c.items.map {
@@ -43,6 +55,23 @@ struct ItemFilterBarTests {
             #expect(bar.switchable == c.switchable, "\(c.name)")
             #expect(bar.tags == c.tags, "\(c.name)")
         }
+    }
+
+    /// Added with a tag pill picked (the Mac's and iPhone's add field): a to-do and a page get
+    /// the tag, after the dates are read; a link doesn't (its title becomes its page's).
+    @Test func addingWithATagPickedGivesTheItemTheTag() async throws {
+        let store = try Store()
+        try store.setMeta("user_id", "me")
+        let engine = try SyncEngine(store: store, transport: NoServer(), userID: "me")
+        let list = try await engine.createList(title: "House")
+        let home = ItemFilter.tag("home")
+        let todo = try await engine.addItem("Paint the door tomorrow", toList: list.id, filter: home)
+        #expect(todo.title == "Paint the door #home" && todo.dueDate != nil, "\(todo.title)")
+        let page = try await engine.addItem("Measurements\nWall: 3.2 m", toList: list.id, filter: home)
+        #expect(page.title == "Measurements #home")
+        let link = try await engine.addItem("https://example.com/hinge", toList: list.id, filter: home)
+        #expect(link.title == "example.com")
+        #expect(try await engine.addItem("Sweep", toList: list.id, filter: .all).title == "Sweep")
     }
 
     @Test func aTagPickedShowsOnlyItsItems() {

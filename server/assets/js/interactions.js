@@ -46,6 +46,11 @@ export const Rows = {
       return {before: nextRow(row)?.dataset.id ?? null, edge: "wx-drop-after"}
     }
     const clear = () => this.el.querySelectorAll(".wx-drop-before, .wx-drop-after, .wx-drop-section").forEach(r => r.classList.remove("wx-drop-before", "wx-drop-after", "wx-drop-section"))
+    // Over this row, a drop reorders: ungrouped where the list has an order to change, or grouped
+    // within the dragged to-do's own section where that's allowed (data-reorder-in-group).
+    const reorders = row => this.from
+      ? this.el.dataset.reorderInGroup === "true" && row.closest("section[data-section]")?.dataset.section === this.from
+      : this.el.dataset.reorder === "true"
     // Grouped: another section a dragged to-do can go to (it changes so it belongs there), or null.
     const sectionFor = e => {
       const section = e.target.closest("section[data-drops=true]")
@@ -78,9 +83,8 @@ export const Rows = {
         return
       }
       if (this.from) clear()
-      if (this.el.dataset.reorder !== "true") return
       const row = e.target.closest("li[data-id]")
-      if (!row) return
+      if (!row || !reorders(row)) return
       e.preventDefault()
       const {before, edge} = spot(row, e)
       clear()
@@ -99,14 +103,16 @@ export const Rows = {
         this.pushEvent("drop_in_group", {items: this.taken, to: section.dataset.section})
         return
       }
-      if (this.el.dataset.reorder !== "true") return
       const id = e.dataTransfer.getData("application/x-wx-task")
       const row = e.target.closest("li[data-id]")
+      if (!row || !reorders(row)) return
       clear()
-      if (!id || !row) return
+      if (!id) return
       e.preventDefault()
       const {before} = spot(row, e)
       if (row.dataset.id === id || before === id) return
+      // Within its own section (grouped): before the one it lands above there (none: the section's end).
+      if (this.from) return this.pushEvent("reorder_in_group", before ? {id, section: this.from, before} : {id, section: this.from})
       this.pushEvent("reorder", before ? {id, before} : {id})
     })
   }
@@ -143,12 +149,15 @@ export const Idle = {
 // close it (data-close), which removes it.
 export const Dialog = {
   mounted() {
+    this.opener = document.activeElement
     if (!this.el.open) this.el.showModal()
     this.el.addEventListener("cancel", e => { e.preventDefault(); this.pushEvent(this.el.dataset.close, {}) })
     // A click on the dialog element itself (not its contents) is on the backdrop.
     this.el.addEventListener("click", e => { if (e.target === this.el) this.pushEvent(this.el.dataset.close, {}) })
   },
-  updated() { if (!this.el.open) this.el.showModal() }
+  updated() { if (!this.el.open) this.el.showModal() },
+  // Settings gives the focus back to what opened it.
+  destroyed() { if (this.el.matches(".wx-settings") && document.contains(this.opener)) this.opener.focus() }
 }
 
 // The sidebar, as on the Mac: to-dos dropped on a list move there; dropped on
@@ -255,14 +264,17 @@ document.addEventListener("toggle", e => {
 
 // Browsers have navigator.clipboard only on https (and localhost). A self-hosted server on plain
 // http copies the older way, from a field that's there for a moment.
+// The topmost open dialog, or the page: what's outside it is dimmed, and can't be selected.
+function front() {
+  const open = document.querySelectorAll("dialog[open]")
+  return open[open.length - 1] || document.body
+}
 function copyText(value) {
   if (navigator.clipboard) return navigator.clipboard.writeText(value)
   const field = document.createElement("textarea")
   field.value = value
   field.style.cssText = "position: fixed; opacity: 0"
-  // In an open dialog, only what's inside it can be selected.
-  const open = document.querySelectorAll("dialog[open]")
-  ;(open[open.length - 1] || document.body).appendChild(field)
+  front().appendChild(field)
   field.select()
   document.execCommand("copy")
   field.remove()
@@ -283,7 +295,7 @@ window.addEventListener("wx:copy", e => {
     note.className = "wx-toast wx-copied"
     note.setAttribute("role", "status")
     note.textContent = e.target.dataset.copied
-    document.body.appendChild(note)
+    front().appendChild(note)
     setTimeout(() => note.remove(), 1600)
   }
 })
@@ -292,6 +304,8 @@ window.addEventListener("wx:copy", e => {
 export const Keys = {
   mounted() {
     this.onKey = e => {
+      // Settings is over the lists: its keys are its own.
+      if (document.querySelector("dialog.wx-settings[open]")) return
       // ⌘K on a Mac, Ctrl+K elsewhere: the command bar, from anywhere (even while typing).
       if ((isMac ? e.metaKey : e.ctrlKey) && !e.altKey && !e.shiftKey && (e.key === "k" || e.key === "K")) {
         e.preventDefault()
@@ -377,6 +391,10 @@ const SOUNDS = {
   chime: {type: "sine", notes: [1047, 1319, 1568], gap: 0.08, len: 0.5, vol: 0.08},
   pencil: {type: "triangle", notes: [1568], gap: 0, len: 0.06, vol: 0.08}
 }
+
+// Settings: a theme just chosen plays its sound, and ▶ plays the one in use.
+window.addEventListener("phx:theme-sound", e => play("complete", e.detail.sound))
+window.addEventListener("wx:play", e => play("complete", e.detail.sound))
 
 function play(name, themeSound) {
   try {

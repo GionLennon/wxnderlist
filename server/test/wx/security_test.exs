@@ -75,4 +75,11 @@ defmodule Wx.SecurityTest do
     {:ok, %{events: events}} = Router.call("GET", "security_events", %{}, ann)
     assert Enum.any?(events, &(&1.text == "Made the agent “Helper”"))
   end
+
+  test "what a device is and when it was last used, in words (fixtures/devices.json, shared with the apps)" do
+    spec = Path.expand("../../../fixtures/devices.json", __DIR__) |> File.read!() |> Jason.decode!()
+    for [name, kind] <- spec["kinds"], do: assert({name, to_string(Security.kind(name))} == {name, kind})
+    today = ~D[2026-12-17]
+    for [days, words] <- spec["last_used"], do: assert(Security.last_used(Date.add(today, -days), today) == words)
+  end
 end

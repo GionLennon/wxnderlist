@@ -9,8 +9,10 @@ extension AppModel {
     func addTask(_ text: String, dates: QuickAdd.Dates, starred tapped: Bool = false, assigneeID chosen: String? = nil) {
         guard let listID = listForNewTasks else { return }
         let smart: Store.SmartList? = if case .smart(let kind)? = selection { kind } else { nil }
+        // A tag pill picked: the new item gets the tag, so it stays in view.
+        let filter = filterItems().map { ItemFilter.applied(itemFilter, for: $0, store: store) }
         perform { engine in
-            let item = try await engine.addItem(text, toList: listID, dates: dates, starred: tapped, assigneeID: chosen, smart: smart)
+            let item = try await engine.addItem(text, toList: listID, dates: dates, starred: tapped, assigneeID: chosen, smart: smart, filter: filter)
             // A bare address takes its page's title once it's read.
             Task { await engine.titleLinkItemFromPage(item.id) }
         }
@@ -759,7 +761,7 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
     func drawGroupPill(pillRow: Bool) {
         let key = model.groupingKey
         guard let key, pendingInvitation == nil,
-              let pill = GroupPill.make(pillRow: pillRow, smart: model.groupingSmart, chosen: model.groupings[key]) else {
+              let pill = GroupPill.make(pillRow: pillRow, smart: model.groupingSmart, chosen: model.groupings[key], overdue: model.groupingOverdue) else {
             groupPill.isHidden = true
             return
         }
@@ -986,6 +988,8 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
             table.selectRowIndexes(selectionIndexes(selected), byExtendingSelection: false)
             applyingSelection = false
         }
+        // No drag under way: every row shows (a row left hidden would hide the to-do now in its place).
+        if !table.hiddenRowIndexes.isEmpty { table.unhideRows(at: table.hiddenRowIndexes, withAnimation: []) }
         let bottom = Self.bottomSpace(after: new)
         if let scroll = table.enclosingScrollView, scroll.contentInsets.bottom != bottom { scroll.contentInsets.bottom = bottom }
         keepScrolledWithinRows()
@@ -1094,7 +1098,9 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
         let choices = addChoices
         addChoices = AddChoices()
         addField.stringValue = ""
-        model.addTask(text, dates: .tapped(choices.date?.quick), starred: choices.starred, assigneeID: choices.assigneeID)
+        // The date tapped, or the one in the words unless it was turned off (AddChoices.submit).
+        let (title, dates) = choices.submit(text, smartDates: (try? model.store.setting("smart_dates")) != "false")
+        model.addTask(title, dates: .tapped(dates), starred: choices.starred, assigneeID: choices.assigneeID)
         drawAddChips()
         Sounds.play(.add)
     }
@@ -1179,7 +1185,7 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
         switch chip {
         case .date(let s, let set):
             return (s.label, set ? "checkmark" : "plus", set,
-                    set ? String(localized: "Remove the date") : s.quick.title == addField.stringValue ? String(localized: "Set this date") : String(localized: "Set this date (Tab)"))
+                    set ? (addChoices.date == nil ? String(localized: "Don't use this date") : String(localized: "Remove the date")) : String(localized: "Set this date"))
         case .star(let on):
             return (on ? String(localized: "Starred") : String(localized: "Star"), on ? "star.fill" : "plus", on, on ? String(localized: "Don't star it") : String(localized: "Star it"))
         case .assign(let who):
@@ -1498,6 +1504,19 @@ final class TaskTableView: NSTableView {
 
     /// No system outline around the right-clicked row: the row the menu acts on draws its own ring.
     @objc(drawContextMenuHighlightForRow:) func drawContextMenuHighlight(forRow row: Int) {}
+
+    /// Rows hide only while they're dragged from here (the gap). Rows are hidden by index: one hidden
+    /// after the drag ended (AppKit finishing its drag late, after the drop moved a row away) hides
+    /// whichever row slid into that place, and the list shows one to-do fewer until drawn anew. So a
+    /// hide with no drag under way a moment later is undone. (On macOS 27.2 a drag hides its row just
+    /// before it begins: that one stays.)
+    override func hideRows(at indexes: IndexSet, withAnimation rowAnimation: NSTableView.AnimationOptions = []) {
+        super.hideRows(at: indexes, withAnimation: rowAnimation)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+            guard let self, (delegate as? TaskListViewController)?.draggingFromList != true, !hiddenRowIndexes.isEmpty else { return }
+            unhideRows(at: hiddenRowIndexes, withAnimation: [])
+        }
+    }
 
     /// The drag from here moved: its to-dos take the look of the place under the pointer (DragLook).
     override func draggingSession(_ session: NSDraggingSession, movedTo screenPoint: NSPoint) {
@@ -1889,7 +1908,7 @@ final class TaskCell: NSTableCellView, ThemeDrawn {
         tileInset.isActive = preview
         kindTile.radius = preview ? LinkRowMark.radius : 5
         kindTile.frame.size = NSSize(width: side, height: side)
-        kindTile.draw(task: task, fileType: fileType, palette: palette, model: model) { [weak self] in
+        kindTile.draw(task: task, fileType: fileType, palette: palette, model: model, pageMark: content.pageMark) { [weak self] in
             // A thumbnail arrived: redraw if this cell still shows the same item.
             if let self, let content = self.content, content.id == task.id { self.configure(content) }
         }
@@ -2006,7 +2025,7 @@ final class TaskCell: NSTableCellView, ThemeDrawn {
     @objc func toggleCompleted() {
         guard let content else { return }
         let task = model.task(content.id) ?? content.task
-        if model.tapComplete(task, pause: Motion.completionPause) == .complete { Sounds.play(.complete) }
+        if model.tapComplete(task, pause: Motion.completionPause, undo: window?.undoManager) == .complete { Sounds.play(.complete) }
         // The pending notification can synchronously reconfigure or reuse this cell.
         // Never reapply the content captured before the tap.
         check.state = self.content?.state.checked == true ? .on : .off
@@ -2017,7 +2036,7 @@ final class TaskCell: NSTableCellView, ThemeDrawn {
     @objc func toggleStarred() {
         guard let content else { return }
         let (id, value) = (content.id, !content.task.starred)
-        model.changeStars([id], to: value)
+        model.changeStars([id], to: value, undo: window?.undoManager)
     }
 }
 
@@ -2056,6 +2075,9 @@ final class KindTile: NSView {
     private var ink: NSColor = .labelColor
     /// A page's lines: the checkbox's colour (the theme's "checkbox", else fill.base).
     private var lines: NSColor = .quaternaryLabelColor
+    /// Over them, in the text colour: the title's line, then how much is on the page (`PagePreview`).
+    private var preview: [PagePreview.Bar?] = []
+    private var pageInk: NSColor = .labelColor
     enum Glyph { case none, page }
     /// Its corner radius (the detail's header icon is rounded as its checkbox, 5.83).
     var radius: CGFloat = 5 { didSet { layer?.cornerRadius = radius } }
@@ -2097,10 +2119,14 @@ final class KindTile: NSView {
     private var pictureEdge = false
 
     /// Draws the tile for an item; `loaded` runs if an image's thumbnail had to be fetched.
-    func draw(task: TaskRecord, fileType: String?, palette: Palette, model: AppModel, loaded: @escaping @MainActor () -> Void) {
+    /// `pageMark`: a page's mark as its row worked it out (`TaskRowContent.pageMark`); without it, read from the store.
+    func draw(task: TaskRecord, fileType: String?, palette: Palette, model: AppModel, pageMark: [PagePreview.Bar?]? = nil,
+              loaded: @escaping @MainActor () -> Void) {
         layer?.backgroundColor = palette.bgSelected.cgColor
         ink = palette.buttons
         lines = palette.emptyCheckbox
+        pageInk = palette.fgPrimary
+        preview = []
         glyph = .none
         image.image = nil
         image.isHidden = true
@@ -2114,6 +2140,7 @@ final class KindTile: NSView {
             name = String(localized: "To-do")
         case .page:
             glyph = .page
+            preview = pageMark ?? PagePreview.lines(task, store: model.store)
             // No tile: the lines stand where a to-do's checkbox would.
             layer?.backgroundColor = nil
             name = String(localized: "Page")
@@ -2177,6 +2204,7 @@ final class KindTile: NSView {
     override func draw(_ dirtyRect: NSRect) {
         guard glyph == .page else { return }
         PageLines.draw(in: bounds, color: lines, flipped: isFlipped)
+        PageLines.draw(preview, in: bounds, ink: pageInk, flipped: isFlipped)
     }
 }
 
@@ -2195,6 +2223,18 @@ enum PageLines {
     static func draw(in bounds: NSRect, color: NSColor, flipped: Bool) {
         color.setFill()
         for r in rects(in: bounds, flipped: flipped) { NSBezierPath(roundedRect: r, xRadius: 1, yRadius: 1).fill() }
+    }
+
+    /// The page's bars (`PagePreview`, in the box's units, which are points here), each on its line.
+    static func rects(_ preview: [PagePreview.Bar?], in bounds: NSRect, flipped: Bool) -> [NSRect] {
+        zip(rects(in: bounds, flipped: flipped), preview).compactMap { line, bar in
+            bar.map { NSRect(x: line.minX + CGFloat($0.x), y: line.minY, width: CGFloat($0.width), height: 2) }
+        }
+    }
+
+    static func draw(_ preview: [PagePreview.Bar?], in bounds: NSRect, ink: NSColor, flipped: Bool) {
+        ink.setFill()
+        for r in rects(preview, in: bounds, flipped: flipped) { NSBezierPath(roundedRect: r, xRadius: 1, yRadius: 1).fill() }
     }
 }
 
@@ -2331,12 +2371,6 @@ extension TaskListViewController {
 extension TaskListViewController {
     /// Esc in the add field leaves it (the list takes the keys again); what's typed stays.
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
-        // Tab in the add field sets the date offered.
-        if control === addField, selector == #selector(NSResponder.insertTab(_:)),
-           case .date(let s, false)? = addChips.first, s.quick.title != addField.stringValue {
-            click(.date(s, set: false))
-            return true
-        }
         // Return in the list's name: it's named, and the title is left (AppKit would select it
         // again and keep editing, a field still open when you go to another list).
         if control === titleLabel, selector == #selector(NSResponder.insertNewline(_:)) {

@@ -57,11 +57,12 @@ public struct ActionMotion: Sendable {
     /// Keep a long ribbon's tip inside its surface, even on a tightly cropped detail header.
     public func stretch(height: Double, room: Double) -> Double {
         let peak = 1 + min(0.07, max(0, room) / max(1, height))
-        return track((20, 0.04), (170, peak), (254, 0.982), (320, 1))
+        return track((15, 0.04), (128, peak), (190, 0.982), (240, 1))
     }
 
-    public var clothOpacity: Double { ease(20, 65) }
-    public var starScale: Double { track((100, 0.85), (190, 1.08), (265, 0.995), (310, 1)) }
-    public var starTurn: Double { track((100, -5), (190, 2), (310, 0)) }
-    public var starOpacity: Double { ease(100, 155) }
+    // The star's parts take 240 ms, a quarter less than the checkbox, so a starred row moves sooner (design feedback, Dec 17).
+    public var clothOpacity: Double { ease(15, 49) }
+    public var starScale: Double { track((75, 0.85), (143, 1.08), (199, 0.995), (233, 1)) }
+    public var starTurn: Double { track((75, -5), (143, 2), (233, 0)) }
+    public var starOpacity: Double { ease(75, 116) }
 }

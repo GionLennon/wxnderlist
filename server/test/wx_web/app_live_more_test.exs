@@ -84,14 +84,43 @@ defmodule WxWeb.AppLiveMoreTest do
     assert is_nil(Repo.get!(Wx.Task, a.id).deleted_at) and is_nil(Repo.get!(Wx.Task, b.id).deleted_at)
   end
 
+  test "after completing, Undo opens the to-dos again: one, or the selection's", %{conn: conn, list: list, tasks: [a, b, c | _]} do
+    {:ok, view, _} = live(conn, "/app/lists/#{list.id}")
+    render_click(view, "toggle_complete", %{"id" => a.id})
+    assert Repo.get!(Wx.Task, a.id).completed
+    assert render(view) =~ "Completed “#{a.title}”"
+    render_click(view, "undo_complete", %{})
+    refute Repo.get!(Wx.Task, a.id).completed
+    refute has_element?(view, "#undo-complete")
+
+    # Reopening by hand takes the message away.
+    render_click(view, "toggle_complete", %{"id" => a.id})
+    render_click(view, "toggle_complete", %{"id" => a.id})
+    refute Repo.get!(Wx.Task, a.id).completed
+    refute has_element?(view, "#undo-complete")
+
+    # The selection's Complete: Undo opens only the ones it completed.
+    render_click(view, "toggle_complete", %{"id" => c.id})
+    render_click(view, "row_click", %{"id" => a.id, "meta" => true})
+    render_click(view, "row_click", %{"id" => b.id, "meta" => true})
+    render_click(view, "row_click", %{"id" => c.id, "meta" => true})
+    render_click(view, "bulk", %{"action" => "complete"})
+    assert render(view) =~ "Completed 2 to-dos"
+    render_click(view, "undo_complete", %{})
+    refute Repo.get!(Wx.Task, a.id).completed or Repo.get!(Wx.Task, b.id).completed
+    assert Repo.get!(Wx.Task, c.id).completed
+  end
+
   test "drag between two to-dos with one position: they're spaced apart, and it lands between them", %{conn: conn, ann: ann, list: list, tasks: [a, b, c, d]} do
     # Two devices adding at the end at once give two to-dos one position; nothing fits between
     # equal keys, so the drop went after both.
     Repo.get!(Wx.Task, c.id) |> Ecto.Changeset.change(position: Repo.get!(Wx.Task, b.id).position) |> Repo.update!()
+    # Equal positions are ordered by id; ids made in the same millisecond are in random order.
+    [first, second] = Enum.sort_by([b, c], & &1.id)
     {:ok, view, _} = live(conn, "/app/lists/#{list.id}")
-    render_hook(view, "reorder", %{"id" => d.id, "before" => c.id})
-    assert Wx.Web.tasks(ann, {:list, list.id}) |> Enum.map(& &1.title) == ~w(alpha bravo delta charlie)
-    positions = Enum.map([a, b, d, c], &Repo.get!(Wx.Task, &1.id).position)
+    render_hook(view, "reorder", %{"id" => d.id, "before" => second.id})
+    assert Wx.Web.tasks(ann, {:list, list.id}) |> Enum.map(& &1.title) == ["alpha", first.title, "delta", second.title]
+    positions = Enum.map([a, first, d, second], &Repo.get!(Wx.Task, &1.id).position)
     assert positions == Enum.sort(positions) and Enum.uniq(positions) == positions
   end
 
@@ -289,14 +318,14 @@ defmodule WxWeb.AppLiveMoreTest do
   end
 
   test "settings: smart lists, general, export", %{conn: conn, ann: ann} do
-    {:ok, view, html} = live(conn, "/app/settings/smart-lists")
-    render_change(view, "set", %{"key" => "smart_list.all", "value" => "show"})
+    {:ok, view, html} = live(conn, "/app/settings/lists")
+    render_change(pane(view), "set", %{"key" => "smart_list.all", "value" => "show"})
     assert Wx.Web.setting(ann, "smart_list.all", nil) == "show"
-    # Tomorrow, right after Today, starts as "When not empty".
+    # Tomorrow, right after Today, starts as Automatic.
     assert Regex.scan(~r/name="key" value="(smart_list\.[a-z]+)"/, html, capture: :all_but_first) |> List.flatten() |> Enum.take(4) ==
              ~w(smart_list.assigned smart_list.starred smart_list.today smart_list.tomorrow)
     assert has_element?(view, ~s([id="setting-smart_list.tomorrow"] option[value=auto][selected]))
-    render_change(view, "set", %{"key" => "smart_list.tomorrow", "value" => "hide"})
+    render_change(pane(view), "set", %{"key" => "smart_list.tomorrow", "value" => "hide"})
     assert Wx.Web.setting(ann, "smart_list.tomorrow", nil) == "hide"
     # A switch, as the browser sends it.
     {:ok, view, _} = live(conn, "/app/settings/appearance")

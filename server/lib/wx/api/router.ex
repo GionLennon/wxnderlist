@@ -287,7 +287,6 @@ defmodule Wx.Api.Router do
     case Wx.Agents.make_list_for(agent, params["for"], params["title"]) do
       {:ok, %{list: list, for: person, invited: invited}} -> {:ok, %{object: Json.encode(list), for: person.name, invited: invited}}
       {:error, message} when is_binary(message) -> {:error, 422, %{error: "invalid", message: message}}
-      error -> write(error)
     end
   end
 
@@ -329,7 +328,10 @@ defmodule Wx.Api.Router do
   defp route("GET", ["tip_jar"], _params, _user), do: {:ok, Map.delete(Wx.TipJar.config(), :web)}
 
   # Devices (signed-in apps and CLI profiles) and the security log.
-  defp route("GET", ["devices"], _params, user), do: {:ok, %{devices: Wx.Security.devices(user), idle_days: Wx.Security.idle_days()}}
+  defp route("GET", ["devices"], _params, user) do
+    this = Wx.Security.this_device_id()
+    {:ok, %{devices: Enum.map(Wx.Security.devices(user), &Map.put(&1, :current, &1.id == this)), idle_days: Wx.Security.idle_days()}}
+  end
 
   defp route("DELETE", ["devices", id], _params, user) do
     case Wx.Security.revoke_device(user, id) do
@@ -364,7 +366,7 @@ defmodule Wx.Api.Router do
     end
   end
 
-  defp route("POST", ["users", id, "apple_link"], params, %{id: id} = user), do: plain(Wx.UserEmails.link_apple(user, params["identity_token"], params["nonce_secret"]))
+  defp route("POST", ["users", id, "apple_link"], params, %{id: id} = user), do: plain(Wx.UserEmails.link_apple(user, params["identity_token"], params["nonce_secret"], params["authorization_code"]))
 
   # A guest adding an email or Apple ID (Wx.Guests).
   defp route("POST", ["users", id, "email_code"], params, %{id: id} = user) do
@@ -384,7 +386,7 @@ defmodule Wx.Api.Router do
     end
   end
 
-  defp route("POST", ["users", id, "apple"], params, %{id: id} = user), do: write(Wx.Guests.add_apple(user, params["identity_token"], params["name"], params["nonce_secret"]))
+  defp route("POST", ["users", id, "apple"], params, %{id: id} = user), do: write(Wx.Guests.add_apple(user, params["identity_token"], params["name"], params["nonce_secret"], params["authorization_code"]))
 
   # Deleting your account: first a code to your email, then DELETE with the code
   # (Wx.AccountDeletion). Development servers put the code in the reply, like sign-in.
@@ -403,7 +405,7 @@ defmodule Wx.Api.Router do
   end
 
   # To sign in on another device (Wx.SignIn.for_device/1): the apps' and the web's
-  # Settings ▸ Devices & Security show the code, and the link as a QR code. 15 minutes, once (either
+  # Settings ▸ Account show the code, and the link as a QR code. 15 minutes, once (either
   # one uses up both), like an emailed code.
   defp route("POST", ["users", id, "sign_in_code"], _params, %{id: id} = user) do
     case with(:ok <- Wx.People.may_get_code(user), do: Wx.SignIn.for_device(user)) do
@@ -549,29 +551,17 @@ defmodule Wx.Api.Router do
   defp route("PUT", ["folder_memberships", id], params, user), do: write(Folders.update_membership(user, id, params))
   defp route("DELETE", ["folder_memberships", id], params, user), do: write(Folders.delete_membership(user, id, params))
 
-  defp route("POST", ["tasks"], params, user) do
-    Wx.Agents.join_if_assigned(user, params, params["list_id"])
-    write(Tasks.create(user, params))
-  end
-
-  defp route("PUT", ["tasks", id], params, user) do
-    # Only an assignment needs the to-do's list (an agent assigned joins it): other changes skip the read.
-    if is_binary(params["assignee_id"]) do
-      list_id =
-        params["list_id"] ||
-          case Wx.UUIDv7.valid?(id) && Wx.Repo.get(Wx.Task, id) do
-            %Wx.Task{list_id: list_id} -> list_id
-            _ -> nil
-          end
-      Wx.Agents.join_if_assigned(user, params, list_id)
-    end
-    write(Tasks.update(user, id, params))
-  end
+  defp route("POST", ["tasks"], params, user), do: write(Tasks.create(user, params))
+  defp route("PUT", ["tasks", id], params, user), do: write(Tasks.update(user, id, params))
   defp route("DELETE", ["tasks", id], params, user), do: write(Tasks.delete(user, id, params))
   defp route("POST", ["tasks", id, "restore"], _params, user), do: write(Tasks.restore(user, id))
 
   # Invite links (online-only; owners manage them, anyone signed in joins).
   defp route("GET", ["invite_links"], params, user), do: link_reply(Wx.InviteLinks.get(user, params))
+  defp route("GET", ["invite_links", "emailed"], params, user), do: (case Wx.InviteLinks.emailed(user, params) do
+    {:ok, list} -> {:ok, %{emailed: list}}
+    error -> link_reply(error)
+  end)
   defp route("POST", ["invite_links"], params, user), do: link_reply(Wx.InviteLinks.create(user, params))
   defp route("PUT", ["invite_links", id], %{"role" => role}, user), do: link_reply(Wx.InviteLinks.update_role(user, id, role))
   defp route("DELETE", ["invite_links", id], _params, user), do: link_reply(with({:ok, _} <- Wx.InviteLinks.revoke(user, id), do: {:ok, nil}))
@@ -616,6 +606,8 @@ defmodule Wx.Api.Router do
     {:ok, %{object: Json.encode(result.value), changes: Enum.map(result.changes, &Json.encode/1)}}
   end
 
+  # An invitation emailed to an address with no account (Wx.InviteLinks.or_email/4): no row to sync.
+  defp write({:ok, {:emailed, email}}), do: {:ok, %{emailed: email}}
   defp write({:error, reason}), do: error(reason)
 
   defp notify(result) do
@@ -633,6 +625,7 @@ defmodule Wx.Api.Router do
   def error_reply(reason), do: error(reason)
 
   defp error(:not_found), do: {:error, 404, %{error: "not_found"}}
+  defp error({:no_account, _}), do: error(:not_found)
   defp error(:forbidden), do: {:error, 403, %{error: "forbidden"}}
   defp error(:id_taken), do: {:error, 422, %{error: "id_taken"}}
   defp error(:already_member), do: {:error, 422, %{error: "already_member"}}

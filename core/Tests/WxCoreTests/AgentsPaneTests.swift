@@ -87,7 +87,7 @@ import Testing
         #expect(s.shown("a1") == .init() && s.confirming("a1") == nil && s.error(.name, "a1") == nil)
     }
 
-    // Settings ▸ Agents' one page: Acting as you, then Agents, then Add; the same on every client.
+    // Settings ▸ Agents' one page: Connected apps, then Agents; the same on every client.
 
     func connections() -> MCPConnections {
         MCPConnections(["url": "https://wx.example/mcp", "connections": [
@@ -113,7 +113,7 @@ import Testing
     @Test func withNothingChosenItShowsTheFirstAgentElseTheFirstAppElseAdd() throws {
         let both = AgentsDirectory(agents: [try agent("a1"), try agent("a2")], connections: connections())
         #expect(both.showing(nil) == .agent("a1"))
-        #expect(both.showing(.app("c-me")) == .app("c-me") && both.showing(.agent("a2")) == .agent("a2") && both.showing(.add) == .add)
+        #expect(both.showing(.app("c-me")) == .app("c-me") && both.showing(.agent("a2")) == .agent("a2") && both.showing(.add) == .add && both.showing(.connect) == .connect)
         // Something chosen that's gone (deleted elsewhere): back to the first.
         #expect(both.showing(.agent("gone")) == .agent("a1") && both.showing(.app("c-bot")) == .agent("a1"))
         let appsOnly = AgentsDirectory(agents: [], connections: connections())
@@ -127,33 +127,72 @@ import Testing
                            "works_in": [["kind": "folder", "id": "f1", "title": "Work"], ["kind": "list", "title": "Trip"]],
                            "works_in_hidden": 2])
         #expect(AgentsDirectory.lines(a) == ["Folder · Work", "List · Trip", "2 more you can't open"])
-        #expect(AgentsDirectory.whereLine(a) == "In Work, Trip" && AgentsDirectory.lists(a) == ["Trip"])
+        #expect(AgentsDirectory.lists(a) == ["Trip"])
         #expect(AgentsDirectory.worksIn(a, folder: "f1") && !AgentsDirectory.worksIn(a, folder: "f2"))
-        #expect(AgentsDirectory.whereLine(try agent()) == "No lists yet")
         // From an older server: nothing said, not "nowhere".
         #expect(try agent().worksIn == nil && AgentsDirectory.lines(try agent()).isEmpty)
     }
 
-    @Test func addAgentSaysTheSameAsTheSignInPage() {
-        #expect(AddAgentKind.actsAsYou.title == "Acts as you" && AddAgentKind.agent.title == "An agent")
-        #expect(AddAgentKind.actsAsYou.detail.contains("What it sends is from you"))
-        #expect(AddAgentKind.agent.detail.contains("People can mention it"))
-        #expect(AddAgentKind.vendors.map(\.url) == ["https://claude.ai/plugins", "https://chatgpt.com/plugins"])
+    @Test func connectAppSaysTheSameEverywhere() throws {
+        let spec = try Fixtures.load("connect-app.json", as: JSONValue.self)
+        #expect(spec["title"]?.stringValue == ConnectAssistant.title && spec["note"]?.stringValue == ConnectAssistant.note)
+        let apps = spec["apps"]?.arrayValue ?? []
+        #expect(apps.compactMap { $0["id"]?.stringValue } == ConnectAssistant.allCases.map(\.rawValue))
+        for (app, assistant) in zip(apps, ConnectAssistant.allCases) {
+            #expect(app["name"]?.stringValue == assistant.name)
+            #expect(app["open"]?["title"]?.stringValue == assistant.open?.title && app["open"]?["url"]?.stringValue == assistant.open?.url)
+            let steps = app["steps"]?.arrayValue?.compactMap(\.arrayValue) ?? []
+            #expect(steps.map { $0[0].stringValue } == assistant.steps.map(\.title))
+            #expect(steps.map { $0[1].stringValue } == assistant.steps.map(\.text))
+        }
     }
 
-    @Test func choosingAddPickingAKindAndMakingOneOpensItsSetupPrompt() {
+    @Test func whatAnAppMayDoAndWhenThingsWereUsed() throws {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = try #require(TimeZone(identifier: "UTC"))
+        let now = try Date("2026-12-13T18:00:00Z", strategy: .iso8601)
+        func day(_ iso: String) throws -> String { try Date(iso, strategy: .iso8601).formatted(Date.FormatStyle(timeZone: utc.timeZone).month(.abbreviated).day()) }
+        #expect(AgentsDirectory.used("2026-12-13T10:00:00Z", now: now, calendar: utc) == "Used today")
+        #expect(AgentsDirectory.used("2026-12-10T10:00:00Z", now: now, calendar: utc) == "Last used \(try day("2026-12-10T10:00:00Z"))")
+        #expect(AgentsDirectory.used(nil) == "Not used yet")
+
+        let d = AgentsDirectory(agents: [], connections: connections())
+        #expect(AgentsDirectory.access(d.apps[0]) == "Read and write")
+        #expect(AgentsDirectory.line(d.apps[0], calendar: utc) == "Connected app · Added \(try day("2026-12-10T09:10:00Z"))")
+        #expect(AgentsDirectory.accessNote(d.apps[0]).contains("Choose Read only to prevent changes."))
+        let readOnly = d.connections(signedInAs: "a1")[0]
+        #expect(AgentsDirectory.access(readOnly) == "Read only" && AgentsDirectory.accessNote(readOnly).contains("connect it again"))
+        #expect(AgentsDirectory.logo(app: "Claude on my laptop") == .claude && AgentsDirectory.logo(app: "ChatGPT") == .chatGPT && AgentsDirectory.logo(app: "Zed") == nil)
+
+        // An agent was used when its latest sign-in method was.
+        var a = try agent("a1")
+        a.signIns = []
+        #expect(d.used(a) == "Not used yet")
+        a.signIns = [.init(id: "s1", name: "Token", lastUsedAt: "2026-12-10T10:00:00.000Z"), .init(id: "s2", name: "wx", lastUsedAt: "2026-12-13T10:00:00.000Z")]
+        #expect(d.used(a, now: now, calendar: utc) == "Used today")
+    }
+
+    @Test func connectingAnAppAndMakingAnAgentOpensItsSetupPrompt() {
         var s = AgentsPaneSession()
-        #expect(s.chosen == nil && s.addKind == nil)
+        #expect(s.chosen == nil && s.connecting == .claude)
+        s.connect(.chatgpt)
+        #expect(s.chosen == .connect && s.connecting == .chatgpt)
         s.choose(.add)
-        s.pick(.agent)
-        #expect(s.addKind == .agent)
         s.failed(.add, "Give the agent a name.")
         s.made("a9")
-        #expect(s.chosen == .agent("a9") && s.addKind == nil && s.error(.add) == nil)
+        #expect(s.chosen == .agent("a9") && s.error(.add) == nil)
         #expect(s.isOpen(.setup, "a9") && !s.isOpen(.cantSignIn, "a9"))
-        // Leaving Add forgets the kind picked.
-        s.choose(.add); s.pick(.actsAsYou); s.choose(.app("c1"))
-        #expect(s.addKind == nil)
+        // Leaving Add forgets what failed there.
+        s.choose(.add); s.failed(.add, "No."); s.choose(.app("c1"))
+        #expect(s.error(.add) == nil)
+    }
+
+    @Test func revokingASignInMethodAsksForThatOne() {
+        var s = AgentsPaneSession()
+        s.ask(.signIn("s1"), "a1")
+        #expect(s.confirming("a1") == .signIn("s1"))
+        s.cancel("a1")
+        #expect(s.confirming("a1") == nil)
     }
 
     @Test func disclosuresOpenAndCloseAndANewTokenOpensItsOwn() {
@@ -184,16 +223,5 @@ import Testing
         s.made("a3")
         s.set(.setup, "a3", open: !s.isOpen(.setup, "a3"))
         #expect(!s.isOpen(.setup, "a3"))
-    }
-
-    @Test func sidebarLinesSayWhenUsedAndWhereItWorks() {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "UTC")!
-        let now = Date(timeIntervalSince1970: 1_797_163_200) // Dec 13 2026, 12:00 UTC
-        #expect(AgentsDirectory.used("2026-12-13T11:54:00Z", now: now, calendar: calendar).hasPrefix("used 11"))
-        // In the region's format ("Dec 10" in the US).
-        let dec10 = Date(timeIntervalSince1970: 1_796_893_200).formatted(Date.FormatStyle(timeZone: calendar.timeZone).month(.abbreviated).day())
-        #expect(AgentsDirectory.used("2026-12-10T09:00:00.000Z", now: now, calendar: calendar) == "used \(dec10)")
-        #expect(AgentsDirectory.used(nil, now: now, calendar: calendar) == "not used yet")
     }
 }

@@ -20,6 +20,12 @@ defmodule Wx.ItemFiltersTest do
     end
   end
 
+  test "adding with a tag picked adds the tag (the shared fixture's adding cases)" do
+    for c <- @fixture["adding"] do
+      assert Wx.Web.adding_with_filter(c["title"], c["chosen"]) == c["adds"], c["name"]
+    end
+  end
+
   test "a tag picked shows only its items" do
     items = [%{id: "1", kind: "todo", title: "Milk #shop"}, %{id: "2", kind: "todo", title: "Call Sam"}, %{id: "3", kind: "page", title: "List #Shop"}]
     assert Enum.filter(items, &Wx.Web.item_matches?(&1, "tag:shop", %{})) |> Enum.map(& &1.id) == ["1", "3"]

@@ -95,6 +95,31 @@ struct WidgetCheckbox: View {
     }
 }
 
+/// The app's star (a row's), in the ribbon's colour: filled and stroked, with round joins.
+struct WidgetStar: View {
+    nonisolated struct Star: Shape {
+        func path(in r: CGRect) -> Path {
+            let s = r.width / 24
+            var path = Path()
+            path.addLines(RibbonPath.starGrid.map { CGPoint(x: r.minX + $0.0 * s, y: r.minY + $0.1 * s) })
+            path.closeSubpath()
+            return path
+        }
+    }
+
+    let look: WidgetLook
+    var side: CGFloat = 15
+
+    var body: some View {
+        ZStack {
+            Star().fill(look.ribbon)
+            Star().stroke(look.ribbon, style: StrokeStyle(lineWidth: RibbonPath.rowPlainStroke * side / RibbonPath.rowPlainStar, lineCap: .round, lineJoin: .round))
+        }
+        .frame(width: side, height: side)
+        .accessibilityLabel("Starred")
+    }
+}
+
 /// A list's or smart list's first open to-dos and how many there are (both widgets).
 struct ToDosWidgetView: View {
     @Environment(\.widgetFamily) var family
@@ -141,40 +166,58 @@ struct ToDosWidgetView: View {
 
     var list: some View {
         let look = WidgetLook(entry.snapshot, systemDark: colorScheme == .dark)
-        let items = (shown?.items ?? []).prefix(family == .systemSmall ? 3 : family == .systemMedium ? 4 : 8)
-        return VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                if let emoji = shown?.emoji { Text(emoji).font(.headline) }
-                Text(shown?.title ?? String(localized: "No lists yet")).font(.headline).foregroundStyle(look.fgPrimary).lineLimit(1)
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                if let emoji = shown?.emoji { Text(emoji).font(.subheadline) }
+                // The design is named here: in a widget, a font with .weight() loses the .fontDesign below.
+                Text(shown?.title ?? "No lists yet").font(.system(.subheadline, design: look.design).weight(.semibold)).foregroundStyle(look.fgPrimary).lineLimit(1)
                 Spacer()
                 if let shown { Text("\(shown.count)").font(.headline).foregroundStyle(look.fgSecondary) }
             }
-            if items.isEmpty {
-                Spacer()
-                Text(shown == nil ? String(localized: "Open Wxnderlist to see your lists") : nothing).font(.subheadline).foregroundStyle(look.fgSecondary)
-                Spacer()
+            if shown?.items.isEmpty != false {
+                Text(shown == nil ? "Open Wxnderlist to see your lists" : nothing).font(.subheadline).foregroundStyle(look.fgSecondary)
+                    .frame(maxHeight: .infinity)
             } else {
-                ForEach(Array(items), id: \.id) { item in
-                    HStack(spacing: 8) {
-                        Button(intent: CompleteTaskIntent(taskID: item.id)) {
-                            WidgetCheckbox(look: look)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Complete \(item.title)")
-                        Link(destination: URL(string: "wxnderlist://task/\(item.id)")!) {
-                            HStack(spacing: 4) {
-                                Text(item.title).font(.subheadline).lineLimit(1).foregroundStyle(item.overdue ? look.fgDanger : look.fgPrimary)
-                                Spacer(minLength: 0)
-                                if item.starred { Image(systemName: "star.fill").font(.caption2).foregroundStyle(look.ribbon) }
-                            }
-                        }
-                    }
+                // Fewer where they don't all fit (a smaller iPhone, larger text).
+                ViewThatFits(in: .vertical) {
+                    ForEach(Array((1...(family == .systemLarge ? 8 : 4)).reversed()), id: \.self) { rows($0, look) }
                 }
-                Spacer(minLength: 0)
+                .frame(maxHeight: .infinity, alignment: .top)
             }
         }
+        // The title sits as high as in Apple's widgets (Reminders), 4 above the system's margin.
+        .padding(.top, -4)
         .fontDesign(look.design)
         .containerBackground(look.bgBase, for: .widget)
+    }
+
+    /// The first `count` to-dos, from the top: 9 apart, closer (down to 4) where that's
+    /// what it takes to fit them.
+    func rows(_ count: Int, _ look: WidgetLook) -> some View {
+        let items = (shown?.items ?? []).prefix(count)
+        return VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(items), id: \.id) { item in
+                if item.id != items.first?.id { Spacer(minLength: 4).frame(maxHeight: 9) }
+                row(item, look)
+            }
+        }
+    }
+
+    func row(_ item: WidgetSnapshot.Item, _ look: WidgetLook) -> some View {
+        HStack(spacing: 8) {
+            Button(intent: CompleteTaskIntent(taskID: item.id)) {
+                WidgetCheckbox(look: look)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Complete \(item.title)")
+            Link(destination: URL(string: "wxnderlist://task/\(item.id)")!) {
+                HStack(spacing: 4) {
+                    Text(item.title).font(.footnote).lineLimit(1).foregroundStyle(item.overdue ? look.fgDanger : look.fgPrimary)
+                    Spacer(minLength: 0)
+                    if item.starred { WidgetStar(look: look) }
+                }
+            }
+        }
     }
 }
 

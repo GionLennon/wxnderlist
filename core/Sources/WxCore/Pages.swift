@@ -83,6 +83,19 @@ extension Store {
         try read { db in try Self.page(db, forTask: taskID) }
     }
 
+    /// The start of the to-do's page text (`plain_text`), without its document: what a row draws from.
+    /// A row shows one line of it and a mark that's full at 600 characters, so a long page's rest
+    /// isn't read (splitting and counting all of a 40,000-character page cost a scrolling row ~1 ms).
+    public func pageText(forTask taskID: String, upTo characters: Int = Store.rowPageText) throws -> String? {
+        try read { db in
+            try String.fetchOne(db, sql: "SELECT substr(plain_text, 1, ?) FROM pages WHERE task_id = ? ORDER BY id LIMIT 1",
+                                arguments: [characters, taskID])
+        }
+    }
+
+    /// How much of a page's text a row reads.
+    public static let rowPageText = 2000
+
     static func page(_ db: Database, forTask taskID: String) throws -> PageRecord? {
         try PageRecord.filter(Column("task_id") == taskID).order(Column("id")).fetchOne(db)
     }

@@ -137,6 +137,25 @@ struct IntegrationTests {
         #expect(try laptop.store.fetch(TaskRecord.self, id: task.id)?.title == "Oat milk")
     }
 
+    @Test func invitingAnAddressWithNoAccountEmailsThemALink() async throws {
+        let ann = try await Device.signIn("ann")
+        let list = try await ann.engine.createList(title: "Groceries")
+        try await ann.engine.sync()
+        let address = "nobody-\(UUIDv7.generate())@example.com"
+        let invited = try await ann.engine.invite(email: address, toList: list.id)
+        guard case .emailed(let to) = invited else { Issue.record("expected an emailed invitation, got \(invited)"); return }
+        #expect(to == address)
+        // No one to show as a member yet: they join with the link in the email.
+        try await ann.engine.sync()
+        #expect(try ann.store.memberships(ofList: list.id).count == 1)
+        #expect(InviteTokens.emailedNote([to]) == "Emailed an invitation to \(address). They join with the link in it.")
+        // It waits under Waiting to Join until it's used; cancelled, it's gone.
+        let waiting = try await ann.engine.emailedInvitations(.list(list.id))
+        #expect(waiting.map(\.email) == [address] && waiting.allSatisfy(\.canCancel))
+        try await ann.engine.cancelEmailedInvitation(waiting[0].id)
+        #expect(try await ann.engine.emailedInvitations(.list(list.id)).isEmpty)
+    }
+
     @Test func sharingMovingAndLosingAccess() async throws {
         let ann = try await Device.signIn("ann")
         let bob = try await Device.signIn("bob")
@@ -146,7 +165,7 @@ struct IntegrationTests {
         let task = try await ann.engine.createTask(listID: shared.id, title: "Movable")
         try await ann.engine.sync()
 
-        let invite = try await ann.engine.invite(email: try bob.email(), toList: shared.id)
+        let invite = try #require(try await ann.engine.invite(email: try bob.email(), toList: shared.id).member)
         try await bob.engine.sync()
         #expect(try bob.store.myMemberships().contains { $0.id == invite.id && $0.status == "pending" })
         // Invited, not yet accepted: the list already downloads, so Accept opens it at once.
@@ -277,7 +296,7 @@ struct IntegrationTests {
         try await ann.engine.createTask(listID: list.id, title: "Milk")
         try await ann.engine.sync()
 
-        let invite = try await ann.engine.inviteToFolder(email: try bob.email(), folderID: folder.id)
+        let invite = try #require(try await ann.engine.inviteToFolder(email: try bob.email(), folderID: folder.id).member)
         try await bob.engine.sync()
         #expect(try bob.store.myFolderMemberships().first?.status == "pending")
         #expect(try bob.store.lists().contains { $0.id == list.id } == false)
@@ -325,7 +344,7 @@ struct IntegrationTests {
         let b = try await ann.engine.createList(title: "B")
         let c = try await ann.engine.createList(title: "C")
         try await ann.engine.sync()
-        let invite = try await ann.engine.inviteToFolder(email: try bob.email(), folderID: shared.id)
+        let invite = try #require(try await ann.engine.inviteToFolder(email: try bob.email(), folderID: shared.id).member)
         try await bob.engine.sync()
         try await bob.engine.acceptFolderInvite(membershipID: invite.id)
 
@@ -373,8 +392,8 @@ struct IntegrationTests {
         let list = try await ann.engine.createList(title: "Trip")
         try await ann.engine.createTask(listID: list.id, title: "Passport")
         try await ann.engine.sync()
-        let folderInvite = try await ann.engine.inviteToFolder(email: try cat.email(), folderID: folder.id)
-        let listInvite = try await ann.engine.invite(email: try bob.email(), toList: list.id)
+        let folderInvite = try #require(try await ann.engine.inviteToFolder(email: try cat.email(), folderID: folder.id).member)
+        let listInvite = try #require(try await ann.engine.invite(email: try bob.email(), toList: list.id).member)
         try await cat.engine.sync()
         try await cat.engine.acceptFolderInvite(membershipID: folderInvite.id)
         try await bob.engine.sync()
@@ -454,7 +473,7 @@ struct IntegrationTests {
         let list = try await ann.engine.createList(title: "Groceries")
         let task = try await ann.engine.createTask(listID: list.id, title: "Milk")
         try await ann.engine.sync()
-        let invite = try await ann.engine.invite(email: try bob.email(), toList: list.id)
+        let invite = try #require(try await ann.engine.invite(email: try bob.email(), toList: list.id).member)
         try await bob.engine.sync()
         try await bob.engine.acceptInvite(membershipID: invite.id)
         try await bob.engine.sync()
@@ -492,7 +511,7 @@ struct IntegrationTests {
         let b = try await ann.engine.createTask(listID: list.id, title: "a-bread")
         let c = try await ann.engine.createTask(listID: list.id, title: "c-cheese")
         try await ann.engine.sync()
-        let invite = try await ann.engine.invite(email: try bob.email(), toList: list.id)
+        let invite = try #require(try await ann.engine.invite(email: try bob.email(), toList: list.id).member)
         try await bob.engine.sync()
         try await bob.engine.acceptInvite(membershipID: invite.id)
         try await bob.engine.sync()
@@ -558,7 +577,7 @@ struct IntegrationTests {
         let list = try await ann.engine.createList(title: "Groceries")
         let task = try await ann.engine.createTask(listID: list.id, title: "Milk")
         try await ann.engine.sync()
-        let invite = try await ann.engine.invite(email: try bob.email(), toList: list.id)
+        let invite = try #require(try await ann.engine.invite(email: try bob.email(), toList: list.id).member)
         try await bob.engine.sync()
         try await bob.engine.acceptInvite(membershipID: invite.id)
         try await bob.engine.sync()

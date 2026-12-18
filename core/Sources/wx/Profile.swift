@@ -35,9 +35,15 @@ struct Profile: Codable {
         return try JSONDecoder().decode(Profile.self, from: data)
     }
 
-    func save(_ name: String) throws {
+    func save(_ name: String, in home: URL = home) throws {
         try Profile.check(name)
-        let dir = Profile.directory(name)
+        let dir = home.appendingPathComponent("profiles").appendingPathComponent(name)
+        // A store holds one account's lists: signed in as someone else (or on another server),
+        // the old store goes, as `wx logout` would, and the next sync starts from nothing.
+        if let data = try? Data(contentsOf: dir.appendingPathComponent("profile.json")),
+           let old = try? JSONDecoder().decode(Profile.self, from: data), old.userID != userID || old.server != server {
+            for suffix in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(at: dir.appendingPathComponent("store.sqlite" + suffix)) }
+        }
         // It holds the token and your lists: only for you.
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: dir.path)

@@ -120,6 +120,8 @@ defmodule Wx.Notify do
 
   @doc "Has this person silenced the list (setting `muted_lists`: ids, comma-separated)?"
   def muted?(user_id, list_id), do: list_id in String.split(setting(user_id, "muted_lists") || "", ",", trim: true)
+  @doc "Emails an invitation to an address with no account (Wx.InviteLinks.or_email/4)."
+  def emailed_invitation(%Wx.InviteLink{id: id}), do: enqueue("emailed_invitation", %{link_id: id})
 
   @doc "Someone joined by an invite link: the link's maker hears (by email when offline)."
   def joined_by_link(%Wx.InviteLink{created_by_id: owner_id} = link, %User{id: joiner_id}) do
@@ -189,7 +191,7 @@ defmodule Wx.Notify do
     end
 
     # The metric's kind of email (Wx.Mailer.kinds/0).
-    defp kind(kind) when kind in ~w(invited_list invited_folder), do: "invitation"
+    defp kind(kind) when kind in ~w(invited_list invited_folder emailed_invitation), do: "invitation"
     defp kind("reminder"), do: "reminder"
     defp kind(_), do: "notification"
   end
@@ -219,6 +221,17 @@ defmodule Wx.Notify do
          %User{} = to <- Repo.get(User, m.user_id),
          %Wx.SharedFolder{} = folder <- Repo.get(Wx.SharedFolder, m.shared_folder_id) do
       Wx.Emails.invitation(to, name(m.invited_by_id), folder.title, "folder")
+    else
+      _ -> nil
+    end
+  end
+
+  def build(%{"kind" => "emailed_invitation", "link_id" => link_id}) do
+    with %Wx.InviteLink{email: email} = link when is_binary(email) <- Repo.get(Wx.InviteLink, link_id),
+         url when is_binary(url) <- Wx.InviteLinks.emailed_url(link),
+         %User{} = from <- Repo.get(User, link.created_by_id) do
+      {kind, title} = if link.list_id, do: {"list", Repo.get(Wx.List, link.list_id).title}, else: {"shared folder", Repo.get(Wx.SharedFolder, link.shared_folder_id).title}
+      Wx.Emails.emailed_invitation(email, from.name, title, kind, url)
     else
       _ -> nil
     end

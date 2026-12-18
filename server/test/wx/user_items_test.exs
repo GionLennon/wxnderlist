@@ -38,4 +38,12 @@ defmodule Wx.UserItemsTest do
 
     for {key, values} <- Wx.Setting.allowed(), is_list(values), do: assert(is_binary(key) and values != [])
   end
+
+  test "every choice has a label for each value the server accepts" do
+    choices = ["new_todo_position", "start_week", "badge", "font", "appearance"] ++ for("smart_list." <> _ = key <- Map.keys(Wx.Setting.allowed()), do: key)
+
+    for key <- choices do
+      assert Enum.sort(for {_, value} <- Wx.Setting.options(key), do: value) == Enum.sort(Wx.Setting.allowed()[key]), key
+    end
+  end
 end

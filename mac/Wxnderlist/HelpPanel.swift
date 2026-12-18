@@ -13,6 +13,8 @@ final class HelpPanel: NSWindowController {
         ("⌘D", "Complete or reopen"),
         ("⌘S", "Star"),
         ("⌘⌥T / ⌘⌥Y", "Due today / tomorrow"),
+        ("⌘⇧M", "Move to another list"),
+        ("⌘⌃C", "Copy a link to it"),
         ("⌘⇧H", "Show or hide completed"),
         ("Return", "Edit the title"),
         ("⌫", "Delete (⌘Z brings it back)"),

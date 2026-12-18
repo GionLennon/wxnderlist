@@ -68,9 +68,9 @@ bin/self-host member ann@example.com                # make them a member again
 bin/self-host remove ann@example.com                # delete their account
 ```
 
-Adding someone makes a sign-in link. Send it to them. It can be used once and expires after two days. It signs them in on the web, or in the app on an iPhone, iPad or Mac. To sign in on another device, or with `wx`, they choose Settings ▸ Devices & Security (Security on the iPhone) ▸ **Add a Device**. It shows a QR code and a code to type. An admin gets that code only on the web.
+Adding someone makes a sign-in link. Send it to them. It can be used once and expires after two days. It signs them in on the web, or in the app on an iPhone, iPad or Mac. To sign in on another device, or with `wx`, they choose Settings ▸ Account ▸ **Add a Device**. It shows a QR code and a code to type. An admin gets that code only on the web.
 
-- Anyone who opens a sign-in link is signed in as that person. An admin can make one for anyone here. The person sees that in Settings ▸ Devices & Security ▸ Recent activity.
+- Anyone who opens a sign-in link is signed in as that person. An admin can make one for anyone here. The person sees that in Settings ▸ Account ▸ Recent Sign-ins.
 - There is always an admin. To leave, the last one first makes someone else an admin.
 - Removing someone deletes their account and their own lists. A list they share goes to whoever has been on it longest.
 - To invite someone to a list, add them to the server first.
@@ -83,7 +83,7 @@ An address can ask for five codes an hour.
 
 Get the apps at https://wxnderlist.app. A sign-in link is the easiest way: open it on the device, choose **Open in the Wxnderlist App**, and say yes.
 
-Without a link, choose **Use another server…** on the sign-in screen and type your server's address. To move an app that's already signed in, choose Settings ▸ Account ▸ **Sign In to Another Server…**. That signs out first, and your lists stay on the server you leave.
+Without a link, choose **Use another server…** on the sign-in screen and type your server's address. To move an app that's already signed in, choose Settings ▸ Account ▸ **Server** (**Change…** on the Mac, **Sign In to Another Server…** on the iPhone). That signs out first, and your lists stay on the server you leave.
 
 For `wx`: `wx login --link "<sign-in link>"`.
 

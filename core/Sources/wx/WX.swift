@@ -142,15 +142,14 @@ struct Session {
 
     func close() async { await transport.disconnect() }
 
-    /// Whom `--assign` names: an email (unambiguous, the safest) or a name, of the people the apps'
-    /// Assign To offers (WxCore `assignChoices`): the list's people, on the list or through its
-    /// shared folder, and your own agents (assigning adds them to the list), except in a shared
-    /// folder. "me" is whoever this profile signed in as (a person, or an agent signed in as itself).
+    /// Whom `--assign` names: an email (unambiguous, the safest) or a name, of the list's people
+    /// (on the list or through its shared folder; an agent is added to the list first, as anyone).
+    /// "me" is whoever this profile signed in as (a person, or an agent signed in as itself).
     /// Nil for "none".
     func assignee(_ query: String, inList listID: String) async throws -> String? {
         if query == "none" { return nil }
         let agents = (try? await engine.agents()) ?? []
-        let members = try store.assignChoices(inList: listID, ownAgents: agents.map(\.user.id)).compactMap { id in
+        let members = try store.people(inList: listID).compactMap { id in
             try agents.first { $0.user.id == id }?.user ?? store.fetch(UserRecord.self, id: id)
         }
         return try Self.pickAssignee(query, me: profile.userID, members: members)
@@ -254,7 +253,7 @@ func withSession(_ common: Common, _ body: (Session) async throws -> Void) async
 struct Login: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         abstract: "Sign in with a code sent to your email, or as one of your agents, and save a profile.",
-        discussion: "With --link, a sign-in link signs you in: the one in the email, from whoever runs the server, or from Settings ▸ Devices & Security ▸ Add a Device. With --email, a code is sent to you (new emails get an account). With --agent, wx signs in as one of your agents: you allow it in your browser, on this computer or (the link and code it prints) any other.")
+        discussion: "With --link, a sign-in link signs you in: the one in the email, from whoever runs the server, or from Settings ▸ Account ▸ Add a Device. With --email, a code is sent to you (new emails get an account). With --agent, wx signs in as one of your agents: you allow it in your browser, on this computer or (the link and code it prints) any other.")
     @OptionGroup var common: Common
     @Option(help: "A sign-in link, whole and in quotes. It says which server and account; you're asked before anything happens.") var link: String?
     @Flag(name: .shortAndLong, help: "With --link: don't ask, for scripts.") var yes = false
@@ -679,7 +678,7 @@ struct Add: AsyncParsableCommand {
     @Flag(name: .customLong("print-id"), help: "Print only the new to-do's id.") var printID = false
     @Option(help: "Due date: YYYY-MM-DD, or a day like \"tomorrow\", \"fri\" or \"dec 3\".") var due: String?
     @Flag(help: "Take the title exactly as typed (also when the smart_dates setting is off).") var literal = false
-    @Option(help: "Assign it: \"me\", an email (unambiguous, best for scripts and agents) or a name, of someone in the list, or one of your agents.") var assign: String?
+    @Option(help: "Assign it: \"me\", an email (unambiguous, best for scripts and agents) or a name, of someone in the list (an agent too, once added: wx agent add).") var assign: String?
 
     func run() async throws {
         let due = try due.map { try parseDue($0) }
@@ -833,8 +832,10 @@ struct Share: AsyncParsableCommand {
                 for p in people { print("  \(p.name)  \(p.email)") }
                 return
             }
-            let m = try await s.engine.invite(email: email, toList: listID, role: role)
-            print("Invited \(email) as \(role) (membership \(short(m.id)))")
+            switch try await s.engine.invite(email: email, toList: listID, role: role) {
+            case .member(let m): print("Invited \(email) as \(role) (membership \(short(m.id)))")
+            case .emailed(let address): print("Nobody uses \(address) for Wxnderlist yet: emailed them an invitation, with a link to join as \(role).")
+            }
         }
     }
 }
@@ -979,9 +980,12 @@ struct FolderCommand: AsyncParsableCommand {
                         print("Left out \(title): someone else owns it.")
                     }
                 }
-                let m = try await s.engine.inviteToFolder(email: email, folderID: folderID, role: role)
+                let invited = try await s.engine.inviteToFolder(email: email, folderID: folderID, role: role)
                 try await s.sync(common)
-                print("Invited \(email) as \(role) (membership \(short(m.id)))")
+                switch invited {
+                case .member(let m): print("Invited \(email) as \(role) (membership \(short(m.id)))")
+                case .emailed(let address): print("Nobody uses \(address) for Wxnderlist yet: emailed them an invitation, with a link to join as \(role).")
+                }
             }
         }
     }

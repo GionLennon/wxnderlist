@@ -61,7 +61,7 @@ import Testing
             #expect(skill is SkillCommand.Install)
 
             let watch = try #require(try Self.parse(commands[2]) as? Watch)
-            #expect(watch.common.profile == c.profile && watch.common.json && watch.others && watch.only == "assigned,comment")
+            #expect(watch.common.profile == c.profile && watch.common.json && watch.others && watch.only == "assigned,comment,mentioned" && watch.assignee == "me")
 
             let queue = try #require(try Self.parse(commands[3]) as? AgentWorkQueue)
             #expect(queue.common.profile == c.profile && queue.agent == nil && queue.common.json)

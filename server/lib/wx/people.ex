@@ -51,7 +51,7 @@ defmodule Wx.People do
   """
   def may_get_code(%User{} = user) do
     if not web_session?() and admin?(user),
-      do: {:error, {:invalid, "You're an admin of this server. Get the code on the web, in Settings ▸ Devices & Security."}},
+      do: {:error, {:invalid, "You're an admin of this server. Get the code on the web, in Settings ▸ Account."}},
       else: :ok
   end
 

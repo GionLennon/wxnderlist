@@ -1,4 +1,5 @@
 import AppKit
+import WxCore
 
 /// The menu bar, built in code. Actions go up the responder chain (nil target),
 /// so whichever pane is focused handles them.
@@ -63,6 +64,16 @@ enum MainMenu {
         add(todo, String(localized: "Due Today"), "dueToday:", "t", [.command, .option])
         add(todo, String(localized: "Due Tomorrow"), "dueTomorrow:", "y", [.command, .option])
         add(todo, String(localized: "Remove Due Date"), "removeDueDate:", "0", [.command, .option])
+        todo.addItem(withTitle: String(localized: "Turn Into Page"), action: Selector(("turnIntoPages:")), keyEquivalent: "")
+        todo.addItem(withTitle: String(localized: "Turn Into To-Do"), action: Selector(("turnIntoTodos:")), keyEquivalent: "")
+        todo.addItem(.separator())
+        // The row menu's Assign To, Move to List and Search #tag, for the selection (SelectionSubmenus).
+        for title in [SelectionSubmenus.assign, SelectionSubmenus.move] { SelectionSubmenus.add(todo, title) }
+        add(todo, String(localized: "Move…"), "showMoveTo:", "m", [.command, .shift])
+        todo.addItem(.separator())
+        add(todo, String(localized: "Copy Link"), "copyLink:", "c", [.command, .control])
+        todo.addItem(withTitle: String(localized: "Refresh Link Details"), action: Selector(("refreshLinkDetails:")), keyEquivalent: "")
+        SelectionSubmenus.add(todo, SelectionSubmenus.tags)
         todo.addItem(.separator())
         let del = todo.addItem(withTitle: String(localized: "Delete To-Do"), action: Selector(("deleteTasks:")), keyEquivalent: "\u{8}")
         del.keyEquivalentModifierMask = [.command]
@@ -109,6 +120,9 @@ enum MainMenu {
         help.addItem(withTitle: String(localized: "Quick Add Tips"), action: Selector(("showQuickAddTips:")), keyEquivalent: "")
         help.addItem(.separator())
         help.addItem(withTitle: String(localized: "Send Diagnostic Report…"), action: Selector(("sendDiagnosticReport:")), keyEquivalent: "")
+        help.addItem(.separator())
+        help.addItem(withTitle: SignInText.privacy, action: #selector(AppDelegate.showPrivacyPolicy(_:)), keyEquivalent: "")
+        help.addItem(withTitle: SignInText.terms, action: #selector(AppDelegate.showTerms(_:)), keyEquivalent: "")
         NSApp.helpMenu = help
 
         return main
@@ -126,5 +140,44 @@ enum MainMenu {
         let item = menu.addItem(withTitle: title, action: Selector((action)), keyEquivalent: key)
         item.keyEquivalentModifierMask = mods
         return item
+    }
+}
+
+/// To-Do ▸ Assign To, Move to List and Search Tag: the row menu's, for the selection, made each
+/// time one opens (TaskListViewController.fillAssign and the others). Nothing to choose: a line
+/// that says why.
+final class SelectionSubmenus: NSObject, NSMenuDelegate {
+    static let shared = SelectionSubmenus()
+    static let assign = String(localized: "Assign To")
+    static let move = String(localized: "Move to List")
+    static let tags = String(localized: "Search Tag")
+
+    static func add(_ menu: NSMenu, _ title: String) {
+        let item = menu.addItem(withTitle: title, action: nil, keyEquivalent: "")
+        let sub = NSMenu(title: title)
+        sub.delegate = shared
+        item.submenu = sub
+    }
+
+    /// None of these has a shortcut: they're made only when opened.
+    func menuHasKeyEquivalent(_ menu: NSMenu, for event: NSEvent, target: AutoreleasingUnsafeMutablePointer<AnyObject?>, action: UnsafeMutablePointer<Selector?>) -> Bool { false }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        let window = NSApp.mainWindow?.windowController as? MainWindowController
+            ?? NSApp.windows.lazy.compactMap { $0.windowController as? MainWindowController }.first
+        let tasks = window?.tasks
+        let selected = tasks.map { $0.model.selectedTaskIDs.compactMap($0.model.task) } ?? []
+        if let tasks, !selected.isEmpty {
+            switch menu.title {
+            case Self.assign: tasks.fillAssign(menu, for: selected)
+            case Self.move: tasks.fillMove(menu)
+            default: tasks.fillTags(menu, for: selected)
+            }
+        }
+        guard menu.items.isEmpty else { return }
+        let why = selected.isEmpty ? String(localized: "No To-Do Selected")
+            : menu.title == Self.assign ? String(localized: "In Several Lists") : String(localized: "No Tags")
+        menu.addItem(withTitle: why, action: nil, keyEquivalent: "").isEnabled = false
     }
 }

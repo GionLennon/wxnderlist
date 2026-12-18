@@ -93,6 +93,80 @@ defmodule WxWeb.AppLiveParityTest do
       assert has_element?(view, "section[data-section='tag:home'] li[data-id='#{c.id}']")
     end
 
+    test "dragging within a group moves it there, in the shared order or mine; not where the order isn't by position", %{conn: conn, ann: ann, list: list, tasks: [c, a, b]} do
+      {:ok, view, _} = live(conn, "/app/lists/#{list.id}")
+      within = fn id, before -> render_hook(view, "reorder_in_group", Map.merge(%{"id" => id, "section" => "date:none"}, if(before, do: %{"before" => before}, else: %{}))) end
+      shared = fn -> Repo.all(from t in Wx.Task, where: t.list_id == ^list.id, order_by: [t.position, t.id], select: t.title) end
+
+      render_click(view, "group", %{"by" => "date"})
+      assert has_element?(view, "#rows[data-reorder-in-group=true]")
+      # To the section's end: after its last.
+      within.(c.id, nil)
+      assert shared.() == ~w(alpha bravo charlie)
+      within.(b.id, a.id)
+      assert shared.() == ~w(bravo alpha charlie)
+      assert titles(view) == ~w(bravo alpha charlie)
+
+      # Sorted by me: my own order, and the shared one stays.
+      view |> element("form[id^=list-sort]") |> render_change(%{"sort" => "manual"})
+      within.(c.id, b.id)
+      assert titles(view) == ~w(charlie bravo alpha)
+      assert shared.() == ~w(bravo alpha charlie)
+      assert %{manual_order: [_, _, _] = order} = Wx.Web.list_preference(ann, list.id)
+      assert order == [c.id, b.id, a.id]
+
+      # A–Z has no order to change: nothing moves, whatever the page sends.
+      view |> element("form[id^=list-sort]") |> render_change(%{"sort" => "alpha"})
+      refute has_element?(view, "#rows[data-reorder-in-group=true]")
+      within.(c.id, a.id)
+      assert Wx.Web.list_preference(ann, list.id).manual_order == order
+      assert shared.() == ~w(bravo alpha charlie)
+
+    end
+
+    test "Starred and All go list by list in my sidebar's order, then each list's shared order, and a drag within a list moves it there", %{conn: conn, ann: ann, list: trip, tasks: [c, a, b]} do
+      abc = list!(ann, "Abc")
+      soon = task!(ann, abc, "soon", %{"due_date" => Date.to_iso8601(Date.utc_today()), "starred" => true})
+      # My own order of Trip and due dates don't matter here: the apps use the shared order.
+      {:ok, _} = Wx.Web.set_sort(ann, trip.id, "alpha")
+      for {t, due} <- [{c, nil}, {a, ~D[2030-01-02]}, {b, ~D[2030-01-01]}], do: Repo.update!(Ecto.Changeset.change(Repo.get!(Wx.Task, t.id), starred: true, due_date: due))
+
+      place = fn list, key -> Repo.update_all(from(m in Wx.ListMembership, where: m.list_id == ^list.id and m.user_id == ^ann.id), set: [sidebar_position: key]) end
+      place.(trip, "b1")
+      place.(abc, "b2")
+
+      for kind <- ~w(starred all) do
+        {:ok, view, _} = live(conn, "/app/smart/#{kind}")
+        assert titles(view) == ~w(charlie alpha bravo soon)
+        # Not grouped: the same order, and nothing to drag.
+        render_click(view, "group", %{"by" => "none"})
+        assert titles(view) == ~w(charlie alpha bravo soon)
+        refute has_element?(view, "#rows[data-reorder-in-group=true]")
+      end
+
+      {:ok, view, _} = live(conn, "/app/smart/starred")
+      assert has_element?(view, "#rows[data-reorder-in-group=true]")
+      render_hook(view, "reorder_in_group", %{"id" => c.id, "section" => "list:" <> trip.id, "before" => b.id})
+      assert titles(view) == ~w(alpha charlie bravo soon)
+      render_hook(view, "reorder_in_group", %{"id" => a.id, "section" => "list:" <> trip.id})
+      assert titles(view) == ~w(charlie bravo alpha soon)
+      assert Repo.all(from t in Wx.Task, where: t.list_id == ^trip.id, order_by: [t.position, t.id], select: t.title) == ~w(charlie bravo alpha)
+      assert Repo.get!(Wx.Task, soon.id).position == soon.position
+
+      # The lists trade places in the sidebar: their to-dos do too.
+      place.(abc, "b0")
+      {:ok, view, _} = live(conn, "/app/smart/starred")
+      assert titles(view) == ~w(soon charlie bravo alpha)
+    end
+
+    test "Completed has the 200 finished last, newest first", %{conn: conn, ann: ann, tasks: [c, a, b]} do
+      at = fn s -> DateTime.add(~U[2026-01-01 00:00:00.000000Z], s) end
+      for {t, s} <- [{c, 2}, {a, 3}, {b, 1}], do: Repo.update!(Ecto.Changeset.change(Repo.get!(Wx.Task, t.id), completed: true, completed_at: at.(s)))
+      assert Enum.map(Wx.Web.tasks(ann, {:smart, "completed"}), & &1.title) == ~w(alpha charlie bravo)
+      {:ok, view, _} = live(conn, "/app/smart/completed")
+      assert titles(view) == ~w(alpha charlie bravo)
+    end
+
     test "dragging writes the shared position, or my own order; A–Z and newest first can't be dragged", %{conn: conn, ann: ann, list: list, tasks: [c, a, b]} do
       {:ok, view, _} = live(conn, "/app/lists/#{list.id}")
       assert has_element?(view, "#rows[data-reorder=true]")
