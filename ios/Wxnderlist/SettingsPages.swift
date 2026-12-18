@@ -88,9 +88,9 @@ struct SettingsView: View {
                     }
                 }
                 SettingsCard("Support") {
+                    if tipJar != nil { NavigationLink("Tip Jar", value: SettingsPage.tipJar).accessibilityIdentifier("settings-tip-jar") }
                     Button("Share Diagnostic Report") { Task { await session.openDiagnosticReport() } }
                         .accessibilityIdentifier("diagnostic-report")
-                    if tipJar != nil { NavigationLink("Tip Jar", value: SettingsPage.tipJar).accessibilityIdentifier("settings-tip-jar") }
                     Link(SignInText.privacy, destination: URL(string: SignInText.privacyURL)!).accessibilityIdentifier("privacy-policy")
                     Link(SignInText.terms, destination: URL(string: SignInText.termsURL)!).accessibilityIdentifier("terms")
                 }
