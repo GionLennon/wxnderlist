@@ -535,6 +535,14 @@ enum Snapshot {
                     // How many rows the activity list draws now (reported in order as activity_rows_seen).
                     let shown = (Snapshot.activityWindow?.contentViewController ?? controller.activityPopover.contentViewController) as? ActivityViewController
                     Snapshot.activityRows.append(shown?.table.numberOfRows ?? -1)
+                case "activityClick":
+                    // A click on the activity about this to-do, in its window when it's torn off, else in the popover.
+                    let shown = (Snapshot.activityWindow?.contentViewController ?? controller.activityPopover.contentViewController) as? ActivityViewController
+                    let event = shown?.rows.lazy.compactMap { row -> ActivityFeed.Event? in
+                        guard case .event(let e, _) = row, let id = e.taskID, model.task(id)?.title == arg else { return nil }
+                        return e
+                    }.first
+                    if let shown, let event { shown.openAndClose(list: event.listID, task: event.taskID) } else { Snapshot.unhandled.append(step) }
                 case "diagnosticReport":
                     // Help ▸ Send Diagnostic Report…, chosen from the menu (answer:Send|Done presses its buttons).
                     if let help = NSApp.helpMenu, let i = help.items.firstIndex(where: { $0.title == DiagnosticReport.menuTitle }) {
@@ -1697,7 +1705,7 @@ extension Snapshot {
         let title = vc.titleLabel.convert(vc.titleLabel.bounds, to: nil)
         let firstRow = vc.table.numberOfRows > 0 ? vc.table.convert(vc.table.rect(ofRow: 0), to: nil) : .zero
         return ["title_bar_bottom": Double(window.contentLayoutRect.maxY), "close": box(close), "first_line": box(title),
-                "first_row": box(firstRow), "first_line_text": vc.titleLabel.stringValue]
+                "first_row": box(firstRow), "first_line_text": vc.titleLabel.stringValue, "visible": window.isVisible]
     }
 
     /// The ⌘K bar: whether it's showing, its rows and its measures.

@@ -328,7 +328,9 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSWindo
         window.titlebarAppearsTransparent = true
         window.isReleasedWhenClosed = false
         window.contentMinSize = NSSize(width: ActivityViewController.width, height: 220)
-        window.contentViewController = ActivityViewController(model: model)
+        let activity = ActivityViewController(model: model)
+        activity.staysOpen = true
+        window.contentViewController = activity
         window.setContentSize(size)
         return window
     }

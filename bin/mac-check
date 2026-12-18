@@ -3119,6 +3119,12 @@ def check_activity_tears_off():
     expect(y + h <= g["title_bar_bottom"], f"the first line reaches into the title bar: {g}")
     expect(cw > 0 and y + h <= cy, f"the first line isn't below the close button: {g}")
     expect(g["first_row"][1] + g["first_row"][3] <= y, f"the first row isn't below the heading: {g}")
+    # A click in it opens the to-do, and the window stays; the popover closes.
+    r = run_app("activity-click-window", "activityInWindow; wait:800; activityClick:Tent; wait:800", home, email)
+    expect(r["selection"] == "Trip" and r["selected"] == ["Tent"], f"a click in the window opened {r['selection']!r} {r['selected']}")
+    expect(r["activity_window"].get("visible") is True, f"the window went away after a click: {r['activity_window']}")
+    r = run_app("activity-click-popover", "activity; wait:800; activityClick:Tent; wait:800", home, email)
+    expect(r["selected"] == ["Tent"] and not r["activity"]["shown"], f"after a click in the popover: selected {r['selected']}, {r['activity']}")
 
 
 def check_try_without_an_account():

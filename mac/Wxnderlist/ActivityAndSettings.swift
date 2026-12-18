@@ -49,6 +49,9 @@ final class ActivityViewController: NSViewController, NSTableViewDataSource, NST
     /// Puts the activity's material behind it: the activity, and a list's history popover
     /// (not a History window, which keeps the window's ground).
     var paintsGround: Bool
+    /// In a window of its own (the activity torn off, a History window), it stays when something in it
+    /// is clicked; a popover closes, as it covers what was opened.
+    var staysOpen = false
 
     init(model: AppModel, history: History? = nil) {
         self.model = model
@@ -160,7 +163,7 @@ final class ActivityViewController: NSViewController, NSTableViewDataSource, NST
     }
 
     @objc func openSettings() {
-        view.window?.performClose(nil)
+        if !staysOpen { view.window?.performClose(nil) }
         SettingsWindowController.show(model: model)
     }
 
@@ -383,8 +386,7 @@ final class ActivityViewController: NSViewController, NSTableViewDataSource, NST
         guard let list, model.list(list) != nil else { return }
         model.selection = .list(list)
         if let task { model.selectedTaskIDs = [task] }
-        // A popover goes (the activity, a list's history); a History window stays.
-        if paintsGround { view.window?.performClose(nil) }
+        if !staysOpen { view.window?.performClose(nil) }
     }
 
     // MARK: Going back (a history)
