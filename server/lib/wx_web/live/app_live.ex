@@ -343,7 +343,7 @@ defmodule WxWeb.AppLive do
   end
 
   # Search results group by list; elsewhere as Group by says (Starred, All and Assigned by list until something else is picked).
-  defp groups(user, {:search, _}, open, _today, _grouping, _lists, _users, _offset),
+  defp groups(user, {:search, _}, open, _today, _grouping, _users, _offset),
     do: for({l, ts} <- Web.grouped_by_list(user, open), do: {if(l.is_inbox, do: gettext("Inbox"), else: l.title), ts, "list:" <> l.id})
 
   defp groups(user, _view, open, today, grouping, users, offset) do

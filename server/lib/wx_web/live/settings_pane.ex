@@ -490,6 +490,7 @@ defmodule WxWeb.SettingsPane do
       <.choice key="new_todo_position" label="New to-dos" options={Wx.Setting.options("new_todo_position")} settings={@settings} />
       <.switch key="smart_dates" label="Suggest dates as I type" hint="Try “Call Sam tomorrow at 5pm”." settings={@settings} />
       <.choice key="start_week" label="Week starts on" options={Wx.Setting.options("start_week")} settings={@settings} />
+      <.choice key="language" label={gettext("Language")} options={[{gettext("System"), "system"}, {"English", "en"}, {"Deutsch", "de"}]} settings={@settings} />
     </section>
     """
   end

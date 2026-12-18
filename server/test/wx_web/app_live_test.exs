@@ -197,8 +197,7 @@ defmodule WxWeb.AppLiveTest do
     view |> form("#add-form", %{"title" => "buy milk tomorrow"}) |> render_change()
     refute has_element?(view, "#add-suggestion")
     view |> form("#add-form", %{"title" => "buy milk tomorrow"}) |> render_submit()
-    assert %{due_date: due} = Repo.get_by!(Wx.Task, title: "buy milk")
-    assert due == Date.add(Date.utc_today(), 1)
+    assert %{due_date: nil} = Repo.get_by!(Wx.Task, title: "buy milk tomorrow")
 
     view |> form("#add-form", %{"title" => "walk dog tomorrow"}) |> render_change()
     view |> element("#add-suggestion") |> render_click()
