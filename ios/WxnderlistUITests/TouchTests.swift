@@ -2181,6 +2181,72 @@ final class TouchTests: XCTestCase {
         XCTAssertEqual(address.value as? String, "http://" + serverName)
     }
 
+    /// What the App Store's reviewer is told to do: Try It Without an Account, the Welcome list's to-dos,
+    /// one of their own, then Settings ▸ Account ▸ Delete Account, its code filled in.
+    /// `WX_CONFIGURATION=Release bin/ios-touch TouchTests/testTheReviewersPath` does it with a release
+    /// build, freshly installed, on the hosted server.
+    @MainActor func testTheReviewersPath() {
+        let app = XCUIApplication()
+        let released = Self.server == "hosted"
+        if !released { app.launchEnvironment = ["WX_SIGNED_OUT": "1"] }
+        app.launch()
+        if !released {
+            let another = app.buttons["use-another-server"].firstMatch
+            XCTAssert(another.waitForExistence(timeout: 30), "not the sign-in screen:\n\(app.debugDescription)")
+            another.tap()
+            let address = app.textFields["server-address"].firstMatch
+            XCTAssert(address.waitForExistence(timeout: 5))
+            address.typeText(serverName + "\n")
+        }
+        let tryIt = app.buttons["Try It Without an Account"].firstMatch
+        XCTAssert(tryIt.waitForExistence(timeout: 30), "it doesn't offer trying it without an account:\n\(app.debugDescription)")
+        if released { XCTAssert(tryIt.isHittable, "trying it without an account is off the screen:\n\(app.debugDescription)") }
+        keepPicture(app, "review-1-sign-in")
+        for _ in 0..<4 { guard !tryIt.isHittable else { break }; app.swipeUp() }
+        tryIt.tap()
+
+        // In, with the Welcome list in the lists.
+        XCTAssert(app.buttons["Settings"].firstMatch.waitForExistence(timeout: 30), "not signed in:\n\(app.debugDescription)")
+        let welcome = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Welcome to Wxnderlist'")).firstMatch
+        XCTAssert(welcome.waitForExistence(timeout: 30), "no Welcome list:\n\(app.debugDescription)")
+        keepPicture(app, "review-2-lists")
+        welcome.tap()
+        let first = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Complete a to-do by ticking its box'")).firstMatch
+        XCTAssert(first.waitForExistence(timeout: 15), "the Welcome list has no to-dos:\n\(app.debugDescription)")
+        let add = element(app, "addField")
+        add.tap()
+        add.typeText("Buy milk\n")
+        let milk = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Buy milk'")).firstMatch
+        XCTAssert(milk.waitForExistence(timeout: 10), "the new to-do isn't in the list:\n\(app.debugDescription)")
+        keepPicture(app, "review-3-welcome")
+
+        // A fresh start: still in, and the account can go.
+        app.terminate()
+        app.launchEnvironment = [:]
+        app.launch()
+        let settings = app.buttons["Settings"].firstMatch
+        XCTAssert(settings.waitForExistence(timeout: 30), "not signed in, or not at the lists, after a fresh start:\n\(app.debugDescription)")
+        openAccount(app)
+        XCTAssert(app.staticTexts["Keep your lists"].firstMatch.waitForExistence(timeout: 10), "Account doesn't offer keeping the lists:\n\(app.debugDescription)")
+        keepPicture(app, "review-4-account")
+        let delete = app.buttons["Delete Account"].firstMatch
+        for _ in 0..<12 { guard !(delete.exists && delete.isHittable) else { break }; app.swipeUp() }
+        delete.tap()
+        XCTAssert(app.staticTexts["Delete your account?"].firstMatch.waitForExistence(timeout: 5), "it didn't ask:\n\(app.debugDescription)")
+        keepPicture(app, "review-5-delete")
+        // The question's button: the other with these words is the page's, for adding your email.
+        app.buttons.matching(identifier: "Email Me a Code").allElementsBoundByIndex.last?.tap()
+        let prompt = app.alerts["Enter the code from your email"].firstMatch
+        XCTAssert(prompt.waitForExistence(timeout: 20), "no code prompt:\n\(app.debugDescription)")
+        let code = prompt.textFields.firstMatch.value as? String ?? ""
+        XCTAssertEqual(code.filter(\.isNumber).count, 6, "the code isn't filled in: \(code)")
+        keepPicture(app, "review-6-code")
+        prompt.buttons["Delete Account"].tap()
+        XCTAssert(app.buttons["Email Me a Code"].firstMatch.waitForExistence(timeout: 30) && app.textFields["Email"].firstMatch.exists,
+                  "not back at the sign-in screen:\n\(app.debugDescription)")
+        keepPicture(app, "review-7-gone")
+    }
+
     /// The home screen, once launch-time automation is done.
     @MainActor func waitForHome(_ app: XCUIApplication) {
         XCTAssert(element(app, "automation-done").waitForExistence(timeout: 60),

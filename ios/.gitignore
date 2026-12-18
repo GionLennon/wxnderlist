@@ -2,3 +2,4 @@ WxnderlistiOS.xcodeproj/
 .build/
 Wxnderlist/Info.plist
 .build-touch/
+.build-touch-release/
