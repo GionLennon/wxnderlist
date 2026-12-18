@@ -20,6 +20,8 @@ import WxCore
 struct TaskDetailView: View {
     @Environment(Session.self) var session
     @Environment(\.dismiss) var dismiss
+    @Environment(\.closeDetail) var closeDetail
+    func goBack() { if let closeDetail { closeDetail.run() } else { dismiss() } }
     let taskID: String
     /// The title being edited, and the stored title it started from: only a
     /// change from `titleBase` is written, and a rename that arrives while the
@@ -476,7 +478,7 @@ struct TaskDetailView: View {
                 }
             } else {
             if !writingComment {
-                Button { saveTitle(); dismiss() } label: { DetailControl(symbol: "chevron.left", swatch: swatch) }
+                Button { saveTitle(); goBack() } label: { DetailControl(symbol: "chevron.left", swatch: swatch) }
                     .buttonStyle(PressScale())
                     .measured("control-back", global: true)
                     .accessibilityLabel(listName.isEmpty ? "Back" : "Back to \(listName)")
@@ -639,7 +641,7 @@ struct TaskDetailView: View {
             Divider()
             Button(role: .destructive) {
                 session.deleteWithUndo(task)
-                dismiss()
+                goBack()
             } label: { Label(task.kind == .todo ? "Delete To-Do" : "Delete", systemImage: "trash") }
         } label: { DetailControl(symbol: "ellipsis", swatch: swatch) }
         .measured("control-more", global: true)

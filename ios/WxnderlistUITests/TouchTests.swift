@@ -92,6 +92,70 @@ final class TouchTests: XCTestCase {
                   "Back didn't show the lists:\n\(app.debugDescription)")
     }
 
+    /// An iPhone that folds (iPhone Duo): open, the list is in the left half and the to-do in the
+    /// right one, the same width; folded with a to-do open, that to-do shows, with Back to its list.
+    @MainActor func testAnOpenFoldingPhoneShowsTheListBesideTheToDo() throws {
+        guard #available(iOS 27.1, *), let hinge = XCUIDevice.shared.hinge else { throw XCTSkip("this simulator doesn't fold") }
+        hinge.angle = 0
+        let app = launch()
+        defer { hinge.angle = 0 }
+        hinge.angle = .pi
+        let row = app.buttons["stamps"].firstMatch
+        XCTAssert(app.staticTexts["No to-do selected"].firstMatch.waitForExistence(timeout: 10), "no right half:\n\(app.debugDescription)")
+        let middle = app.frame.midX
+        XCTAssertLessThanOrEqual(row.frame.maxX, middle)
+        XCTAssertGreaterThanOrEqual(element(app, "listTitleField").frame.minY, 16, "the title is at the screen's edge")
+        keep(app, "open")
+
+        row.tap()
+        let back = app.buttons["Back to Errands"].firstMatch
+        XCTAssert(back.waitForExistence(timeout: 5), "the to-do didn't open:\n\(app.debugDescription)")
+        XCTAssert(row.isHittable, "the list went away")
+        XCTAssertGreaterThanOrEqual(back.frame.minX, middle)
+        keep(app, "open-todo")
+
+        // The other to-do takes its place.
+        app.buttons["batteries"].firstMatch.tap()
+        XCTAssert(app.textViews.matching(NSPredicate(format: "value == 'batteries'")).firstMatch.waitForExistence(timeout: 5)
+                  || app.textFields.matching(NSPredicate(format: "value == 'batteries'")).firstMatch.exists, "batteries didn't open:\n\(app.debugDescription)")
+
+        // Half folded, the halves stay equal.
+        hinge.angle = .pi / 2
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertGreaterThanOrEqual(back.frame.minX, app.frame.midX)
+        XCTAssertLessThanOrEqual(row.frame.maxX, app.frame.midX)
+        keep(app, "half-folded")
+
+        hinge.angle = 0
+        XCTAssert(row.waitForNonExistence(timeout: 5), "folded, the list is still beside it:\n\(app.debugDescription)")
+        XCTAssert(back.waitForExistence(timeout: 5), "folded, the to-do closed:\n\(app.debugDescription)")
+        keep(app, "folded")
+        back.tap()
+        XCTAssert(row.waitForExistence(timeout: 5), "Back didn't show the list")
+
+        // Open again: Back on the right closes the to-do, and the list stays.
+        hinge.angle = .pi
+        XCTAssert(app.staticTexts["No to-do selected"].firstMatch.waitForExistence(timeout: 10), "opened again, no right half:\n\(app.debugDescription)")
+        row.tap()
+        XCTAssert(back.waitForExistence(timeout: 5), "opened again, the to-do didn't open:\n\(app.debugDescription)")
+        back.tap()
+        XCTAssert(app.staticTexts["No to-do selected"].firstMatch.waitForExistence(timeout: 5), "Back didn't close the to-do:\n\(app.debugDescription)")
+        XCTAssert(row.isHittable)
+        // Turned so it's taller than wide: one screen at a time.
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        XCTAssert(app.staticTexts["No to-do selected"].firstMatch.waitForNonExistence(timeout: 5), "halves on a tall screen")
+        keep(app, "open-tall")
+    }
+
+    /// The screen, kept with the test's results.
+    @MainActor func keep(_ app: XCUIApplication, _ name: String) {
+        let picture = XCTAttachment(screenshot: app.screenshot())
+        picture.name = name
+        picture.lifetime = .keepAlways
+        add(picture)
+    }
+
     @MainActor func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
         app.descendants(matching: .any).matching(identifier: id).firstMatch
     }

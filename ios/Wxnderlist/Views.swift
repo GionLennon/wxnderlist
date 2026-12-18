@@ -413,6 +413,8 @@ enum Destination: Hashable {
     case task(String)
     /// A shared folder you're invited to (its folder membership): Accept or Decline.
     case folderInvitation(String)
+
+    var isTodo: Bool { if case .task = self { true } else { false } }
 }
 
 struct HomeView: View {
@@ -440,6 +442,7 @@ struct HomeView: View {
     @State private var sharedMove: SharedFolderMove?
 
     @Environment(\.horizontalSizeClass) var sizeClass
+    @Environment(\.verticalSizeClass) var heightClass
 
     var body: some View {
         let _ = session.version
@@ -479,19 +482,68 @@ struct HomeView: View {
                     ContentUnavailableView("No to-do selected", systemImage: "checkmark.square")
                 }
             }
+        } else if sizeClass == .regular && heightClass == .regular {
+            // An iPhone that folds, open: halves when it's wider than tall.
+            GeometryReader { window in
+                let beside = SideBySide.shows(width: window.size.width, tall: true)
+                let insets = window.safeAreaInsets
+                // Open, the status bar is in the right half's corner, with nothing above a list's title: room
+                // from the edge, given inside each stack (a NavigationStack takes only the window's safe area).
+                let room = max(0, 20 - insets.top)
+                let halves = SideBySide.halves(width: window.size.width, leading: insets.leading, trailing: insets.trailing)
+                HStack(spacing: 0) {
+                    NavigationStack(path: beside ? leftPath : $session.path) {
+                        sidebar(selection: nil).safeAreaPadding(.top, room)
+                            .navigationDestination(for: Destination.self) { screen($0).safeAreaPadding(.top, room) }
+                    }
+                    .frame(width: beside ? halves.left : nil)
+                    .environment(\.opensBeside, beside)
+                    if beside {
+                        rightHalf(room).frame(width: halves.right)
+                            .overlay(alignment: .leading) { Rectangle().fill(session.swatch.borderBase).frame(width: 1).ignoresSafeArea() }
+                    }
+                }
+                // Each half is a phone's width, and looks like one.
+                .environment(\.horizontalSizeClass, .compact)
+            }
         } else {
             NavigationStack(path: $session.path) {
                 sidebar(selection: nil)
-                    .navigationDestination(for: Destination.self) { destination in
-                        switch destination {
-                        case .list(let id): TasksView(selection: .list(id))
-                        case .smart(let kind): TasksView(selection: .smart(kind))
-                        // Keyed by the to-do: replacing one detail with another starts fresh.
-                        case .task(let id): TaskDetailView(taskID: id).id(id)
-                        case .folderInvitation(let id): FolderInvitationView(membershipID: id).id(id)
-                        }
-                    }
+                    .navigationDestination(for: Destination.self) { screen($0) }
             }
+        }
+    }
+
+    /// A folding iPhone's right half (SideBySide): the open to-do, and those opened from it over it.
+    @ViewBuilder func rightHalf(_ room: CGFloat) -> some View {
+        if case .task(let id)? = SideBySide.split(session.path, isTodo: \.isTodo).right.first {
+            NavigationStack(path: Binding(
+                get: { Array(SideBySide.split(session.path, isTodo: \.isTodo).right.dropFirst()) },
+                set: { session.path = SideBySide.rightWent(to: $0, from: session.path, isTodo: \.isTodo) })) {
+                TaskDetailView(taskID: id).safeAreaPadding(.top, room)
+                    .environment(\.closeDetail, CloseDetail { session.path = SideBySide.split(session.path, isTodo: \.isTodo).left })
+                    .navigationDestination(for: Destination.self) { screen($0).safeAreaPadding(.top, room).environment(\.closeDetail, nil) }
+            }
+            .id(id)
+        } else {
+            ContentUnavailableView("No to-do selected", systemImage: "checkmark.square")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(session.swatch.bgBase)
+        }
+    }
+
+    private var leftPath: Binding<[Destination]> {
+        Binding(get: { SideBySide.split(session.path, isTodo: \.isTodo).left },
+                set: { session.path = SideBySide.leftWent(to: $0, from: session.path, isTodo: \.isTodo) })
+    }
+
+    @ViewBuilder func screen(_ destination: Destination) -> some View {
+        switch destination {
+        case .list(let id): TasksView(selection: .list(id))
+        case .smart(let kind): TasksView(selection: .smart(kind))
+        // Keyed by the to-do: replacing one detail with another starts fresh.
+        case .task(let id): TaskDetailView(taskID: id).id(id)
+        case .folderInvitation(let id): FolderInvitationView(membershipID: id).id(id)
         }
     }
 
@@ -2044,6 +2096,15 @@ struct TitleRowLayout: Layout {
 extension EnvironmentValues {
     /// True in the iPad split view: rows open the to-do in the detail column.
     @Entry var splitNavigation = false
+    /// True in a folding iPhone's left half: rows open the to-do in the right one.
+    @Entry var opensBeside = false
+    /// What Back does on a to-do with nothing under it (a folding iPhone's right half); nil: it goes back.
+    @Entry var closeDetail: CloseDetail?
+}
+
+struct CloseDetail {
+    let run: @MainActor () -> Void
+    init(_ run: @escaping @MainActor () -> Void) { self.run = run }
 }
 
 /// A list row's size on iPhone and iPad: the Mac's (a 44-point card, 2 between cards).
@@ -2058,6 +2119,9 @@ enum PhoneRow {
 struct TaskRow: View {
     @Environment(Session.self) var session
     @Environment(\.splitNavigation) var splitNavigation
+    @Environment(\.opensBeside) var opensBeside
+    /// The open to-do is on screen with the list.
+    var beside: Bool { splitNavigation || opensBeside }
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     /// Everything the row shows, computed by the list from state (the to-do, its
     /// comments and notes, its list, pending ticks, the day). A new value is a
@@ -2074,7 +2138,7 @@ struct TaskRow: View {
     }
 
     func open() {
-        if splitNavigation {
+        if beside {
             session.path = [session.path.first ?? .list(task.listID), .task(task.id)]
         } else {
             session.path.append(.task(task.id))
@@ -2086,7 +2150,7 @@ struct TaskRow: View {
     var body: some View {
         // The design's card: 44 points as on the Mac, radius 12, drawn here (the system clips a
         // list cell to its own, much rounder shape), no disclosure chevron.
-        let fill = splitNavigation && session.path.last == .task(task.id) ? session.swatch.bgSelected
+        let fill = beside && session.path.contains(.task(task.id)) ? session.swatch.bgSelected
             : (task.completed ? session.swatch.rowDone : session.swatch.bgRaised)
         // A tap opens the to-do. Not a Button: a Button would take taps meant for
         // the #tag links in the title (a tag searches for its to-dos).
