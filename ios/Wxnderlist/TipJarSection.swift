@@ -1,60 +1,38 @@
 import SwiftUI
 import WxCore
 
-/// Settings ▸ Tip Jar (docs/tip-jar.md): a way to say thanks that buys
-/// nothing. Only shows when the server says the tip jar is on, so self-hosted
-/// servers and development builds never show it.
+/// Settings ▸ Tip Jar (docs/tip-jar.md): a way to say thanks that buys nothing. Settings shows it
+/// only when the server has it on and the App Store can sell the tips (`TipJarStore.open`).
 struct TipJarSection: View {
-    @Environment(Session.self) var session
-    @State private var enabled = false
-    @State private var store: TipJarStore?
+    let store: TipJarStore
     @State private var message: String?
     @State private var busy = false
 
     var body: some View {
-        Group {
-            if enabled, let store {
-                SettingsCard {
-                    ForEach(TipJar.tiers) { tier in
-                        Button {
-                            buy(tier, store)
-                        } label: {
-                            HStack {
-                                Text("\(tier.symbol)  \(tier.label)")
-                                Spacer()
-                                Text(store.price(tier)).foregroundStyle(.secondary)
-                            }
-                        }
-                        .disabled(busy || !store.isAvailable)
+        SettingsCard {
+            ForEach(store.tiers, id: \.tier.id) { tier, price in
+                Button { buy(tier) } label: {
+                    HStack {
+                        Text("\(tier.symbol)  \(tier.label)")
+                        Spacer()
+                        Text(price).foregroundStyle(Color.secondary)
                     }
-                    if let message { Text(message).foregroundStyle(.secondary) }
-                } header: {
-                    Text("Tip Jar")
-                } footer: {
-                    Text(store.isAvailable
-                         ? "Wxnderlist is free, with no ads. A tip unlocks nothing: everything stays free for everyone."
-                         : "Tips aren't available in this build.")
                 }
+                .disabled(busy)
+                .accessibilityIdentifier("tip-\(tier.id)")
             }
-        }
-        .task {
-            guard await session.engine.tipJarEnabled() else { return }
-            let store = TipJarStore()
-            await store.load()
-            self.store = store
-            enabled = true
+            if let message { Text(message).foregroundStyle(.secondary).accessibilityIdentifier("tip-message") }
+        } footer: {
+            Text(TipJar.intro)
         }
     }
 
-    func buy(_ tier: TipJar.Tier, _ store: TipJarStore) {
+    func buy(_ tier: TipJar.Tier) {
         busy = true
+        message = nil
         Task {
-            defer { busy = false }
-            switch try? await store.tip(tier) {
-            case .thanked?: message = "Thank you! That means a lot."
-            case .pending?: message = "Waiting for approval. Thank you!"
-            default: break
-            }
+            message = TipJar.message(await store.tip(tier))
+            busy = false
         }
     }
 }

@@ -75,7 +75,7 @@ struct SettingsView: View {
     @Environment(AppState.self) var app
     @Environment(Session.self) var session
     @Environment(\.dismiss) var dismiss
-    @State private var tipJar = false
+    @State private var tipJar: TipJarStore?
 
     var body: some View {
         let _ = session.version
@@ -90,12 +90,12 @@ struct SettingsView: View {
                 SettingsCard("Support") {
                     Button("Share Diagnostic Report") { Task { await session.openDiagnosticReport() } }
                         .accessibilityIdentifier("diagnostic-report")
-                    if tipJar { NavigationLink("Tip Jar", value: SettingsPage.tipJar) }
+                    if tipJar != nil { NavigationLink("Tip Jar", value: SettingsPage.tipJar).accessibilityIdentifier("settings-tip-jar") }
                     Link(SignInText.privacy, destination: URL(string: SignInText.privacyURL)!).accessibilityIdentifier("privacy-policy")
                     Link(SignInText.terms, destination: URL(string: SignInText.termsURL)!).accessibilityIdentifier("terms")
                 }
             }
-            .task { tipJar = await session.engine.tipJarEnabled() }
+            .task { tipJar = await TipJarStore.open(session.engine) }
             .navigationTitle("Settings")
             .toolbar { ToolbarItem { Button("Done") { dismiss() } } }
             .navigationDestination(for: SettingsPage.self) { page in
@@ -107,7 +107,7 @@ struct SettingsView: View {
                     case .notifications: NotificationSettings()
                     case .agents: AgentsView()
                     case .account: AccountSettings()
-                    case .tipJar: Form { TipJarSection() }
+                    case .tipJar: Form { if let tipJar { TipJarSection(store: tipJar) } }
                     case .connectApp: ConnectAppView()
                     case .addAgent: AddAgentView()
                     case .app(let id): AgentAppView(appID: id)

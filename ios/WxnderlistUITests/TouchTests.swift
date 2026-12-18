@@ -1,4 +1,5 @@
 import Network
+import StoreKitTest
 import XCTest
 
 /// Real touches in the simulator, for what launch-time automation (Automation.swift)
@@ -443,6 +444,47 @@ final class TouchTests: XCTestCase {
         XCTAssert(copy.waitForNonExistence(timeout: 5), "the menu stayed open")
         XCTAssert(app.staticTexts["Copied a link to “stamps”"].firstMatch.waitForExistence(timeout: 5), "no toast:\n\(app.debugDescription)")
         XCTAssert(element(app, "listTitleField").exists, "Copy Link opened the to-do:\n\(app.debugDescription)")
+    }
+
+    /// Settings ▸ Tip Jar, with a pretend App Store that sells the three tips (the test server has the
+    /// tip jar on): the store's prices, and a thank-you once one is bought. With no tips to buy
+    /// (every other build outside the App Store), it isn't there.
+    @MainActor func testTippingSaysThankYou() throws {
+        let bundleID = try XCTUnwrap(Bundle(for: Self.self).bundleIdentifier).replacingOccurrences(of: ".uitests", with: "")
+        let tips = [("coffee", "A coffee", "2.99"), ("lunch", "A lunch", "7.99"), ("thanks", "A big thank-you", "19.99")]
+        let config: [String: Any] = [
+            "identifier": "7C0FFEE1", "nonRenewingSubscriptions": [], "settings": [:] as [String: Any], "subscriptionGroups": [], "version": ["major": 4, "minor": 0],
+            "products": tips.map { id, name, price in
+                ["displayPrice": price, "familyShareable": false, "internalID": "tip-\(id)", "productID": "\(bundleID).tip.\(id)", "referenceName": name, "type": "Consumable",
+                 "localizations": [["description": "A tip. It unlocks nothing.", "displayName": name, "locale": "en_US"]]] as [String: Any]
+            },
+        ]
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("tips.storekit")
+        try JSONSerialization.data(withJSONObject: config).write(to: file)
+        let store = try SKTestSession(contentsOf: file)
+        store.resetToDefaultState()
+        store.clearTransactions()
+        store.disableDialogs = true
+
+        func settings() -> XCUIApplication {
+            let app = XCUIApplication()
+            app.launchEnvironment = ["WX_SERVER_URL": Self.server, "WX_SIGN_IN_EMAIL": "touch-\(UUID().uuidString.prefix(8).lowercased())@example.com", "WX_ROUTE": "app-settings"]
+            app.launch()
+            return app
+        }
+        let app = settings()
+        let row = element(app, "settings-tip-jar")
+        XCTAssert(row.waitForExistence(timeout: 30), "no Tip Jar in Settings:\n\(app.debugDescription)")
+        row.tap()
+        let coffee = element(app, "tip-coffee")
+        XCTAssert(coffee.waitForExistence(timeout: 10), "no tips:\n\(app.debugDescription)")
+        XCTAssert(coffee.label.contains("2.99") && element(app, "tip-lunch").label.contains("7.99") && element(app, "tip-thanks").label.contains("19.99"), "not the store's prices:\n\(app.debugDescription)")
+        keep(app, "tip-jar")
+        coffee.tap()
+        let thanks = element(app, "tip-message")
+        XCTAssert(thanks.waitForExistence(timeout: 15), "nothing said after a tip:\n\(app.debugDescription)")
+        XCTAssertEqual(thanks.label, "Thank you! That means a lot.")
+        XCTAssertEqual(store.allTransactions().map(\.productIdentifier), ["\(bundleID).tip.coffee"])
     }
 
     /// A wx://task/… link opened from elsewhere reaches the app (iOS asks "Open in Wxnderlist?"
