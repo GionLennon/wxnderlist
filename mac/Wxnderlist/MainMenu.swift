@@ -32,6 +32,7 @@ enum MainMenu {
         add(file, String(localized: "New Window"), "newWindow:", "n", [.command, .control])
         file.addItem(.separator())
         add(file, String(localized: "Share List…"), "shareList:", "s", [.command, .shift])
+        file.addItem(withTitle: String(localized: "Copy Link to List"), action: Selector(("copyListLink:")), keyEquivalent: "")
         file.addItem(withTitle: String(localized: "Copy List as Text"), action: Selector(("copyListAsText:")), keyEquivalent: "")
         file.addItem(withTitle: String(localized: "Download a Backup…"), action: Selector(("downloadBackup:")), keyEquivalent: "")
         file.addItem(withTitle: String(localized: "Export…"), action: Selector(("exportData:")), keyEquivalent: "")

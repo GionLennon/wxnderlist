@@ -697,6 +697,7 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
         case .duplicate: #selector(duplicateCurrentList)
         case .showHistory: #selector(showCurrentListHistory)
         case .share: #selector(shareCurrentList)
+        case .copyLink: #selector(copyListLink(_:))
         case .copyAsText: #selector(copyListAsText(_:))
         case .shareAsText: #selector(shareListAsText(_:))
         case .leave: #selector(deleteOrLeaveList(_:))

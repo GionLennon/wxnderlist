@@ -13,7 +13,7 @@ What Wxnderlist does, and where: on the Mac, the iPhone and iPad, and the web. "
 | On a phone | web | One thing at a time, as the iPhone app: the lists, then a list, then a to-do, with Back at the top (or a swipe). Which one shows comes from the address. Under 700 wide, or a phone on its side; up to 1023 wide, an open to-do takes the sidebar's place. What a right-click or the pointer shows elsewhere is in a ⋯. Rows and lists don't drag there: Sort and Sort Lists A–Z are in their menus. `AppLive.screen/2`, the end of `app.css`, `bin/web-phone-check`. |
 | Sidebar order | Mac · iPhone · web | Drag to reorder. Each person has their own. |
 | Completed to-dos | Mac · iPhone · web | Collapsed at the bottom of each list. |
-| List menu | Mac · iPhone | Each list's ⋯ menu (WxCore `ListMenu`): Group By, Sort By; Show History, Share… (not the Inbox); Copy as Text, Share as Text…; Delete List…, Leave List… or Leave Folder…, which ask first. The Mac's also has Open in New Window, Rename…, Duplicate and moving to a folder, and a right-click on a list in its sidebar has the same menu without Group By and Sort By. Show History opens a small panel. Smart lists that can be grouped have Group By alone. |
+| List menu | Mac · iPhone | Each list's ⋯ menu (WxCore `ListMenu`): Group By, Sort By; Show History, Share… (not the Inbox); Copy Link, Copy as Text, Share as Text…; Delete List…, Leave List… or Leave Folder…, which ask first. The Mac's also has Open in New Window, Rename…, Duplicate and moving to a folder, and a right-click on a list in its sidebar has the same menu without Group By and Sort By. Show History opens a small panel. Smart lists that can be grouped have Group By alone. |
 | Sort a list | Mac · iPhone · web | Everyone's shared manual order, or a sort only you see: alphabetical, recent (newest first), or your own manual order. |
 | Duplicate a list | Mac · iPhone · web | For lists you reuse, like packing lists. |
 
@@ -63,8 +63,9 @@ What Wxnderlist does, and where: on the Mac, the iPhone and iPad, and the web. "
 | Who did what | Mac · iPhone · web | Who created it and when, who completed it. |
 | History | Mac · iPhone · web | What changed in a to-do or list, who changed it and when, drawn like Activity. Each change but the newest (how things are now) has Restore and, in a list's history, List to here: the card's right-click menu (Mac), press and hold (iPhone), on hover (web). |
 | Copy as text | Mac · iPhone · web | Copy to-dos as plain text. |
+| List and to-do side by side | Mac · iPad · iPhone that folds · web | On an iPhone that folds, opened out: the list in the left half and the open to-do in the right one, with the fold between them. Closed, or turned so it's taller than wide, it works like any iPhone. |
 | Command bar | Mac · iPad with a keyboard · web | ⌘K: every action on the selected item, a new page, sound, themes. Type to filter; Return runs. |
-| Copy Link | Mac · iPhone · web · `wx` · MCP | Copies `wx://task/<id>` (the web copies its own `https://…/app/tasks/<id>`). It opens the to-do on the Mac and iPhone. Every `wx` command and MCP tool that takes a to-do accepts the link, the web address or the id. |
+| Copy Link | Mac · iPhone · web · `wx` · MCP | Copies `wx://task/<id>` (the web copies its own `https://…/app/tasks/<id>`). It opens the to-do on the Mac and iPhone. Every `wx` command and MCP tool that takes a to-do accepts the link, the web address or the id. A list's menus have it too: `wx://list/<id>` (the web: `https://…/app/lists/<id>`), which opens the list for people who are on it. It's no invitation: an invite link is in Share…. |
 
 ## Sharing
 

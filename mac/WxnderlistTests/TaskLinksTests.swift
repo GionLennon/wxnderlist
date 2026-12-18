@@ -19,6 +19,15 @@ import WxCore
         #expect((board.readObjects(forClasses: [NSURL.self]) as? [URL])?.first?.absoluteString == "wx://task/\(a.id)")
     }
 
+    @Test func aListsLinkIsTitledByIt() {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        TaskLinks.write(ListLink.string(for: a.id), title: "Groceries", to: board)
+        #expect(board.string(forType: .string) == "wx://list/\(a.id)")
+        #expect(board.string(forType: .URL) == "wx://list/\(a.id)")
+        #expect(board.string(forType: TaskLinks.urlName) == "Groceries")
+    }
+
     @Test func severalAreALineEach() {
         let board = NSPasteboard.withUniqueName()
         defer { board.releaseGlobally() }

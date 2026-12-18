@@ -439,6 +439,18 @@ defmodule WxWeb.MCPTest do
     utc!(created["created_at"])
   end
 
+  test "a list's link names it, as its id does; nobody else's", %{conn: conn, token: token} do
+    {false, %{"created" => list}} = tool(conn, token, "create_list", %{title: "Trip"})
+
+    for ref <- [list["id"], "wx://list/" <> list["id"], "https://wx.example.com/app/lists/" <> list["id"]] do
+      assert {false, %{"id" => id}} = tool(conn, token, "list", %{list: ref})
+      assert id == list["id"]
+    end
+
+    cat = user!("cat")
+    assert {true, _} = tool(conn, token, "list", %{list: "wx://list/" <> inbox!(cat).id})
+  end
+
   test "a list in a shared folder is shared with the folder's members, not with only my own agent", %{conn: conn, ann: ann, token: token} do
     bob = user!("bob")
     {:ok, %{agent: agent}} = Wx.Agents.create(ann, "Helper")

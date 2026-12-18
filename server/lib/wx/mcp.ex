@@ -168,7 +168,7 @@ defmodule Wx.MCP do
   defp str(desc), do: %{type: "string", description: desc}
   defp bool(desc), do: %{type: "boolean", description: desc}
   @task_ref "A to-do: its id, its link (wx://task/…, or its address on the web) or its exact title."
-  @list_ref "A list: its id or its exact title."
+  @list_ref "A list: its id, its link (wx://list/…, or its address on the web) or its exact title."
 
   # The file tool: how big a file is sent in the answer (base64 makes it a third bigger); bigger ones get a link.
   # Pictures have a smaller limit: what models take as an image (about 5 MB).
@@ -1006,6 +1006,8 @@ defmodule Wx.MCP do
 
   defp find_list(ref, user) do
     lists = readable_lists(user)
+    # A link (wx://list/…, its web address) or id names it; anything else is a title.
+    ref = Wx.ListLink.id(ref) || ref
 
     case Enum.filter(lists, &(&1.id == ref or String.downcase(&1.title) == String.downcase(ref) or (&1.is_inbox and String.downcase(ref) == "inbox"))) do
       [l] -> {:ok, l}

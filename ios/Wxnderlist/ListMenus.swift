@@ -187,6 +187,8 @@ struct ListOptionsMenu: View {
             if case .list(let id) = selection { Button { session.showListHistory = id } label: { Label(item.title, systemImage: item.symbol) } }
         case .share:
             if case .list(let id) = selection { Button { session.sharing = .list(id) } label: { Label(item.title, systemImage: item.symbol) } }
+        case .copyLink:
+            if case .list(let id) = selection, let l = session.list(id) { Button { session.copyLink(l) } label: { Label(item.title, systemImage: item.symbol) } }
         case .copyAsText:
             // Copy as Text and Share as Text… are ListTextButtons, as the sidebar's menu has them.
             if case .list(let id) = selection, let l = session.list(id) { ListTextButtons(list: l) }

@@ -65,6 +65,7 @@ enum WxSkill {
         - A `wx://task/…` link the user pastes (Copy Link on a to-do; also
           `wxnderlist://task/…` or the web's `…/app/tasks/…`) names one to-do:
           `wx task <link>` shows it, and every command that takes a to-do takes it.
+          A list's link (`wx://list/…`, `…/app/lists/…`) names the list the same way.
         - `wx search <words>`, `wx activity` (what others did, newest first),
           `wx conversations` (to-dos with comments).
 

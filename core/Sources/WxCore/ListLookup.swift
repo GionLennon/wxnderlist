@@ -1,6 +1,6 @@
 import Foundation
 
-/// Finding a list by what someone typed (`wx add Garden …`): its id (or the start or end
+/// Finding a list by what someone typed (`wx add Garden …`): its link (`ListLink`), its id (or the start or end
 /// of one), its title, or its title without the emoji in front ("Garden" finds
 /// "🔊 Garden", so renaming a list with an emoji doesn't break scripts). The Inbox is
 /// "Inbox" whatever it's called.
@@ -14,6 +14,7 @@ public enum ListLookup {
 
     public static func find(_ query: String, in lists: [ListRecord], idMatches: (String, String) -> Bool) -> Result {
         let typed = query.trimmingCharacters(in: .whitespaces)
+        if let id = ListLink.id(from: typed) { return Result(matches: lists.filter { $0.id.lowercased() == id }, suggestions: []) }
         let lower = typed.lowercased()
         let byID = lists.filter { idMatches($0.id, typed) }
         if !byID.isEmpty { return Result(matches: byID, suggestions: []) }

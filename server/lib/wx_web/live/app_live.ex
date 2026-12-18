@@ -3009,6 +3009,7 @@ defmodule WxWeb.AppLive do
                 <option :for={{label, value} <- sort_choices(inbox?(assigns))} value={value} selected={value == shown_sort(@sort, inbox?(assigns))}>{label}</option>
               </select>
             </form>
+            <button :if={@open_list} id="copy-list-link" type="button" class="wx-quiet" data-copy={@origin <> Wx.ListLink.web_path(@open_list.id)} data-copied="Link copied" phx-click={JS.dispatch("wx:copy")}>Copy Link</button>
             <button :if={@list_text} id="copy-list-text" type="button" class="wx-quiet" data-copy={@list_text} phx-click={JS.dispatch("wx:copy")}>Copy List as Text</button>
             <button phx-click="show_history" phx-value-kind="list" class="wx-quiet">History</button>
             <button phx-click="duplicate_list" class="wx-quiet">Duplicate</button>

@@ -18,12 +18,24 @@ enum TaskLinks {
         NotificationCenter.default.post(name: .showToast, object: model, userInfo: ["message": message])
     }
 
+    /// A list's link (`ListLink`), the same way.
+    static func copy(_ list: ListRecord, model: AppModel) {
+        write(ListLink.string(for: list.id), title: list.displayName, to: pasteboard)
+        NotificationCenter.default.post(name: .showToast, object: model, userInfo: ["message": String(localized: "Copied a link to “\(list.displayName)”")])
+    }
+
     static func write(_ tasks: [TaskRecord], to board: NSPasteboard) {
+        let text = TaskLink.text(for: tasks.map { ($0.id, $0.title) })
+        write(text, title: tasks.count == 1 ? tasks[0].title : nil, to: board)
+    }
+
+    /// `title`: the text is one link, to what's called that.
+    static func write(_ text: String, title: String?, to board: NSPasteboard) {
         let item = NSPasteboardItem()
-        item.setString(TaskLink.text(for: tasks.map { ($0.id, $0.title) }), forType: .string)
-        if let one = tasks.first, tasks.count == 1 {
-            item.setString(TaskLink.string(for: one.id), forType: .URL)
-            item.setString(one.title, forType: urlName)
+        item.setString(text, forType: .string)
+        if let title {
+            item.setString(text, forType: .URL)
+            item.setString(title, forType: urlName)
         }
         board.clearContents()
         board.writeObjects([item])
@@ -32,6 +44,20 @@ enum TaskLinks {
     /// Is it a to-do's link (either scheme)? Other wx:// links (join, apple-sign-in) are handled elsewhere.
     static func isTaskLink(_ url: URL) -> Bool {
         TaskLink.schemes.contains(url.scheme?.lowercased() ?? "") && url.host?.lowercased() == "task"
+    }
+
+    /// Shows the list; one this Mac hasn't synced yet gets a sync first, as a to-do does.
+    @MainActor static func open(list url: URL, in window: MainWindowController) {
+        let model = window.model
+        func say(_ message: String) { NotificationCenter.default.post(name: .showToast, object: model, userInfo: ["message": message]) }
+        guard let id = ListLink.id(from: url.absoluteString) else { return say(String(localized: "That isn't a link to a list")) }
+        window.showWindow(nil)
+        NSApp.activate()
+        if model.list(id) != nil { return model.selection = .list(id) }
+        Task { @MainActor in
+            await model.coordinator.syncNow()
+            if model.list(id) != nil { model.selection = .list(id) } else { say(String(localized: "That list isn't in this account")) }
+        }
     }
 
     /// Shows the to-do: its list, it selected, its detail open. One this Mac hasn't synced yet

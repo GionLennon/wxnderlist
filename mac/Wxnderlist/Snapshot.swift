@@ -771,9 +771,10 @@ enum Snapshot {
                     undo?.endUndoGrouping()
                 case "openURL":
                     // Hands a URL to the app as macOS does when a link is clicked elsewhere (application(_:open:)).
-                    // "{Milk}" is replaced by the id of the to-do titled Milk.
+                    // "{Milk}" is replaced by the id of the to-do titled Milk, "{list:Trip}" by a list's.
                     var text = arg
                     for t in (try? model.store.fetchAll(TaskRecord.self)) ?? [] { text = text.replacingOccurrences(of: "{\(t.title)}", with: t.id) }
+                    for l in (try? model.store.lists()) ?? [] { text = text.replacingOccurrences(of: "{list:\(l.title)}", with: l.id) }
                     guard let url = URL(string: text), let delegate = NSApp.delegate as? AppDelegate else { Snapshot.unhandled.append(step); break }
                     delegate.application(NSApp, open: [url])
                 case "typeComment":

@@ -929,6 +929,7 @@ struct HomeView: View {
             }
         }
         MoveToSharedFolderMenu(list: l) { folderID in SharedFolderMove.ask(session, listID: l.id, folderID: folderID) { sharedMove = $0 } }
+        Button("Copy Link", systemImage: "link") { session.copyLink(l) }
         ListTextButtons(list: l)
         Divider()
         let leaving = ListLeaving.choice(me: session.me, list: l, listMemberships: (try? session.store.memberships(ofList: l.id)) ?? [],

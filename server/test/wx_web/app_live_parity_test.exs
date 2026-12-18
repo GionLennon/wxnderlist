@@ -206,6 +206,13 @@ defmodule WxWeb.AppLiveParityTest do
     end
   end
 
+  test "a list's ⋯ has Copy Link: this server's address for the list; smart lists have none", %{conn: conn, list: list} do
+    {:ok, view, _} = live(conn, "/app/lists/#{list.id}")
+    assert copied(view, "#copy-list-link") == "http://www.example.com/app/lists/#{list.id}"
+    {:ok, view, _} = live(conn, "/app/smart/all")
+    refute has_element?(view, "#copy-list-link")
+  end
+
   test "Copy List as Text carries the list as plain text, in my sort", %{conn: conn, ann: ann, list: list, tasks: [_c, a, _b]} do
     {:ok, _} = Wx.Tasks.update(ann, a.id, %{"revision" => a.revision, "starred" => true, "due_date" => "2026-12-24"})
     {:ok, view, _} = live(conn, "/app/lists/#{list.id}")

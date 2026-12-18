@@ -564,7 +564,7 @@ def check_list_menu():
     m, bar = r["list_menu"], r["filter_bar"]
     # The Inbox: no History or Share, one manual order, nothing to delete.
     expect(m == group_items(LIST_CHOICES, "None") + ["Sort By", "Sort By>Manual Order ✓", "Sort By>Alphabetically", "Sort By>Newest First",
-                                                     "-", "Copy as Text", "Share as Text…"], f"the Inbox's ⋯ menu: {m}")
+                                                     "-", "Copy Link", "Copy as Text", "Share as Text…"], f"the Inbox's ⋯ menu: {m}")
     # The tag pills, then Group by pinned at the field's end.
     expect(bar["pills"] == ["All  3", "#home  1", "#shop  1"] and bar["row_height"] == 26 and r["group_pill"]["pill"] == "Group by", f"the tag pills: {bar} {r['group_pill']}")
     expect(r["row_lines"] == ["Call Sam", "Fence #home", "Milk #shop"], f"not grouped: {r['row_lines']}")
@@ -594,7 +594,7 @@ def check_list_menu():
     trip = lambda cli: "; ".join([cli("list", "add", "Trip"), cli("add", "Trip", "Tent"), "wait:2500", "show:Trip", "wait:600"])
     r, _ = launch("list-menu-trip", trip)
     expect(r["list_menu"] == group_items(LIST_CHOICES, "None") + ["Sort By", "Sort By>Shared Order ✓", "Sort By>Alphabetically", "Sort By>Newest First", "Sort By>My Own Order",
-                                                                  "-", "Open in New Window", "-", "Rename…", "Duplicate", "Show History", "Share…", "-", "Copy as Text", "Share as Text…",
+                                                                  "-", "Open in New Window", "-", "Rename…", "Duplicate", "Show History", "Share…", "-", "Copy Link", "Copy as Text", "Share as Text…",
                                                                   "-", "Delete List…"], f"Trip's ⋯ menu: {r['list_menu']}")
     # A right-click on it in the sidebar is the same menu, without Group By and Sort By; with a folder, both can move it there.
     r, email = launch("list-menu-sidebar", lambda cli: "; ".join([cli("folder", "add", "Someday"), trip(cli), "sidebarMenu:Trip"]))
@@ -1589,6 +1589,14 @@ def check_task_links():
     expect(r["selection"] == "Starred", f"wxnderlist://smart/starred opened {r['selection']!r}")
     r, _ = launch("open-link-missing", "add:Milk; wait:1500; openURL:wx://task/0193a5b2-7c1d-7e2f-8a3b-4c5d6e7f8091; wait:1500")
     expect(r["toast"] == "That to-do isn't in this account" and r["selected"] == [], f"a missing to-do: toast {r['toast']!r}, selected {r['selected']}")
+    # A list's Copy Link (its ⋯ menu), and opening it from the Inbox.
+    r, _ = launch("copy-list-link", lambda cli: f"{cli('list', 'add', 'Trip')}; wait:2000; openURL:wx://list/{{list:Trip}}; wait:500; listMenu:Copy Link; wait:400")
+    link = r["pasteboard"]["string"]
+    expect(r["selection"] == "Trip", f"a list's link opened {r['selection']!r}")
+    expect(re.fullmatch(r"wx://list/[0-9a-f-]{36}", link) and r["pasteboard"] == {"string": link, "url": link, "url_name": "Trip"}, f"copied: {r['pasteboard']}")
+    expect(r["toast"] == "Copied a link to “Trip”", f"toast: {r['toast']!r}")
+    r, _ = launch("open-list-link-missing", "wait:1000; openURL:wx://list/0193a5b2-7c1d-7e2f-8a3b-4c5d6e7f8091; wait:1500")
+    expect(r["toast"] == "That list isn't in this account" and r["selection"] == "Inbox", f"a missing list: toast {r['toast']!r}, showing {r['selection']!r}")
 
 
 def check_folders_named_in_place():

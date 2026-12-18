@@ -289,13 +289,14 @@ enum Automation {
                 // What Shortcuts and Siri run.
                 _ = try? await AddToDoIntent(text: arg).perform()
             case "open-url":
-                // What onOpenURL does with it. "{Pack}" is replaced by the id of the to-do titled Pack.
+                // What onOpenURL does with it. "{Pack}" is replaced by the id of the to-do titled Pack, "{list:Trip}" by a list's.
                 var text = arg
                 for t in (try? session.store.fetchAll(TaskRecord.self)) ?? [] { text = text.replacingOccurrences(of: "{\(t.title)}", with: t.id) }
+                for l in (try? session.store.lists()) ?? [] { text = text.replacingOccurrences(of: "{list:\(l.title)}", with: l.id) }
                 if let url = URL(string: text) { AppState.shared?.open(url: url) }
             case "copy-link":
-                // A row's long-press ▸ Copy Link.
-                if let t = task(named: arg, session) { session.copyLink(t) }
+                // A row's long-press ▸ Copy Link; "list:<name>" is a list's.
+                if arg.hasPrefix("list:") { if let l = list(named: String(arg.dropFirst(5)), session) { session.copyLink(l) } } else if let t = task(named: arg, session) { session.copyLink(t) }
             case "widget-complete":
                 // What the box on a widget row does (no app involved), then the app catching up.
                 if let t = task(named: arg, session) {

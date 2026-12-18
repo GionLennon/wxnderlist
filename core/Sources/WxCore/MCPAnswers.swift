@@ -56,7 +56,7 @@ public enum MCPTools {
     static func bool(_ description: String) -> JSONValue { ["type": "boolean", "description": .string(description)] }
     static func integer(_ description: String) -> JSONValue { ["type": "integer", "description": .string(description)] }
     static let taskRef = string("A to-do: its id, its link (wx://task/…, or its address on the web) or its exact title.")
-    static let listRef = string("A list: its id or its exact title.")
+    static let listRef = string("A list: its id, its link (wx://list/…, or its address on the web) or its exact title.")
 
     static let times = "Times are ISO 8601 in UTC (like 2026-12-05T09:30:00.000Z); null means not set or not known."
     static let taskFields = "Each to-do: id, title, kind (todo, page, link or file; a link has its url), list and list_id, position (its order in the list), "
