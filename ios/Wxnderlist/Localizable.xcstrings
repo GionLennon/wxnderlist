@@ -3550,7 +3550,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Erinnerung kommt auf jedem deiner Geräte, auf dem dies eingeschaltet ist (Einstellungen). iOS überwacht 20 Orte gleichzeitig, die dir am nächsten."
+            "value": "Die Erinnerung kommt auf jedem Gerät, auf dem sie in den Einstellungen eingeschaltet ist. iOS überwacht immer nur die 20 Orte in deiner Nähe."
           }
         }
       }
