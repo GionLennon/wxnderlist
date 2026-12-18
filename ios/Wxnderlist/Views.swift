@@ -482,9 +482,14 @@ struct HomeView: View {
                     }
                     // The open to-do; none, and the list has its room (as on the Mac).
                     if case .task(let id)? = todos.last {
-                        Rectangle().fill(session.swatch.borderBase).frame(width: 1).ignoresSafeArea()
+                        // A card on the list's ground, as on the Mac: no border, no shadow.
                         NavigationStack { TaskDetailView(taskID: id) }.id(id)
+                            .clipShape(RoundedRectangle(cornerRadius: DetailDesign.cardRadius, style: .continuous))
+                            .padding(.top, PadPanes.cardMargin.top)
+                            .padding([.trailing, .bottom], PadPanes.cardMargin.side)
+                            .ignoresSafeArea(.container, edges: .bottom)
                             .frame(width: PadPanes.todo(window: window.size.width))
+                            .background(session.swatch.bgBase.ignoresSafeArea())
                             // Back only to the to-do it was opened from; its row in the list, tapped again, closes it.
                             .environment(\.closeDetail, CloseDetail(goesBack: todos.count > 1) { session.path.removeLast() })
                     }

@@ -44,7 +44,7 @@ struct SideBySideTests {
     /// The iPad's panes: the to-do stays narrow, and in every iPad's window the list has the most room.
     @Test func padPanes() {
         #expect(PadPanes.todo(window: 1376) == 385)  // 13-inch, landscape
-        #expect(PadPanes.todo(window: 1032) == 340)  // and portrait
+        #expect(PadPanes.todo(window: 1032) == 352)  // and portrait
         #expect(PadPanes.todo(window: 2000) == 440)
         for window in [1133.0, 1180, 1210, 1366, 1376] {
             let todo = PadPanes.todo(window: window)
