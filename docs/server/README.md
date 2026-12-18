@@ -130,6 +130,7 @@ The API paths themselves (`GET /tasks/revisions?list_id=…`, `PUT /tasks/:id`, 
 | `Wx.Lists` | `lib/wx/lists.ex` | List create (with owner membership, or inside a shared folder), rename/reposition, delete; `authorize/2` |
 | `Wx.Memberships` | `lib/wx/memberships.ex` | List sharing: invite, accept, change role, leave, remove; `heir/2` |
 | `Wx.Folders` | `lib/wx/folders.ex` | Private folders, shared folders, folder memberships, moving lists between folders, `access_change/3` |
+| `Wx.SubFolders` | `lib/wx/sub_folders.ex` | The folders inside a shared folder, and sharing a private folder with those inside it; `share_change/3` previews it |
 | `Wx.ListItems` | `lib/wx/list_items.ex` | Notes, comments, files, subtasks, item links, links and pages (children of a to-do that sync per list); also defines their schemas `Wx.Note`, `Wx.Page`, `Wx.Comment`, `Wx.Subtask`, `Wx.Link`, `Wx.ItemLink`, `Wx.Attachment` (table `files`) |
 | `Wx.Pages`, `Wx.PageBlocks` | `lib/wx/pages.ex`, `lib/wx/page_blocks.ex` | A to-do's page (a list of blocks): server-side writes as page ops (the web's detail page, duplicate, backup restore), the shared rules for drawing its blocks and its `plain_text` (fixtures/pages.json, `draws`), and for what written Markdown becomes (`written/1`, `inline/1`, `writing/4`; fixtures `writes`). The ops themselves run in the NIF: `Wx.Automerge.page_blocks/1`, `page_new/1`, `page_apply/2` (`native/wx_automerge`, fixtures `edits`) |
 | `Wx.UserItems` | `lib/wx/user_items.ex` | Settings, reminders, read markers (one user's own rows); also defines `Wx.Setting`, `Wx.Reminder`, `Wx.ReadMarker` |
@@ -154,6 +155,7 @@ The API paths themselves (`GET /tasks/revisions?list_id=…`, `PUT /tasks/:id`, 
 | `Wx.Secrets` | `lib/wx/secrets.ex` | Encrypts what the server has to show again (invite links) |
 | `Wx.MCP` | `lib/wx/mcp.ex` | Remote MCP tools, reading through `Wx.Web` and writing through the router |
 | `Wx.MCP.OAuth`, `Wx.MCP.Scopes` (and `Client`, `Grant`, `RefreshToken`) | `lib/wx/mcp/` | Connecting an assistant, and what each tool needs ([mcp-oauth.md](../mcp-oauth.md)) |
+| `Wx.MCP.Folders` | `lib/wx/mcp/folders.ex` | The folder tools: private, shared, and the folders inside a shared one |
 | `Wx.MCP.Settings` | `lib/wx/mcp/settings.ex` | The `settings` and `update_settings` tools: your own settings, for a connection acting as you only ([mcp-oauth.md](../mcp-oauth.md)) |
 | `Wx.MCP.Apps` | `lib/wx/mcp/apps.ex`, `priv/mcp/app.html` | MCP Apps: the list, to-do and work queue views drawn in the chat, for clients that say they draw them ([mcp-apps.md](../mcp-apps.md)) |
 | `Wx.Agents`, `Wx.AgentWork`, `Wx.AgentSignIn` | `lib/wx/agents.ex`, `agent_work.ex`, `agent_sign_in.ex` | Agent users you own; their work queue and claims; `wx login --agent` ([your-claude.md](../your-claude.md)) |

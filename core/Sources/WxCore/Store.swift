@@ -233,6 +233,16 @@ public final class Store: Sendable {
                                arguments: [type.rawValue])
             }
         }
+        migrator.registerMigration("v33 folders in shared folders") { db in
+            try db.alter(table: "shared_folders") { t in t.add(column: "subfolders", .text) }
+            try db.alter(table: "lists") { t in t.add(column: "subfolder_id", .text) }
+            // Fetch lists and shared folders once more, as for icons and colours.
+            try db.execute(sql: "UPDATE roots SET revision = -1")
+            for (table, type) in [("lists", EntityType.list), ("shared_folders", .sharedFolder)] {
+                try db.execute(sql: "UPDATE \(table) SET revision = -1 WHERE id NOT IN (SELECT entity_id FROM pending WHERE entity_type = ?)",
+                               arguments: [type.rawValue])
+            }
+        }
         return migrator
     }
 
@@ -432,7 +442,8 @@ public final class Store: Sendable {
     /// The sidebar in order. Lists in a private folder are ordered by their
     /// (personal) sidebar position; lists in a shared folder by their shared position.
     /// `nested`: leave out the private folders that sit inside another of mine (`subfolders(of:)` has them); the
-    /// default lists every private folder at the top, as the apps did before folders nested.
+    /// default lists every private folder at the top, as the apps did before folders nested. The same for a shared
+    /// folder: only the lists right inside it, or (the default) those in its subfolders too.
     public func sidebar(nested: Bool = false) throws -> [SidebarItem] {
         guard let me = try currentUserID() else { return [] }
         return try db.read { db in
@@ -453,7 +464,7 @@ public final class Store: Sendable {
             }
             for fm in try FolderMembershipRecord.filter(Column("user_id") == me && Column("status") == "accepted").fetchAll(db) {
                 guard let folder = try SharedFolderRecord.fetchOne(db, key: fm.sharedFolderID) else { continue }
-                let inside = lists.values.filter { $0.sharedFolderID == folder.id }
+                let inside = lists.values.filter { $0.sharedFolderID == folder.id && !(nested && folder.subfolders.known($0.subfolderID) != nil) }
                     .sorted { ($0.position, $0.id) < ($1.position, $1.id) }
                 items.append(.sharedFolder(folder, fm, inside))
             }

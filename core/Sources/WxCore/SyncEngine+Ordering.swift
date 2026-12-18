@@ -227,9 +227,17 @@ extension SyncEngine {
     public enum SidebarHome: Sendable, Equatable {
         case top
         case privateFolder(String)
+        /// Somewhere in a shared folder: a list already there stays in the subfolder it's in.
         case sharedFolder(String)
+        /// In this subfolder of a shared folder (nil: right inside the folder).
+        case sharedSubfolder(String?, in: String)
 
-        public var sharedFolderID: String? { if case .sharedFolder(let id) = self { id } else { nil } }
+        public var sharedFolderID: String? {
+            switch self {
+            case .sharedFolder(let id), .sharedSubfolder(_, in: let id): id
+            case .top, .privateFolder: nil
+            }
+        }
     }
 
     /// Where one of my lists is now.
@@ -250,12 +258,15 @@ extension SyncEngine {
     public func dropList(_ listID: String, in home: SidebarHome, _ placement: Placement) async throws {
         let now = try self.home(ofList: listID)
         if now.sharedFolderID != home.sharedFolderID {
-            try await moveList(listID, toSharedFolder: home.sharedFolderID)
+            let subfolder: String? = if case .sharedSubfolder(let id, in: _) = home { id } else { nil }
+            try await moveList(listID, toSharedFolder: home.sharedFolderID, subfolder: subfolder)
             // The reply takes away my old way in (a membership, or the folder) before the
             // walk brings the list back through the new one: walk now, then place it.
             try await sync()
         }
-        if case .sharedFolder = home {} else {
+        if case .sharedSubfolder(let id, in: _) = home {
+            if try store.fetch(ListRecord.self, id: listID)?.subfolderID != id { try placeList(listID, inSubfolder: id) }
+        } else if home.sharedFolderID == nil {
             let folder: String? = if case .privateFolder(let id) = home { id } else { nil }
             if try myMembership(forList: listID)?.privateFolderID != folder { try placeList(listID, inPrivateFolder: folder) }
         }

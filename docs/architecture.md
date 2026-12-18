@@ -141,6 +141,15 @@ A container that grants access to every list in it. Reached only through `folder
 | Field | Notes |
 |---|---|
 | `title` | |
+| `subfolders` | The folders inside it, in order: a list of `id`, `title`, `parent_id` (null: right inside the shared folder), `icon`, `color`. |
+
+**Folders inside a shared folder** (`Wx.SubFolders`, WxCore `SharedSubfolders.swift`) group its lists, the same for everyone in it. They grant nothing and have no members: access is the shared folder's, so they're part of its row, not rows of their own.
+- A list says which one it's in with `subfolder_id`. One that's gone counts as none.
+- Anyone who can add lists to the shared folder can make, rename, move and delete them. At most three levels, the shared folder included.
+- Deleting one keeps its lists and the folders inside it: they move up one level.
+- They can't move out of their shared folder.
+- They only change online, each as one call that locks the shared folder, so two people's changes don't overwrite each other.
+- The Mac app, and apps from before this, show the shared folder's lists without them.
 
 ### folder_membership
 Grants one user access to one shared folder and every list in it.
@@ -180,6 +189,7 @@ One table for every list, in a shared folder or not, so moving a list into or ou
 |---|---|
 | `shared_folder_id` | The shared folder that contains it, or null. |
 | `title` | |
+| `subfolder_id` | The folder inside the shared folder it's in, or null. No foreign key: an unknown one counts as null. |
 | `position` | Fractional index, order within its shared folder. |
 | `is_inbox` | One per user. Can't be deleted, shared, or put in a shared folder. |
 
@@ -367,7 +377,7 @@ Agents are members with a role like anyone else, but only where their person is,
 - A list in a shared folder has no list_memberships. It inherits the folder's members. Its Share button opens the folder's sharing.
 - Moving a list into a shared folder deletes its list_memberships. The confirmation dialog shows who loses access and who gains it.
 - Moving a list out of a shared folder (owners and editors only) makes it private to the person who moved it, who becomes its owner. Everyone else in the folder loses it, its owner too. The dialog lists who loses access. If an agent moves it, its person owns it and the agent is an editor on it.
-- Making a private folder shared is a server operation in one transaction: create the shared_folder and an owner folder_membership, set `shared_folder_id` on the lists and delete their list_memberships, delete the private_folder.
+- Making a private folder shared is a server operation in one transaction: create the shared_folder and an owner folder_membership, set `shared_folder_id` on the lists and delete their list_memberships, delete the private_folder. The private folders inside it, at every level, go along with their lists and become its subfolders, with the same ids. With `into` (and `parent_id`) it goes into a shared folder that's already there, as a subfolder. The confirmation names the folders and lists that go along.
 - Changing who can see a list that's shared on its own needs its owner. (In a shared folder, editors may move lists, as above.) So sharing a private folder that holds lists the user doesn't own leaves those lists out (they stay grouped nowhere, at the top level), and the reply says which. For lists the user owns, the confirmation shows who gains and who loses access.
 - Moving a list between two shared folders needs editor rights in both.
 - Editors of a shared folder can create lists in it. Deleting a shared folder (owners only) deletes its lists.
@@ -381,7 +391,9 @@ Most writes are entity writes that work offline (create, update, delete, then sy
 |---|---|---|
 | Invite to a list or folder | `POST /list_memberships`, `POST /folder_memberships` | The invitee is looked up by email. |
 | Move a list into, out of, or between shared folders | `POST /lists/:id/move` | Deletes or creates memberships for other people. |
-| Share a private folder | `POST /private_folders/:id/share` | Creates a folder, moves lists, deletes the private folder. |
+| Share a private folder, or put it in a shared one (`into`, `parent_id`) | `POST /private_folders/:id/share` | Creates a folder, moves lists, deletes the private folder. |
+| Preview sharing a private folder | `GET /private_folders/:id/share_change?into=…` | Names what goes along, what stays out, and who gains and loses access. |
+| Make, change or delete a folder inside a shared folder | `POST`, `PUT`, `DELETE /shared_folders/:id/subfolders/:sub` | Changes one shared list of folders under a lock. |
 | Preview who gains and loses access | `GET /lists/:id/access_change?shared_folder_id=…` | For the confirmation dialog before a move. |
 
 Their replies carry every changed row. The client applies them like live updates (wet paint), so the next walk confirms everything.

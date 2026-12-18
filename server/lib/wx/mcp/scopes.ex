@@ -37,6 +37,10 @@ defmodule Wx.MCP.Scopes do
           ["wx:write", "wx:share"]
         end
 
+      # Sharing a private folder, or putting it in a shared one, changes who can open its lists.
+      name == "update_folder" and is_map(args) and Wx.MCP.Folders.changes_access?(args, user) ->
+        ["wx:write", "wx:share"]
+
       name in @write ->
         ["wx:write"]
 

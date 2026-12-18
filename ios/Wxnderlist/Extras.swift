@@ -564,8 +564,7 @@ struct ActivityView: View {
                 .padding(.leading, A.textX - A.margin - A.avatar)
             Spacer(minLength: 8)
             Button("Join") { join(item) }
-                .buttonStyle(.borderedProminent)
-                .tint(swatch.link)
+                .filledButton(swatch)
                 .buttonBorderShape(.capsule)
                 .controlSize(.small)
         }

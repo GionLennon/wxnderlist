@@ -274,6 +274,9 @@ public struct ColorSet: Sendable, Equatable, Hashable {
         public let accentFilters: Bool
         public let btn, onBtn, btnOn, onBtnOn, filterOn, onFilterOn: String
         public let onButtons, onPills, onRibbon: String
+        /// The apps' tint (symbols, bar buttons, filled buttons) and the text on it: the theme's `buttons` when it sets
+        /// one, else the text colour, not `buttons`' neutral fallback `fg.secondary`, which reads grey.
+        public let control, onControl: String
         public let glass, rowDone, pillsTint, smartChipBg, smartRing, dropBg, fileIcon: String
         public let toastBg, toastFg, scrim, widgetBg: String
         /// A page's divider ("---"): at least `pageRuleContrast` from `bg.raised`.
@@ -303,6 +306,8 @@ public struct ColorSet: Sendable, Equatable, Hashable {
             filterOn = autoFilter ? fgSecondary : filters
             onFilterOn = on(filterOn)
             onButtons = on(buttons)
+            control = auto ? fgPrimary : buttons
+            onControl = on(control)
             onPills = on(pills)
             onRibbon = set.values["ribbon"] != nil ? (set.values["on.ribbon"] ?? on(ribbon)) : onSolid
 

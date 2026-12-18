@@ -6895,6 +6895,16 @@
         }
       }
     },
+    "Share Folder…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ordner teilen…"
+          }
+        }
+      }
+    },
     "Share Invite Link…": {
       "localizations": {
         "de": {
@@ -10394,6 +10404,96 @@
           "stringUnit": {
             "state": "translated",
             "value": "Versuche ein anderes Wort, auf Englisch oder Deutsch: Haus, cat, Reise, coffee."
+          }
+        }
+      }
+    },
+    "Everyone in the shared folder can open every list in it. This can't be undone.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle im geteilten Ordner können jede Liste darin öffnen. Das lässt sich nicht rückgängig machen."
+          }
+        }
+      }
+    },
+    "Folders inside that go along: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ordner darin, die mitkommen: %@"
+          }
+        }
+      }
+    },
+    "Into a Shared Folder": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In einen geteilten Ordner"
+          }
+        }
+      }
+    },
+    "It becomes a shared folder: people you invite can open every list in it. This can't be undone.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er wird zu einem geteilten Ordner: Eingeladene Personen können jede Liste darin öffnen. Das lässt sich nicht rückgängig machen."
+          }
+        }
+      }
+    },
+    "It goes for everyone in the shared folder. Its lists stay there, and folders inside it move up one level.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er verschwindet für alle im geteilten Ordner. Seine Listen bleiben dort, und Ordner darin rücken eine Ebene nach oben."
+          }
+        }
+      }
+    },
+    "Lists that go along: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listen, die mitkommen: %@"
+          }
+        }
+      }
+    },
+    "Lists that stay out because they belong to someone else: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listen, die draussen bleiben, weil sie jemand anderem gehören: %@"
+          }
+        }
+      }
+    },
+    "Move “%@” into “%@”?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%1$@» in «%2$@» verschieben?"
+          }
+        }
+      }
+    },
+    "Share “%@”?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» teilen?"
           }
         }
       }

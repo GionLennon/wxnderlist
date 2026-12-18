@@ -144,7 +144,7 @@ struct Swatch {
     var dark: Bool { colors.dark }
     /// Symbols, bar buttons and menu tint: the theme's `buttons` when it sets one, else the primary text colour
     /// (the bright of the home screen's search field), not `buttons`' neutral fallback `fg.secondary`, which reads grey.
-    var control: Color { colors.accentButtons ? Color(css: colors.buttons) : Color(css: colors.fgPrimary) }
+    var control: Color { Color(css: colors.control) }
     /// What to ask iOS for: nothing when following the device (so `colorScheme` stays the device's).
     var colorScheme: ColorScheme? { appearance.mode == .system ? nil : (dark ? .dark : .light) }
     subscript(dynamicMember key: KeyPath<ColorSet.Colors, String>) -> Color { Color(css: colors[keyPath: key]) }
@@ -159,6 +159,24 @@ extension Session {
         swatchRead = (version, systemDark, swatch)
         return swatch
     }
+}
+
+/// A filled button in the theme's tint, with the text on it that reads best. The system's own is always
+/// white, which vanishes on a light tint (most themes in the dark: 1.2 to 1).
+struct FilledButton: ViewModifier {
+    @Environment(\.isEnabled) private var enabled
+    let swatch: Swatch
+    func body(content: Content) -> some View {
+        if enabled {
+            content.buttonStyle(.borderedProminent).tint(swatch.control).foregroundStyle(Color(css: swatch.colors.onControl))
+        } else {
+            content.buttonStyle(.borderedProminent)
+        }
+    }
+}
+
+extension View {
+    func filledButton(_ swatch: Swatch) -> some View { modifier(FilledButton(swatch: swatch)) }
 }
 
 /// The account's theme over everything: light or dark to match, its primary as

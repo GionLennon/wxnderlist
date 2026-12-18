@@ -119,7 +119,7 @@ public struct UserRecord: SyncRecord {
 public struct ListRecord: SyncRecord {
     public static let entityType = EntityType.list
     public static let databaseTableName = "lists"
-    public static let editableFields = ["title", "position", "shopping", "icon", "color"]
+    public static let editableFields = ["title", "position", "shopping", "icon", "color", "subfolder_id"]
     public var id: String
     public var revision: Int
     /// When the server made it and last changed it (its clock, ISO 8601; never edited here).
@@ -141,6 +141,8 @@ public struct ListRecord: SyncRecord {
     public var icon: String? = nil
     public var color: String? = nil
     public var sharedFolderID: String?
+    /// The folder inside the shared folder it's in (`SharedSubfolder`); nil, or one that's gone: right inside it.
+    public var subfolderID: String? = nil
     public var createdByID: String?
 
     public init(id: String, revision: Int = 0, title: String, position: String = "a0", isInbox: Bool = false,
@@ -162,6 +164,7 @@ public struct ListRecord: SyncRecord {
         case shoppingValue = "shopping"
         case icon, color
         case sharedFolderID = "shared_folder_id"
+        case subfolderID = "subfolder_id"
         case createdByID = "created_by_id"
     }
 }
@@ -346,10 +349,15 @@ public struct SharedFolderRecord: SyncRecord {
     /// An icon name and a colour key (`ListIcons`); nil: none picked.
     public var icon: String? = nil
     public var color: String? = nil
+    /// Stored optional: nil on rows saved before folders could be in it (and from servers that don't send them).
+    var subfoldersValue: [SharedSubfolder]? = nil
+    /// The folders inside it, in order. Only the server changes them (`SyncEngine.createSubfolder` and the like).
+    public var subfolders: [SharedSubfolder] { subfoldersValue ?? [] }
     public var createdByID: String?
 
     enum CodingKeys: String, CodingKey {
         case id, revision, title, icon, color
+        case subfoldersValue = "subfolders"
         case createdByID = "created_by_id"
     }
 }

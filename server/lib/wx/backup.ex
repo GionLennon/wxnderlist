@@ -360,7 +360,15 @@ defmodule Wx.Backup do
     acc =
       Enum.reduce(data["shared_folders"], acc, fn f, acc ->
         params = %{"id" => id.(f["id"]), "title" => f["title"], "sidebar_position" => folder_position[f["id"]] || "a0"}
-        count.(acc, :folders, f["id"], post.("private_folders", params))
+        acc = count.(acc, :folders, f["id"], post.("private_folders", params))
+
+        # The folders inside it (backups from before they could be there have none).
+        subs = f["subfolders"] || []
+
+        Enum.reduce(folders_parents_first(subs), acc, fn s, acc ->
+          parent = if Enum.any?(subs, &(&1["id"] == s["parent_id"])), do: s["parent_id"], else: f["id"]
+          count.(acc, :folders, s["id"], post.("private_folders", %{"id" => id.(s["id"]), "title" => s["title"], "parent_id" => id.(parent)}))
+        end)
       end)
 
     # Lists (your Inbox's to-dos go into your Inbox here).
@@ -372,7 +380,7 @@ defmodule Wx.Backup do
           acc
         else
           m = membership[l["id"]] || %{}
-          folder = m["private_folder_id"] || l["shared_folder_id"]
+          folder = m["private_folder_id"] || if(known?.(l["subfolder_id"]), do: l["subfolder_id"], else: l["shared_folder_id"])
 
           params =
             %{"id" => id.(l["id"]), "membership_id" => Wx.UUIDv7.generate(), "title" => l["title"],

@@ -100,6 +100,8 @@ defmodule Wx.List do
     field :icon, :string
     field :color, :string
     field :shared_folder_id, :binary_id
+    # Which of the shared folder's subfolders it's in (Wx.SubFolders); nil: right inside the folder.
+    field :subfolder_id, :binary_id
     field :created_by_id, :binary_id
     synced_fields()
   end
@@ -108,7 +110,7 @@ defmodule Wx.List do
     list
     # Every list is mixed (notes, links and files beside to-dos). The column stays,
     # always true, for older apps that still read it; what they send for it is ignored.
-    |> cast(Map.reject(attrs, fn {k, v} -> k in [:shopping, "shopping"] and not is_boolean(v) end), [:title, :position, :shopping, :icon, :color])
+    |> cast(Map.reject(attrs, fn {k, v} -> k in [:shopping, "shopping"] and not is_boolean(v) end), [:title, :position, :shopping, :icon, :color, :subfolder_id])
     |> validate_required([:title, :position])
     |> Wx.ListIcons.validate()
     |> Wx.Limits.validate_text(:title, :title_length)
@@ -280,6 +282,8 @@ defmodule Wx.SharedFolder do
     field :title, :string
     field :icon, :string
     field :color, :string
+    # The folders inside it, in order (Wx.SubFolders: only it writes them).
+    field :subfolders, {:array, :map}, default: []
     field :created_by_id, :binary_id
     synced_fields()
   end

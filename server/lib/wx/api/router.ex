@@ -515,6 +515,13 @@ defmodule Wx.Api.Router do
   end
 
   defp route("GET", ["private_folders"], _params, user), do: many(Reads.private_folders(user))
+  defp route("GET", ["private_folders", id, "share_change"], params, user) do
+    case Wx.SubFolders.share_change(user, id, Map.get(params, "into")) do
+      {:ok, change} -> {:ok, %{change | gains: Enum.map(change.gains, &Json.encode/1), loses: Enum.map(change.loses, &Json.encode/1)}}
+      {:error, reason} -> error(reason)
+    end
+  end
+
   defp route("GET", ["shared_folders"], params, user), do: many(Reads.shared_folders_by_ids(user, ids(params)))
 
   defp route("GET", ["folder_memberships"], %{"shared_folder_id" => folder_id}, user),
@@ -546,6 +553,9 @@ defmodule Wx.Api.Router do
   defp route("POST", ["shared_folders"], params, user), do: write(Folders.create_shared(user, params))
   defp route("PUT", ["shared_folders", id], params, user), do: write(Folders.update_shared(user, id, params))
   defp route("DELETE", ["shared_folders", id], params, user), do: write(Folders.delete_shared(user, id, params))
+  defp route("POST", ["shared_folders", id, "subfolders"], params, user), do: write(Wx.SubFolders.create(user, id, params))
+  defp route("PUT", ["shared_folders", id, "subfolders", sub], params, user), do: write(Wx.SubFolders.update(user, id, sub, params))
+  defp route("DELETE", ["shared_folders", id, "subfolders", sub], _params, user), do: write(Wx.SubFolders.delete(user, id, sub))
 
   defp route("POST", ["folder_memberships"], params, user), do: write(Folders.invite(user, params))
   defp route("PUT", ["folder_memberships", id], params, user), do: write(Folders.update_membership(user, id, params))
