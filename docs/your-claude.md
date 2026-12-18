@@ -11,7 +11,7 @@ An agent can be on a list or shared folder only while you are, with no more acce
 
 ## Make an agent
 
-1. Open **Settings ▸ Agents ▸ Add agent ▸ An agent** (Mac, iPhone or web). Give it a name and tick the shared folders it should join.
+1. Open **Settings ▸ Agents ▸ Add Agent** (Mac, iPhone or web). Give it a name and tick the shared folders it should join.
 2. Connect it:
    - **An agent that can run commands** (Claude Code, say): open the agent's **Setup prompt**, copy it, and paste it into the agent. It installs `wx`, asks you to allow the sign-in in your browser, and watches for work.
    - **A chat that can't run commands**: add the MCP address as a custom connector and choose **As an agent** when it asks ([mcp-oauth.md](mcp-oauth.md)). That makes a new agent, so skip step 1.
@@ -44,7 +44,9 @@ Make a scheduled task in Claude or ChatGPT, with the connector on, that reads th
 
 The setup prompt does this for you. `wx watch` prints a line for each thing that happens in your lists. With `--exit-on-event` it exits once something has happened. Run it as a background command in Claude Code, and its exit wakes Claude:
 
-    wx watch -p claude --only assigned,comment --others --exit-on-event --json
+    wx watch -p claude --only assigned,comment,mentioned --assignee me --others --exit-on-event --json
+
+That wakes it for a to-do assigned to it, a comment on one of its to-dos, and an @mention of it in a comment on any to-do it can see (`mentioned`: `--assignee` never leaves a mention out).
 
 Claude starts it again, then works through `wx agent queue`.
 
@@ -110,4 +112,4 @@ Agents are told to make what was asked for in the shape that fits (the MCP instr
 
 ## Tests
 
-`agent_sign_in_test.exs` and `AgentSignInTests` cover signing in; `bin/agent-sign-in-check` runs the real `wx` against a test server. Settings ▸ Agents is drawn from `AgentsPaneSession` in WxCore (`AgentsPaneTests`) on the Mac and iPhone and from `WxWeb.AgentsLive` on the web; `bin/mac-check agents` and `bin/ios-check agents_settings` drive it.
+`agent_sign_in_test.exs` and `AgentSignInTests` cover signing in; `bin/agent-sign-in-check` runs the real `wx` against a test server. Settings ▸ Agents is drawn from `AgentsPaneSession` in WxCore (`AgentsPaneTests`) on the Mac and iPhone and from `WxWeb.AgentsPane` on the web; `bin/mac-check agents` and `bin/ios-check agents_settings` drive it.

@@ -67,9 +67,8 @@ extension TaskListViewController: NSMenuItemValidation, NSMenuDelegate {
     }
 
     func setCompleted(_ ids: [String], _ done: Bool) {
-        undoManager?.registerUndo(withTarget: self) { $0.setCompleted(ids, !done) }
-        undoManager?.setActionName(done ? "Complete" : "Uncomplete")
         if done { model.beginCompleting(ids, pause: Motion.completionPause) } else { model.reopen(ids) }
+        model.registerCompletionUndo(ids, done: done, with: undoManager)
     }
 
     /// To-Do ▸ Show History.
@@ -77,6 +76,17 @@ extension TaskListViewController: NSMenuItemValidation, NSMenuDelegate {
     @objc func turnIntoTodos(_ sender: Any?) {
         let ids = targetTasks(sender).filter { $0.kind != .todo }.map(\.id)
         model.perform { engine in for id in ids { try await engine.setKind(id, .todo) } }
+    }
+
+    /// Open to-dos among the selection become pages.
+    @objc func turnIntoPages(_ sender: Any?) {
+        let ids = openTodos(targetTasks(sender)).map(\.id)
+        model.perform { engine in for id in ids { try await engine.setKind(id, .page) } }
+    }
+
+    /// The ones that can turn into a page (a completed to-do can't: pages don't complete).
+    func openTodos(_ tasks: [TaskRecord]) -> [TaskRecord] {
+        tasks.filter { TaskRowState(task: $0, pending: model.pendingCompletions).canTurnIntoPage }
     }
 
     @objc func showTaskHistory(_ sender: Any?) {
@@ -97,9 +107,7 @@ extension TaskListViewController: NSMenuItemValidation, NSMenuDelegate {
     }
 
     func setStarred(_ ids: [String], _ value: Bool) {
-        undoManager?.registerUndo(withTarget: self) { $0.setStarred(ids, !value) }
-        undoManager?.setActionName(value ? "Star" : "Unstar")
-        model.changeStars(ids, to: value)
+        model.changeStars(ids, to: value, undo: undoManager)
     }
 
     @objc func dueToday(_ sender: Any?) { setDue(Store.localDate(), sender) }
@@ -227,6 +235,18 @@ extension TaskListViewController: NSMenuItemValidation, NSMenuDelegate {
             return hasSelection
         case #selector(removeDueDate(_:)):
             return selectedTasks.contains { $0.dueDate != nil }
+        case #selector(turnIntoTodos(_:)):
+            let count = selectedTasks.filter { $0.kind != .todo }.count
+            item.title = count > 1 ? String(localized: "Turn Into To-Dos") : String(localized: "Turn Into To-Do")
+            return count > 0
+        case #selector(turnIntoPages(_:)):
+            let count = openTodos(selectedTasks).count
+            item.title = count > 1 ? String(localized: "Turn Into Pages") : String(localized: "Turn Into Page")
+            return count > 0
+        case #selector(copyLink(_:)):
+            return hasSelection
+        case #selector(refreshLinkDetails(_:)):
+            return selectedTasks.count == 1 && selectedTasks[0].isWebLink
         case #selector(dueToday(_:)), #selector(dueTomorrow(_:)), #selector(deleteTasks(_:)),
              #selector(copy(_:)), #selector(moveToList(_:)):
             return hasSelection
@@ -309,38 +329,26 @@ extension TaskListViewController: NSMenuItemValidation, NSMenuDelegate {
         for (title, action) in (completable ? [("Complete", #selector(toggleCompleted(_:)))] : []) + [("Star", #selector(toggleStarred(_:)))] {
             menu.addItem(withTitle: title, action: action, keyEquivalent: "").target = self
         }
+        let open = openTodos(selectedTasks)
+        if !open.isEmpty {
+            menu.addItem(withTitle: open.count == 1 ? String(localized: "Turn Into Page") : String(localized: "Turn Into Pages"), action: #selector(turnIntoPages(_:)), keyEquivalent: "").target = self
+        }
         menu.addItem(.separator())
         let dated = selectedTasks.contains { $0.dueDate != nil }
         for (title, action) in [("Due Today", #selector(dueToday(_:))), ("Due Tomorrow", #selector(dueTomorrow(_:)))] + (dated ? [("Remove Due Date", #selector(removeDueDate(_:)))] : []) {
             menu.addItem(withTitle: title, action: action, keyEquivalent: "").target = self
         }
         // Assign To (when they're all in one list: its people are the choices).
-        let tasks = selectedTasks
-        if let listID = tasks.first?.listID, tasks.allSatisfy({ $0.listID == listID }) {
+        let people = NSMenu()
+        if fillAssign(people, for: selectedTasks) {
             let assign = NSMenuItem(title: String(localized: "Assign To"), action: nil, keyEquivalent: "")
-            let people = NSMenu()
-            for person in TaskDetailViewController.assignable(inList: listID, model: model) {
-                let item = people.addItem(withTitle: person.name, action: #selector(assignSelected(_:)), keyEquivalent: "")
-                item.attributedTitle = person.member.owner == nil ? nil : person.member.attributed(font: .menuFont(ofSize: 0), color: .labelColor, ownerColor: .secondaryLabelColor)
-                item.representedObject = person.id
-                item.target = self
-                item.state = tasks.allSatisfy({ $0.assigneeID == person.id }) ? .on : .off
-            }
-            if tasks.contains(where: { $0.assigneeID != nil }) {
-                people.addItem(.separator())
-                people.addItem(withTitle: String(localized: "Unassign"), action: #selector(assignSelected(_:)), keyEquivalent: "").target = self
-            }
             assign.submenu = people
             menu.addItem(assign)
         }
         menu.addItem(.separator())
         let move = NSMenuItem(title: String(localized: "Move to List"), action: nil, keyEquivalent: "")
         let lists = NSMenu()
-        for list in (try? model.store.lists()) ?? [] {
-            let item = lists.addItem(withTitle: list.isInbox ? "Inbox" : list.title, action: #selector(moveToList(_:)), keyEquivalent: "")
-            item.representedObject = list.id
-            item.target = self
-        }
+        fillMove(lists)
         move.submenu = lists
         menu.addItem(move)
         menu.addItem(withTitle: String(localized: "Copy"), action: #selector(copy(_:)), keyEquivalent: "").target = self
@@ -349,13 +357,46 @@ extension TaskListViewController: NSMenuItemValidation, NSMenuDelegate {
         if selectedTasks.count == 1, selectedTasks[0].isWebLink {
             menu.addItem(withTitle: String(localized: "Refresh Link Details"), action: #selector(refreshLinkDetails(_:)), keyEquivalent: "").target = self
         }
-        for tag in tags(of: selectedTasks) {
+        fillTags(menu, for: selectedTasks)
+        menu.addItem(.separator())
+        menu.addItem(withTitle: RowMenuTarget.deleteTitle(kinds: selectedTasks.map(\.kind)), action: #selector(deleteTasks(_:)), keyEquivalent: "").target = self
+    }
+
+    // The row menu's Assign To, Move to List and Search #tag; the menu bar's To-Do menu fills its
+    // own from these, for the selection (SelectionSubmenus).
+
+    /// The people of the list these to-dos are all in (false, nothing added: they're in several).
+    @discardableResult
+    func fillAssign(_ people: NSMenu, for tasks: [TaskRecord]) -> Bool {
+        guard let listID = tasks.first?.listID, tasks.allSatisfy({ $0.listID == listID }) else { return false }
+        for person in TaskDetailViewController.assignable(inList: listID, model: model) {
+            let item = people.addItem(withTitle: person.name, action: #selector(assignSelected(_:)), keyEquivalent: "")
+            item.attributedTitle = person.member.owner == nil ? nil : person.member.attributed(font: .menuFont(ofSize: 0), color: .labelColor, ownerColor: .secondaryLabelColor)
+            item.representedObject = person.id
+            item.target = self
+            item.state = tasks.allSatisfy({ $0.assigneeID == person.id }) ? .on : .off
+        }
+        if tasks.contains(where: { $0.assigneeID != nil }) {
+            people.addItem(.separator())
+            people.addItem(withTitle: String(localized: "Unassign"), action: #selector(assignSelected(_:)), keyEquivalent: "").target = self
+        }
+        return true
+    }
+
+    func fillMove(_ lists: NSMenu) {
+        for list in (try? model.store.lists()) ?? [] {
+            let item = lists.addItem(withTitle: list.isInbox ? "Inbox" : list.title, action: #selector(moveToList(_:)), keyEquivalent: "")
+            item.representedObject = list.id
+            item.target = self
+        }
+    }
+
+    func fillTags(_ menu: NSMenu, for tasks: [TaskRecord]) {
+        for tag in tags(of: tasks) {
             let item = menu.addItem(withTitle: "Search #\(tag)", action: #selector(searchTag(_:)), keyEquivalent: "")
             item.representedObject = tag
             item.target = self
         }
-        menu.addItem(.separator())
-        menu.addItem(withTitle: RowMenuTarget.deleteTitle(kinds: selectedTasks.map(\.kind)), action: #selector(deleteTasks(_:)), keyEquivalent: "").target = self
     }
 
     // MARK: Drag and drop
@@ -663,8 +704,14 @@ extension TaskListViewController: NSMenuItemValidation, NSMenuDelegate {
         // Grouped: onto another section, which changes the to-do so it belongs there. The gap opens where it will be.
         if model.grouping != .ungrouped, info.draggingSource as? NSTableView === table {
             let ids = draggedIDs(info)
-            guard let section = section(dropAt: tableView.convert(info.draggingLocation, from: nil), above: op == .above ? row : row + 1),
-                  let landing = landingRow(ids, in: section) else { return [] }
+            let above = op == .above ? row : row + 1
+            guard let section = section(dropAt: tableView.convert(info.draggingLocation, from: nil), above: above) else { return [] }
+            // Within its own section: it moves there (GroupReorder), where the gap is.
+            if reordersWithin(ids, section) {
+                tableView.setDropRow(above, dropOperation: .above)
+                return .move
+            }
+            guard let landing = landingRow(ids, in: section) else { return [] }
             tableView.setDropRow(landing, dropOperation: .above)
             return .move
         }
@@ -679,8 +726,9 @@ extension TaskListViewController: NSMenuItemValidation, NSMenuDelegate {
         let ids = info.draggingPasteboard.pasteboardItems?.compactMap { $0.string(forType: .wxTasks) } ?? []
         guard !ids.isEmpty else { return addDropped(info.draggingPasteboard) }
         if model.grouping != .ungrouped {
-            // The gap is in the section it was dropped on.
-            return section(dropAt: nil, above: row).map { move(ids, toSection: $0) } ?? false
+            // The gap is in the section it was dropped on: within its own, it moves there.
+            guard let section = section(dropAt: nil, above: row) else { return false }
+            return reordersWithin(ids, section) ? reorder(ids, inSection: section, droppedAbove: row) : move(ids, toSection: section)
         }
         return reorder(ids, droppedAbove: row)
     }
@@ -706,7 +754,7 @@ extension TaskListViewController: NSMenuItemValidation, NSMenuDelegate {
     /// What dropping these to-dos on a section changes (none: it doesn't take them).
     func changes(_ ids: [String], toSection section: String) -> [(id: String, change: GroupChange)] {
         let dragged = ids.compactMap { id in model.task(id).flatMap { t in dragSections[id].map { (task: t, from: $0) } } }
-        return (try? model.store.groupDrop(dragged, on: section, by: model.grouping, ownAgents: (Agents.shared?.agents ?? []).map(\.user.id))) ?? []
+        return (try? model.store.groupDrop(dragged, on: section, by: model.grouping)) ?? []
     }
 
     /// The row a drop on a section lands at: where the list's order puts it there (last, when it
@@ -730,24 +778,50 @@ extension TaskListViewController: NSMenuItemValidation, NSMenuDelegate {
         return true
     }
 
+    /// Dragged to-dos all from this section, in a view where moving within a group is allowed.
+    func reordersWithin(_ ids: [String], _ section: String) -> Bool {
+        let smart: String? = if case .smart(let kind) = model.selection { kind.rawValue } else { nil }
+        return !ids.isEmpty && ids.allSatisfy { dragSections[$0] == section }
+            && GroupReorder.allowed(smart: smart, sort: currentSort, grouping: model.grouping)
+    }
+
+    /// Dragged to-dos dropped above row `row`, within their section: next to their neighbours there.
+    @discardableResult
+    func reorder(_ ids: [String], inSection section: String, droppedAbove row: Int) -> Bool {
+        let inSection = rows.indices.compactMap { i -> (row: Int, id: String)? in
+            if case .task(let t) = rows[i], !t.completed, t.section == section { (i, t.id) } else { nil }
+        }
+        let above = inSection.filter { $0.row < row }.count
+        guard let first = GroupReorder.placement(section: inSection.map(\.id), dragged: ids, above: above) else { return false }
+        place(ids, first)
+        return true
+    }
+
     /// Dragged items dropped above row `row` of the list (rows.count: at the end).
     @discardableResult
     func reorder(_ ids: [String], droppedAbove row: Int) -> Bool {
         let open = rows.compactMap { if case .task(let t) = $0, !t.completed { t.id } else { nil } }
         // Drop before the first open to-do at or after `row` that isn't being dragged.
         let target = open.dropFirst(min(row, open.count)).first { !ids.contains($0) }
-        let privately = currentSort == "manual"
-        let smart: Store.SmartList? = if case .smart(let kind) = model.selection { kind } else { nil }
+        place(ids, target.map { .before($0) } ?? .bottom)
+        return true
+    }
+
+    /// The first of these to-dos goes at `first`, each next one after the one before. Today and
+    /// Tomorrow order by position across lists; another smart list (grouped by list) moves it in
+    /// its list; a list sorted by me, in my own order.
+    func place(_ ids: [String], _ first: SyncEngine.Placement) {
+        let privately = currentSort == "manual" && { if case .list = model.selection { true } else { false } }()
+        let smart: Store.SmartList? = if case .smart(let kind) = model.selection, kind == .today || kind == .tomorrow { kind } else { nil }
         model.perform { engine in
             var previous: String?
             for id in ids {
-                let placement: SyncEngine.Placement = previous.map { .after($0) } ?? (target.map { .before($0) } ?? .bottom)
+                let placement: SyncEngine.Placement = previous.map { .after($0) } ?? first
                 if let smart { try await engine.reorderInSmartList(id, smart, placement) }
                 else if privately { try await engine.reorderTaskPrivately(id, placement) } else { try await engine.reorderTask(id, placement) }
                 previous = id
             }
         }
-        return true
     }
 }
 

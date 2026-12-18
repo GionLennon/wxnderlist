@@ -2,8 +2,8 @@ import AppKit
 import WxCore
 
 /// Settings ▸ Agents, the same page as on the web and the iPhone (docs/your-claude.md): down the
-/// left "Acting as you" (apps signed in as you) then "Agents" (yours), then Add Agent; beside it
-/// the one chosen. Drawn from `Agents` (the server's answer), this window's `AgentsPaneSession`
+/// left "Connected apps" (signed in as you) and Connect App, then "Agents" (yours) and Add Agent;
+/// beside it the one chosen. Drawn from `Agents` (the server's answer), this window's `AgentsPaneSession`
 /// (what's chosen, shown once, confirmations in place, errors) and `AgentsDirectory`'s rules.
 /// No alerts or sheets: everything happens in the pane.
 @MainActor
@@ -12,10 +12,10 @@ final class AgentsPaneController: NSViewController, NSTableViewDataSource, NSTab
     static let sidebarWidth: CGFloat = 200
     static let detailWidth: CGFloat = 470
 
-    /// A row down the left: a heading, a line when a group is empty, an app or agent
-    /// (its name and a line under it), and Add Agent last.
+    /// A row down the left: a heading, an app or agent (its name and a line under it),
+    /// and what adds one, last in its group (Connect App, Add Agent).
     enum SidebarRow: Equatable {
-        case header(String), note(String), item(AgentsItem, String, String), add
+        case header(String), item(AgentsItem, String, String), adding(AgentsItem, String)
     }
 
     let model: AppModel
@@ -137,20 +137,19 @@ final class AgentsPaneController: NSViewController, NSTableViewDataSource, NSTab
         drawing = true
         defer { drawing = false }
         func t(_ s: String) -> String { String(localized: String.LocalizationValue(s)) }
-        var next: [SidebarRow] = [.header(t(AgentsDirectory.actingAsYou))]
-        next += d.apps.isEmpty ? [.note(t(AgentsDirectory.noApps))] : d.apps.map { .item(.app($0.id), $0.name, AgentsDirectory.used($0.lastUsedAt)) }
-        next.append(.header(t(AgentsDirectory.agentsTitle)))
-        next += d.agents.isEmpty ? [.note(t(AgentsDirectory.noAgents))] : d.agents.map { .item(.agent($0.id), $0.name, AgentsDirectory.whereLine($0)) }
-        next.append(.add)
+        var next: [SidebarRow] = [.header(t(AgentsDirectory.connectedApps))]
+        next += d.apps.map { .item(.app($0.id), $0.name, t(AgentsDirectory.access($0))) }
+        next += [.adding(.connect, t(AgentsDirectory.connect)), .header(t(AgentsDirectory.agentsTitle))]
+        next += d.agents.map { .item(.agent($0.id), $0.name, d.used($0)) }
+        next.append(.adding(.add, t(AgentsDirectory.add)))
         if next != rows {
             rows = next
             table.reloadData()
         }
         let row = rows.firstIndex {
             switch $0 {
-            case .item(let item, _, _): item == showing
-            case .add: showing == .add
-            default: false
+            case .item(let item, _, _), .adding(let item, _): item == showing
+            case .header: false
             }
         }
         if table.selectedRow != row ?? -1 {
@@ -167,6 +166,7 @@ final class AgentsPaneController: NSViewController, NSTableViewDataSource, NSTab
         parts = [:]
         for v in detail.arrangedSubviews { v.removeFromSuperview() }
         switch showing {
+        case .connect: drawConnect()
         case .add: drawAdd()
         case .app(let id): if let app = d.app(id) { drawApp(app) }
         case .agent(let id): if let agent = d.agent(id) { drawAgent(agent, d) }
@@ -178,10 +178,23 @@ final class AgentsPaneController: NSViewController, NSTableViewDataSource, NSTab
         if let part { parts[part] = view }
     }
 
-    private func heading(_ text: String) -> NSTextField {
-        let label = NSTextField(labelWithString: text)
-        label.font = .systemFont(ofSize: NSFont.systemFontSize + 1, weight: .semibold)
-        return label
+    /// A heading and the rows under it.
+    private func section(_ title: String, _ rows: [NSView], note: String? = nil, _ part: String? = nil) {
+        let view = SettingsWindowController.section(title, SettingsGroup(rows), note: note)
+        view.widthAnchor.constraint(equalToConstant: Self.detailWidth).isActive = true
+        add(view, part)
+    }
+
+    /// A name and a line under it.
+    private func twoLines(_ name: String, _ line: String) -> NSStackView {
+        let label = NSTextField(labelWithString: name)
+        label.lineBreakMode = .byTruncatingMiddle
+        let stack = NSStackView(views: [label, note(line)])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 1
+        stack.edgeInsets = NSEdgeInsets(top: 7, left: 0, bottom: 7, right: 0)
+        return stack
     }
 
     private func title(_ text: String) -> NSTextField {
@@ -190,41 +203,35 @@ final class AgentsPaneController: NSViewController, NSTableViewDataSource, NSTab
         return label
     }
 
-    /// A button drawn as red text (Disconnect, Revoke, Delete…).
-    private func destructive(_ title: String, _ action: Selector, tag: String? = nil) -> NSButton {
+    /// A button that takes something away (Disconnect App…, Delete Agent…).
+    private func destructive(_ title: String, _ action: Selector) -> NSButton {
         let b = NSButton(title: title, target: self, action: action)
-        b.isBordered = false
-        b.attributedTitle = NSAttributedString(string: title, attributes: [.foregroundColor: NSColor.systemRed, .font: NSFont.systemFont(ofSize: NSFont.systemFontSize, weight: .semibold)])
-        if let tag { b.identifier = .init(tag) }
+        b.hasDestructiveAction = true
+        b.attributedTitle = NSAttributedString(string: title, attributes: [.foregroundColor: NSColor.systemRed, .font: NSFont.systemFont(ofSize: NSFont.systemFontSize)])
         return b
     }
 
-    /// A rounded card holding views in a column, as wide as the detail.
-    private func card(_ views: [NSView]) -> NSView {
-        let stack = NSStackView(views: views)
+    /// The question in place of the button that asked it: its words, Cancel, and the button that does it.
+    private func question(_ words: String, _ title: String, _ action: Selector) -> NSView {
+        let buttons = row([button(String(localized: "Cancel"), #selector(cancelConfirm)), destructive(title, action)])
+        let stack = NSStackView(views: [note(words, color: .labelColor), buttons])
         stack.orientation = .vertical
         stack.alignment = .leading
-        stack.spacing = 10
-        stack.edgeInsets = NSEdgeInsets(top: 14, left: 14, bottom: 14, right: 14)
-        stack.wantsLayer = true
-        stack.layer?.cornerRadius = 10
-        stack.layer?.borderWidth = 1
-        stack.layer?.borderColor = NSColor.separatorColor.cgColor
-        stack.layer?.backgroundColor = NSColor.quaternaryLabelColor.withAlphaComponent(0.05).cgColor
-        stack.widthAnchor.constraint(equalToConstant: Self.detailWidth).isActive = true
         return stack
     }
 
-    /// A line in a card: views on the left, and one on the right.
-    private func spread(_ left: [NSView], _ right: NSView) -> NSStackView {
-        let spacer = NSView()
-        spacer.setContentHuggingPriority(.init(1), for: .horizontal)
-        let stack = row(left + [spacer, right])
-        stack.widthAnchor.constraint(equalToConstant: Self.detailWidth - 28).isActive = true
-        return stack
+    /// An app's logo with its mark this large, in the colour of what it's on; `gap` is the space after it, before words.
+    static func logoImage(_ logo: AppLogo, size: CGFloat, gap: CGFloat = 0) -> NSImage {
+        let image = NSImage(size: NSSize(width: size + gap, height: size), flipped: false) { rect in
+            let width = logo.width(mark: size)
+            NSImage(named: logo.asset)?.draw(in: NSRect(x: rect.minX + (size - width) / 2, y: rect.midY - width / 2, width: width, height: width))
+            return true
+        }
+        image.isTemplate = true
+        return image
     }
 
-    /// An app's initial in a circle, or an agent's face (its hexagon, eyes still: AgentAvatar).
+    /// An app's logo on a tile, or an agent's face (its hexagon, eyes still: AgentAvatar).
     static func icon(_ item: AgentsItem, name: String, size: CGFloat, color: AgentColor? = nil) -> NSView {
         if case .agent(let id) = item {
             let face = NSImageView(image: AgentFaceDrawing.image(color ?? AgentColor.of(key: nil, id: id), size: size, dark: Palette.systemDark))
@@ -233,35 +240,30 @@ final class AgentsPaneController: NSViewController, NSTableViewDataSource, NSTab
             face.heightAnchor.constraint(equalToConstant: size).isActive = true
             return face
         }
-        let view = NSView()
-        view.wantsLayer = true
+        let view = NSBox()
+        view.boxType = .custom
+        view.borderWidth = 0
+        view.cornerRadius = size / 4
+        view.fillColor = .secondarySystemFill
         view.translatesAutoresizingMaskIntoConstraints = false
         view.widthAnchor.constraint(equalToConstant: size).isActive = true
         view.heightAnchor.constraint(equalToConstant: size).isActive = true
-        let glyph: NSView
-        switch item {
-        case .agent:
-            return view
-        case .app, .add:
-            view.layer?.cornerRadius = size / 2
-            view.layer?.backgroundColor = NSColor.secondaryLabelColor.withAlphaComponent(0.15).cgColor
-            let label = NSTextField(labelWithString: String(name.prefix(1)).uppercased())
-            label.font = .systemFont(ofSize: size * 0.42, weight: .semibold)
-            label.textColor = .secondaryLabelColor
-            glyph = label
-        }
+        let logo = AgentsDirectory.logo(app: name)
+        let glyph = NSImageView(image: logo.map { logoImage($0, size: size * 0.6) } ?? NSImage(systemSymbolName: AppLogo.other, accessibilityDescription: nil) ?? NSImage())
+        glyph.symbolConfiguration = .init(pointSize: size * 0.5, weight: .regular)
+        glyph.contentTintColor = .labelColor
         glyph.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(glyph)
         NSLayoutConstraint.activate([glyph.centerXAnchor.constraint(equalTo: view.centerXAnchor), glyph.centerYAnchor.constraint(equalTo: view.centerYAnchor)])
         return view
     }
 
-    private func note(_ text: String, color: NSColor = .secondaryLabelColor) -> NSTextField {
+    private func note(_ text: String, color: NSColor = .secondaryLabelColor, width: CGFloat = detailWidth) -> NSTextField {
         let label = NSTextField(wrappingLabelWithString: text)
         label.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         label.textColor = color
-        label.preferredMaxLayoutWidth = Self.detailWidth
-        label.widthAnchor.constraint(lessThanOrEqualToConstant: Self.detailWidth).isActive = true
+        label.preferredMaxLayoutWidth = width
+        label.widthAnchor.constraint(lessThanOrEqualToConstant: width).isActive = true
         return label
     }
 
@@ -283,133 +285,176 @@ final class AgentsPaneController: NSViewController, NSTableViewDataSource, NSTab
     }
 
     /// Text to read and copy (a prompt, a token, the address): selectable, monospaced, wrapping.
-    private func copyable(_ text: String, part: String) -> NSTextField {
+    private func copyable(_ text: String, part: String, width: CGFloat = detailWidth) -> NSTextField {
         let field = NSTextField(wrappingLabelWithString: text)
         field.isSelectable = true
         field.font = .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
-        field.preferredMaxLayoutWidth = Self.detailWidth
-        field.widthAnchor.constraint(lessThanOrEqualToConstant: Self.detailWidth).isActive = true
+        field.preferredMaxLayoutWidth = width
+        field.widthAnchor.constraint(lessThanOrEqualToConstant: width).isActive = true
         parts[part] = field
         return field
     }
 
-    private func drawAdd() {
-        add(title(String(localized: "Add an agent")))
-        var cards: [NSView] = []
-        for kind in AddAgentKind.allCases {
-            let card = NSButton(title: "", target: self, action: #selector(kindPicked(_:)))
-            card.isBordered = false
-            card.identifier = .init(kind.rawValue)
-            let chosen = session.addKind == kind
-            card.wantsLayer = true
-            card.layer?.cornerRadius = 10
-            card.layer?.borderWidth = chosen ? 2 : 1
-            card.layer?.borderColor = (chosen ? NSColor.controlAccentColor : NSColor.separatorColor).cgColor
-            card.layer?.backgroundColor = (chosen ? NSColor.controlAccentColor.withAlphaComponent(0.08) : NSColor.clear).cgColor
-            let paragraph = NSMutableParagraphStyle()
-            paragraph.paragraphSpacing = 4
-            paragraph.firstLineHeadIndent = 14
-            paragraph.headIndent = 14
-            paragraph.tailIndent = -14
-            let text = NSMutableAttributedString(string: String(localized: String.LocalizationValue(kind.title)) + "\n",
-                                                 attributes: [.font: NSFont.systemFont(ofSize: NSFont.systemFontSize + 1, weight: .semibold), .paragraphStyle: paragraph])
-            text.append(NSAttributedString(string: String(localized: String.LocalizationValue(kind.detail)),
-                                           attributes: [.font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize), .foregroundColor: NSColor.secondaryLabelColor, .paragraphStyle: paragraph]))
-            card.attributedTitle = text
-            card.alignment = .left
-            (card.cell as? NSButtonCell)?.wraps = true
-            card.widthAnchor.constraint(equalToConstant: (Self.detailWidth - 12) / 2).isActive = true
-            card.heightAnchor.constraint(equalToConstant: 84).isActive = true
-            card.setAccessibilityLabel(String(localized: String.LocalizationValue(kind.title)))
-            cards.append(card)
-            parts["card.\(kind.rawValue)"] = card
-        }
-        let pair = row(cards)
-        pair.spacing = 12
-        add(pair)
-        switch session.addKind {
-        case .actsAsYou?:
-            add(note(String(localized: String.LocalizationValue(AddAgentKind.actsAsYouSteps))))
-            let address = work?.connections?.url ?? String(localized: "Needs a connection")
-            let copy = button(String(localized: "Copy Address"), #selector(copyAddress))
-            let line = row([copyable(address, part: "address"), NSView(), copy])
-            line.widthAnchor.constraint(equalToConstant: Self.detailWidth).isActive = true
-            add(line)
-            for vendor in AddAgentKind.vendors {
-                add(row([link(String(localized: String.LocalizationValue(vendor.title)), vendor.url), note(String(localized: String.LocalizationValue(vendor.hint)))]), "vendor.\(vendor.url)")
+    /// Text in a card, its Copy button at the top right.
+    private func copyCard(_ text: NSTextField, _ copy: NSButton) -> NSView {
+        let top = NSStackView()
+        top.setViews([copy], in: .trailing)
+        let stack = NSStackView(views: [top, text])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 6
+        stack.edgeInsets = NSEdgeInsets(top: 8, left: 12, bottom: 12, right: 12)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        let card = NSBox()
+        card.boxType = .custom
+        card.titlePosition = .noTitle
+        card.cornerRadius = 8
+        card.borderColor = .separatorColor
+        card.fillColor = .quaternarySystemFill
+        card.contentViewMargins = .zero
+        let content = NSView()
+        content.addSubview(stack)
+        card.contentView = content
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: content.topAnchor), stack.bottomAnchor.constraint(equalTo: content.bottomAnchor),
+            stack.leadingAnchor.constraint(equalTo: content.leadingAnchor), stack.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            top.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -24), card.widthAnchor.constraint(equalToConstant: Self.detailWidth),
+        ])
+        return card
+    }
+
+    private func drawConnect() {
+        func t(_ s: String) -> String { String(localized: String.LocalizationValue(s)) }
+        let head = NSStackView(views: [title(t(ConnectAssistant.title)), note(t(ConnectAssistant.note))])
+        head.orientation = .vertical
+        head.alignment = .leading
+        head.spacing = 4
+        add(head)
+        let picker = NSSegmentedControl(labels: ConnectAssistant.allCases.map { t($0.name) }, trackingMode: .selectOne, target: self, action: #selector(assistantPicked(_:)))
+        picker.segmentDistribution = .fillEqually
+        for (i, app) in ConnectAssistant.allCases.enumerated() { picker.setImage(app.logo.map { Self.logoImage($0, size: 13, gap: 4) }, forSegment: i) }
+        picker.selectedSegment = ConnectAssistant.allCases.firstIndex(of: session.connecting) ?? 0
+        picker.setAccessibilityLabel(String(localized: "App"))
+        picker.widthAnchor.constraint(equalToConstant: Self.detailWidth).isActive = true
+        add(picker, "assistant")
+        for (i, step) in session.connecting.steps.enumerated() {
+            var under: [NSView] = step.text.map { [note(t($0), width: Self.detailWidth - 24)] } ?? []
+            if i == 0 {
+                let address = copyable(work?.connections?.url ?? String(localized: "Needs a connection"), part: "address")
+                let copy = button(String(localized: "Copy"), #selector(copyAddress))
+                copy.image = NSImage(systemSymbolName: "doc.on.doc", accessibilityDescription: nil)
+                copy.imagePosition = .imageLeading
+                copy.isEnabled = work?.connections != nil
+                let box = SettingsGroup([SettingsGroup.row([address], [copy])])
+                box.widthAnchor.constraint(equalToConstant: Self.detailWidth - 24).isActive = true
+                under = [box]
             }
-        case .agent?:
-            let name = NSTextField(string: "")
-            name.placeholderString = String(localized: "Name (like Claude)")
-            name.widthAnchor.constraint(equalToConstant: 280).isActive = true
-            name.setAccessibilityLabel(String(localized: "The new agent's name"))
-            parts["newName"] = name
-            add(name)
-            for f in folders {
-                let box = NSButton(checkboxWithTitle: f.title, target: nil, action: nil)
-                box.identifier = .init(f.id)
-                add(box, "folder.\(f.id)")
+            if i == 1, let open = session.connecting.open {
+                let go = button(t(open.title), #selector(openVendor(_:)), tag: open.url)
+                go.image = session.connecting.logo.map { Self.logoImage($0, size: 13, gap: 4) }
+                let words = NSMutableAttributedString(string: t(open.title) + " ")
+                let arrow = NSTextAttachment()
+                arrow.image = NSImage(systemSymbolName: "arrow.up.right", accessibilityDescription: nil)
+                words.append(NSAttributedString(attachment: arrow))
+                words.addAttributes([.font: NSFont.systemFont(ofSize: NSFont.systemFontSize), .foregroundColor: NSColor.controlTextColor], range: NSRange(location: 0, length: words.length))
+                go.attributedTitle = words
+                go.setAccessibilityLabel(t(open.title))
+                go.imagePosition = .imageLeading
+                under.append(go)
+                parts["vendor.\(open.url)"] = go
             }
-            error(.add)
-            let make = button(String(localized: "Make Agent"), #selector(makePressed))
-            make.keyEquivalent = "\r"
-            add(make, "make")
-        case nil:
-            break
+            let number = NSTextField(labelWithString: "\(i + 1)")
+            number.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .semibold)
+            number.textColor = .controlAccentColor
+            number.widthAnchor.constraint(equalToConstant: 16).isActive = true
+            let words = NSStackView(views: [SettingsGroup.heading(t(step.title))] + under)
+            words.orientation = .vertical
+            words.alignment = .leading
+            words.spacing = 8
+            let line = row([number, words])
+            line.alignment = .firstBaseline
+            add(line, "step.\(i + 1)")
         }
     }
 
+    private func drawAdd() {
+        add(title(String(localized: "Add an agent")))
+        let name = NSTextField(string: "")
+        name.placeholderString = String(localized: "Name (like Claude)")
+        name.widthAnchor.constraint(equalToConstant: 280).isActive = true
+        name.setAccessibilityLabel(String(localized: "The new agent's name"))
+        parts["newName"] = name
+        add(name)
+        if !folders.isEmpty { section(String(localized: "Folder access"), folders.map { folderRow($0, on: false, action: nil) }) }
+        error(.add)
+        let make = button(String(localized: "Add Agent"), #selector(makePressed))
+        make.keyEquivalent = "\r"
+        add(make, "make")
+    }
+
+    /// A shared folder, with a switch: whether the agent works in it.
+    private func folderRow(_ folder: (id: String, title: String), on: Bool, action: Selector?) -> NSView {
+        let toggle = NSSwitch()
+        toggle.controlSize = .mini
+        toggle.target = self
+        toggle.action = action
+        toggle.identifier = .init(folder.id)
+        toggle.state = on ? .on : .off
+        toggle.setAccessibilityLabel(folder.title)
+        parts["folder.\(folder.id)"] = toggle
+        return SettingsGroup.row([SettingsWindowController.icon("folder"), NSTextField(labelWithString: folder.title)], [toggle])
+    }
+
+    private func popup(_ choices: [(title: String, value: String)], _ chosen: String, _ action: Selector, label: String) -> NSPopUpButton {
+        let popup = NSPopUpButton()
+        for choice in choices {
+            popup.addItem(withTitle: choice.title)
+            popup.lastItem?.representedObject = choice.value
+        }
+        popup.selectItem(at: choices.firstIndex { $0.value == chosen } ?? 0)
+        popup.target = self
+        popup.action = action
+        popup.setAccessibilityLabel(label)
+        return popup
+    }
+
     private func drawApp(_ app: MCPConnections.App) {
-        let who = NSStackView(views: [heading(app.name), note(AgentsDirectory.used(app.lastUsedAt))])
+        let name = title(app.name)
+        name.lineBreakMode = .byTruncatingTail
+        let who = NSStackView(views: [name, note(AgentsDirectory.line(app))])
         who.orientation = .vertical
         who.alignment = .leading
         who.spacing = 2
-        parts["appName"] = who
-        let top: NSStackView
-        if session.confirming(app.id) == .disconnect {
-            let yes = destructive(String(localized: "Disconnect"), #selector(confirmDisconnect))
-            top = spread([Self.icon(.app(app.id), name: app.name, size: 40), who], row([button(String(localized: "Cancel"), #selector(cancelConfirm)), yes]))
-            parts["confirmDisconnect"] = yes
-        } else {
-            top = spread([Self.icon(.app(app.id), name: app.name, size: 40), who], destructive(String(localized: "Disconnect"), #selector(disconnectPressed)))
-            parts["disconnect"] = top
-        }
-        let mode = NSSegmentedControl(labels: [String(localized: "Read only"), String(localized: "Read and write")], trackingMode: .selectOne, target: self, action: #selector(modePicked(_:)))
-        mode.selectedSegment = app.canWrite ? 1 : 0
+        add(row([Self.icon(.app(app.id), name: app.name, size: 40), who]), "appName")
+        let access = popup([(String(localized: "Read and write"), "write"), (String(localized: "Read only"), "read")], app.canWrite ? "write" : "read",
+                           #selector(accessPicked(_:)), label: String(localized: "Access"))
         // Writing comes back only by connecting again (the app asks for it).
-        mode.setEnabled(app.canWrite, forSegment: 1)
-        parts["mode"] = mode
-        var views: [NSView] = [top, mode]
+        access.autoenablesItems = false
+        access.item(at: 0)?.isEnabled = app.canWrite
+        parts["access"] = access
+        section(String(localized: "Account access"), [SettingsGroup.row([NSTextField(labelWithString: String(localized: "Access"))], [access])],
+                note: String(localized: String.LocalizationValue(AgentsDirectory.accessNote(app))))
         if session.confirming(app.id) == .disconnect {
-            views.append(note(String(localized: "Disconnect \(app.name)? It stops working until you connect it again."), color: .labelColor))
+            add(question(String(localized: "Disconnect \(app.name)? It stops working until you connect it again."), String(localized: "Disconnect App"), #selector(confirmDisconnect)), "confirmDisconnect")
+        } else {
+            add(destructive(String(localized: "Disconnect App…"), #selector(disconnectPressed)), "disconnect")
         }
-        if let message = session.error(.app, app.id) { views.append(note(message, color: .systemRed)); parts["error.app"] = views.last }
-        add(card(views))
+        error(.app, app.id)
     }
 
     private func drawAgent(_ agent: Agent, _ d: AgentsDirectory) {
         if nameField.currentEditor() == nil { nameField.stringValue = agent.name }
-        let pickup = NSPopUpButton()
-        for (title, value) in [(String(localized: "Takes work from you"), Agent.PickupFrom.owner), (String(localized: "Takes work from anyone in its lists"), .anyone)] {
-            pickup.addItem(withTitle: title)
-            pickup.lastItem?.representedObject = value.rawValue
-        }
-        pickup.selectItem(at: agent.pickupFrom == .anyone ? 1 : 0)
-        pickup.target = self
-        pickup.action = #selector(pickupPicked(_:))
-        pickup.isBordered = false
-        pickup.controlSize = .small
-        parts["pickup"] = pickup
-        let who = NSStackView(views: [nameField, pickup])
+        let who = NSStackView(views: [nameField, note(String(localized: "Agent") + " · " + d.used(agent))])
         who.orientation = .vertical
         who.alignment = .leading
-        who.spacing = 0
-        add(row([Self.icon(.agent(agent.id), name: agent.name, size: 52, color: agent.color), who]), "name")
+        who.spacing = 2
+        add(row([Self.icon(.agent(agent.id), name: agent.name, size: 40, color: agent.color), who]), "name")
         error(.name, agent.id)
-        error(.pickup, agent.id)
 
-        // Its colour: everyone sharing a list with it sees its hexagon in it. The chosen one has eyes.
-        add(heading(String(localized: "Colour")))
+        let pickup = popup([(String(localized: "You"), Agent.PickupFrom.owner.rawValue), (String(localized: "Anyone in its lists"), Agent.PickupFrom.anyone.rawValue)],
+                           agent.pickupFrom.rawValue, #selector(pickupPicked(_:)), label: String(localized: "Accept tasks from"))
+        parts["pickup"] = pickup
+        // Its color: everyone sharing a list with it sees its hexagon in it. The chosen one has eyes.
         let swatches = AgentColor.allCases.map { color in
             let chosen = color == agent.color
             let button = NSButton(image: AgentFaceDrawing.image(color, size: 26, dark: Palette.systemDark, eyes: chosen), target: self, action: #selector(colorPicked(_:)))
@@ -427,42 +472,54 @@ final class AgentsPaneController: NSViewController, NSTableViewDataSource, NSTab
             return button
         }
         let colours = row(swatches)
-        colours.spacing = 6
-        add(colours, "colors")
+        colours.spacing = 4
+        colours.setHuggingPriority(.required, for: .horizontal)
+        parts["colors"] = colours
+        section(String(localized: "Assignments"), [
+            SettingsGroup.row([NSTextField(labelWithString: String(localized: "Accept tasks from"))], [pickup]),
+            SettingsGroup.row([NSTextField(labelWithString: String(localized: "Agent color"))], [colours]),
+        ])
+        error(.pickup, agent.id)
         error(.color, agent.id)
 
-        add(heading(String(localized: "Folders")))
-        let fs = folders
-        if fs.isEmpty { add(note(String(localized: String.LocalizationValue(AgentsDirectory.nowhere))), "nowhere") }
-        for f in fs {
-            let box = NSButton(checkboxWithTitle: f.title, target: self, action: #selector(folderTicked(_:)))
-            box.identifier = .init(f.id)
-            box.state = AgentsDirectory.worksIn(agent, folder: f.id) ? .on : .off
-            add(box, "folder.\(f.id)")
-        }
         let lists = AgentsDirectory.lists(agent)
-        if !lists.isEmpty { add(note(String(localized: "Also on \(lists.joined(separator: ", ")).")), "lists") }
+        let also = lists.isEmpty ? nil : String(localized: "Also shared directly: \(lists.formatted(.list(type: .and))).")
+        if folders.isEmpty {
+            section(String(localized: "Folder access"), [SettingsGroup.row([note(also ?? String(localized: String.LocalizationValue(AgentsDirectory.nowhere)))], [])], "nowhere")
+        } else {
+            section(String(localized: "Folder access"), folders.map { folderRow($0, on: AgentsDirectory.worksIn(agent, folder: $0.id), action: #selector(folderTicked(_:))) }, note: also)
+        }
         error(.folder, agent.id)
 
-        add(heading(String(localized: "Connected")))
         let connections = d.connections(signedInAs: agent.id)
-        if agent.signIns.isEmpty && connections.isEmpty { add(note(String(localized: "Nothing yet.")), "nothingSignedIn") }
-        for s in agent.signIns {
-            add(connected(s.name, AgentsDirectory.used(s.lastUsedAt), destructive(String(localized: "Revoke"), #selector(signOutPressed(_:)), tag: s.id)), "signIn.\(s.id)")
-        }
-        for c in connections {
-            add(connected(c.name, AgentsDirectory.used(c.lastUsedAt), destructive(String(localized: "Disconnect"), #selector(disconnectAgentApp(_:)), tag: c.id)), "connection.\(c.id)")
+        var methods: [NSView] = agent.signIns.map { method("key", $0.id, $0.name, $0.lastUsedAt, String(localized: "Revoke…")) }
+        methods += connections.map { method("link", $0.id, $0.name, $0.lastUsedAt, String(localized: "Disconnect…")) }
+        if methods.isEmpty { methods = [SettingsGroup.row([note(String(localized: "Nothing yet."))], [])] }
+        section(String(localized: "Sign-in methods"), methods)
+        if case .signIn(let id) = session.confirming(agent.id) {
+            if let s = agent.signIns.first(where: { $0.id == id }) {
+                add(question(String(localized: "Revoke “\(s.name)”? It's signed out right away."), String(localized: "Revoke"), #selector(confirmSignIn)), "confirmSignIn")
+            } else if let c = connections.first(where: { $0.id == id }) {
+                add(question(String(localized: "Disconnect \(c.name)? It stops working until you connect it again."), String(localized: "Disconnect"), #selector(confirmSignIn)), "confirmSignIn")
+            }
         }
         error(.signIn, agent.id)
 
         // Setup prompt: the one prompt to paste into an agent; and a token for one that can't sign in.
         let setupOpen = session.isOpen(.setup, agent.id)
-        add(disclosure(String(localized: String.LocalizationValue(AddAgentKind.setupPrompt)), open: setupOpen, which: .setup), "setupToggle")
+        let setup = SettingsGroup([SetupRow(open: setupOpen) { [weak self] in self?.toggle(.setup) }])
+        setup.widthAnchor.constraint(equalToConstant: Self.detailWidth).isActive = true
+        add(setup, "setupToggle")
         if setupOpen {
-            add(note(String(localized: String.LocalizationValue(AddAgentKind.setupNote))))
+            add(note(String(localized: String.LocalizationValue(AgentSetup.note))))
             if let prompt = agent.codePrompt {
-                add(copyable(prompt, part: "prompt"))
-                add(button(String(localized: "Copy Prompt"), #selector(copyPrompt)), "copyPrompt")
+                let copied = session.shown(agent.id).copied != nil
+                let copy = button(copied ? String(localized: "Copied") : String(localized: "Copy"), #selector(copyPrompt))
+                copy.image = NSImage(systemSymbolName: copied ? "checkmark" : "doc.on.doc", accessibilityDescription: nil)
+                copy.imagePosition = .imageLeading
+                copy.controlSize = .small
+                parts["copyPrompt"] = copy
+                add(copyCard(copyable(prompt, part: "prompt", width: Self.detailWidth - 24), copy))
             }
             if let token = session.shown(agent.id).token {
                 add(row([copyable(token, part: "token"), button(String(localized: "Copy"), #selector(copyToken))]))
@@ -475,51 +532,22 @@ final class AgentsPaneController: NSViewController, NSTableViewDataSource, NSTab
             }
             error(.token, agent.id)
         }
-        if let copied = session.shown(agent.id).copied { add(note(copied), "copied") }
 
         if session.confirming(agent.id) == .delete {
-            add(note(String(localized: "Delete \(agent.name)? It leaves every list it's on, and everything signed in as it stops working. Its comments stay."), color: .labelColor), "confirmDelete")
-            add(row([button(String(localized: "Cancel"), #selector(cancelConfirm)), destructive(String(localized: "Delete"), #selector(confirmDelete))]))
+            add(question(String(localized: "Delete \(agent.name)? It leaves every list it's on, and everything signed in as it stops working. Its comments stay."), String(localized: "Delete Agent"), #selector(confirmDelete)), "confirmDelete")
         } else {
-            add(destructive(String(localized: "Delete…"), #selector(deletePressed)), "delete")
+            add(destructive(String(localized: "Delete Agent…"), #selector(deletePressed)), "delete")
         }
         error(.delete, agent.id)
     }
 
-    /// A row under Connected: its name, when it was used, and its red button.
-    private func connected(_ name: String, _ used: String, _ button: NSButton) -> NSView {
-        let label = NSTextField(labelWithString: name)
-        label.lineBreakMode = .byTruncatingMiddle
-        let line = spread([label, note(used)], button)
-        let box = card([line])
-        (box as? NSStackView)?.edgeInsets = NSEdgeInsets(top: 8, left: 14, bottom: 8, right: 14)
-        return box
-    }
-
-    /// A disclosure: its triangle, and its title (clicking either opens or closes it).
-    private func disclosure(_ title: String, open: Bool, which: AgentsPaneSession.Disclosure) -> NSView {
-        let triangle = NSButton(title: "", target: self, action: #selector(disclosurePressed(_:)))
-        triangle.setButtonType(.pushOnPushOff)
-        triangle.bezelStyle = .disclosure
-        triangle.state = open ? .on : .off
-        triangle.identifier = .init(which.rawValue)
-        triangle.setAccessibilityLabel(title)
-        let label = NSButton(title: title, target: self, action: #selector(disclosurePressed(_:)))
-        label.isBordered = false
-        label.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .semibold)
-        label.identifier = .init(which.rawValue)
-        let stack = row([triangle, label])
-        stack.spacing = 2
-        return stack
-    }
-
-    /// A link that opens in the browser, drawn as one.
-    private func link(_ title: String, _ url: String) -> NSButton {
-        let b = NSButton(title: title, target: self, action: #selector(openVendor(_:)))
-        b.isBordered = false
-        b.identifier = .init(url)
-        b.attributedTitle = NSAttributedString(string: title, attributes: [.foregroundColor: NSColor.linkColor, .font: NSFont.systemFont(ofSize: NSFont.systemFontSize)])
-        return b
+    /// A row under Sign-in methods: a token or `wx` (a key), or a connection (a link), when it was used, and its button.
+    private func method(_ symbol: String, _ id: String, _ name: String, _ used: String?, _ title: String) -> NSView {
+        let ask = button(title, #selector(signInPressed(_:)), tag: id)
+        ask.controlSize = .small
+        ask.setAccessibilityLabel("\(title) \(name)")
+        parts["signIn.\(id)"] = ask
+        return SettingsGroup.row([SettingsWindowController.icon(symbol), twoLines(name, AgentsDirectory.used(used))], [ask])
     }
 
     // MARK: The sidebar
@@ -529,15 +557,14 @@ final class AgentsPaneController: NSViewController, NSTableViewDataSource, NSTab
     func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
         switch rows[safe: row] {
         case .item?: 44
-        case .add?: 32
-        case .header?: 30
-        default: 26
+        case .adding?: 32
+        default: 30
         }
     }
 
     func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
         switch rows[safe: row] {
-        case .item?, .add?: true
+        case .item?, .adding?: true
         default: false
         }
     }
@@ -555,12 +582,7 @@ final class AgentsPaneController: NSViewController, NSTableViewDataSource, NSTab
         var views: [NSView] = []
         switch rows[safe: row] {
         case .header(let text)?:
-            // Written in sentence case; drawn in capitals, the header's style (VoiceOver reads the words).
-            let header = label(text.localizedUppercase, .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold), .secondaryLabelColor)
-            header.setAccessibilityLabel(text)
-            views = [header]
-        case .note(let text)?:
-            views = [label(text, .systemFont(ofSize: NSFont.smallSystemFontSize), .tertiaryLabelColor)]
+            views = [label(text, .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold), .secondaryLabelColor)]
         case .item(let item, let name, let line)?:
             let name = label(name, .systemFont(ofSize: NSFont.systemFontSize, weight: .medium), .labelColor)
             let sub = label(line, .systemFont(ofSize: NSFont.smallSystemFontSize), .secondaryLabelColor)
@@ -571,12 +593,13 @@ final class AgentsPaneController: NSViewController, NSTableViewDataSource, NSTab
             let color: AgentColor? = if case .agent(let id) = item { directory.agent(id)?.color } else { nil }
             views = [Self.icon(item, name: name.stringValue, size: 28, color: color), text]
             cell.textField = name
-        case .add?:
+        case .adding(_, let title)?:
             let plus = NSImageView(image: NSImage(systemSymbolName: "plus", accessibilityDescription: nil) ?? NSImage())
-            plus.contentTintColor = .secondaryLabelColor
-            let text = label(String(localized: String.LocalizationValue(AgentsDirectory.add)), .systemFont(ofSize: NSFont.systemFontSize), .labelColor)
+            let text = label(title, .systemFont(ofSize: NSFont.systemFontSize), .controlAccentColor)
             views = [plus, text]
             cell.textField = text
+            cell.color = .controlAccentColor
+            cell.icon = plus
         case nil:
             break
         }
@@ -595,8 +618,7 @@ final class AgentsPaneController: NSViewController, NSTableViewDataSource, NSTab
     func tableViewSelectionDidChange(_ notification: Notification) {
         guard !drawing else { return }
         switch rows[safe: table.selectedRow] {
-        case .item(let item, _, _)?: choose(item)
-        case .add?: choose(.add)
+        case .item(let item, _, _)?, .adding(let item, _)?: choose(item)
         default: break
         }
     }
@@ -608,28 +630,30 @@ final class AgentsPaneController: NSViewController, NSTableViewDataSource, NSTab
         reload()
     }
 
-    /// The nth row named `name` ("Claude#2"), app or agent.
+    /// The nth row named `name` ("Claude#2"): an app, an agent, Connect App or Add Agent.
     func choose(named name: String) {
         let parts = name.split(separator: "#")
-        let matches = rows.compactMap { if case .item(let item, let n, _) = $0, n == String(parts.first ?? "") { item } else { nil } }
+        let matches: [AgentsItem] = rows.compactMap {
+            switch $0 {
+            case .item(let item, let n, _), .adding(let item, let n): n == String(parts.first ?? "") ? item : nil
+            case .header: nil
+            }
+        }
         if let item = matches[safe: (parts.count > 1 ? Int(parts[1]) ?? 1 : 1) - 1] { choose(item) }
     }
 
-    @objc func addPressed() { choose(.add) }
-
-    @objc func kindPicked(_ sender: NSButton) {
-        if let kind = sender.identifier.flatMap({ AddAgentKind(rawValue: $0.rawValue) }) { pick(kind) }
+    @objc func assistantPicked(_ sender: NSSegmentedControl) {
+        if let assistant = ConnectAssistant.allCases[safe: sender.selectedSegment] { connect(assistant) }
     }
 
-    func pick(_ kind: AddAgentKind) {
-        session.choose(.add)
-        session.pick(kind)
+    func connect(_ assistant: ConnectAssistant) {
+        session.connect(assistant)
         reload()
     }
 
     @objc func makePressed() {
         let name = (parts["newName"] as? NSTextField)?.stringValue ?? ""
-        let chosen = parts.compactMap { key, view in key.hasPrefix("folder.") && (view as? NSButton)?.state == .on ? String(key.dropFirst(7)) : nil }
+        let chosen = parts.compactMap { key, view in key.hasPrefix("folder.") && (view as? NSSwitch)?.state == .on ? String(key.dropFirst(7)) : nil }
         Task { await make(name: name, folders: chosen) }
     }
 
@@ -653,8 +677,8 @@ final class AgentsPaneController: NSViewController, NSTableViewDataSource, NSTab
         if let raw = sender.identifier?.rawValue, let url = URL(string: raw) { NSWorkspace.shared.open(url) }
     }
 
-    @objc func modePicked(_ sender: NSSegmentedControl) {
-        guard let app = chosenApp, app.canWrite, sender.selectedSegment == 0, let work else { return reload() }
+    @objc func accessPicked(_ sender: NSPopUpButton) {
+        guard let app = chosenApp, app.canWrite, sender.selectedItem?.representedObject as? String == "read", let work else { return reload() }
         Task {
             do { try await work.remove(.write, from: app.id); session.succeeded(.app, app.id) }
             catch { session.failed(.app, SettingsWindowController.describe(error), app.id) }
@@ -685,7 +709,7 @@ final class AgentsPaneController: NSViewController, NSTableViewDataSource, NSTab
     @objc func cancelConfirm() {
         switch showing {
         case .app(let id), .agent(let id): session.cancel(id)
-        case .add: break
+        case .add, .connect: break
         }
         reload()
     }
@@ -724,7 +748,7 @@ final class AgentsPaneController: NSViewController, NSTableViewDataSource, NSTab
         }
     }
 
-    @objc func folderTicked(_ sender: NSButton) {
+    @objc func folderTicked(_ sender: NSSwitch) {
         guard let work, let agent = chosenAgent, let folder = sender.identifier?.rawValue else { return }
         let on = sender.state == .on
         Task {
@@ -737,27 +761,23 @@ final class AgentsPaneController: NSViewController, NSTableViewDataSource, NSTab
         }
     }
 
-    @objc func signOutPressed(_ sender: NSButton) {
-        guard let work, let agent = chosenAgent, let id = sender.identifier?.rawValue else { return }
-        Task {
-            do { try await work.signOut(agent, id); session.succeeded(.signIn, agent.id) }
-            catch { session.failed(.signIn, SettingsWindowController.describe(error), agent.id) }
-            reload()
-        }
+    /// Revoke… or Disconnect… beside a sign-in method: it asks in place.
+    @objc func signInPressed(_ sender: NSButton) {
+        guard let agent = chosenAgent, let id = sender.identifier?.rawValue else { return }
+        session.ask(.signIn(id), agent.id)
+        reload()
     }
 
-    @objc func disconnectAgentApp(_ sender: NSButton) {
-        guard let work, let agent = chosenAgent, let id = sender.identifier?.rawValue else { return }
-        Task {
-            do { try await work.disconnect(id); session.succeeded(.signIn, agent.id) }
-            catch { session.failed(.signIn, SettingsWindowController.describe(error), agent.id) }
-            reload()
-        }
-    }
+    @objc func confirmSignIn() { Task { await signOutNow() } }
 
-    @objc func disclosurePressed(_ sender: NSButton) {
-        guard let agent = chosenAgent, let which = sender.identifier.flatMap({ AgentsPaneSession.Disclosure(rawValue: $0.rawValue) }) else { return }
-        toggle(which, agent.id)
+    func signOutNow() async {
+        guard let work, let agent = chosenAgent, case .signIn(let id) = session.confirming(agent.id) else { return }
+        do {
+            if agent.signIns.contains(where: { $0.id == id }) { try await work.signOut(agent, id) } else { try await work.disconnect(id) }
+            session.succeeded(.signIn, agent.id)
+        } catch { session.failed(.signIn, SettingsWindowController.describe(error), agent.id) }
+        session.cancel(agent.id)
+        reload()
     }
 
     func toggle(_ which: AgentsPaneSession.Disclosure, _ agentID: String? = nil) {
@@ -771,6 +791,13 @@ final class AgentsPaneController: NSViewController, NSTableViewDataSource, NSTab
         SettingsWindowController.shared?.copy(prompt)
         session.copied(String(localized: "Copied the prompt."), agent.id)
         reload()
+        // The checks read what was copied, however long they take.
+        if Checks.running { return }
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            self?.session.forgetCopied(agent.id)
+            self?.reload()
+        }
     }
 
     @objc func copyToken() {
@@ -824,6 +851,7 @@ final class AgentsPaneController: NSViewController, NSTableViewDataSource, NSTab
         let kind: String
         switch showing {
         case .add: kind = "add"
+        case .connect: kind = "connect"
         case .app: kind = "app"
         case .agent: kind = "agent"
         }
@@ -837,20 +865,20 @@ final class AgentsPaneController: NSViewController, NSTableViewDataSource, NSTab
             "sidebar": rows.map { row -> String in
                 switch row {
                 case .header(let t): "# " + t
-                case .note(let t): "~ " + t
                 case .item(_, let n, _): n
-                case .add: "+ Add Agent"
+                case .adding(_, let t): "+ " + t
                 }
             },
             "sidebar_selected": {
                 switch rows[safe: table.selectedRow] {
                 case .item(_, let n, _)?: n
-                case .add?: "+ Add Agent"
+                case .adding(_, let t)?: "+ " + t
                 default: ""
                 }
             }(),
             "sidebar_lines": rows.compactMap { if case .item(_, _, let line) = $0 { line } else { nil } },
-            "add_kind": session.addKind?.rawValue ?? "",
+            "connecting": session.connecting.rawValue,
+            "steps": showing == .connect ? session.connecting.steps.map(\.title) : [],
             "address": text("address"),
             "vendors": parts.keys.filter { $0.hasPrefix("vendor.") }.map { String($0.dropFirst(7)) }.sorted(),
             "setup_open": agent.map { session.isOpen(.setup, $0.id) } ?? false,
@@ -858,19 +886,61 @@ final class AgentsPaneController: NSViewController, NSTableViewDataSource, NSTab
             "token_shown": !text("token").isEmpty,
             "works_in": agent.map(AgentsDirectory.lines) ?? [],
             "signed_in": agent?.signIns.map(\.line) ?? [],
-            "copied": text("copied"),
+            "copied": agent.flatMap { session.shown($0.id).copied } ?? "",
+            // Copy is above the prompt, in its card.
+            "copy_above_prompt": { () -> Bool in
+                guard let copy = parts["copyPrompt"], let prompt = parts["prompt"] else { return false }
+                return copy.convert(copy.bounds, to: nil).minY >= prompt.convert(prompt.bounds, to: nil).maxY
+            }(),
             "confirm_delete": parts["confirmDelete"] != nil,
             "confirm_disconnect": parts["confirmDisconnect"] != nil,
-            "read_only": (parts["mode"] as? NSSegmentedControl)?.selectedSegment == 0,
-            "folders_ticked": parts.keys.filter { $0.hasPrefix("folder.") && (parts[$0] as? NSButton)?.state == .on }.map { String($0.dropFirst(7)) }.sorted(),
+            "confirm_sign_in": parts["confirmSignIn"] != nil,
+            "read_only": (parts["access"] as? NSPopUpButton)?.indexOfSelectedItem == 1,
+            "folders_ticked": parts.keys.filter { $0.hasPrefix("folder.") && (parts[$0] as? NSSwitch)?.state == .on }.map { String($0.dropFirst(7)) }.sorted(),
             "errors": parts.keys.filter { $0.hasPrefix("error.") }.sorted().compactMap { (parts[$0] as? NSTextField)?.stringValue },
         ]
     }
 }
 
-/// A sidebar row: an item's name follows its selection (white on the accent colour), a heading or note keeps its own colour.
+/// Setup prompt: the whole row opens or closes it; its chevron points down while open.
+private final class SetupRow: NSStackView {
+    private let run: () -> Void
+
+    init(open: Bool, run: @escaping () -> Void) {
+        self.run = run
+        super.init(frame: .zero)
+        let chevron = NSImageView(image: NSImage(systemSymbolName: open ? "chevron.down" : "chevron.right", accessibilityDescription: nil) ?? NSImage())
+        chevron.contentTintColor = .tertiaryLabelColor
+        setViews([SettingsWindowController.icon("terminal"), NSTextField(labelWithString: String(localized: String.LocalizationValue(AgentSetup.title)))], in: .leading)
+        setViews([chevron], in: .trailing)
+        heightAnchor.constraint(greaterThanOrEqualToConstant: SettingsGroup.rowHeight).isActive = true
+        setAccessibilityElement(true)
+        setAccessibilityRole(.disclosureTriangle)
+        setAccessibilityLabel(String(localized: String.LocalizationValue(AgentSetup.title)))
+        setAccessibilityDisclosed(open)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+    override var acceptsFirstResponder: Bool { true }
+    override var focusRingMaskBounds: NSRect { bounds }
+    override func drawFocusRingMask() { bounds.fill() }
+    override func hitTest(_ point: NSPoint) -> NSView? { super.hitTest(point) == nil ? nil : self }
+    override func mouseDown(with event: NSEvent) {}
+    override func mouseUp(with event: NSEvent) { if bounds.contains(convert(event.locationInWindow, from: nil)) { run() } }
+    override func keyDown(with event: NSEvent) { if event.charactersIgnoringModifiers == " " { run() } else { super.keyDown(with: event) } }
+    override func accessibilityPerformPress() -> Bool { run(); return true }
+}
+
+/// A sidebar row: an item's name follows its selection (white on the accent colour), a heading keeps its own colour.
 private final class AgentsSidebarCell: NSTableCellView {
+    var color = NSColor.labelColor
+    var icon: NSImageView?
+
     override var backgroundStyle: NSView.BackgroundStyle {
-        didSet { if textField?.font?.pointSize == NSFont.systemFontSize { textField?.textColor = backgroundStyle == .emphasized ? .alternateSelectedControlTextColor : .labelColor } }
+        didSet {
+            let now = backgroundStyle == .emphasized ? NSColor.alternateSelectedControlTextColor : color
+            textField?.textColor = now
+            icon?.contentTintColor = now
+        }
     }
 }

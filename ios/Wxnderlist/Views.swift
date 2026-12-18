@@ -263,6 +263,13 @@ struct SignInView: View {
                         Text("Add your email later to share lists and use other devices. Until then, deleting the app deletes what's in it.")
                     }
                 }
+                if server.asksToAgree {
+                    Section {
+                        Text(SignInText.agreement).font(.footnote).foregroundStyle(.secondary)
+                            .listRowBackground(Color.clear)
+                            .accessibilityIdentifier("agree")
+                    }
+                }
                 Section {
                     Button(server.link) {
                         if app.signInServer.showsField { app.signInServer.useOurs() } else { app.signInServer.useAnother() }
@@ -327,7 +334,7 @@ struct SignInView: View {
         guard let url = await address() else { return }
         let server = url.absoluteString
         do {
-            let (s, address) = try await EmailAuth.tryWithoutAccount(baseURL: url, device: "iPhone")
+            let (s, address) = try await EmailAuth.tryWithoutAccount(baseURL: url, device: ThisDevice.name, deviceID: ThisDevice.id)
             try app.signedIn(Account(server: server, email: address, token: s.token, userID: s.userID))
         } catch let error as ApiError {
             message = UserFacingError.words(for: error)
@@ -351,7 +358,8 @@ struct SignInView: View {
             defer { busy = false }
             let signedIn: SignedIn
             do {
-                signedIn = try await EmailAuth.appleSignIn(baseURL: url, identityToken: token, secret: appleAsk?.secret ?? "", name: fullName, device: "iPhone")
+                signedIn = try await EmailAuth.appleSignIn(baseURL: url, identityToken: token, secret: appleAsk?.secret ?? "",
+                                                          code: credential.authorizationCode.flatMap { String(data: $0, encoding: .utf8) }, name: fullName, device: ThisDevice.name, deviceID: ThisDevice.id)
             } catch let error as ApiError {
                 return appleMessage = error.message ?? String(localized: "Sign in with Apple didn't work. \(UserFacingError.words(for: error))")
             } catch {
@@ -383,7 +391,7 @@ struct SignInView: View {
                 code = started.devCode ?? ""
                 message = started.message ?? (started.devCode == nil ? String(localized: "We emailed you a code.") : String(localized: "Development server: the code is filled in."))
             } else {
-                let signedIn = try await EmailAuth.verifyCode(baseURL: url, email: email, code: code, device: "iPhone")
+                let signedIn = try await EmailAuth.verifyCode(baseURL: url, email: email, code: code, device: ThisDevice.name, deviceID: ThisDevice.id)
                 try app.signedIn(Account(server: server, email: email, token: signedIn.session.token, userID: signedIn.session.userID),
                                  askName: signedIn.newAccount ? signedIn.suggestedName : nil)
             }
@@ -463,7 +471,9 @@ struct HomeView: View {
         let _ = Draws.count("home")
         #endif
         @Bindable var session = session
-        if sizeClass == .regular {
+        // Only on an iPad: a large iPhone turned sideways is regular too, and its split view showed only
+        // the empty to-do column.
+        if sizeClass == .regular && UIDevice.current.userInterfaceIdiom == .pad {
             // iPad: lists, to-dos and the open to-do side by side, driven by the
             // same path as the phone (so Spotlight, widgets and links work alike).
             NavigationSplitView {
@@ -655,7 +665,7 @@ struct HomeView: View {
                 }
                 ForEach(Array(smart.enumerated()), id: \.element.0) { i, entry in
                     let (kind, count) = entry
-                    NavigationLink(value: Destination.smart(kind)) { Row(symbol: symbol(kind), title: kind.title, count: kind == .completed ? 0 : count) }.listRowBackground(session.swatch.bgRaised)
+                    NavigationLink(value: Destination.smart(kind)) { Row(symbol: kind.symbol, title: kind.title, count: kind == .completed ? 0 : count) }.listRowBackground(session.swatch.bgRaised)
                         .cardEdges(first: i == 0 && session.inbox == nil, last: i == smart.count - 1)
                 }
             } header: {
@@ -1015,18 +1025,6 @@ struct HomeView: View {
     func leaveIfOpen(_ listID: String) {
         if session.path.contains(.list(listID)) { session.path = [] }
     }
-
-    func symbol(_ kind: Store.SmartList) -> String {
-        switch kind {
-        case .assigned: "person"
-        case .starred: "star"
-        case .today: "calendar"
-        case .tomorrow: "calendar.day.timeline.right"
-        case .agents: "hexagon"
-        case .all: "tray.full"
-        case .completed: "checkmark.circle"
-        }
-    }
 }
 
 struct Row: View {
@@ -1121,6 +1119,9 @@ struct FolderRow: View {
     /// The room a list row's disclosure chevron takes after its count, so a folder's count
     /// stands in one column with theirs.
     static let chevronRoom: CGFloat = 22
+    /// The + and the room kept for it are this high: the most that fits in a list row (its minimum
+    /// height less its padding), so opening a folder doesn't make its row taller.
+    static let plusHeight: CGFloat = 26
 
     var body: some View {
         let swatch = session.swatch
@@ -1142,7 +1143,7 @@ struct FolderRow: View {
                 if open, let add {
                     Button(action: add) {
                         Image(systemName: "plus").font(.body.weight(.medium)).foregroundStyle(swatch.control)
-                            .frame(width: 32, height: 32).contentShape(Rectangle())
+                            .frame(width: 32, height: Self.plusHeight).contentShape(Rectangle())
                     }
                     .buttonStyle(.borderless)
                     .accessibilityLabel("New List in \(title)")
@@ -1150,16 +1151,17 @@ struct FolderRow: View {
                     // Closed: its count in the list counts' column, which ends where a list row's
                     // disclosure chevron begins (22 points in, measured). Where it can open to a +,
                     // the +'s 32 wide room stays, so the people icon doesn't move as it opens and
-                    // closes. (Every row is the list's minimum height, open or closed.)
+                    // closes. The room is as high as the + (`plusHeight`), too: a shorter one made the row grow
+                    // when it opened, and the rows below it jumped.
                     Text("\(count)")
                         .foregroundStyle(swatch.fgSecondary)
                         .monospacedDigit()
                         .padding(.trailing, Self.chevronRoom)
-                        .frame(minWidth: add != nil ? 32 : nil, alignment: .trailing)
+                        .frame(minWidth: add != nil ? 32 : nil, minHeight: add != nil ? Self.plusHeight : nil, alignment: .trailing)
                         .accessibilityLabel(count == 1 ? Text("1 list") : Text("\(count) lists"))
                 } else if add != nil {
                     // Closed: the +'s room stays, so the people icon doesn't move as it opens and closes.
-                    Color.clear.frame(width: 32, height: 20).accessibilityHidden(true)
+                    Color.clear.frame(width: 32, height: Self.plusHeight).accessibilityHidden(true)
                 }
             }
             .contentShape(Rectangle())
@@ -1457,6 +1459,12 @@ struct TasksView: View {
             // Tomorrow, Star, Assign To). Tapped, each is set (filled) until the to-do is added.
             let chips = addChips
             let more = addMenu
+            // "/" typed first: the choices, narrowing as you type (AddSlash); a tap or Return picks one.
+            if let choices = slashChoices {
+                slashList(choices)
+                    .padding(.leading, pushed && !writing ? D.navControl + D.navGap : 0)
+                    .transition(.opacity)
+            }
             // A link typed or pasted: its page as a card, before it's added.
             if let address = MixedAdd.previewAddress(newTask) {
                 AddLinkCard(address: address, swatch: session.swatch)
@@ -1504,14 +1512,14 @@ struct TasksView: View {
                                      AddedFile.add(session, data: data, name: AddedFile.name("Photo", ext: "jpg"), type: "image/jpeg", to: list.id)
                                  }
                              } },
-                             onReturn: { add() })
+                             onReturn: { returnInAdd() })
                     .onChange(of: newTask) { old, text in
                         Drafts.save(draftKey, text)
                         // Emptied: a tapped date goes with it.
                         if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { addChoices = AddChoices() }
                         guard text.hasSuffix("\n") else { return }
                         newTask = String(text.dropLast())
-                        add()
+                        returnInAdd()
                     }
                 // The text's end holds one thing: the mic while nothing is written (or while listening), a ×
                 // that clears it all once something is (the keyboard stays), as a search field's. Send is
@@ -1658,7 +1666,7 @@ struct TasksView: View {
     @ViewBuilder func openRows(_ open: [TaskRecord]) -> some View {
         if let groups = groups(open) {
             // Headings are rows that stay put (as on the Mac): a to-do dragged under another one changes so it belongs there.
-            let lines = groups.flatMap { g in [GroupedLine.heading(g)] + g.rows.map { .row($0, section: g.id) } }
+            let lines = groups.flatMap { g in [GroupedLine.heading(g)] + g.rows.map { .row($0, section: g.id, drawn: session.refusedDrops[$0.task.id] ?? 0) } }
             ForEach(lines) { line in
                 switch line {
                 case .heading(let group):
@@ -1671,12 +1679,24 @@ struct TasksView: View {
                         .listRowBackground(Color.clear).listRowSeparator(.hidden)
                         .moveDisabled(true)
                 // Each row as Session.groupedRows makes it (and the checks read): ids are unique per section.
-                case .row(let row, _): TaskRow(content: row)
+                case .row(let row, _, _): TaskRow(content: row)
                 }
             }
             .onMove { from, to in
-                guard let from = from.first, case .row(let row, let section) = lines[from] else { return }
-                session.move(row.task.id, from: section, to: lines[max(to - 1, 0)].section, by: grouping)
+                guard let from = from.first, case .row(let row, let section, _) = lines[from] else { return }
+                let into = lines[max(to - 1, 0)].section
+                // Within its own section, where the order is by position: next to its neighbours there (GroupReorder).
+                if into == section, GroupReorder.allowed(smart: smartKind?.rawValue, sort: listSort, grouping: grouping) {
+                    let inSection = lines.enumerated().compactMap { i, line -> (Int, String)? in
+                        if case .row(let r, let s, _) = line, s == section { (i, r.task.id) } else { nil }
+                    }
+                    session.reorder(row.task.id, within: inSection.map(\.1), above: inSection.filter { $0.0 < to }.count,
+                                    smart: smartKind, privately: isList && listSort == "manual")
+                    return
+                }
+                // A drop nothing takes changes no data, so the list would keep the row where it was dropped:
+                // drawn again, it's where the data says (the to-do's section).
+                if !session.move(row.task.id, from: section, to: into, by: grouping) { session.refuseDrop(row.task.id) }
             }
         } else if canReorder {
             // Today and Tomorrow say each to-do's list, not their own day (WxCore's listDay).
@@ -1691,19 +1711,20 @@ struct TasksView: View {
     /// A line of a grouped list: a section's heading, or a to-do in it.
     enum GroupedLine: Identifiable {
         case heading(Session.RowGroup)
-        case row(TaskRowContent, section: String)
+        /// `drawn`: how many drops of it nothing took (each makes it a new row: SwiftUI draws it again).
+        case row(TaskRowContent, section: String, drawn: Int)
 
         var id: String {
             switch self {
             case .heading(let group): "heading " + group.id
-            case .row(let row, _): row.id
+            case .row(let row, _, let drawn): drawn == 0 ? row.id : "\(row.id) \(drawn)"
             }
         }
 
         var section: String {
             switch self {
             case .heading(let group): group.id
-            case .row(_, let section): section
+            case .row(_, let section, _): section
             }
         }
     }
@@ -1723,7 +1744,7 @@ struct TasksView: View {
     }
 
     /// What this view is grouped by.
-    var grouping: Grouping { Grouping.applied(session.groupings[groupingKey], smart: smartKind, shopping: selection.shopping(session)) }
+    var grouping: Grouping { Grouping.applied(session.groupings[groupingKey], smart: smartKind, overdue: session.groupingOverdue(smartKind), shopping: selection.shopping(session)) }
 
     func header(_ text: String, owner: String? = nil) -> some View {
         // Like every heading: all caps, letters spaced a little. An agent's: whose it is after its name, dimmer.
@@ -1737,6 +1758,12 @@ struct TasksView: View {
     /// A ⋯ menu here: not while an invitation is unanswered, and only where it has something in it.
     var hasListMenu: Bool { invitation == nil && !(selection.menuSubject(session).map(ListMenu.sections) ?? []).isEmpty }
     var smartKind: Store.SmartList? { if case .smart(let kind) = selection { kind } else { nil } }
+
+    /// How I sort the open list ("shared" elsewhere).
+    var listSort: String {
+        guard case .list(let id) = selection else { return "shared" }
+        return ((try? session.store.preference(forList: id)) ?? nil)?.sort ?? "shared"
+    }
 
     /// Drag to reorder in the shared order, or in my own order when the list is sorted by hand.
     var canReorder: Bool {
@@ -1776,7 +1803,7 @@ struct TasksView: View {
             HStack(spacing: 8) {
                 if smartKind == .agents { agentsScope(swatch: swatch) }
                 else if let bar = PillRow.bar(session, selection: selection) { pillRow(bar, key: selection.filterKey, swatch: swatch) }
-                if invitation == nil, let pill = GroupPill.make(pillRow: true, smart: smartKind, chosen: session.groupings[groupingKey], shopping: selection.shopping(session)) {
+                if invitation == nil, let pill = GroupPill.make(pillRow: true, smart: smartKind, chosen: session.groupings[groupingKey], overdue: session.groupingOverdue(smartKind), shopping: selection.shopping(session)) {
                     groupPill(pill, swatch: swatch)
                 }
             }
@@ -1892,6 +1919,69 @@ struct TasksView: View {
     /// The + menu's choices. Page starts
     /// the field with "/page ": what's added then is a page item (MixedAdd; a ";"
     /// splits its title from its page's text).
+    /// "/" typed first in a list that takes pages, links and files: the choices that match (AddSlash),
+    /// of those this phone has (a camera, the scanner); nil when no list shows.
+    var slashChoices: [AddSlash]? {
+        guard mixedList != nil else { return nil }
+        let offered = AddSlash.allCases.filter {
+            switch $0 {
+            case .camera: UIImagePickerController.isSourceTypeAvailable(.camera)
+            case .scan: DocumentScanner.available
+            default: true
+            }
+        }
+        return AddSlash.matching(newTask, among: offered)
+    }
+
+    func slashList(_ choices: [AddSlash]) -> some View {
+        let swatch = session.swatch
+        return VStack(alignment: .leading, spacing: 0) {
+            if choices.isEmpty {
+                Text("No matches").foregroundStyle(swatch.fgSecondary).padding(10)
+            }
+            ForEach(choices, id: \.self) { choice in
+                Button { chooseSlash(choice) } label: {
+                    Label(choice.title, systemImage: slashSymbol(choice))
+                        .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
+                        .padding(.horizontal, 12)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(swatch.fgPrimary)
+                .accessibilityIdentifier("add-slash:" + choice.rawValue)
+            }
+        }
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(swatch.bgBase))
+    }
+
+    func slashSymbol(_ choice: AddSlash) -> String {
+        switch choice {
+        case .todo: "checkmark.circle"
+        case .page: "doc.text"
+        case .photo: "photo.on.rectangle"
+        case .camera: "camera"
+        case .scan: "doc.viewfinder"
+        case .file: "folder"
+        }
+    }
+
+    /// A choice: a command left in the field to type after, or a picker (the field emptied).
+    func chooseSlash(_ choice: AddSlash) {
+        newTask = choice.typed
+        switch choice {
+        case .todo, .page: adding = true
+        case .photo: pickingPhoto = true
+        case .camera: takingPhoto = true
+        case .scan: scanning = true
+        case .file: importingFiles = true
+        }
+    }
+
+    /// Return in the add field: the first "/" choice while they show, else add what's typed.
+    func returnInAdd() {
+        if let first = slashChoices?.first { chooseSlash(first) } else if slashChoices == nil { add() }
+    }
+
     @ViewBuilder var addMenuItems: some View {
         Button {
             newTask = "/page " + newTask.replacingOccurrences(of: #"^/page\s*"#, with: "", options: [.regularExpression, .caseInsensitive])
@@ -1928,13 +2018,18 @@ struct TasksView: View {
         let text = newTask.trimmingCharacters(in: .whitespaces)
         guard !text.isEmpty else { return }
         let choices = addChoices
-        // The date tapped, or else the one offered for the words (as in the web): Return takes it.
-        let (addText, dates) = choices.reading(text, smartDates: (try? session.store.setting("smart_dates")) != "false")
+        // The date tapped, or the one in the words unless it was turned off (AddChoices.submit).
+        let submit = choices.submit(text, smartDates: (try? session.store.setting("smart_dates")) != "false")
+        let dates = QuickAdd.Dates.tapped(submit.dates)
         addChoices = AddChoices()
         newTask = ""
+        // A tag pill picked: the new item gets the tag, so it stays in view.
+        let shown = tasks
+        let filter = ItemFilter.filters(smart: smartKind)
+            ? ItemFilter.applied(session.itemFilters[selection.filterKey] ?? .all, for: shown.open + shown.done, store: session.store) : nil
         switch selection {
-        case .list(let id): session.addTask(addText, to: id, dates: dates, starred: choices.starred, assigneeID: choices.assigneeID, place: choices.place)
-        case .smart(let kind): session.addTask(addText, to: nil, smart: kind, dates: dates, starred: choices.starred)
+        case .list(let id): session.addTask(submit.text, to: id, dates: dates, starred: choices.starred, assigneeID: choices.assigneeID, place: choices.place, filter: filter)
+        case .smart(let kind): session.addTask(submit.text, to: nil, smart: kind, dates: dates, starred: choices.starred, filter: filter)
         }
         adding = keepTyping
     }
@@ -1948,11 +2043,10 @@ struct TasksView: View {
         return addChoices.chips(for: newTask, smartDates: (try? session.store.setting("smart_dates")) != "false", canAssign: assignListID != nil)
     }
 
-    /// Who Assign offers: you, then the list's people and your agents (Store.assignChoices).
+    /// Who Assign offers: you, then the list's people.
     var assignPeople: [String] {
         guard let listID = assignListID else { return [] }
-        let mine = ((try? session.store.fetchAll(UserRecord.self)) ?? []).filter { $0.isAgent && $0.ownerID == session.me }.map(\.id)
-        let choices = (try? session.store.assignChoices(inList: listID, ownAgents: mine)) ?? []
+        let choices = (try? session.store.people(inList: listID)) ?? []
         return [session.me] + choices.filter { $0 != session.me }
     }
 
@@ -2037,7 +2131,7 @@ struct TasksView: View {
     @ViewBuilder func chipView(_ chip: AddChoices.Chip) -> some View {
         let swatch = session.swatch
         let look: (title: String, symbol: String, set: Bool, label: String) = switch chip {
-        case .date(let s, let set): (s.label, set ? "checkmark" : "calendar", set, set ? String(localized: "Remove the date \(s.label)") : String(localized: "Set the date \(s.label)"))
+        case .date(let s, let set): (s.label, set ? "checkmark" : "plus", set, set ? (addChoices.date == nil ? "Don't use the date \(s.label)" : "Remove the date \(s.label)") : "Set the date \(s.label)")
         case .star(let on): (on ? String(localized: "Starred") : String(localized: "Star"), on ? "star.fill" : "plus", on, on ? "Don't star it" : "Star it")
         case .assign(let who): (who.map(personName) ?? String(localized: "Assign"), who != nil ? "person.crop.circle.fill" : "plus", who != nil, who.map { "Assigned to \(personName($0))" } ?? "Assign it")
         }
@@ -2238,6 +2332,12 @@ struct TaskRow: View {
             }
         }
         Button(task.starred ? "Unstar" : "Star", systemImage: task.starred ? "star.slash" : "star", action: toggleStar)
+        if state.canTurnIntoPage {
+            Button("Turn Into Page", systemImage: "doc.text") {
+                let id = task.id
+                session.perform { try await $0.setKind(id, .page) }
+            }
+        }
         if task.kind == .todo {
             Menu("Assign To", systemImage: "person.crop.circle") { AssignMenuItems(task: task) }
             Button("Due Today", systemImage: "calendar") {
@@ -2272,7 +2372,7 @@ struct TaskRow: View {
                     KindTileView(task: task, fileType: nil, side: PhoneRow.card - 2 * 8, radius: 12 - 8, preview: true)
                         .padding(.trailing, PhoneRow.markToTitle)
                 } else if task.kind != .todo {
-                    KindTileView(task: task, fileType: ItemFilter.fileType(task, store: session.store))
+                    KindTileView(task: task, fileType: ItemFilter.fileType(task, store: session.store), pageMark: content.pageMark)
                         .frame(width: 28, height: 32)
                         .padding(.trailing, PhoneRow.markToTitle)
                 } else {
@@ -2440,179 +2540,6 @@ enum Due {
     static func short(_ due: String) -> String { DueLabel.short(due, today: Store.localDate()) }
 }
 
-// MARK: - Settings
-
-struct SettingsView: View {
-    @State private var switchingServer = false
-    @Environment(AppState.self) var app
-    @Environment(Session.self) var session
-    @Environment(\.dismiss) var dismiss
-    @State private var picture: PhotosPickerItem?
-    /// Push notifications on this iPhone (PushSetting): what it does now, and what's left to do.
-    @State private var push: (status: PushSetting.Status, action: PushSetting.Action?) = (.connecting, nil)
-    @Environment(\.scenePhase) private var settingsPhase
-
-    private func refreshPush() async {
-        let transport = session.transport
-        let permission = await Notifications.permission()
-        let serverOn = await transport.pushOn
-        let registered = await transport.pushRegistered
-        push = PushSetting.state(permission: permission, serverOn: serverOn, wanted: PushSetting.wanted, registered: registered)
-    }
-
-    var body: some View {
-        let _ = session.version
-        NavigationStack {
-            Form {
-                if session.isGuest { KeepAccountSection() } else { AccountEmailsSection() }
-                Section(heading: "Profile") {
-                    HStack {
-                        AvatarView(userID: session.me, size: 44)
-                        PhotosPicker("Change Picture", selection: $picture, matching: .images)
-                    }
-                    ProfileNameField()
-                }
-                .onChange(of: picture) { _, item in
-                    guard let item else { return }
-                    Task {
-                        if let data = try? await item.loadTransferable(type: Data.self) {
-                            let url = FileManager.default.temporaryDirectory.appendingPathComponent("avatar-\(UUIDv7.generate()).jpg")
-                            let jpeg = UIImage(data: data)?.jpegData(compressionQuality: 0.85) ?? data
-                            if (try? jpeg.write(to: url)) != nil { try? await session.engine.setAvatar(imageAt: url.path, contentType: "image/jpeg"); await session.coordinator.nudge() }
-                        }
-                        picture = nil
-                    }
-                }
-                Section(heading: "Smart lists") {
-                    ForEach(Store.SmartList.allCases, id: \.self) { kind in
-                        Picker(kind.title, selection: binding("smart_list.\(kind.rawValue)")) {
-                            Text("Show").tag("show")
-                            Text("When not empty").tag("auto")
-                            Text("Hide").tag("hide")
-                        }
-                    }
-                    Picker("App badge", selection: binding("badge")) {
-                        Text("Overdue and today").tag("overdue_today")
-                        Text("Inbox").tag("inbox")
-                        Text("Off").tag("off")
-                    }
-                }
-                Section {
-                    toggle("smart_dates", String(localized: "Read dates from new to-dos"))
-                    // The add field is at the top, so new to-dos go there unless you say otherwise.
-                    Picker("New to-dos go", selection: binding("new_todo_position")) {
-                        Text("At the top").tag("top")
-                        Text("At the bottom").tag("bottom")
-                    }
-                    NavigationLink { ThemePickerView() } label: {
-                        LabeledContent("Theme", value: session.appearance.theme.name)
-                    }
-                    // The account's choice, on all devices: system follows each device's language. iOS reads it when the app opens.
-                    Picker("Language", selection: Binding(get: { (try? session.store.setting("language")) ?? "system" }, set: { value in
-                        let changed = value != ((try? session.store.setting("language")) ?? "system")
-                        AppLanguage.apply(value)
-                        session.perform { try await $0.setSetting("language", value) }
-                        if changed { AppLanguage.restart() }
-                    })) {
-                        Text("System").tag("system")
-                        Text(verbatim: "English").tag("en")
-                        Text(verbatim: "Deutsch").tag("de")
-                    }
-                    // This device: Safari's "Add to Wxnderlist" button keeps a snapshot of the page.
-                    Toggle("Keep a snapshot of pages captured from Safari", isOn: Binding(get: { SharedInbox.snapshotsOn }, set: { SharedInbox.snapshotsOn = $0; session.version += 1 }))
-                    // This device: reminders at a place. The places themselves are the account's.
-                    Toggle("Remind me at places on this device", isOn: Binding(get: { PlaceWatch.on }, set: { PlaceWatch.on = $0; Notifications.shared.reconcile(); session.version += 1 }))
-                } header: { Heading("General") }
-                Section {
-                    LabeledContent("Push notifications", value: Notifications.words(push.status))
-                    if let action = push.action {
-                        Button(Notifications.title(action)) { Notifications.perform(action, transport: session.transport) }
-                    }
-                } header: { Heading("Notifications") } footer: { Text("They come with the app open, too.") }
-                .task { await refreshPush() }
-                .onReceive(NotificationCenter.default.publisher(for: .pushDidChange)) { _ in Task { await refreshPush() } }
-                .onChange(of: settingsPhase) { _, phase in if phase == .active { Task { await refreshPush() } } }
-                Section {
-                    toggle("email_notifications", String(localized: "Email me when I'm away"))
-                    toggle("notify_reminders", String(localized: "Reminders"))
-                    toggle("notify_comments", String(localized: "Comments and mentions"))
-                    toggle("notify_activity", String(localized: "Activity in shared lists"))
-                } header: { Heading("Email notifications") } footer: { Text("Reminders, comments and activity choose what pushes and emails tell you. Emails go only when none of your devices is open.") }
-                Section {
-                    Picker("Start the week on", selection: binding("start_week")) {
-                        Text("Monday").tag("monday"); Text("Sunday").tag("sunday"); Text("Saturday").tag("saturday")
-                    }
-                }
-                Section(heading: "Agents") {
-                    NavigationLink("Your Agents") { AgentsView().environment(session.agentsPane) }
-                }
-                Section { NavigationLink("Devices & Security") { SecurityView() } } footer: { Text("Signed-in devices and recent account activity.") }
-                Section { NavigationLink(BlockedPeople.title) { BlockedPeopleView() }.accessibilityIdentifier("blocked-people") } footer: { Text(BlockedPeople.explanation) }
-                TipJarSection()
-                Section {
-                    Button("Subscribe in Calendar") {
-                        Task {
-                            guard let url = try? await session.engine.calendarFeedURL(), var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return }
-                            parts.scheme = "webcal"
-                            if let webcal = parts.url { await UIApplication.shared.open(webcal) }
-                        }
-                    }
-                } footer: {
-                    Text("To-dos with due dates as all-day events. Makes a new private URL; any older one stops working.")
-                }
-                MailInSection()
-                BackupSection()
-                ExportSection()
-                ImportSection()
-                Section {
-                    LabeledContent("Server", value: session.account.server)
-                    Button("Sign In to Another Server…") { switchingServer = true }
-                } footer: {
-                    Text("Self-hosting? Sign in to your own server. This device forgets its lists (changes it hasn't synced yet are lost) and signs in fresh.")
-                }
-                .confirmationDialog("Sign in to another server?", isPresented: $switchingServer, titleVisibility: .visible) {
-                    Button("Sign Out and Switch", role: .destructive) { Task { await app.signOut(toAnotherServer: true) } }
-                } message: {
-                    Text("This device forgets your lists here; anything not synced yet is lost.")
-                }
-                Section {
-                    Button(DiagnosticReport.menuTitle) { Task { await session.openDiagnosticReport() } }
-                        .accessibilityIdentifier("diagnostic-report")
-                } footer: {
-                    Text("Facts about the app and syncing, for when something's wrong. No titles, notes or names.")
-                }
-                Section(session.isGuest ? String(localized: "No email yet") : session.email) {
-                    // A guest can't get back in, so ask first.
-                    Button("Sign Out", role: .destructive) { if session.isGuest { session.askToLeave = true } else { Task { await app.signOut() } } }
-                }
-                DeleteAccountSection()
-            }
-            .modifier(DeleteAccountPrompts())
-            .modifier(KeepAccountPrompts())
-            // On the Form, not its row: a lazy Form's rows below the fold aren't built, nor their sheets.
-            .sheet(isPresented: Binding(get: { session.diagnosticText != nil }, set: { if !$0 { session.closeDiagnosticReport() } })) {
-                DiagnosticReportSheet()
-            }
-            .confirmationDialog("Sign out and lose everything?", isPresented: Bindable(session).askToLeave, titleVisibility: .visible) {
-                Button("Sign Out and Lose It", role: .destructive) { Task { await app.signOut() } }
-            } message: {
-                Text("This account has no email, so there's no way back into it. Add your email first to keep your lists.")
-            }
-            .navigationTitle("Settings")
-            .toolbar { ToolbarItem { Button("Done") { dismiss() } } }
-        }
-    }
-
-    func binding(_ key: String) -> Binding<String> {
-        Binding(get: { (try? session.store.setting(key)) ?? "" }, set: { value in session.perform { try await $0.setSetting(key, value) } })
-    }
-
-    func toggle(_ key: String, _ title: String) -> some View {
-        Toggle(title, isOn: Binding(get: { (try? session.store.setting(key)) == "true" }, set: { on in session.perform { try await $0.setSetting(key, on ? "true" : "false") } }))
-    }
-}
-
-
 /// The design's mark for an item that isn't a to-do: a small tinted tile with
 /// a type badge (PDF), the image's thumbnail, the note glyph or ↗.
 struct KindTileView: View {
@@ -2626,6 +2553,8 @@ struct KindTileView: View {
     var edge = false
     /// A web link shows its preview (list rows only; the detail keeps ↗).
     var preview = false
+    /// A page's mark as its row worked it out (`TaskRowContent.pageMark`); elsewhere read from the store.
+    var pageMark: [PagePreview.Bar?]? = nil
     /// Only to redraw once a fetched thumbnail is in the cache (the cache is what's drawn).
     @State private var fetched = 0
 
@@ -2651,7 +2580,7 @@ struct KindTileView: View {
                     .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(Color.black.opacity(edge ? 0.14 : 0), lineWidth: 0.5))
             } else {
                 switch task.kind {
-                case .page: PageLines(swatch: swatch)
+                case .page: PageLines(swatch: swatch, preview: pageMark ?? PagePreview.lines(task, store: session.store))
                 case .link: Text("↗").font(.caption.weight(.bold))
                 default: Text((fileType ?? "FILE").prefix(4).uppercased()).font(.system(size: 7, weight: .heavy))
                 }

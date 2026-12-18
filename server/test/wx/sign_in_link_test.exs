@@ -221,7 +221,7 @@ defmodule Wx.SignInLinkTest do
     setup do
       ann = user!("ann")
       conn = build_conn() |> Plug.Test.init_test_session(%{}) |> put_session(:token, Wx.Accounts.issue_token(ann, "Web"))
-      {:ok, view, _} = live(conn, "/app/settings/devices")
+      {:ok, view, _} = live(conn, "/app/settings/account")
       %{ann: ann, view: view}
     end
 

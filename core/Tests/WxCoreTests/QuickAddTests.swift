@@ -114,6 +114,26 @@ struct QuickAddFixtures: Decodable {
         #expect(try store.search("fence").isEmpty)
     }
 
+    /// Open to-dos come before completed ones (⌘K, search), however well a completed one
+    /// matches: here thirty completed "Paint" beat the open one on the words alone.
+    @Test func searchPutsOpenToDosBeforeCompletedOnes() throws {
+        let store = try Store()
+        try store.setMeta("user_id", "me")
+        try store.write { db in
+            try ListRecord(id: "l1", revision: 1, title: "Home").insert(db)
+            try MembershipRecord(id: "m1", revision: 1, userID: "me", listID: "l1", role: "owner", canInvite: true, status: "accepted", invitedByID: nil, sidebarPosition: "a0", privateFolderID: nil).insert(db)
+            for i in 0..<30 {
+                var done = TaskRecord(id: String(format: "done%02d", i), revision: 1, listID: "l1", title: "Paint", position: "a\(i)")
+                done.completed = true
+                try done.insert(db)
+            }
+            try TaskRecord(id: "open", revision: 1, listID: "l1", title: "Paint the garden shed door a nice deep blue", position: "b0").insert(db)
+        }
+        let found = try store.search("paint", limit: 8).map(\.task.id)
+        #expect(found.first == "open", "\(found)")
+        #expect(found.count == 8)
+    }
+
     /// wx tag add / rm: tags live in the title's text.
     @Test func addingAndRemovingATag() {
         #expect(QuickAdd.adding(tag: "feature", to: "Fix the sidebar") == "Fix the sidebar #feature")

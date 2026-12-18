@@ -2,8 +2,7 @@ import SwiftUI
 import WxCore
 
 /// Who a to-do can be assigned to, as a native menu's items (as Reminders does it): None, then
-/// the list's people (accepted) and your own agents even where they aren't members yet
-/// (assigning adds them; not in a shared folder: Store.assignChoices), each with their picture,
+/// the list's people (accepted: Store.people(inList:)), each with their picture,
 /// a ✓ on who it's for. A tap assigns (one write). The detail's Who pill and a row's
 /// long-press Assign To both show these.
 struct AssignMenuItems: View {
@@ -13,8 +12,8 @@ struct AssignMenuItems: View {
     var body: some View {
         let _ = session.version
         let agents = session.ownAgents
-        // A list in a shared folder: the folder's people (the server's rule).
-        let choices = (try? session.store.assignChoices(inList: task.listID, ownAgents: agents.map(\.id))) ?? []
+        // A list in a shared folder: the folder's people.
+        let choices = (try? session.store.people(inList: task.listID)) ?? []
         Toggle("None", isOn: choice(nil))
         Divider()
         ForEach(choices, id: \.self) { id in

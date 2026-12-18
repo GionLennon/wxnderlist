@@ -56,11 +56,20 @@ public struct SignInServer: Equatable, Sendable {
 
     // ── What shows ──
 
+    /// Whether our Terms and Privacy Policy are what people agree to here: on our servers, also
+    /// typed in the field. Whoever runs another server sets its rules.
+    public var asksToAgree: Bool {
+        !showsField || candidates.contains { [.production, .staging].contains(ServerChoice.named($0)) }
+    }
+
     /// The quiet link: to the field, or back to our server.
     public var link: String { showsField ? SignInText.useOurs : SignInText.otherServer }
 
     /// The server used before, offered while the field is empty.
     public var offersLastUsed: String? { showsField && trimmed.isEmpty ? lastUsed : nil }
+
+    /// The address shown has said what it offers (the screen won't change again for it).
+    public var hasAnswered: Bool { answers[key] != nil }
 
     /// Which ways of signing in show.
     public func offer(builtInApple: Bool) -> SignInOffer {

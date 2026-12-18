@@ -1,20 +1,41 @@
 import Foundation
 
-/// What's been tapped in an add field (Mac, iPhone, web), as Reminders' quick bar: a date
-/// (a typed one's words leave the field), a star, who it's for. Each stays as a pill until
-/// the to-do is added; nothing typed is taken on its own except a star mark and tags.
+/// What's been chosen in an add field (Mac, iPhone, web), as Reminders' quick bar: a date, a
+/// star, who it's for. Each stays as a pill until the to-do is added. A date in the words
+/// (smart dates on) is taken when it's added, as Reminders does: its chip shows it set, and
+/// tapping it turns it off (`declined`), its words staying in the title.
 public struct AddChoices: Equatable, Sendable {
+    /// The date tapped (Today, Tomorrow, or the one in the words taken back after turning it off).
     public var date: QuickAdd.Suggestion?
     public var starred = false
     public var assigneeID: String?
     /// Where it reminds me (the iPhone's Place chip; its own chip, not one of `Chip`).
     public var place: PlaceChoice?
+    /// The date in the words that was turned off (its label), so it isn't taken.
+    public var declined: String?
 
-    public init(date: QuickAdd.Suggestion? = nil, starred: Bool = false, assigneeID: String? = nil, place: PlaceChoice? = nil) {
+    public init(date: QuickAdd.Suggestion? = nil, starred: Bool = false, assigneeID: String? = nil, declined: String? = nil, place: PlaceChoice? = nil) {
         self.date = date
         self.starred = starred
         self.assigneeID = assigneeID
+        self.declined = declined
         self.place = place
+    }
+
+    /// The date in the words that adding takes (smart dates on, not turned off; nil: none).
+    public func found(in text: String, smartDates: Bool, now: Date = Date(), timeZone: TimeZone = .current) -> QuickAdd.Suggestion? {
+        guard date == nil, smartDates,
+              let found = QuickAdd.suggestion(for: text.trimmingCharacters(in: .whitespacesAndNewlines), now: now, timeZone: timeZone),
+              found.label != declined else { return nil }
+        return found
+    }
+
+    /// What adding gives the add: the text (without a taken date's words) and the dates
+    /// (`QuickAdd.Dates.tapped`): the date tapped, else the one in the words, else none.
+    public func submit(_ text: String, smartDates: Bool, now: Date = Date(), timeZone: TimeZone = .current) -> (text: String, dates: QuickAdd?) {
+        if let date { return (text, date.quick) }
+        if let found = found(in: text, smartDates: smartDates, now: now, timeZone: timeZone) { return (found.quick.title, found.quick) }
+        return (text, nil)
     }
 
     /// One chip of the add field's bar.
@@ -35,36 +56,38 @@ public struct AddChoices: Equatable, Sendable {
     }
 
     /// The chips beside what's typed: only those that apply (the field was too cramped with
-    /// all of them): the date tapped, or else the date in the words (smart dates on); the star
-    /// and who it's for once chosen. Everything else is in the … menu (`menu`). None until
-    /// something is typed.
+    /// all of them): the date tapped, or else the date in the words (set: adding takes it);
+    /// the star and who it's for once chosen. Everything else is in the … menu (`menu`). None
+    /// until something is typed.
     public func chips(for text: String, smartDates: Bool, canAssign: Bool, now: Date = Date(), timeZone: TimeZone = .current) -> [Chip] {
         let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !typed.isEmpty else { return [] }
         var out: [Chip] = []
         if let date {
             out.append(.date(date, set: true))
-        } else if smartDates, let found = QuickAdd.suggestion(for: typed, now: now, timeZone: timeZone) {
-            out.append(.date(found, set: false))
+        } else if let found = found(in: text, smartDates: smartDates, now: now, timeZone: timeZone) {
+            out.append(.date(found, set: true))
         }
         if starred { out.append(.star(on: true)) }
         if canAssign, let assigneeID { out.append(.assign(assigneeID)) }
         return out
     }
 
-    /// The … menu: every choice. Dates (the one set, to take off; or the one in the words, then
-    /// Today and Tomorrow), the star, and who it's for (where there's someone to assign to).
-    /// Nothing until something is typed.
+    /// The … menu: every choice. Dates (the one set or taken from the words, to take off; or
+    /// the one in the words that was turned off, then Today and Tomorrow), the star, and who
+    /// it's for (where there's someone to assign to). Nothing until something is typed.
     public func menu(for text: String, smartDates: Bool, canAssign: Bool, now: Date = Date(), timeZone: TimeZone = .current) -> [Chip] {
         let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !typed.isEmpty else { return [] }
         var out: [Chip] = []
         if let date {
             out.append(.date(date, set: true))
+        } else if let found = found(in: text, smartDates: smartDates, now: now, timeZone: timeZone) {
+            out.append(.date(found, set: true))
         } else {
-            let found = smartDates ? QuickAdd.suggestion(for: typed, now: now, timeZone: timeZone) : nil
-            if let found { out.append(.date(found, set: false)) }
-            out += Self.quickDates(for: text, now: now, timeZone: timeZone).filter { $0.label != found?.label }.map { .date($0, set: false) }
+            let off = smartDates ? QuickAdd.suggestion(for: typed, now: now, timeZone: timeZone) : nil
+            if let off { out.append(.date(off, set: false)) }
+            out += Self.quickDates(for: text, now: now, timeZone: timeZone).filter { $0.label != off?.label }.map { .date($0, set: false) }
         }
         out.append(.star(on: starred))
         if canAssign { out.append(.assign(assigneeID)) }
@@ -84,13 +107,16 @@ public struct AddChoices: Equatable, Sendable {
         }
     }
 
-    /// A chip tapped: a date is set (or, set, removed), the star toggles. Returns the field's
-    /// text after (a typed date's words leave it). Assign is chosen from a menu: `assign(_:)`.
+    /// A chip tapped: a date is set (or, set, removed; the one in the words, turned off), the
+    /// star toggles. Returns the field's text after (a typed date's words leave it when it's
+    /// tapped back on). Assign is chosen from a menu: `assign(_:)`.
     public mutating func tap(_ chip: Chip, text: String) -> String {
         switch chip {
         case .date(let s, let set):
-            if set { date = nil; return text }
+            if set, date != nil { date = nil; return text }
+            if set { declined = s.label; return text }
             date = s
+            declined = nil
             return s.quick.title
         case .star:
             starred.toggle()
@@ -100,21 +126,10 @@ public struct AddChoices: Equatable, Sendable {
         }
     }
 
-    /// What Return adds, as the web's add field does: the date tapped, or else the one offered for
-    /// the words (its words leave the title). Smart dates off, or a page or link: none is read.
-    /// Returns the text to add and how its dates are read.
-    public func reading(_ text: String, smartDates: Bool, now: Date = Date(), timeZone: TimeZone = .current) -> (text: String, dates: QuickAdd.Dates) {
-        if let date { return (text, .tapped(date.quick)) }
-        if smartDates, MixedAdd.parse(text, now: now, timeZone: timeZone, dates: .tapped(nil)).kind == .todo,
-           let found = QuickAdd.suggestion(for: text, now: now, timeZone: timeZone) {
-            return (found.quick.title, .tapped(found.quick))
-        }
-        return (text, .tapped(nil))
-    }
-
-    /// What's added: the words as typed (a star mark and tags read) with what was tapped.
-    public func adding(_ text: String, now: Date = Date(), timeZone: TimeZone = .current) -> QuickAdd {
-        var quick = QuickAdd.adding(text, accepted: date?.quick, now: now, timeZone: timeZone)
+    /// What's added: the words (a star mark and tags read) with the date tapped or taken.
+    public func adding(_ text: String, smartDates: Bool = true, now: Date = Date(), timeZone: TimeZone = .current) -> QuickAdd {
+        let (text, dates) = submit(text, smartDates: smartDates, now: now, timeZone: timeZone)
+        var quick = QuickAdd.adding(text, accepted: dates, now: now, timeZone: timeZone)
         quick.starred = quick.starred || starred
         return quick
     }

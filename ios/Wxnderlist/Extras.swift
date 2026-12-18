@@ -139,8 +139,8 @@ struct ToastOverlay: View {
         if let toast = session.toast {
             HStack {
                 Text(toast.message).lineLimit(1)
-                if toast.undo {
-                    Button("Undo") { session.undoLastDelete() }.bold()
+                if toast.undo != nil {
+                    Button("Undo") { session.undoToast() }.bold()
                 }
             }
             .padding(.horizontal, 16)

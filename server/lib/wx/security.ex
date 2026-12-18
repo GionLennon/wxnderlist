@@ -123,6 +123,33 @@ defmodule Wx.Security do
     |> Enum.map(&%{id: &1.id, name: &1.name || gettext("Unnamed device"), created_at: &1.created_at, last_used_at: &1.last_used_at})
   end
 
+  @doc """
+  The app a request comes from, by its token's hash: the channel says it before it runs one, so
+  `GET /devices` can tell an app which device it is.
+  """
+  def put_this_device(token_hash), do: Process.put(:wx_token_hash, token_hash)
+  def this_device_id, do: with(hash when is_binary(hash) <- Process.get(:wx_token_hash), do: Repo.one(from t in ApiToken, where: t.token_hash == ^hash, select: t.id))
+
+  @doc "What a device is, by its name (its icon; fixtures/devices.json): an app's, a browser's or `wx`'s."
+  def kind(name) do
+    cond do
+      name == "Web" or WxWeb.Browser.name?(name) -> :web
+      name == "wx" or String.starts_with?(name, "wx ") -> :terminal
+      name =~ "iPhone" -> :phone
+      name =~ "iPad" -> :tablet
+      true -> :computer
+    end
+  end
+
+  @doc "When a device was last used, in words (fixtures/devices.json)."
+  def last_used(%Date{} = day, %Date{} = today) do
+    case Date.diff(today, day) do
+      days when days <= 0 -> "Today"
+      1 -> "Yesterday"
+      days -> "#{days} days ago"
+    end
+  end
+
   @doc "The id of the device signed in with this token, as `devices/1` has it, or nil."
   def device_id(token) when is_binary(token), do: Repo.one(from t in ApiToken, where: t.token_hash == ^Wx.Accounts.hash_token(token), select: t.id)
 

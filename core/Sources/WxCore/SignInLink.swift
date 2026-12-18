@@ -175,8 +175,8 @@ extension EmailAuth {
     }
 
     /// Uses the link: signs this device in.
-    public static func signIn(with link: SignInLink, device: String) async throws -> SignedIn {
-        try SignedIn(reply: await post(link.url, "api/sign_in/link", ["token": link.token, "device": device]))
+    public static func signIn(with link: SignInLink, device: String, deviceID: String? = nil) async throws -> SignedIn {
+        try SignedIn(reply: await post(link.url, "api/sign_in/link", ["token": link.token, "device": device, "device_id": deviceID].compactMapValues { $0 }))
     }
 
     /// Signs in with the link from an app that may be signed in already. `send` sends that
@@ -184,14 +184,14 @@ extension EmailAuth {
     /// Throws with nothing lost: the app leaves its account only after this returns.
     /// Runs where it's called, and so does `send`: the apps' accounts live on the main actor.
     public nonisolated(nonsending) static func signIn(
-        with link: SignInLink, device: String, leaving server: String?, send: nonisolated(nonsending) () async -> Bool,
-        exchange: (SignInLink, String) async throws -> SignedIn = { try await signIn(with: $0, device: $1) },
+        with link: SignInLink, device: String, deviceID: String? = nil, leaving server: String?, send: nonisolated(nonsending) () async -> Bool,
+        exchange: (SignInLink, String, String?) async throws -> SignedIn = { try await signIn(with: $0, device: $1, deviceID: $2) },
         undo: (SignInLink, SignedIn) async -> Void = { try? await signOut(baseURL: $0.url, token: $1.session.token) }
     ) async throws -> SignedIn {
         let name = server.map(SignInLinkAccount.name(of:))
         // Before the link is used, so it still works after a no.
         if let name, await !send() { throw SignInLink.Problem.unsentChanges(server: name) }
-        let signedIn = try await exchange(link, device)
+        let signedIn = try await exchange(link, device, deviceID)
         // Anything written meanwhile.
         if let name, await !send() {
             await undo(link, signedIn)

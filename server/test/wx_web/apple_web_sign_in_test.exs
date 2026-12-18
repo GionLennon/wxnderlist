@@ -70,11 +70,15 @@ defmodule WxWeb.AppleWebSignInTest do
     conn = post(build_conn(), "/auth/apple/callback", %{"state" => state, "id_token" => token(private, claims(nonce)), "code" => "x", "user" => user})
     %{"code" => code} = app_reply(conn)
 
+    device_id = Wx.UUIDv7.generate()
+
     # Without the secret, the code is useless.
     assert %{"error" => "invalid_code"} = json_response(post(build_conn(), "/api/sign_in/apple/web", %{"code" => code, "verifier" => "someone-else"}), 401)
 
     assert %{"token" => t, "user_id" => id, "email" => "pat@example.com", "new_user" => true, "new_account" => false, "name" => "Pat Lee"} =
-             json_response(post(build_conn(), "/api/sign_in/apple/web", %{"code" => code, "verifier" => verifier}), 200)
+             json_response(post(build_conn(), "/api/sign_in/apple/web", %{"code" => code, "verifier" => verifier, "device_id" => device_id}), 200)
+
+    assert Wx.Repo.get_by!(Wx.ApiToken, token_hash: Wx.Accounts.hash_token(t)).device_id == device_id
 
     user = Wx.Accounts.user_for_token(t)
     assert user.id == id and user.name == "Pat Lee" and user.apple_sub == "001234.web"

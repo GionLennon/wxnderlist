@@ -1,23 +1,12 @@
 import SwiftUI
 import WxCore
 
-/// Settings ▸ Delete Account. A code from your email confirms it, so a phone left
+/// Settings ▸ Account ▸ Delete Account. A code from your email confirms it, so a phone left
 /// signed in can't delete you. Every step draws from session state (the question,
 /// where the code went, what went wrong), so a fresh launch shows the same thing.
-struct DeleteAccountSection: View {
-    @Environment(Session.self) var session
-
-    var body: some View {
-        Section {
-            Button("Delete Account…", role: .destructive) { session.askToDeleteAccount = true }
-        } footer: {
-            Text("Deletes your lists and to-dos. Lists you share go to the longest-standing member. We'll email you a code to confirm.")
-        }
-    }
-}
-
+///
 /// The question, the code prompt and any problem. They hang on the whole Settings
-/// screen, not on the section: a list doesn't build rows that are off screen, so
+/// screen, not on the button: a list doesn't build rows that are off screen, so
 /// they'd never show from down there.
 struct DeleteAccountPrompts: ViewModifier {
     @Environment(Session.self) var session

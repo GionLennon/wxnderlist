@@ -18,7 +18,8 @@ final class TouchTests: XCTestCase {
     /// next run and bin/ios-check, whose screenshots it dims. Each test starts and ends without one.
     @MainActor static func cancelLeftQuestions() {
         let alert = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
-        for _ in 0..<3 where alert.exists {
+        for _ in 0..<3 {
+            guard alert.exists else { break }
             let cancel = alert.buttons["Cancel"].firstMatch
             if cancel.exists { cancel.tap() } else { alert.buttons.firstMatch.tap() }
             _ = alert.waitForNonExistence(timeout: 5)
@@ -74,6 +75,23 @@ final class TouchTests: XCTestCase {
         return app
     }
 
+    /// A phone turned sideways keeps the list it shows, and Back still goes to the lists. On a large
+    /// iPhone (Air, Pro Max) landscape is a regular width, which drew the iPad's columns: only
+    /// "No to-do selected". Run it on one of those (WX_SIMULATOR) to mean something.
+    @MainActor func testTurningThePhoneSidewaysKeepsTheList() {
+        let app = launch()
+        defer { XCUIDevice.shared.orientation = .portrait }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssert(app.buttons["stamps"].firstMatch.waitForExistence(timeout: 5), "the list went away sideways:\n\(app.debugDescription)")
+        XCTAssertFalse(app.staticTexts["No to-do selected"].exists, "the iPad's columns on a phone")
+        let back = app.buttons["Back"].firstMatch
+        XCTAssert(back.waitForExistence(timeout: 5), "no Back:\n\(app.debugDescription)")
+        back.tap()
+        XCTAssert(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Errands'")).firstMatch.waitForExistence(timeout: 5),
+                  "Back didn't show the lists:\n\(app.debugDescription)")
+    }
+
     @MainActor func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
         app.descendants(matching: .any).matching(identifier: id).firstMatch
     }
@@ -105,6 +123,43 @@ final class TouchTests: XCTestCase {
         submit.tap()
         XCTAssert(app.buttons["Postcards"].firstMatch.waitForExistence(timeout: 5), "it wasn't added:\n\(app.debugDescription)")
         XCTAssertFalse(app.keyboards.firstMatch.waitForExistence(timeout: 2), "adding brought the keyboard up")
+    }
+
+    /// "/" first in the add field: the choices show and narrow as you type, Return picks the first,
+    /// and what's typed after "/page " is added as a page (design feedback, Dec 17: typing "page"
+    /// after "/" used to add "Page").
+    @MainActor func testSlashChoicesNarrowAsYouType() {
+        let app = launch()
+        let field = element(app, "addField")
+        field.tap()
+        XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 5), "no keyboard:\n\(app.debugDescription)")
+        app.typeText("/")
+        XCTAssert(element(app, "add-slash:page").waitForExistence(timeout: 5), "no choices after \"/\":\n\(app.debugDescription)")
+        XCTAssert(element(app, "add-slash:todo").exists, "To-do isn't offered")
+        app.typeText("pa")
+        XCTAssert(element(app, "add-slash:todo").waitForNonExistence(timeout: 5), "the choices didn't narrow")
+        XCTAssert(element(app, "add-slash:page").exists, "Page went")
+        app.typeText("\n")
+        XCTAssert(element(app, "add-slash:page").waitForNonExistence(timeout: 5), "the choices stayed after Return")
+        XCTAssertEqual(field.value as? String, "/page ", "Return didn't pick Page")
+        app.typeText("Packing list\n")
+        XCTAssert(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Packing list'")).firstMatch.waitForExistence(timeout: 5),
+                  "the page wasn't added:\n\(app.debugDescription)")
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS '/page'")).firstMatch.exists, "added with \"/page\" in its title")
+    }
+
+    /// With a tag pill on, what's added gets the tag, so it stays in view under the pill.
+    @MainActor func testAddingWithATagPillAddsTheTag() {
+        let app = launch(then: "add-to:Errands=Bread #shop")
+        let pill = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '#shop'")).firstMatch
+        XCTAssert(pill.waitForExistence(timeout: 10), "no #shop pill:\n\(app.debugDescription)")
+        pill.tap()
+        let field = element(app, "addField")
+        field.tap()
+        XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 5), "no keyboard:\n\(app.debugDescription)")
+        app.typeText("Eggs\n")
+        XCTAssert(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Eggs #shop'")).firstMatch.waitForExistence(timeout: 10),
+                  "not added with the tag, or not in view:\n\(app.debugDescription)")
     }
 
     /// Return with the cursor in the middle of what's typed adds it whole.
@@ -295,6 +350,24 @@ final class TouchTests: XCTestCase {
         XCTAssert(element(app, "listTitleField").exists, "the menu opened the to-do:\n\(app.debugDescription)")
     }
 
+    /// Long-press ▸ Turn Into Page makes the to-do a page without opening it; its menu then offers
+    /// Turn Into To-Do instead.
+    @MainActor func testLongPressTurnsIntoAPage() {
+        let app = launch(animations: false)
+        let row = app.buttons["stamps"].firstMatch
+        row.press(forDuration: 1.2)
+        let turn = app.buttons["Turn Into Page"].firstMatch
+        XCTAssert(turn.waitForExistence(timeout: 5), "no Turn Into Page in the menu:\n\(app.debugDescription)")
+        Thread.sleep(forTimeInterval: hold)
+        turn.tap()
+        XCTAssert(turn.waitForNonExistence(timeout: 5), "the menu stayed open")
+        XCTAssert(element(app, "listTitleField").exists, "Turn Into Page opened the to-do:\n\(app.debugDescription)")
+        row.press(forDuration: 1.2)
+        XCTAssert(app.buttons["Turn Into To-Do"].firstMatch.waitForExistence(timeout: 5), "it isn't a page:\n\(app.debugDescription)")
+        XCTAssertFalse(turn.exists, "a page offers Turn Into Page")
+        Thread.sleep(forTimeInterval: hold)
+    }
+
     /// Long-press ▸ Copy Link copies the to-do's link (bin/ios-check's task_links reads what's
     /// copied) and says so, without opening the to-do.
     @MainActor func testLongPressCopyLink() {
@@ -371,6 +444,60 @@ final class TouchTests: XCTestCase {
                   "\(name) didn't go to the top of Today:\n\(app.debugDescription)")
     }
 
+    /// Grouped, a to-do dragged within its own section moves there: the lower of #home's two held
+    /// and dragged above the higher goes first in #home (GroupReorder), and stays in #home.
+    @MainActor func testDraggingWithinAGroupReorders() {
+        let app = XCUIApplication()
+        app.launchEnvironment = [
+            "WX_SERVER_URL": Self.server,
+            "WX_SIGN_IN_EMAIL": "touch-\(UUID().uuidString.prefix(8).lowercased())@example.com",
+            "WX_ROUTE": "list:Errands",
+            "WX_ACTIONS": "new-list:Errands; add-to:Errands=Paint #home; add-to:Errands=Milk #shop; add-to:Errands=Fence #home; group:Errands=tag",
+        ]
+        app.launch()
+        waitForAutomation(app)
+        let rows = ["Paint #home", "Fence #home"].map { app.buttons[$0].firstMatch }
+        XCTAssert(rows.allSatisfy { $0.waitForExistence(timeout: 30) }, "not both in #home:\n\(app.debugDescription)")
+        let sorted = rows.sorted { $0.frame.minY < $1.frame.minY }
+        let (top, bottom) = (sorted.first!, sorted.last!)
+        let name = bottom.label
+        bottom.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 1.0, thenDragTo: top.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)), withVelocity: 40, thenHoldForDuration: hold)
+        // What's stored, not what the drop left on screen: launched again (the same account), the
+        // app draws the list from its data.
+        sleep(3)
+        app.terminate()
+        app.launchEnvironment["WX_ACTIONS"] = "group:Errands=tag"
+        app.launch()
+        waitForAutomation(app)
+        XCTAssert(rows.allSatisfy { $0.waitForExistence(timeout: 30) }, "not both in #home again:\n\(app.debugDescription)")
+        XCTAssertEqual(rows.min { $0.frame.minY < $1.frame.minY }?.label, name, "\(name) isn't first in #home, launched again:\n\(app.debugDescription)")
+        let home = app.staticTexts["#home"].firstMatch
+        XCTAssert(home.exists && rows.allSatisfy { $0.frame.minY > home.frame.minY }, "they left #home:\n\(app.debugDescription)")
+    }
+
+    /// Grouped by date, Later takes no drops: a to-do dropped there goes back to No date, its own
+    /// section, once the drop is over (not left where it was dropped).
+    @MainActor func testADropNothingTakesGoesBack() {
+        let app = XCUIApplication()
+        app.launchEnvironment = [
+            "WX_SERVER_URL": Self.server,
+            "WX_SIGN_IN_EMAIL": "touch-\(UUID().uuidString.prefix(8).lowercased())@example.com",
+            "WX_ROUTE": "list:Errands",
+            "WX_ACTIONS": "new-list:Errands; route:list:Errands; add:Fence; add-dated:Book flights in 5 days; group:Errands=date",
+        ]
+        app.launch()
+        waitForAutomation(app)
+        let fence = app.buttons["Fence"].firstMatch, flights = app.buttons["Book flights"].firstMatch
+        let later = app.staticTexts["Later"].firstMatch, none = app.staticTexts["No date"].firstMatch
+        XCTAssert(fence.waitForExistence(timeout: 30) && flights.exists && later.exists && none.exists, "not grouped by date:\n\(app.debugDescription)")
+        XCTAssert(flights.frame.minY < none.frame.minY && none.frame.minY < fence.frame.minY, "Later isn't above No date:\n\(app.debugDescription)")
+        fence.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 1.0, thenDragTo: flights.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)), withVelocity: 40, thenHoldForDuration: hold)
+        sleep(3)
+        XCTAssert(none.frame.minY < fence.frame.minY, "Fence stayed where it was dropped (Later):\n\(app.debugDescription)")
+    }
+
     /// The ⋯ menu's Group By lies over the add field: a tap on it there opens its choices.
     @MainActor func testGroupByOpensOverTheAddField() {
         let app = launch()
@@ -417,7 +544,8 @@ final class TouchTests: XCTestCase {
         let chores = app.staticTexts["Chores \(run)"].firstMatch
         _ = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Inbox'")).firstMatch.waitForExistence(timeout: 60)
         // Made last, they're at the bottom of the sidebar.
-        for _ in 0..<6 where !(home.exists && home.isHittable && errands.exists && chores.exists) {
+        for _ in 0..<6 {
+            guard !(home.exists && home.isHittable && errands.exists && chores.exists) else { break }
             app.swipeUp()
             _ = home.waitForExistence(timeout: 3)
         }
@@ -450,7 +578,8 @@ final class TouchTests: XCTestCase {
 
     /// Who opens a native menu of people (as Reminders does it); a tap assigns and closes it.
     @MainActor func testWhoIsAMenuOfPeople() {
-        let app = launch(then: "make-agent:Helper")
+        // Helper is on the list; Scout, also yours, isn't, so it isn't offered.
+        let app = launch(then: "make-agent:Helper; add-agent:Errands=Helper; make-agent:Scout")
         app.buttons["stamps"].firstMatch.tap()
         // The page's Who chip.
         let who = app.buttons["Who"].firstMatch
@@ -459,6 +588,7 @@ final class TouchTests: XCTestCase {
         let me = app.buttons["Me"].firstMatch
         XCTAssert(me.waitForExistence(timeout: 5) && app.buttons["None"].exists, "no people in the menu:\n\(app.debugDescription)")
         XCTAssert(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Helper'")).firstMatch.waitForExistence(timeout: 10), "your agent isn't in the menu:\n\(app.debugDescription)")
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Scout'")).firstMatch.exists, "an agent that isn't on the list is offered")
         Thread.sleep(forTimeInterval: hold)
         me.tap()
         XCTAssert(me.waitForNonExistence(timeout: 5), "the menu stayed open")
@@ -522,15 +652,15 @@ final class TouchTests: XCTestCase {
         XCTAssert(app.buttons["Back to Errands"].firstMatch.waitForExistence(timeout: 10), "the app doesn't work after the answer")
     }
 
-    /// Settings ▸ Download a Backup… gets as far as iOS's own place to save it.
+    /// Settings ▸ Account ▸ Download Backup gets as far as iOS's own place to save it.
     @MainActor func testDownloadingABackupOffersToSaveIt() {
         let app = XCUIApplication()
         app.launchEnvironment = ["WX_SERVER_URL": Self.server, "WX_SIGN_IN_EMAIL": "touch-\(UUID().uuidString.prefix(8).lowercased())@example.com",
-                                 "WX_ROUTE": "app-settings"]
+                                 "WX_ROUTE": "settings:account"]
         app.launch()
-        XCTAssert(app.navigationBars["Settings"].waitForExistence(timeout: 60), "Settings didn't open")
-        let button = app.buttons["Download a Backup…"].firstMatch
-        for _ in 0..<12 where !(button.exists && button.isHittable) { app.swipeUp() }
+        XCTAssert(app.navigationBars["Account"].waitForExistence(timeout: 60), "Settings ▸ Account didn't open")
+        let button = app.buttons["Download Backup"].firstMatch
+        for _ in 0..<12 { guard !(button.exists && button.isHittable) else { break }; app.swipeUp() }
         button.tap()
         // Files' own bar: where it saves to.
         XCTAssert(app.buttons["Save"].firstMatch.waitForExistence(timeout: 30) || app.buttons["Move"].firstMatch.exists, "nowhere to save the backup:\n\(app.debugDescription)")
@@ -1017,23 +1147,30 @@ final class TouchTests: XCTestCase {
         XCTAssertEqual(field.value as? String, "pasted words", "text didn't paste")
     }
 
-    /// A date typed in the add field is offered to tap, not taken; tapped, its words leave the
-    /// field and it's set until the to-do is added.
-    @MainActor func testTypingADateOffersIt() {
+    /// A date typed in the add field is set (Return takes it, as Reminders does): added, the to-do
+    /// has the date and not its words. Its chip tapped turns it off (the … menu offers it back):
+    /// then the words stay, and no date.
+    @MainActor func testTypingADateSetsIt() {
         let app = launch()
         let field = element(app, "addField")
         field.tap()
         field.typeText("buy milk tomorrow")
-        let offer = app.buttons["Set the date Tomorrow"]
-        XCTAssert(offer.waitForExistence(timeout: 5), "no date offered:\n\(app.debugDescription)")
-        offer.tap()
-        let set = app.buttons["Remove the date Tomorrow"]
+        let set = app.buttons["Don't use the date Tomorrow"]
         XCTAssert(set.waitForExistence(timeout: 5), "the date isn't set:\n\(app.debugDescription)")
-        XCTAssertEqual(field.value as? String, "buy milk", "the date's words stayed in the field")
         field.typeText("\n")
         XCTAssert(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'buy milk'")).firstMatch.waitForExistence(timeout: 5), "not added")
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'buy milk tomorrow'")).firstMatch.exists, "added with the date's words")
         XCTAssert(set.waitForNonExistence(timeout: 5), "the date stayed once added")
+
+        field.typeText("pay rent today")
+        let today = app.buttons["Don't use the date Today"]
+        XCTAssert(today.waitForExistence(timeout: 5), "today isn't set:\n\(app.debugDescription)")
+        today.tap()
+        // Off, it leaves the chips (the … menu offers it back).
+        XCTAssert(today.waitForNonExistence(timeout: 5), "the date didn't turn off:\n\(app.debugDescription)")
+        field.typeText("\n")
+        XCTAssert(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'pay rent today'")).firstMatch.waitForExistence(timeout: 5),
+                  "not added with its words:\n\(app.debugDescription)")
     }
 
     /// With no date typed the add field offers Today and Tomorrow, then Star and Assign: tapped,
@@ -1163,7 +1300,16 @@ final class TouchTests: XCTestCase {
         }
     }
 
-    /// Settings ▸ Sign Out goes straight back to the sign-in screen.
+    /// Settings ▸ Account.
+    @MainActor private func openAccount(_ app: XCUIApplication) {
+        app.buttons["Settings"].firstMatch.tap()
+        let account = app.descendants(matching: .any)["settings-account"].firstMatch
+        XCTAssert(account.waitForExistence(timeout: 10), "no Account in Settings:\n\(app.debugDescription)")
+        account.tap()
+        XCTAssert(app.navigationBars["Account"].waitForExistence(timeout: 10), "Account didn't open:\n\(app.debugDescription)")
+    }
+
+    /// Settings ▸ Account ▸ Sign Out asks, then goes back to the sign-in screen.
     @MainActor func testSignOut() {
         let app = XCUIApplication()
         app.launchEnvironment = [
@@ -1174,18 +1320,19 @@ final class TouchTests: XCTestCase {
         // Your picture opens Settings.
         let settings = app.buttons["Settings"].firstMatch
         XCTAssert(settings.waitForExistence(timeout: 30), "not signed in:\n\(app.debugDescription)")
-        settings.tap()
+        openAccount(app)
         let signOut = app.buttons["Sign Out"].firstMatch
-        XCTAssert(app.navigationBars["Settings"].waitForExistence(timeout: 10), "Settings didn't open:\n\(app.debugDescription)")
         let form = app.collectionViews.firstMatch
         var tries = 0
         while !(signOut.exists && signOut.isHittable), tries < 12 { form.swipeUp(); tries += 1 }
         XCTAssert(signOut.isHittable, "no Sign Out button:\n\(app.debugDescription)")
         signOut.tap()
+        XCTAssert(app.staticTexts["Sign out?"].waitForExistence(timeout: 5), "it didn't ask:\n\(app.debugDescription)")
+        app.buttons.matching(identifier: "Sign Out").allElementsBoundByIndex.last?.tap()
         XCTAssert(app.textFields["Email"].waitForExistence(timeout: 5), "still signed in after Sign Out:\n\(app.debugDescription)")
     }
 
-    /// Settings ▸ Your Agents ▸ an agent: rename it on its page (Return), go back and open
+    /// Settings ▸ Agents ▸ an agent: rename it on its page (Return), go back and open
     /// it again from the list, rename it again (the agent's page,
     /// pushed inside Settings, needs AgentsPaneModel in its environment). (The agent is
     /// made by launch automation: XCUITest loses the sheet once its Add menu is open.)
@@ -1200,11 +1347,11 @@ final class TouchTests: XCTestCase {
         app.launch()
         XCTAssert(element(app, "automation-done").waitForExistence(timeout: 60), "the app's launch didn't finish:\n\(app.debugDescription)")
         XCTAssert(app.navigationBars["Settings"].waitForExistence(timeout: 10), "Settings didn't open:\n\(app.debugDescription)")
-        let yourAgents = app.buttons["Your Agents"].firstMatch
+        let agents = app.buttons["Agents"].firstMatch
         let form = app.collectionViews.firstMatch
         var tries = 0
-        while !(yourAgents.exists && yourAgents.isHittable), tries < 12 { form.swipeUp(); tries += 1 }
-        yourAgents.tap()
+        while !(agents.exists && agents.isHittable), tries < 12 { form.swipeUp(); tries += 1 }
+        agents.tap()
 
         func open(_ name: String) {
             let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
@@ -1218,19 +1365,18 @@ final class TouchTests: XCTestCase {
             // To the end, then delete what's there.
             field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 20))
             field.typeText(name + "\n")
-            XCTAssert(app.navigationBars[name].waitForExistence(timeout: 15), "the page isn't titled \(name) after renaming:\n\(app.debugDescription)")
             XCTAssertEqual(app.state, .runningForeground, "the app quit renaming the agent")
         }
         open("Claude")
         rename(to: "Helper")
-        app.navigationBars["Helper"].buttons.firstMatch.tap()
+        app.navigationBars["Agent"].buttons.firstMatch.tap()
         open("Helper")
         rename(to: "Scout")
 
         // Its page: where it's connected (nothing yet), then the setup prompt, closed and opened by taps.
         func shows(_ label: String) -> Bool {
             let found = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
-            for _ in 0..<4 where !found.exists { form.swipeUp() }
+            for _ in 0..<4 { guard !found.exists else { break }; form.swipeUp() }
             return found.exists
         }
         func shot(_ name: String) {
@@ -1242,17 +1388,22 @@ final class TouchTests: XCTestCase {
         XCTAssert(shows("Nothing yet."), "it doesn't say it's connected nowhere yet:\n\(app.debugDescription)")
         // Made a moment ago, its Setup prompt is open; a tap closes it, another opens it again.
         let setup = app.buttons["Setup prompt"].firstMatch
-        for _ in 0..<4 where !(setup.exists && setup.isHittable) { form.swipeUp() }
+        for _ in 0..<4 { guard !(setup.exists && setup.isHittable) else { break }; form.swipeUp() }
         XCTAssertEqual(setup.value as? String, "open", "a new agent's Setup prompt isn't open:\n\(app.debugDescription)")
         setup.tap()
         XCTAssertEqual(setup.value as? String, "closed", "a tap didn't close the Setup prompt:\n\(app.debugDescription)")
-        XCTAssertFalse(app.buttons["agent-copy-watch-prompt"].exists, "Copy Prompt shows with the Setup prompt closed:\n\(app.debugDescription)")
-        for _ in 0..<4 where !setup.isHittable { form.swipeUp() }
+        XCTAssertFalse(app.buttons["agent-copy-watch-prompt"].exists, "Copy shows with the Setup prompt closed:\n\(app.debugDescription)")
+        for _ in 0..<4 { guard !setup.isHittable else { break }; form.swipeUp() }
         setup.tap()
         XCTAssertEqual(setup.value as? String, "open", "a tap didn't open the Setup prompt again:\n\(app.debugDescription)")
-        XCTAssert(shows("Copy Prompt"), "no prompt to copy under Setup prompt:\n\(app.debugDescription)")
-        XCTAssert(shows("It can't sign in? Make a token instead"), "no way to make a token instead:\n\(app.debugDescription)")
+        // Copy is above the prompt.
+        let copy = app.buttons["agent-copy-watch-prompt"].firstMatch, prompt = app.staticTexts["agent-watch-prompt"].firstMatch
+        for _ in 0..<4 { guard !(copy.exists && copy.isHittable && prompt.exists) else { break }; form.swipeUp() }
+        XCTAssertEqual(copy.label, "Copy", "no Copy under Setup prompt:\n\(app.debugDescription)")
+        // (Its tap area is larger than the button.)
+        XCTAssertLessThan(copy.frame.midY, prompt.frame.minY, "Copy isn't above the prompt")
         shot("agent-setup")
+        XCTAssert(shows("It can't sign in? Make a token instead"), "no way to make a token instead:\n\(app.debugDescription)")
         XCTAssertEqual(app.state, .runningForeground, "the app quit")
     }
 
@@ -1653,12 +1804,12 @@ final class TouchTests: XCTestCase {
         for (name, keys, expected, selected) in cases {
             let row = app.buttons[name].firstMatch
             // The list draws only the rows on screen: scrolled down to it.
-            for _ in 0..<10 where !row.waitForExistence(timeout: 2) { app.swipeUp(velocity: .slow) }
+            for _ in 0..<10 { guard !row.waitForExistence(timeout: 2) else { break }; app.swipeUp(velocity: .slow) }
             XCTAssert(row.exists, "no to-do \(name):\n\(app.debugDescription)")
             // The list is longer than the screen: scrolled to the row first (the newest are on top).
             // (Clear of the bar at the bottom, which is over the list.)
             let bottom = app.windows.firstMatch.frame.maxY - 140
-            for _ in 0..<8 where !row.isHittable || row.frame.maxY > bottom { app.swipeUp(velocity: .slow) }
+            for _ in 0..<8 { guard !row.isHittable || row.frame.maxY > bottom else { break }; app.swipeUp(velocity: .slow) }
             row.tap()
             let end = element(app, "page-end")
             XCTAssert(end.waitForExistence(timeout: 10), "no page to write on (\(name)):\n\(app.debugDescription)")
@@ -1812,18 +1963,17 @@ final class TouchTests: XCTestCase {
         XCTAssert(packing.waitForNonExistence(timeout: 10), "the last account's list is still here")
     }
 
-    /// Settings ▸ Devices & Security ▸ Add a Device: a QR code, a link to share and a code.
+    /// Settings ▸ Account ▸ Add a Device: a QR code, a link to share and a code.
     @MainActor func testAddADevice() {
         let app = XCUIApplication()
         app.launchEnvironment = ["WX_SERVER_URL": Self.server, "WX_SIGN_IN_EMAIL": "ann@example.com", "WX_ROUTE": "home", "WX_ACTIONS": "wait:1"]
         app.launch()
         waitForHome(app)
-        app.buttons["Settings"].firstMatch.tap()
-        let security = app.buttons["Devices & Security"].firstMatch
-        for _ in 0..<12 where !(security.exists && security.isHittable) { app.swipeUp() }
-        security.tap()
+        openAccount(app)
         let add = app.buttons["add-device"].firstMatch
-        XCTAssert(add.waitForExistence(timeout: 10), "no Add a Device:\n\(app.debugDescription)")
+        // Below the devices already signed in (the form makes rows as they're scrolled to).
+        for _ in 0..<12 { guard !(add.waitForExistence(timeout: 1) && add.isHittable) else { break }; app.swipeUp() }
+        XCTAssert(add.exists, "no Add a Device:\n\(app.debugDescription)")
         add.tap()
         XCTAssert(app.images["QR code of the sign-in link"].firstMatch.waitForExistence(timeout: 10), "no QR code:\n\(app.debugDescription)")
         XCTAssert(app.buttons["Share the Link"].firstMatch.exists)
@@ -1880,14 +2030,14 @@ final class TouchTests: XCTestCase {
         keepPicture(app, "server/ios-after-no-email")
 
         let back = app.buttons["use-ours"].firstMatch
-        for _ in 0..<4 where !back.isHittable { app.swipeUp() }
+        for _ in 0..<4 { guard !back.isHittable else { break }; app.swipeUp() }
         back.tap()
         XCTAssert(address.waitForNonExistence(timeout: 5))
         XCTAssert(app.buttons["Email Me a Code"].firstMatch.waitForExistence(timeout: 5), "not our server's screen:\n\(app.debugDescription)")
     }
 
     /// Typed without http://, a server at home is found and signed in to; next time it's offered, and
-    /// Settings ▸ Sign In to Another Server… opens with the field showing.
+    /// Settings ▸ Account ▸ Server ▸ Sign In to Another Server… opens with the field showing.
     @MainActor func testSigningInToAnotherServer() async throws {
         let email = "touch-\(UUID().uuidString.prefix(8).lowercased())@example.com"
         _ = try await ask("dev/session", ["email": email, "name": "Ann"])
@@ -1908,9 +2058,12 @@ final class TouchTests: XCTestCase {
         signIn.tap()
         XCTAssert(app.buttons["Inbox"].firstMatch.waitForExistence(timeout: 30), "not signed in:\n\(app.debugDescription)")
 
-        app.buttons["Settings"].firstMatch.tap()
+        openAccount(app)
+        let server = app.buttons["server"].firstMatch
+        for _ in 0..<15 { guard !(server.exists && server.isHittable) else { break }; app.swipeUp() }
+        server.tap()
         let switchServer = app.buttons["Sign In to Another Server…"].firstMatch
-        for _ in 0..<15 where !(switchServer.exists && switchServer.isHittable) { app.swipeUp() }
+        XCTAssert(switchServer.waitForExistence(timeout: 5), "\(app.debugDescription)")
         switchServer.tap()
         app.buttons["Sign Out and Switch"].firstMatch.tap()
         XCTAssert(address.waitForExistence(timeout: 10), "the address field isn't there:\n\(app.debugDescription)")

@@ -5,6 +5,8 @@
   "folders_per_person": 200,
   "members_per_list": 100,
   "invitations_per_person": 200,
+  "emailed_invitations_per_day": 20,
+  "emailed_invitations_per_address_per_day": 3,
   "blocks_per_person": 1000,
   "report_note_length": 2000,
   "diagnostic_report_bytes": 32000,

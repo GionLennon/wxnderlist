@@ -54,16 +54,20 @@ defmodule Wx.Grouping do
   def choices(nil, true), do: ~w(aisle none tag date added person agent status)
   def choices(smart, _shopping), do: choices(smart)
 
-  @doc "What a view groups by until something else is picked."
-  def standard(smart) when smart in ["starred", "all", "assigned"], do: "list"
-  def standard("agents"), do: "status"
-  def standard(_smart), do: "none"
+  @doc "What a view groups by until something else is picked: Today by date while something in it is overdue."
+  def standard(smart, overdue \\ false)
+  def standard(smart, _overdue) when smart in ["starred", "all", "assigned"], do: "list"
+  def standard("agents", _overdue), do: "status"
+  def standard("today", true), do: "date"
+  def standard(_smart, _overdue), do: "none"
 
-  def standard(nil, true), do: "aisle"
-  def standard(smart, _shopping), do: standard(smart)
+  @doc "The standard of a view that may be a shopping list (the aisle, until something else is picked)."
+  def standard(nil, _overdue, true), do: "aisle"
+  def standard(smart, overdue, _shopping), do: standard(smart, overdue)
 
   @doc "What's applied: the pick if the view offers it, else its standard."
-  def applied(chosen, smart, shopping \\ false), do: if(chosen in choices(smart, shopping), do: chosen, else: standard(smart, shopping))
+  def applied(chosen, smart, overdue \\ false, shopping \\ false),
+    do: if(chosen in choices(smart, shopping), do: chosen, else: standard(smart, overdue, shopping))
 
   @doc """
   The sections `[{id, title, ids}]` for items (maps with id, title, list, list_title,
@@ -220,11 +224,11 @@ defmodule Wx.Grouping do
   def section("working", last, now), do: if(DateTime.diff(now, last, :second) >= @quiet_after, do: "quiet", else: "working")
 
   @doc """
-  The web's items for to-dos: the lists in the order the web groups them by list (Wx.Web.grouped_by_list),
+  The web's items for to-dos: `lists` in the order their sections go in (Wx.Web.lists_in_order),
   people and agents by name (a heading draws whose agent it is after it, dimmer: Wx.MemberName).
   """
   def items(tasks, lists, users, sections \\ %{}, offset \\ 0) do
-    rank = lists |> Enum.sort_by(&{not &1.is_inbox, String.downcase(&1.title)}) |> Enum.with_index() |> Map.new(fn {l, i} -> {l.id, {i, l}} end)
+    rank = lists |> Enum.with_index() |> Map.new(fn {l, i} -> {l.id, {i, l}} end)
 
     Enum.map(tasks, fn t ->
       {r, list} = Map.get(rank, t.list_id, {99_999_999, nil})

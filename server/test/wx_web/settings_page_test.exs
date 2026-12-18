@@ -17,7 +17,7 @@ defmodule WxWeb.SettingsPageTest do
   end
 
   test "the sections: a tip jar only where it's on, people and the server only for an admin of a self-hosted server" do
-    everyone = ["Account", "Devices & Security", "Notifications", "General", "Smart Lists", "Appearance", "Agents", "Calendar", "Import & Backup", "Blocked People"]
+    everyone = ["General", "Smart lists", "Appearance", "Notifications", "Agents", "Account"]
     assert names(SettingsPage.nav(user!("ann"))) == everyone
     self_host()
     assert names(SettingsPage.nav(person!("Ben"))) == everyone
@@ -42,10 +42,55 @@ defmodule WxWeb.SettingsPageTest do
     end
   end
 
-  test "the old address is the list of sections, with Account beside it" do
+  test "the address without a section is the list of them, with General beside it" do
     {:ok, view, html} = live(sign_in(user!("ann")), "/app/settings")
     assert html =~ ~s(data-screen="list")
-    assert has_element?(view, "#nav-account[aria-current=page]") and has_element?(view, "#profile")
+    assert has_element?(view, "#nav-general[aria-current=page]") and has_element?(view, "#set-new_todo_position")
+  end
+
+  test "a dialog over the list that was open, which is there as it was when it closes" do
+    ann = user!("ann")
+    list = list!(ann, "Trip planning")
+    task = task!(ann, list, "Book the train")
+    there = "/app/lists/#{list.id}?task=#{task.id}"
+    {:ok, view, _} = live(sign_in(ann), there)
+    render_click(view, "toggle_completed_list", %{})
+    before = view |> element("#wx-app") |> render()
+
+    view |> element("a[title=Settings]") |> render_click()
+    assert_patch(view, "/app/settings")
+    view |> element("#nav-account") |> render_click()
+    assert has_element?(view, "dialog#settings #section-account") and has_element?(view, ".wx-header h1", "Trip planning")
+    assert has_element?(view, "#settings-who", "ann") and page_title(view) == "Account · Settings"
+
+    view |> element("#close-settings") |> render_click()
+    assert_patch(view, there)
+    refute has_element?(view, "#settings")
+    assert view |> element("#wx-app") |> render() == before
+    assert page_title(view) == "Wxnderlist"
+  end
+
+  test "opened by its address, it closes onto the lists" do
+    {:ok, view, _} = live(sign_in(user!("ann")), "/app/settings/lists")
+    assert has_element?(view, "#sidebar")
+    view |> element("#close-settings") |> render_click()
+    assert_patch(view, "/app")
+  end
+
+  test "the address of a section that moved opens the one it's in now" do
+    ann = user!("ann")
+
+    for {path, section} <- SettingsPage.moved() do
+      {:error, {:live_redirect, %{to: to}}} = live(sign_in(ann), path)
+      assert to == SettingsPage.path(section)
+    end
+  end
+
+  test "every smart list is in Lists, in the sidebar's order, with the sidebar's icon" do
+    {:ok, _, html} = live(sign_in(user!("ann")), "/app/settings/lists")
+    page = LazyHTML.from_document(html)
+    assert page |> LazyHTML.query("#smart-lists label") |> Enum.map(&LazyHTML.text/1) == ["Assigned to me", "Starred", "Today", "Tomorrow", "Agents", "All", "Completed"]
+    assert page |> LazyHTML.query("#smart-lists .wx-nav-icon") |> LazyHTML.attribute("class") == for(k <- ~w(assigned starred today tomorrow agents all completed), do: WxWeb.AppLive.smart_icon(k) <> " wx-nav-icon")
   end
 
   test "coming back from Stripe: the old address opens the tip jar, which says thank you" do
@@ -59,15 +104,15 @@ defmodule WxWeb.SettingsPageTest do
   end
 
   test "what a section showed once goes when you leave it" do
-    {:ok, view, _} = live(sign_in(user!("ann")), "/app/settings/devices")
+    {:ok, view, _} = live(sign_in(user!("ann")), "/app/settings/account")
     view |> element("#add-device") |> render_click()
     assert has_element?(view, "#device-link")
-    view |> element("#nav-calendar") |> render_click()
+    view |> element("#nav-notifications") |> render_click()
     view |> element("#calendar-make") |> render_click()
     assert has_element?(view, "#calendar-url")
-    view |> element("#nav-devices") |> render_click()
+    view |> element("#nav-account") |> render_click()
     refute has_element?(view, "#device-link")
-    view |> element("#nav-calendar") |> render_click()
+    view |> element("#nav-notifications") |> render_click()
     refute has_element?(view, "#calendar-url")
     assert has_element?(view, "#calendar-on")
   end

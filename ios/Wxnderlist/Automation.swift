@@ -52,7 +52,7 @@ enum Automation {
     static func signIn(_ app: AppState, email: String, name: String?) async {
         do {
             if email == "guest" {
-                let (s, address) = try await EmailAuth.tryWithoutAccount(baseURL: URL(string: server)!, device: "iPhone")
+                let (s, address) = try await EmailAuth.tryWithoutAccount(baseURL: URL(string: server)!, device: ThisDevice.name, deviceID: ThisDevice.id)
                 return try app.signedIn(Account(server: server, email: address, token: s.token, userID: s.userID))
             }
             if email.hasPrefix("code:") {
@@ -60,9 +60,9 @@ enum Automation {
                 // new account's name step.
                 let address = String(email.dropFirst(5)), url = URL(string: server)!
                 let started = try await EmailAuth.start(baseURL: url, email: address)
-                // WX_SIGN_IN_CODE: a real server's code (Settings ▸ Devices & Security ▸ "Get a code for another device").
+                // WX_SIGN_IN_CODE: a real server's code (Settings ▸ Account ▸ Add a Device).
                 let code = env["WX_SIGN_IN_CODE"] ?? started.devCode ?? ""
-                let signedIn = try await EmailAuth.verifyCode(baseURL: url, email: address, code: code, device: "iPhone")
+                let signedIn = try await EmailAuth.verifyCode(baseURL: url, email: address, code: code, device: ThisDevice.name, deviceID: ThisDevice.id)
                 return try app.signedIn(Account(server: server, email: address, token: signedIn.session.token, userID: signedIn.session.userID),
                                         askName: signedIn.newAccount ? signedIn.suggestedName : nil)
             }
@@ -144,9 +144,10 @@ enum Automation {
                 // The code prompt's Delete Account button; no code means the one a dev server sent back.
                 await session.deleteAccount(code: arg.isEmpty ? (session.deletionCodeSent?.devCode ?? "") : arg)
             case "add", "add-dated":
-                // As typed in the add field: "add-dated" with the date it offers tapped.
-                let offered = verb == "add-dated" ? QuickAdd.suggestion(for: arg) : nil
-                let text = offered?.quick.title ?? arg, dates = QuickAdd.Dates.tapped(offered?.quick)
+                // "add": the words as they are; "add-dated": as Return in the add field adds them,
+                // taking the date in the words (AddChoices.submit).
+                let submit: (text: String, dates: QuickAdd?) = verb == "add-dated" ? AddChoices().submit(arg, smartDates: true) : (arg, nil)
+                let text = submit.text, dates = QuickAdd.Dates.tapped(submit.dates)
                 if currentList == nil, let kind = currentSmart { session.addTask(text, to: nil, smart: kind, dates: dates) } else { session.addTask(text, to: currentList, dates: dates) }
             case "complete":
                 if let t = task(named: target, session) { try? await engine.completeTask(t.id, true) }
@@ -218,7 +219,14 @@ enum Automation {
                     try? await engine.setReminder(task: t.id, at: at)
                 }
             case "invite":
-                if let l = list(named: target, session) { _ = try? await engine.invite(email: value, toList: l.id, role: "editor") }
+                // Invite People's Invite with this address in To: (what it would say goes in the report).
+                if let l = list(named: target, session) {
+                    let (failed, emailed) = await InvitePeopleForm.invite([.email(value)], to: .list(l.id), role: "editor", engine: engine)
+                    Self.invited = (failed.map(\.message), InviteTokens.emailedNote(emailed))
+                }
+            case "make-link":
+                // The share sheet's Make Invite Link (viewer, as it makes it): its address goes in the report.
+                if let l = list(named: arg, session), let link = try? await engine.makeInviteLink(.list(l.id), role: "viewer") { Self.madeLink = link.url }
             case "report-invitation":
                 // Report or Block… on the invitation to this list or folder (by title), as its button does.
                 let lists = (try? session.store.myMemberships()) ?? []
@@ -284,7 +292,8 @@ enum Automation {
             case "delete":
                 if let t = task(named: target, session) { session.deleteWithUndo(t) }
             case "undo":
-                session.undoLastDelete()
+                // The message's Undo, as tapped.
+                session.undoToast()
             case "move":
                 if let t = task(named: target, session), let l = list(named: value, session) { try? await engine.moveTask(t.id, toList: l.id) }
             case "share":
@@ -318,7 +327,7 @@ enum Automation {
                 }
             case "agents-pane":
                 // Settings ▸ Agents through the pane's own model (what its buttons call):
-                // add=Claude (Add ▸ An agent ▸ Make Agent), new-token, copy-watch, delete, confirm-delete, cancel.
+                // add=Claude (Add Agent), new-token, copy-watch, delete, confirm-delete, cancel.
                 let pane = session.agentsPane
                 let current = { (try? await engine.agents(server: session.account.server))?.first { $0.id == pane.lastAgentID } }
                 switch target {
@@ -378,8 +387,9 @@ enum Automation {
                     problems.append("\(step): the script never said it was done")
                 }
             case "route":
-                // Open a screen now (changes can then arrive while it's showing).
+                // Open a screen now (changes can then arrive while it's showing); a list's add field is then its.
                 await open(route: arg, session)
+                if arg.hasPrefix("list:") { currentList = list(named: String(arg.dropFirst(5)), session)?.id }
                 if arg.hasPrefix("task:"), task(named: String(arg.dropFirst(5)), session) == nil { problems.append("route:\(arg): no such to-do") }
             case "measured":
                 // Waits until the open detail has drawn these parts ("measured:card,bubble"), up to 15 seconds.
@@ -459,6 +469,9 @@ enum Automation {
 
     /// Background time automation holds while it works in the background.
     static var hold = UIBackgroundTaskIdentifier.invalid
+    /// The last "invite" (what Invite People would say) and "make-link", for the report.
+    static var invited: (problems: [String], emailed: String?) = ([], nil)
+    static var madeLink: String?
 
     static func endHold() {
         guard hold != .invalid else { return }
@@ -631,6 +644,18 @@ enum Automation {
             if !session.showActivity { session.showActivity = true }
         case "app-settings"?:
             if !session.showSettings { session.showSettings = true }
+        case let r? where r.hasPrefix("settings:"):
+            // A page of Settings ("settings:appearance"), as its row opens it.
+            // "settings:agents/connect-app", "settings:agents/app=Claude" and "settings:agents/agent=Claude" are pages under Agents.
+            var path: [SettingsPage] = []
+            for part in r.dropFirst(9).split(separator: "/") {
+                let value = part.split(separator: "=", maxSplits: 1).map(String.init)
+                if let page = SettingsPage.named.first(where: { $0.name == value[0] }) { path.append(page) }
+                else if value.count == 2, value[0] == "agent", let a = (try? await session.engine.agents(server: session.account.server))?.first(where: { $0.name == value[1] }) { path.append(.agent(a.id)) }
+                else if value.count == 2, value[0] == "app", let a = (try? await session.engine.mcpConnections())?.apps.first(where: { $0.mode == .self && $0.name == value[1] }) { path.append(.app(a.id)) }
+            }
+            if !session.showSettings { session.showSettings = true }
+            if session.settingsPath != path { session.settingsPath = path }
         case let r? where r.hasPrefix("sharing:"):
             // A list's sharing sheet (as a tap on its people does), by the list's title; "List|To-do"
             // over that to-do, open beside the list (the iPad's screenshot: not an empty detail behind it).
@@ -730,6 +755,10 @@ enum Automation {
             "diagnostic_sheet_shown": .bool(session.diagnosticSheetShown),
             "open_tasks": .number(Double(tasks.filter { !$0.completed }.count)),
             "task_titles": .array(tasks.map { .string($0.title) }),
+            // The last "invite": what didn't go out, and who was emailed a link; the last "make-link".
+            "invite_problems": .array(Self.invited.problems.map { .string($0) }),
+            "invite_emailed": Self.invited.emailed.map { .string($0) } ?? .null,
+            "made_link": Self.madeLink.map { .string($0) } ?? .null,
             // Only when the script set a reminder: after a boot iOS's notification service can take
             // 10 minutes or more to answer, and every report waited for it.
             "pending_notifications": countNotifications ? .number(Double(await Notifications.shared.pendingCount())) : .null,
@@ -747,6 +776,7 @@ enum Automation {
             "version": .number(Double(session.version)),
             // Settings ▸ Agents (the model its views draw from), secrets reduced to their shape.
             "settings_open": .bool(session.showSettings),
+            "settings_page": .string(session.settingsPath.last?.name ?? ""),
             "agents_pane": {
                 let pane = session.agentsPane
                 let id = pane.lastAgentID ?? ""
@@ -822,7 +852,7 @@ enum Automation {
     /// The Group by pill as TasksView draws it: none ({}) without the pill row.
     static func groupPill(_ session: Session) -> JSONValue {
         guard let selection = selection(session), !isInvitation(selection, session),
-              let pill = GroupPill.make(pillRow: PillRow.shows(session, selection: selection), smart: selection.smartKind, chosen: session.groupings[selection.groupingKey], shopping: selection.shopping(session))
+              let pill = GroupPill.make(pillRow: PillRow.shows(session, selection: selection), smart: selection.smartKind, chosen: session.groupings[selection.groupingKey], overdue: session.groupingOverdue(selection.smartKind), shopping: selection.shopping(session))
         else { return .object([:]) }
         return .object(["title": .string(pill.title), "label": .string(pill.accessibilityLabel), "on": .bool(pill.on),
                         "choices": .array(pill.choices.map { .string($0.label + ($0 == pill.applied ? " ✓" : "")) })])
@@ -845,7 +875,7 @@ enum Automation {
             let filter = ItemFilter.applied(chosen, for: view.open, store: session.store)
             if filter != .all { view.open = view.open.filter { filter.matches($0, store: session.store) } }
         }
-        let by = Grouping.applied(session.groupings[view.key], smart: view.smart, shopping: view.key.hasPrefix("list:") && session.isShopping(String(view.key.dropFirst(5))))
+        let by = Grouping.applied(session.groupings[view.key], smart: view.smart, overdue: session.groupingOverdue(view.smart), shopping: view.key.hasPrefix("list:") && session.isShopping(String(view.key.dropFirst(5))))
         guard let groups = session.groupedRows(view.open, by: by, isList: view.smart == nil, smart: view.smart) else { return view.open.map(\.title) }
         return groups.flatMap { ["# " + $0.title + ($0.owner.map { " " + $0 } ?? "")] + $0.rows.map(\.task.title) }
     }
@@ -857,7 +887,7 @@ enum Automation {
         func words(_ c: TaskRowContent) -> JSONValue {
             .array(([c.listName.map { "list: " + $0 }, c.task.assigneeID.map { _ in "assignee" }, c.dateDescription.map { "date: " + $0 }].compactMap { $0 }).map(JSONValue.string))
         }
-        let by = Grouping.applied(session.groupings[view.key], smart: view.smart, shopping: view.key.hasPrefix("list:") && session.isShopping(String(view.key.dropFirst(5))))
+        let by = Grouping.applied(session.groupings[view.key], smart: view.smart, overdue: session.groupingOverdue(view.smart), shopping: view.key.hasPrefix("list:") && session.isShopping(String(view.key.dropFirst(5))))
         if let groups = session.groupedRows(view.open, by: by, isList: view.smart == nil, smart: view.smart) {
             return Dictionary(groups.flatMap { g in g.rows.map { (g.title + " › " + $0.task.title, words($0)) } }, uniquingKeysWith: { a, _ in a })
         }
@@ -886,7 +916,7 @@ enum Automation {
                 switch item {
                 case .groupBy:
                     let shopping = selection.shopping(session)
-                    let on = Grouping.applied(session.groupings[selection.groupingKey], smart: selection.smartKind, shopping: shopping)
+                    let on = Grouping.applied(session.groupings[selection.groupingKey], smart: selection.smartKind, overdue: session.groupingOverdue(selection.smartKind), shopping: shopping)
                     out += Grouping.choices(smart: selection.smartKind, shopping: shopping).map { "Group By>" + $0.label + ($0 == on ? " ✓" : "") }
                 case .sortBy:
                     guard case .list(let id) = selection else { break }

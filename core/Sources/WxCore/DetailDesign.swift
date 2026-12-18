@@ -177,6 +177,12 @@ public enum RibbonPath {
         case close
     }
 
+    /// The design's star on its 24 grid (y down), for every size the apps and widgets draw.
+    public static let starGrid: [(Double, Double)] = [
+        (12, 2.8), (14.8, 8.6), (21.1, 9.5), (16.5, 13.9), (17.6, 20.2),
+        (12, 17.2), (6.4, 20.2), (7.5, 13.9), (2.9, 9.5), (9.2, 8.6),
+    ]
+
     /// The cloth (fixtures/detail_design.json has it as SVG, as the web draws it).
     public static let outline: [Segment] = [
         .move(0, 1.6), .quad(0, 0, 1.6, 0), .line(24.4, 0), .quad(26, 0, 26, 1.6), .line(26, 49.2),

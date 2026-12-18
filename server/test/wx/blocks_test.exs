@@ -1,6 +1,7 @@
 defmodule Wx.BlocksTest do
   @moduledoc "Blocking a person (Wx.Blocks, docs/features.md, Report and block): their invitations never reach you."
   use Wx.DataCase, async: true
+  use Oban.Testing, repo: Wx.Repo
 
   import Wx.SyncHelpers
   alias Wx.{Block, FolderMembership, ListMembership, Repo, UUIDv7}
@@ -30,9 +31,13 @@ defmodule Wx.BlocksTest do
     block!(bob, ann)
 
     blocked = invite(ann, list, bob.email)
-    nobody = invite(ann, list, "nobody-#{UUIDv7.generate()}@example.com")
-    assert {:error, 404, %{error: "not_found"}} = blocked
-    assert blocked == nobody
+    nobody_at = "nobody-#{UUIDv7.generate()}@example.com"
+    nobody = invite(ann, list, nobody_at)
+    # The same answer: an invitation emailed (to the address with no account only).
+    assert blocked == {:ok, %{emailed: bob.email}}
+    assert nobody == {:ok, %{emailed: nobody_at}}
+    assert [%{args: %{"kind" => "emailed_invitation", "link_id" => link_id}}] = all_enqueued(worker: Wx.Notify.EmailJob)
+    assert Repo.get!(Wx.InviteLink, link_id).email == nobody_at
     assert waiting(bob, ListMembership) == []
     # Nothing of the list reached bob.
     refute Wx.Sync.Reads.readable_list?(bob, list.id)
@@ -44,7 +49,8 @@ defmodule Wx.BlocksTest do
     folder = folder!(ann, "Family")
     block!(bob, ann)
 
-    assert {:error, 404, %{error: "not_found"}} = folder_invite(ann, folder, bob.email)
+    assert {:ok, %{emailed: _}} = folder_invite(ann, folder, bob.email)
+    assert all_enqueued(worker: Wx.Notify.EmailJob) == []
     assert waiting(bob, FolderMembership) == []
   end
 
@@ -89,7 +95,7 @@ defmodule Wx.BlocksTest do
     assert Wx.Blocks.blocks?(bob.id, agent)
     assert {:error, "No one called" <> _} = Wx.Agents.make_list_for(agent, bob.id, "Again")
     # An invitation from the agent gets the same answer as one from ann.
-    assert Wx.Blocks.may_invite(agent, bob) == {:error, :not_found}
+    assert Wx.Blocks.may_invite(agent, bob) == {:error, {:no_account, :blocked}}
     assert Wx.Blocks.may_invite(agent, user!("cat")) == :ok
   end
 
@@ -98,7 +104,7 @@ defmodule Wx.BlocksTest do
     bob = user!("bob")
     list = list!(ann, "Trip")
     block = block!(bob, ann)
-    assert {:error, 404, _} = invite(ann, list, bob.email)
+    assert {:ok, %{emailed: _}} = invite(ann, list, bob.email)
 
     assert {:ok, %{object: gone}} = Router.call("DELETE", "blocks/#{block.id}", %{"revision" => block.revision}, bob)
     assert gone.deleted_at

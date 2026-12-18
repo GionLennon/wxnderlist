@@ -138,14 +138,16 @@ extension Snapshot {
             // Typed into the next dialog's field before its button is pressed.
             SnapshotDialogs.typeNext = arg
         case "addDevice":
-            // Settings ▸ Account ▸ Devices & Security… ▸ Add a Device, and a picture of its window
-            // (<name>-add-device.png) once it shows a QR code.
-            SecurityWindowController.show(model: model)
-            guard let security = SecurityWindowController.open, let window = security.window else { return false }
-            security.addButton.performClick(nil)
-            for _ in 0..<40 where security.qrView.image == nil { try? await Task.sleep(for: .milliseconds(250)) }
+            // Settings ▸ Account ▸ Add a Device…, and a picture of its sheet (<name>-add-device.png)
+            // once it shows a QR code.
+            SettingsWindowController.show(model: model)
+            guard let settings = SettingsWindowController.shared else { return false }
+            settings.choose(pane: "Account")
+            settings.showAddDevice()
+            guard let view = settings.account.addDevice, let sheet = settings.account.sheet else { return false }
+            for _ in 0..<40 { guard view.qrView.image == nil else { break }; try? await Task.sleep(for: .milliseconds(250)) }
             await Settle.drain()
-            if security.qrView.image != nil { writeWindow(window, to: picturePath.replacingOccurrences(of: ".png", with: "-add-device.png")) }
+            if view.qrView.image != nil { writeWindow(sheet, to: picturePath.replacingOccurrences(of: ".png", with: "-add-device.png")) }
         case "addEmail":
             // Settings ▸ Account ▸ Add Your Email… (a guest); a development server fills in the code.
             SnapshotDialogs.typeNext = arg

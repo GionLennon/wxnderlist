@@ -9,11 +9,15 @@ suites stay fast.
                                   origin/main before each run
     bin/full-run uninstall
 
+WX_FULL_RUN_SIMULATORS=2 (when running or installing): the iPhone checks and the touch
+tests at once, each on a simulator of its own, instead of one after the other on one.
+
 Each run has its own server (bin/test-server on a free port, database wx_full_run),
 so it doesn't touch `make server` or the everyday test server. Results go to
 ~/.wxnderlist/full-runs/<time>-<sha>/ (summary.json, a log per step, the Mac
-checks' timings and failure screenshots), and nowhere else. A run that fails
-says so in a Mac notification. The newest 30 runs are kept (about two weeks).
+checks' timings and failure screenshots), and nowhere else. A run that fails, or
+goes over a time budget (BUDGET), says so in a Mac notification. summary.json lists
+each suite's slowest tests. The newest 30 runs are kept (about two weeks).
 """
 import datetime, json, os, plistlib, shutil, subprocess, sys, threading, time
 
@@ -25,6 +29,49 @@ PLIST = os.path.expanduser(f"~/Library/LaunchAgents/{LABEL}.plist")
 CHECKOUT = os.path.join(HOME, "full-run", "checkout")
 DB = "wx_full_run"
 KEEP = 30
+SIMULATORS = int(os.environ.get("WX_FULL_RUN_SIMULATORS", "1"))
+# What each may take, in seconds: the server's tests, the Swift tests (WxCore's own run), a Mac
+# check on average, and the whole run. Over it, the run says so.
+BUDGET = {"server": 60, "core": 15, "mac-check": 8, "run": 45 * 60}
+# Each test's time in a step's log: (seconds, name) from the line, per step.
+TIMES = {
+    "server": (r"^\s+\* (test .+?) \(([\d.]+)ms\)", lambda m: (float(m[2]) / 1000, m[1])),
+    "core": (r"Test (\S+\(\)) passed after ([\d.]+) seconds", lambda m: (float(m[2]), m[1])),
+    "ios-touch": (r"Test Case '-\[\S+ (\w+)\]' passed \(([\d.]+) seconds\)", lambda m: (float(m[2]), m[1])),
+    "ios-check": (r"^[✓✗] (\w+) \((\d+)s\)", lambda m: (float(m[2]), m[1])),
+    "mac-check": (r"^[✓✗] (\w+) \((\d+)s\)", lambda m: (float(m[2]), m[1])),
+}
+
+
+def slowest(run_dir, steps, minutes):
+    """Each suite's ten slowest tests, and what went over its budget (plain words)."""
+    import re
+    found, over = {}, []
+    for step, (pattern, pick) in TIMES.items():
+        log = os.path.join(run_dir, f"{step}.log")
+        if not os.path.exists(log):
+            continue
+        text = open(log, errors="replace").read()
+        if step == "server":
+            # mix test --slowest prints every test as it runs, then its list: the list only.
+            text = text.split(" slowest (", 1)[-1] if " slowest (" in text else ""
+        times = sorted((pick(m) for m in re.finditer(pattern, text, re.M)), reverse=True)
+        found[step] = [[round(s, 1), n] for s, n in times[:10]]
+        if step == "core":
+            # The Swift tests' own run (the step builds too): its largest "Test run" time.
+            took = max([float(x) for x in re.findall(r"Test run with \d+ tests.*? after ([\d.]+) seconds", text)] or [0])
+            if took > BUDGET["core"]:
+                over.append(f"Swift tests {took:.0f} s (budget {BUDGET['core']})")
+        if step == "mac-check" and times:
+            average = sum(s for s, _ in times) / len(times)
+            if average > BUDGET["mac-check"]:
+                over.append(f"a Mac check {average:.1f} s on average (budget {BUDGET['mac-check']})")
+    server = next((s["seconds"] for s in steps if s["step"] == "server"), 0)
+    if server > BUDGET["server"]:
+        over.append(f"server tests {server} s (budget {BUDGET['server']})")
+    if minutes * 60 > BUDGET["run"]:
+        over.append(f"the run {minutes:.0f} min (budget {BUDGET['run'] // 60})")
+    return found, over
 # Homebrew, Elixir and the Xcode tools: launchd starts with a bare PATH.
 PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 
@@ -38,13 +85,18 @@ def install():
     if not os.path.isdir(os.path.join(CHECKOUT, ".git")):
         os.makedirs(os.path.dirname(CHECKOUT), exist_ok=True)
         subprocess.run(["git", "clone", "-q", remote, CHECKOUT], check=True)
+    # This Mac's own settings, which aren't in git: the team and bundle IDs, and how it signs.
+    for name in ("Signing.local.xcconfig", ".wx-local.mk"):
+        mine, its = os.path.join(ROOT, name), os.path.join(CHECKOUT, name)
+        if ROOT != CHECKOUT and os.path.exists(mine):
+            shutil.copyfile(mine, its)
     # Before each run: the latest main, then its own bin/full-run.
     command = f"cd {CHECKOUT} && git fetch -q origin && git checkout -q --force --detach origin/main && exec bin/full-run"
     # plistlib escapes the command's "&&" (written by hand it made the plist invalid XML).
     plist = plistlib.dumps({
         "Label": LABEL,
         "ProgramArguments": ["/bin/bash", "-lc", command],
-        "EnvironmentVariables": {"PATH": PATH},
+        "EnvironmentVariables": {"PATH": PATH, "WX_FULL_RUN_SIMULATORS": str(SIMULATORS)},
         "StartCalendarInterval": [{"Hour": h, "Minute": 0} for h in (5, 17)],
         "StandardOutPath": f"{HOME}/full-run/launchd.log",
         "StandardErrorPath": f"{HOME}/full-run/launchd.log",
@@ -80,13 +132,13 @@ class Run:
                     # Its own test database, so a `mix test` elsewhere doesn't collide.
                     "MIX_TEST_PARTITION": "_full_run"}
 
-    def step(self, name, cmd, cwd=ROOT, failed_lines=None):
+    def step(self, name, cmd, cwd=ROOT, failed_lines=None, env=None):
         """Runs one step, its output to <name>.log; failed_lines picks each failure's name from the log."""
         log = os.path.join(self.dir, f"{name}.log")
         start = time.time()
         with open(log, "w") as f:
             try:
-                ok = subprocess.run(cmd, cwd=cwd, env=self.env, stdout=f, stderr=subprocess.STDOUT).returncode == 0
+                ok = subprocess.run(cmd, cwd=cwd, env={**self.env, **(env or {})}, stdout=f, stderr=subprocess.STDOUT).returncode == 0
             except OSError as error:
                 # It couldn't even start: a failure like any other, not a run that stops here.
                 print(f"couldn't run {cmd[0]}: {error}", file=f)
@@ -127,7 +179,7 @@ def run():
     timings = os.path.join(out, "mac-check", "timings.jsonl")
     r.step("core", ["bin/swift", "test"], failed_lines=lines_starting("✘"))
     r.step("server-deps", ["mix", "deps.get"], cwd=os.path.join(ROOT, "server"))
-    r.step("server", ["mix", "test"], cwd=os.path.join(ROOT, "server"), failed_lines=mix_failures)
+    r.step("server", ["mix", "test", "--slowest", "10"], cwd=os.path.join(ROOT, "server"), failed_lines=mix_failures)
     r.step("cli", ["bin/swift", "build", "--product", "wx"])
     r.step("bin", ["make", "test-bin"], failed_lines=lines_starting("FAIL"))
     r.step("extension", ["sh", "-c", "node extension/auth.test.mjs && node extension/retry.test.mjs"])
@@ -167,26 +219,43 @@ def run():
         mac_checks = threading.Thread(target=guarded) if mac_built else None
         if mac_checks:
             mac_checks.start()
-        if ios_built:
+        def ios_check():
             if not r.step("ios-check", ["bin/ios-check"], failed_lines=lines_starting("✗")):
                 # What the phone showed (the oracles' BMP copies left out: 12 MB each).
                 shutil.copytree(os.path.join(out, "ios-check"), os.path.join(r.dir, "ios-check-screens"), ignore=shutil.ignore_patterns("*.bmp", "cli"))
-            r.step("ios-touch", ["bin/ios-touch"], failed_lines=lambda t: [l.strip() for l in t.splitlines() if "failed" in l and "Test Case" in l])
+
+        def ios_touch(env=None):
+            r.step("ios-touch", ["bin/ios-touch"], failed_lines=lambda t: [l.strip() for l in t.splitlines() if "failed" in l and "Test Case" in l], env=env)
             # The whole xcodebuild log (each failure's debugDescription of the app), before another run writes over it.
             if os.path.exists(os.path.join(out, "ios-touch.log")):
                 shutil.copy(os.path.join(out, "ios-touch.log"), os.path.join(r.dir, "ios-touch-full.log"))
+
+        if ios_built and SIMULATORS >= 2:
+            # The touch tests on a second simulator (its own lock), beside the checks on the first.
+            touch = threading.Thread(target=ios_touch, kwargs={"env": {"WX_SIMULATOR": "Wx Test iPhone 2"}})
+            touch.start()
+            ios_check()
+            touch.join()
+        elif ios_built:
+            ios_check()
+            ios_touch()
         if mac_checks:
             mac_checks.join()
         subprocess.run(["bin/test-server", "stop"], cwd=ROOT, env=r.env, capture_output=True)
     finished = datetime.datetime.now()
+    minutes = round((finished - r.started).total_seconds() / 60, 1)
+    found, over = slowest(r.dir, r.steps, minutes)
     summary = {"sha": r.sha, "started": r.started.isoformat(timespec="seconds"), "finished": finished.isoformat(timespec="seconds"),
-               "minutes": round((finished - r.started).total_seconds() / 60, 1), "passed": not r.failures, "steps": r.steps}
+               "minutes": minutes, "passed": not r.failures, "steps": r.steps, "slowest": found, "over_budget": over}
     with open(os.path.join(r.dir, "summary.json"), "w") as f:
         json.dump(summary, f, indent=2)
     print(f"{'passed' if not r.failures else f'{len(r.failures)} failed'} in {summary['minutes']} min; {r.dir}", flush=True)
-    if r.failures:
+    for line in over:
+        print(f"over budget: {line}", flush=True)
+    if r.failures or over:
         steps = sorted({step for step, _ in r.failures})
-        said = f"{len(r.failures)} failed on {r.sha[:7]}, in {', '.join(steps)}"
+        failed = f"{len(r.failures)} failed on {r.sha[:7]}, in {', '.join(steps)}" if r.failures else f"passed on {r.sha[:7]}"
+        said = failed + ("; over budget: " + "; ".join(over) if over else "")
         subprocess.run(["osascript", "-e", f"display notification {json.dumps(said)} with title \"Full run\""], capture_output=True)
     for old in old_runs(sorted(os.listdir(RUNS))):
         shutil.rmtree(os.path.join(RUNS, old), ignore_errors=True)

@@ -330,6 +330,14 @@ defmodule Wx.SignIn do
     end
   end
 
+  @doc """
+  Makes the account for an address shown to be someone's another way (they opened an
+  invitation emailed to it: Wx.InviteLinks.join_as_newcomer/2) and signs it in, as a first
+  sign-in link would. Call it only when the address has no account and accounts are open
+  (not self-hosted).
+  """
+  def sign_up(email, opts \\ []) when is_binary(email), do: sign_in(nil, email, opts)
+
   defp sign_in(user, email, opts) do
     {user, new?, guessed?} =
       case user do
@@ -440,7 +448,7 @@ defmodule Wx.Emails do
 
     Deleting your account deletes your lists and to-dos. Lists you share with others go to the longest-standing member. This can't be undone, so export first if you want a copy.
 
-    The code can be used once and expires after 15 minutes. If you didn't ask to delete your account, ignore this email; your account is safe. You may want to sign other devices out in Settings ▸ Devices & Security (#{url("/app/settings/devices")}).
+    The code can be used once and expires after 15 minutes. If you didn't ask to delete your account, ignore this email; your account is safe. You may want to sign other devices out in Settings ▸ Account (#{url("/app/settings/account")}).
     """)
   end
 
@@ -465,7 +473,7 @@ defmodule Wx.Emails do
     |> text_body("""
     Someone signed in to your Wxnderlist account on #{device || "a new device"}#{if method == "email", do: "", else: " with #{String.capitalize(method)}"}.
 
-    If that was you, there's nothing to do. If not, sign that device out in Settings ▸ Devices & Security (#{url("/app/settings/devices")}).
+    If that was you, there's nothing to do. If not, sign that device out in Settings ▸ Account (#{url("/app/settings/account")}).
     """)
   end
 
@@ -482,6 +490,24 @@ defmodule Wx.Emails do
 
     You can change their role, or turn the link off, in the sharing panel:
     #{url("/app")}
+    """)
+  end
+
+  @doc "To an address with no account: who invited them, and their own link (it works once, for 30 days)."
+  def emailed_invitation(email, from_name, title, kind, link) do
+    new()
+    |> to(email)
+    |> from(from())
+    |> subject("#{from_name} invited you to “#{title}” on Wxnderlist")
+    |> text_body("""
+    #{from_name} invited you to the #{kind} “#{title}” on Wxnderlist, a list app for sharing lists.
+
+    Open this link to join. You'll make an account if you don't have one yet:
+    #{link}
+
+    The link is only for you. It works once, for 30 days.
+
+    If you don't know #{from_name}, you can ignore this email.
     """)
   end
 

@@ -46,6 +46,9 @@ for a token when it will be used.
 In the apps, WxCore's `SocketTransport` holds the device (`registerPush`,
 `onPushOn`) and registers it again on every fresh connection.
 `PushDevice.environment(profile:)` is tested in `PushTests`.
+A build signed without the push entitlement (`SIGN=local`) gets no token, and Settings
+says "Not available in this build". When Apple refuses a token for another reason it
+says "Couldn't turn on", with a button to try again (`PushSetting`).
 A tap on a push opens the to-do (or its list, if the to-do hasn't synced yet).
 
 **Environment** comes from how the app was signed, not `#if DEBUG`: a

@@ -184,7 +184,7 @@ Every synced table (all of the above except `api_tokens` and `invite_links`) als
 
 | Table | Schema | What | Keys |
 |---|---|---|---|
-| `api_tokens` | `Wx.ApiToken` (`lib/wx/schema.ex`) | Device tokens, SHA-256 hashed, with a device name and `last_used_at` | `user_id` FK to users |
+| `api_tokens` | `Wx.ApiToken` (`lib/wx/schema.ex`) | Device tokens, SHA-256 hashed, with a device name, `last_used_at` and the app's own `device_id` (one sign-in per person and device) | `user_id` FK to users |
 | `user_emails` | `Wx.UserEmail` | Every email of an account; each signs in | `user_id` |
 | `account_deletion_requests` | `Wx.AccountDeletion` | The code that confirms deleting an account, hashed | `user_id` |
 | `push_devices` | `Wx.PushDevice` | Devices that get pushes, one per sign-in | `user_id`, `api_token_id` |

@@ -334,7 +334,12 @@ final class MCPServer: @unchecked Sendable {
             let role = name == "set_role" ? try arg("role") : a["role"]?.stringValue ?? "editor"
             let id: String
             if let folder = a["folder"]?.stringValue {
-                if name == "invite" { id = try await engine.inviteToFolder(email: arg("email"), folderID: folder, role: role).id }
+                if name == "invite" {
+                    switch try await engine.inviteToFolder(email: arg("email"), folderID: folder, role: role) {
+                    case .member(let m): id = m.id
+                    case .emailed(let address): return { _ in ["emailed": .string(address)] }
+                    }
+                }
                 else {
                     let user = try arg("user")
                     guard let m = try store.memberships(ofFolder: folder).first(where: { $0.userID == user }) else { throw ToolError(message: "No such member.") }
@@ -345,7 +350,12 @@ final class MCPServer: @unchecked Sendable {
             } else {
                 let list = try session.list(try arg("list"))
                 guard list.sharedFolderID == nil else { throw ToolError(message: "Manage members on the shared folder instead.") }
-                if name == "invite" { id = try await engine.invite(email: arg("email"), toList: list.id, role: role).id }
+                if name == "invite" {
+                    switch try await engine.invite(email: arg("email"), toList: list.id, role: role) {
+                    case .member(let m): id = m.id
+                    case .emailed(let address): return { _ in ["emailed": .string(address)] }
+                    }
+                }
                 else {
                     let user = try arg("user")
                     guard let m = try store.memberships(ofList: list.id).first(where: { $0.userID == user }) else { throw ToolError(message: "No such member.") }

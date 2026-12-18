@@ -36,8 +36,8 @@ extension EmailAuth {
 
     /// The code from the sign-in sheet, and the verifier from `startAppleWeb`, for a device token; and
     /// whether it's a new account to ask a name for (`SignedIn.newAccount`).
-    public static func finishAppleWebSignIn(baseURL: URL, code: String, verifier: String) async throws -> SignedIn {
-        try SignedIn(reply: try await post(baseURL, "api/sign_in/apple/web", ["code": code, "verifier": verifier]))
+    public static func finishAppleWebSignIn(baseURL: URL, code: String, verifier: String, deviceID: String? = nil) async throws -> SignedIn {
+        try SignedIn(reply: try await post(baseURL, "api/sign_in/apple/web", ["code": code, "verifier": verifier, "device_id": deviceID].compactMapValues { $0 }))
     }
 
     static func randomSecret() -> String {

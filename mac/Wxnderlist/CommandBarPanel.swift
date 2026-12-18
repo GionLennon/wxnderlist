@@ -686,7 +686,8 @@ extension MainWindowController {
             model.perform { try await $0.chooseTheme(name) }
             Sounds.preview(Theme.named(name).sound)
         case let s where s.hasPrefix("move:"):
-            let list = String(s.dropFirst(5)); onTask { try await $0.moveTask($1, toList: list) }
+            // As the menus move it: Undo puts it back.
+            if let id = task?.id { tasks.move([id], to: String(s.dropFirst(5))) }
         // Mode and font: the setting Settings ▸ Appearance writes.
         case let s where s.hasPrefix("appearance:"):
             let mode = String(s.dropFirst(11)); model.perform { try await $0.setSetting("appearance", mode) }

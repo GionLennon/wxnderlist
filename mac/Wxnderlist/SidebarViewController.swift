@@ -77,13 +77,7 @@ final class SidebarNode: Hashable {
     var symbol: String {
         switch kind {
         case .inbox: "tray"
-        case .smart(.assigned): "person"
-        case .smart(.starred): "star"
-        case .smart(.today): "calendar"
-        case .smart(.tomorrow): "calendar.day.timeline.right"
-        case .smart(.agents): "hexagon"
-        case .smart(.all): "tray.full"
-        case .smart(.completed): "checkmark.circle"
+        case .smart(let kind): kind.symbol
         case .list(let l): l.symbol
         // Folders: a chevron in the icon column, no folder icon (the design).
         case .privateFolder, .sharedFolder: "chevron.right"

@@ -12,6 +12,8 @@ An app checks a limit **before** it saves, and says what's full, so nothing you 
 | Folders a person has | 200 |
 | Members of a list or shared folder | 100 |
 | Invitations waiting for one person | 200 |
+| Invitations emailed to addresses with no account, from one person | 20 a day |
+| Invitations emailed to one address with no account, from anyone | 3 a day |
 | People one person has blocked (`blocks_per_person`) | 1,000 |
 | A report's note (`report_note_length`) | 2,000 characters |
 | A diagnostic report (`diagnostic_report_bytes`; docs/diagnostics.md) | 32,000 bytes (a full one is under 8,000) |

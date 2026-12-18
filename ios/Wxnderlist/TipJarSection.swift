@@ -14,7 +14,7 @@ struct TipJarSection: View {
     var body: some View {
         Group {
             if enabled, let store {
-                Section {
+                SettingsCard {
                     ForEach(TipJar.tiers) { tier in
                         Button {
                             buy(tier, store)

@@ -105,17 +105,17 @@ defmodule WxWeb.ReportAndBlockLiveTest do
     ann = user!("ann")
     bob = user!("bob")
     share!(ann, list!(ann), bob)
-    {:ok, view, _} = live(sign_in(conn, bob), "/app/settings/blocked")
-    assert has_element?(view, "#blocked-none")
+    {:ok, view, _} = live(sign_in(conn, bob), "/app/settings/account")
+    refute has_element?(view, "#blocked")
 
     {:ok, %{object: block}} = Router.call("POST", "blocks", %{"id" => UUIDv7.generate(), "blocked_user_id" => ann.id}, bob)
-    {:ok, view, _} = live(sign_in(build_conn(), bob), "/app/settings/blocked")
+    {:ok, view, _} = live(sign_in(build_conn(), bob), "/app/settings/account")
     assert has_element?(view, "#block-#{block.id}", "ann")
     assert has_element?(view, "#block-#{block.id}", ann.email)
 
     view |> element("#unblock-#{block.id}") |> render_click()
     refute has_element?(view, "#block-#{block.id}")
-    assert has_element?(view, "#blocked-none")
+    refute has_element?(view, "#blocked")
     refute Wx.Blocks.blocks?(bob.id, ann.id)
   end
 end

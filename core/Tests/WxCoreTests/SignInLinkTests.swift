@@ -95,7 +95,7 @@ import Testing
         _ = try await EmailAuth.signIn(with: link, device: "Test", leaving: leaving, send: {
             calls.log.append("send")
             return calls.sends.removeFirst()
-        }, exchange: { _, _ in
+        }, exchange: { _, _, _ in
             calls.log.append("exchange")
             return SignedIn(session: .init(token: "t", userID: "u"))
         }, undo: { _, _ in calls.log.append("undo") })

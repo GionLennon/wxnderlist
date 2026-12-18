@@ -192,7 +192,7 @@ struct ListOptionsMenu: View {
             let key = selection.groupingKey
             Menu {
                 let shopping = selection.shopping(session)
-                Picker(item.title, selection: Binding(get: { Grouping.applied(session.groupings[key], smart: smart, shopping: shopping) },
+                Picker(item.title, selection: Binding(get: { Grouping.applied(session.groupings[key], smart: smart, overdue: session.groupingOverdue(smart), shopping: shopping) },
                                                       set: { session.groupings[key] = $0; session.version += 1 })) {
                     ForEach(Grouping.choices(smart: smart, shopping: shopping), id: \.self) { Text($0.label).tag($0) }
                 }

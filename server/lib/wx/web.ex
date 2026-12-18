@@ -61,6 +61,22 @@ defmodule Wx.Web do
   end
 
   @doc """
+  The lists in the order they count in across lists (WxCore's `Store.lists`): by my place for
+  the list, or for the shared folder it's in, then the list's own, then id. Starred, Assigned, All
+  and Agents go in it, and so do the sections of Group by List.
+  """
+  def lists_in_order(%User{} = user) do
+    lists = for m <- Reads.memberships_for_user(user), m.status == "accepted", into: %{}, do: {m.list_id, m.sidebar_position}
+    folders = for m <- Reads.folder_memberships_for_user(user), m.status == "accepted", into: %{}, do: {m.shared_folder_id, m.sidebar_position}
+    user |> readable_lists() |> Enum.sort_by(&{folders[&1.shared_folder_id] || lists[&1.id] || "", &1.position || "", &1.id})
+  end
+
+  defp by_list(tasks, user) do
+    rank = user |> lists_in_order() |> Enum.with_index() |> Map.new(fn {l, i} -> {l.id, i} end)
+    Enum.sort_by(tasks, &{rank[&1.list_id], &1.position, &1.id})
+  end
+
+  @doc """
   Of these lists, the ones shared with someone: more than one accepted member,
   not counting your own agents (as the apps count them, `Store.memberCounts`).
   """
@@ -241,12 +257,14 @@ defmodule Wx.Web do
   # what is due that day or before, Tomorrow what is due the day after (WxCore's Store.holds, fixtures/smart_days.json).
   def tasks(%User{} = user, {:smart, kind}, today) when kind in @smart do
     query = smart_query(user, readable_list_ids(user), kind, today)
-    query = if kind == "completed", do: limit(query, 200), else: query
 
-    # Today and Tomorrow by position alone (as WxCore): a drag there sets it, moving it in its list too.
-    if kind in ~w(today tomorrow),
-      do: query |> order_by([t], [t.position, t.id]) |> Repo.all(),
-      else: query |> order_by([t], [t.due_date, t.position, t.id]) |> Repo.all()
+    # As WxCore's Store.smartLists.
+    case kind do
+      # By position alone: a drag there sets it, moving it in its list too.
+      k when k in ~w(today tomorrow) -> query |> order_by([t], [t.position, t.id]) |> Repo.all()
+      "completed" -> query |> order_by([t], desc: coalesce(t.completed_at, t.updated_at), desc: t.id) |> limit(200) |> Repo.all()
+      _ -> query |> Repo.all() |> by_list(user)
+    end
   end
 
   @doc "How many to-dos each of these smart lists holds, counted in the database: `[{kind, count}]`."
@@ -280,10 +298,10 @@ defmodule Wx.Web do
     where(base, [t], t.assignee_id in subquery(agents) and not t.completed)
   end
 
-  @doc "The Agents smart list, mine (agents I made) or everyone's (any agent's on my lists), in list order."
+  @doc "The Agents smart list, mine (agents I made) or everyone's (any agent's on my lists), by list."
   def agents_tasks(%User{} = user, scope) do
     base = from t in Wx.Task, where: t.list_id in ^readable_list_ids(user) and is_nil(t.deleted_at)
-    base |> agents_query(user, scope) |> order_by([t], [t.list_id, t.position, t.id]) |> Repo.all()
+    base |> agents_query(user, scope) |> Repo.all() |> by_list(user)
   end
 
   @doc """
@@ -374,22 +392,8 @@ defmodule Wx.Web do
         place: Repo.one(from r in Wx.Reminder, where: r.task_id == ^task_id and r.user_id == ^user.id and r.mode == "place" and is_nil(r.deleted_at)),
         members: Reads.memberships_for_list(user, task.list_id) |> Enum.filter(&(&1.status == "accepted"))
       }
-      |> then(fn d ->
-        # Who it can be assigned to: the list's members, and, in a list that's only yours, your
-        # own agents (your Claude) where they aren't members yet: assigning adds them
-        # (Wx.Agents.join_if_assigned/3). A list shared with anyone, on its own or in a shared
-        # folder, offers its members only (WxCore's Store.assignChoices).
-        member_ids = Enum.map(d.members, & &1.user_id)
-        in_folder = Repo.one(from l in Wx.List, where: l.id == ^task.list_id, select: l.shared_folder_id) != nil
-        own = Wx.Agents.list(user)
-        own_ids = MapSet.new(own, & &1.id)
-        only_yours = not in_folder and Enum.all?(member_ids, &(&1 == user.id or MapSet.member?(own_ids, &1)))
-        agents = if only_yours, do: for(a <- own, a.id not in member_ids, do: {a.id, a.name}), else: []
-        # Those agents' rows, so the Who popover draws each as its hexagon in its colour (not
-        # yet on the list, they aren't among the list's people).
-        own_agents = for a <- own, a.id not in member_ids, into: %{}, do: {a.id, a}
-        d |> Map.put(:assignable, Enum.map(member_ids, &{&1, nil}) ++ agents) |> Map.put(:own_agents, own_agents)
-      end)
+      # Who it can be assigned to: the list's members (WxCore's Store.people(inList:)).
+      |> then(fn d -> Map.put(d, :assignable, Enum.map(d.members, &{&1.user_id, nil})) end)
     else
       _ -> nil
     end
@@ -414,6 +418,23 @@ defmodule Wx.Web do
   def item_pills?({:list, _}), do: true
   def item_pills?({:smart, kind}), do: kind not in ~w(agents completed)
   def item_pills?(_), do: false
+
+  @doc """
+  The title a new item gets with the pill `filter` (an id) on: a tag picked adds its
+  "#tag" at the end, unless the title has it already (in any letters); otherwise as it is.
+  WxCore's ItemFilter.adding (fixtures/item_filters.json "adding").
+  """
+  def adding_with_filter(title, "tag:" <> tag) do
+    tag = String.downcase(tag)
+
+    cond do
+      tag in hashtags(title) -> title
+      String.trim(title) == "" -> "#" <> tag
+      true -> title <> " #" <> tag
+    end
+  end
+
+  def adding_with_filter(title, _filter), do: title
 
   @doc """
   The filter pills above a list (WxCore's `ItemFilter.bar`, `fixtures/item_filters.json`),
@@ -686,12 +707,14 @@ defmodule Wx.Web do
       Repo.all(from l in Wx.Link, where: l.task_id in ^ids and is_nil(l.deleted_at), group_by: l.task_id, select: {l.task_id, count(l.id)})
       |> Map.new()
 
-    details = item_details(tasks)
+    texts = page_texts(tasks)
+    details = item_details(tasks, texts)
+    previews = Map.new(for t <- tasks, t.kind == "page", do: {t.id, Wx.PagePreview.lines(texts[t.id], t.title)})
     agents = Wx.AgentWork.states(tasks, today)
     reminders = reminder_task_ids(user, ids)
 
     Map.new(ids, fn id ->
-      {id, %{subtasks: Map.get(subtasks, id, {0, 0}), comments: Map.get(comments, id, 0), unread: Map.get(unread, id, 0), links: Map.get(links, id, 0), detail: details[id],
+      {id, %{subtasks: Map.get(subtasks, id, {0, 0}), comments: Map.get(comments, id, 0), unread: Map.get(unread, id, 0), links: Map.get(links, id, 0), detail: details[id], preview: previews[id],
         agent: agents[id] && agents[id].status, agent_live_until: agents[id] && agents[id].live_until,
         reminder: MapSet.member?(reminders, id)}}
     end)
@@ -730,17 +753,13 @@ defmodule Wx.Web do
   The second text after an item's title (WxCore TaskRowContent.detail): a link's
   host, a file's type and size ("PDF · 2.4 MB"), a page item's page text after its title.
   """
-  def item_details(tasks) do
+  def item_details(tasks, texts \\ nil) do
     files = for t <- tasks, t.kind == "file", do: t.id
-    pages = for t <- tasks, t.kind == "page", do: t.id
+    texts = texts || page_texts(tasks)
 
     sizes =
       Repo.all(from f in Wx.Attachment, where: f.task_id in ^files and is_nil(f.deleted_at), order_by: f.created_at, select: {f.task_id, {f.name, f.byte_size}})
       |> Enum.reverse() |> Map.new()
-
-    texts =
-      Repo.all(from p in Wx.Page, where: p.task_id in ^pages and is_nil(p.deleted_at), select: {p.task_id, p.plain_text})
-      |> Map.new()
 
     Map.new(tasks, fn t ->
       {t.id,
@@ -751,6 +770,13 @@ defmodule Wx.Web do
          _ -> nil
        end}
     end)
+  end
+
+  # Each page item's page text (its plain_text), read once for the row's second text and its mark.
+  defp page_texts(tasks) do
+    pages = for t <- tasks, t.kind == "page", do: t.id
+    Repo.all(from p in Wx.Page, where: p.task_id in ^pages and is_nil(p.deleted_at), select: {p.task_id, p.plain_text})
+    |> Map.new()
   end
 
   defp host(url) do

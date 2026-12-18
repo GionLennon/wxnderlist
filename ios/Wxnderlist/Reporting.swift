@@ -141,7 +141,7 @@ extension View {
     }
 }
 
-/// Settings ▸ Blocked People: who you've blocked (name and email), each with Unblock.
+/// Settings ▸ Account ▸ Blocked People: who you've blocked (name and email), each with Unblock.
 struct BlockedPeopleView: View {
     @Environment(Session.self) var session
 
@@ -170,6 +170,7 @@ struct BlockedPeopleView: View {
             }
         }
         .navigationTitle(BlockedPeople.title)
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 

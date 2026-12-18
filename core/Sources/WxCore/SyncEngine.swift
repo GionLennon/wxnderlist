@@ -309,17 +309,27 @@ public actor SyncEngine {
         }
     }
 
+    /// What an invitation by email did: someone with an account was invited (their membership,
+    /// waiting for them to accept), or an address with no account was emailed a link of its own.
+    public enum Invited<Record: Sendable>: Sendable {
+        case member(Record)
+        case emailed(String)
+
+        public var member: Record? { if case .member(let r) = self { r } else { nil } }
+    }
+
     /// Invites someone by email. Needs the server (the invitee is looked up by email).
     @discardableResult
-    public func invite(email: String, toList listID: String, role: String = "editor") async throws -> MembershipRecord {
+    public func invite(email: String, toList listID: String, role: String = "editor") async throws -> Invited<MembershipRecord> {
         guard !isOffline else { throw EngineError.offline }
         return try await withNetworkLock {
             let reply = try await transport.request(
                 "POST", "/list_memberships",
                 ["id": .string(UUIDv7.generate()), "list_id": .string(listID), "email": .string(email), "role": .string(role)])
+            if case .string(let emailed)? = reply["emailed"] { return .emailed(emailed) }
             let membership = try MembershipRecord.decode(reply["object"] ?? .null)
             try store.write { db in try membership.save(db) }
-            return membership
+            return .member(membership)
         }
     }
 
@@ -451,15 +461,16 @@ public actor SyncEngine {
     }
 
     @discardableResult
-    public func inviteToFolder(email: String, folderID: String, role: String = "editor") async throws -> FolderMembershipRecord {
+    public func inviteToFolder(email: String, folderID: String, role: String = "editor") async throws -> Invited<FolderMembershipRecord> {
         guard !isOffline else { throw EngineError.offline }
         return try await withNetworkLock {
             let reply = try await transport.request(
                 "POST", "/folder_memberships",
                 ["id": .string(UUIDv7.generate()), "shared_folder_id": .string(folderID), "email": .string(email), "role": .string(role)])
+            if case .string(let emailed)? = reply["emailed"] { return .emailed(emailed) }
             let membership = try FolderMembershipRecord.decode(reply["object"] ?? .null)
             try store.write { db in try membership.save(db) }
-            return membership
+            return .member(membership)
         }
     }
 

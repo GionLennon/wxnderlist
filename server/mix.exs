@@ -77,7 +77,7 @@ defmodule Wx.MixProject do
       {:gen_smtp, "~> 1.3"},
       {:tz, "~> 0.28"},
       {:rustler, "~> 0.36"},
-      # The QR code in Settings ▸ Devices & Security ▸ Add a Device (MIT, no dependencies of its own).
+      # The QR code in Settings ▸ Account ▸ Add a Device (MIT, no dependencies of its own).
       {:eqrcode, "~> 0.2"},
       {:mint_web_socket, "~> 1.0", only: :test}
     ]

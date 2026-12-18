@@ -105,6 +105,8 @@ defmodule Wx.AppleAuth do
         end
 
       if user, do: Wx.Security.signed_in(user, opts[:device], "apple", new?)
+      # Apple's authorization code, when there's one: for revoking the sign-in when the account is deleted.
+      if user, do: Wx.AppleTokens.keep(user, opts[:code], client_id(claims), opts[:redirect_uri])
 
       if user,
         do:
@@ -112,6 +114,11 @@ defmodule Wx.AppleAuth do
         else: {:error, :no_email}
     end
   end
+
+  @doc "Who a token was given to (its audience): the client its authorization code is for."
+  def client_id(%{"aud" => aud}) when is_binary(aud), do: aud
+  def client_id(%{"aud" => [aud | _]}) when is_binary(aud), do: aud
+  def client_id(_claims), do: nil
 
   defp right_nonce(claims, opts) do
     case Keyword.fetch(opts, :nonce) do

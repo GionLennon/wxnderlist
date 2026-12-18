@@ -31,6 +31,30 @@ import Testing
         #expect(try detail("file")?.hasPrefix("PDF · " + ByteCountFormatter.string(fromByteCount: 2_400_000, countStyle: .file)) == true)
         #expect(try detail("note") == "Wall 3.40 m · window 1.20 m")
         #expect(try detail("todo") == nil)
+        // A page item's row also carries its mark, from the same text; other kinds have none.
+        func row(_ id: String) throws -> TaskRowContent {
+            TaskRowContent.make(try #require(try store.fetch(TaskRecord.self, id: id)), store: store, pending: PendingCompletions(), showList: false)
+        }
+        #expect(try row("note").pageMark == PagePreview.lines("Measurements\nWall 3.40 m\n\nwindow 1.20 m", title: "Measurements"))
+        #expect(try row("note").pageMark?[1] == PagePreview.Bar(0, 8))
+        #expect(try row("todo").pageMark == nil)
+    }
+
+    @Test func aLongPagesRowReadsOnlyItsStart() throws {
+        let store = try Store()
+        let long = "First line\n" + String(repeating: "word ", count: 10_000)
+        try store.write { db in
+            try ListRecord(id: "l1", revision: 1, title: "Notes").insert(db)
+            var page = TaskRecord(id: "page", revision: 1, listID: "l1", title: "Long", position: "a0")
+            page.kind = .page
+            try page.insert(db)
+            try PageRecord(id: "p1", revision: 1, taskID: "page", listID: "l1", body: Data(), plainText: long, createdByID: nil).insert(db)
+        }
+        #expect(try store.pageText(forTask: "page")?.count == Store.rowPageText)
+        let row = TaskRowContent.make(try #require(try store.fetch(TaskRecord.self, id: "page")), store: store, pending: PendingCompletions(), showList: false)
+        // As full as the whole page would make it, and the second text starts as it would.
+        #expect(row.pageMark == PagePreview.lines(long, title: "Long"))
+        #expect(row.detail?.hasPrefix("First line · word word") == true)
     }
 }
 

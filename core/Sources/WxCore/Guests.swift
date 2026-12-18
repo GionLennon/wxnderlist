@@ -6,8 +6,8 @@ import FoundationNetworking
 /// Trying it without an account (docs/guests.md).
 extension EmailAuth {
     /// A new account with no email. The token is the only way into it.
-    public static func tryWithoutAccount(baseURL: URL, device: String?) async throws -> (session: DevAuth.Session, email: String) {
-        let reply = try await post(baseURL, "api/try", device.map { ["device": $0] } ?? [:])
+    public static func tryWithoutAccount(baseURL: URL, device: String?, deviceID: String? = nil) async throws -> (session: DevAuth.Session, email: String) {
+        let reply = try await post(baseURL, "api/try", ["device": device, "device_id": deviceID].compactMapValues { $0 })
         guard let token = reply["token"]?.stringValue, let userID = reply["user_id"]?.stringValue else { throw ApiError(status: 500, body: reply) }
         return (DevAuth.Session(token: token, userID: userID), reply["email"]?.stringValue ?? "")
     }
@@ -40,10 +40,11 @@ extension SyncEngine {
         try await sync()
     }
 
-    /// An Apple ID instead. `secret`: the `AppleAsk`'s.
-    public func addApple(identityToken: String, secret: String, name: String?) async throws {
+    /// An Apple ID instead. `secret`: the `AppleAsk`'s. `code`: Apple's authorization code (`EmailAuth.appleSignIn`).
+    public func addApple(identityToken: String, secret: String, code: String? = nil, name: String?) async throws {
         guard !isOffline else { throw EngineError.offline }
         var body: [String: JSONValue] = ["identity_token": .string(identityToken), "nonce_secret": .string(secret)]
+        if let code { body["authorization_code"] = .string(code) }
         if let name { body["name"] = .string(name) }
         _ = try await withNetworkLock { try await transport.request("POST", "/users/\(userID)/apple", .object(body)) }
         try await sync()
