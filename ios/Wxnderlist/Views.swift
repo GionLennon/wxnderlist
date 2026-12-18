@@ -1119,6 +1119,9 @@ struct FolderRow: View {
     /// The room a list row's disclosure chevron takes after its count, so a folder's count
     /// stands in one column with theirs.
     static let chevronRoom: CGFloat = 22
+    /// The + and the room kept for it are this high: the most that fits in a list row (its minimum
+    /// height less its padding), so opening a folder doesn't make its row taller.
+    static let plusHeight: CGFloat = 26
 
     var body: some View {
         let swatch = session.swatch
@@ -1140,7 +1143,7 @@ struct FolderRow: View {
                 if open, let add {
                     Button(action: add) {
                         Image(systemName: "plus").font(.body.weight(.medium)).foregroundStyle(swatch.control)
-                            .frame(width: 32, height: 32).contentShape(Rectangle())
+                            .frame(width: 32, height: Self.plusHeight).contentShape(Rectangle())
                     }
                     .buttonStyle(.borderless)
                     .accessibilityLabel("New List in \(title)")
@@ -1148,16 +1151,17 @@ struct FolderRow: View {
                     // Closed: its count in the list counts' column, which ends where a list row's
                     // disclosure chevron begins (22 points in, measured). Where it can open to a +,
                     // the +'s 32 wide room stays, so the people icon doesn't move as it opens and
-                    // closes. (Every row is the list's minimum height, open or closed.)
+                    // closes. The room is as high as the + (`plusHeight`), too: a shorter one made the row grow
+                    // when it opened, and the rows below it jumped.
                     Text("\(count)")
                         .foregroundStyle(swatch.fgSecondary)
                         .monospacedDigit()
                         .padding(.trailing, Self.chevronRoom)
-                        .frame(minWidth: add != nil ? 32 : nil, alignment: .trailing)
+                        .frame(minWidth: add != nil ? 32 : nil, minHeight: add != nil ? Self.plusHeight : nil, alignment: .trailing)
                         .accessibilityLabel(count == 1 ? Text("1 list") : Text("\(count) lists"))
                 } else if add != nil {
                     // Closed: the +'s room stays, so the people icon doesn't move as it opens and closes.
-                    Color.clear.frame(width: 32, height: 20).accessibilityHidden(true)
+                    Color.clear.frame(width: 32, height: Self.plusHeight).accessibilityHidden(true)
                 }
             }
             .contentShape(Rectangle())
