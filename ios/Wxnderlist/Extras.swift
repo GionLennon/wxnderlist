@@ -717,13 +717,16 @@ struct AttachButtons: View {
 
     /// Copies the bytes into the app's own folder (the upload reads them at sync time).
     static func attach(_ session: Session, taskID: String, data: Data, name: String, type: String) {
-        // A folder of its own, so the file keeps its name ("Pasted Image.png", not "<id>-Pasted Image.png").
-        let dir = uploadFolder()
-        let url = dir.appendingPathComponent(name)
-        guard (try? data.write(to: url)) != nil else { return }
+        guard let url = keep(data, name: name) else { return }
         let id = taskID, path = url.path
         // WxCore keeps its own copy until it's sent: this one, in a folder of its own, can go.
         session.perform { _ = try await $0.attachFile(to: id, path: path, contentType: type) } then: { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+    }
+
+    /// The bytes as a file in a folder of its own, so it keeps its name ("Pasted Image.png", not "<id>-Pasted Image.png").
+    static func keep(_ data: Data, name: String) -> URL? {
+        let url = uploadFolder().appendingPathComponent(name)
+        return (try? data.write(to: url)) != nil ? url : nil
     }
 
     /// A new folder under Uploads for one file: the file's name is what the file is called

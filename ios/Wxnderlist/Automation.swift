@@ -401,7 +401,7 @@ enum Automation {
             case "paste-image":
                 // A picture on the pasteboard (the run's own, Session.pasteboard), as one copied from
                 // Messages carries it: the image and its file's address as text; then Paste in the open
-                // page's first field (the edit menu's Paste calls the same paste(_:)).
+                // page's first field (the edit menu's Paste calls the same paste(_:)), the caret at `arg`.
                 let image = UIGraphicsImageRenderer(size: CGSize(width: 40, height: 40)).image { c in
                     UIColor.systemOrange.setFill(); c.fill(CGRect(x: 0, y: 0, width: 40, height: 40))
                 }
@@ -412,6 +412,7 @@ enum Automation {
                 for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) { scene.windows.forEach(find) }
                 if let field {
                     field.becomeFirstResponder()
+                    if let at = Int(arg) { field.selectedRange = NSRange(location: min(at, field.text.utf16.count), length: 0) }
                     if !field.canPerformAction(#selector(UIResponder.paste(_:)), withSender: nil) { problems.append("\(step): Paste isn't offered") }
                     field.paste(nil)
                 } else {

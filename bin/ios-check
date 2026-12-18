@@ -927,6 +927,10 @@ def page_paste_picture():
     expect(not any("file://" in p for p in r["pages"]), f"the address was typed: {r['pages']}")
     on_server = sql(f"select f.name || ' ' || f.content_type from files f join tasks t on t.id = f.task_id join users u on u.id = t.created_by_id where u.email = '{ANN}' and t.title = 'paste a picture'")
     expect(on_server == "Pasted Image.png image/png", f"file on the server: {on_server!r}")
+    # In the middle of writing it goes in where the caret is, not after everything (where nobody sees it).
+    r = launch("page-paste-picture-between", route="task:paste between", actions="add:paste between; wait:1200; write:paste between=above\\nbelow; route:task:paste between; wait:1500; paste-image:5; wait:3000")
+    expect(not r["automation_problems"], f"automation: {r['automation_problems']}")
+    expect("above\nPasted Image.png\nbelow" in r["pages"], f"the picture isn't between the lines: {r['pages']}")
 
 
 def day(offset):

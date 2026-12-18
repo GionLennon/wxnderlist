@@ -161,7 +161,7 @@ struct PageView: View, Equatable {
         events.begin = { editing.active = id }
         events.end = { editing.ended(id) }
         events.block = { item, caret in chose(editing.applyBlock(item, in: id, caret: caret)) }
-        events.paste = pasteFiles
+        events.paste = { pasteboard, text, caret in pasteFiles(pasteboard, in: id, text: text, caret: caret) }
         return PageField(id: id, attributed: PageStyle.attributed(block, swatch: swatch), format: PageStyle.formatKey(block, swatch: swatch),
                          style: block.style, placeholder: placeholder, swatch: swatch, editing: editing, events: events)
     }
@@ -186,7 +186,7 @@ struct PageView: View, Equatable {
         events.begin = { editing.active = PageEditing.endID }
         events.end = { editing.ended(PageEditing.endID) }
         events.block = { item, caret in chose(editing.applyBlock(item, in: PageEditing.endID, caret: caret)) }
-        events.paste = pasteFiles
+        events.paste = { pasteboard, text, caret in pasteFiles(pasteboard, in: editing.bornHere ?? PageEditing.endID, text: text, caret: caret) }
         return PageField(id: PageEditing.endID, attributed: NSAttributedString(string: "", attributes: PageStyle.base(nil, swatch: swatch)), format: "",
                          style: nil, placeholder: placeholder, swatch: swatch, editing: editing, events: events)
     }
@@ -218,22 +218,24 @@ struct PageView: View, Equatable {
 
     func choose(_ item: PageSlash.Item) { chose(editing.chooseSlash(item)) }
 
-    /// A paste that's a picture or files (PagePaste): attached like a photo picked or a file
-    /// chosen; false for text, which is typed as usual.
-    func pasteFiles(_ pasteboard: UIPasteboard) -> Bool {
+    /// A paste that's a picture or files (PagePaste): put on the page at the caret; false for
+    /// text, which is typed as usual.
+    func pasteFiles(_ pasteboard: UIPasteboard, in id: String, text: String, caret: Int) -> Bool {
         switch PagePaste.decide(hasImage: pasteboard.hasImages, urls: pasteboard.urls ?? [], text: pasteboard.string) {
         case .picture:
-            guard let image = pasteboard.image, let data = image.pngData() else { return false }
-            AttachButtons.attach(session, taskID: taskID, data: data, name: "Pasted Image.png", type: "image/png")
+            guard let data = pasteboard.image?.uprightPNG, let url = AttachButtons.keep(data, name: "Pasted Image.png") else { return false }
+            editing.putFiles([url], in: id, text: text, caret: caret)
             return true
         case .files(let urls):
-            for url in urls {
+            let copies = urls.compactMap { url -> URL? in
                 let scoped = url.startAccessingSecurityScopedResource()
                 defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                AttachButtons.attach(session, taskID: taskID, copying: url,
-                                     type: UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream")
+                let copy = AttachButtons.uploadFolder().appendingPathComponent(url.lastPathComponent)
+                return (try? FileManager.default.copyItem(at: url, to: copy)) != nil ? copy : nil
             }
-            return !urls.isEmpty
+            guard !copies.isEmpty else { return false }
+            editing.putFiles(copies, in: id, text: text, caret: caret)
+            return true
         case .text, .nothing:
             return false
         }
@@ -1148,6 +1150,21 @@ final class PageEditing {
         return true
     }
 
+    /// Files pasted in a field: attached (from copies of their own, which go once WxCore has
+    /// them), and put on the page at the caret.
+    func putFiles(_ urls: [URL], in id: String, text: String, caret: Int) {
+        let files = urls.map { (id: UUIDv7.generate(), url: $0) }
+        let taskID = taskID
+        for file in files {
+            let type = UTType(filenameExtension: file.url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+            enqueue { engine in
+                defer { try? FileManager.default.removeItem(at: file.url.deletingLastPathComponent()) }
+                _ = try await engine.attachFile(to: taskID, path: file.url.path, contentType: type, id: file.id)
+            }
+        }
+        _ = key(.files(files.map(\.id)), in: id, text: text, caret: caret)
+    }
+
     /// Blocks for the children no block places, in the order they're drawn.
     private func unplaced(in blocks: [PageBlock]) -> [PageBlock] {
         let placed = Set(blocks.compactMap { b in b.ref.map { "\(b.kind.rawValue):\($0.lowercased())" } })
@@ -1419,6 +1436,16 @@ final class PageEditing {
     }
 }
 
+extension UIImage {
+    /// As PNG, the right way up: PNG data drops which way a photo is turned, so it's drawn upright first.
+    var uprightPNG: Data? {
+        guard imageOrientation != .up else { return pngData() }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = scale
+        return UIGraphicsImageRenderer(size: size, format: format).pngData { _ in draw(in: CGRect(origin: .zero, size: size)) }
+    }
+}
+
 /// A line of a text block, in UTF-16 offsets (`end` before its newline).
 struct Line {
     let start: Int
@@ -1564,7 +1591,7 @@ struct PageFieldEvents {
     /// A block kind chosen from the keyboard's bar or the selection menu, with the caret (UTF-16).
     var block: (PageSlash.Item, Int) -> Void = { _, _ in }
     /// A picture or files pasted: true if the page took them (they go in as files).
-    var paste: (UIPasteboard) -> Bool = { _ in false }
+    var paste: (UIPasteboard, String, Int) -> Bool = { _, _, _ in false }
 }
 
 /// A field of the page: a text view that grows with its text (no scrolling of
@@ -1618,7 +1645,13 @@ struct PageField: UIViewRepresentable {
         view.placeholder = placeholder
         view.placeholderColor = UIColor(swatch.fgTertiary)
         view.onBackspace = { [weak coordinator] view in coordinator?.backspace(view) ?? false }
-        view.onPaste = { [weak coordinator] pasteboard in coordinator?.parent.events.paste(pasteboard) ?? false }
+        view.onPaste = { [weak coordinator, weak view] pasteboard in
+            guard let coordinator, let view else { return false }
+            let selection = view.selectedRange
+            guard coordinator.parent.events.paste(pasteboard, view.text, selection.location + selection.length) else { return false }
+            coordinator.showPage(view)
+            return true
+        }
         view.onBlock = { [weak coordinator, weak view] item, caret in
             coordinator?.parent.events.block(item, caret)
             if let view { coordinator?.showPage(view) }
