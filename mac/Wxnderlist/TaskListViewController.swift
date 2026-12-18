@@ -1308,7 +1308,9 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
             chevron.isBordered = false
             chevron.imagePosition = .imageOnly
             chevron.contentTintColor = palette.buttons
+            // The word is the one accessible button; the chevron (and its cell, which AppKit reports) are hidden.
             chevron.setAccessibilityElement(false)
+            chevron.cell?.setAccessibilityElement(false)
             let button = NSButton(title: String(localized: "Completed"), target: self, action: #selector(toggleShowCompleted))
             button.isBordered = false
             button.attributedTitle = NSAttributedString(string: button.title, attributes: [.foregroundColor: palette.buttons, .font: palette.font(13, .bold)])
