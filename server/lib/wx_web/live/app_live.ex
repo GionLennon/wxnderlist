@@ -219,7 +219,7 @@ defmodule WxWeb.AppLive do
       theme_sound: Wx.Theme.get(theme).sound,
       # Smart lists in the sidebar follow the same settings as the apps: show, auto (when not empty), hide.
       smart: Web.visible_smart_lists(user, today),
-      groups: groups(user, socket.assigns.view, open, today, grouping, lists, users, socket.assigns.tz_offset),
+      groups: groups(user, socket.assigns.view, open, today, grouping, users, socket.assigns.tz_offset),
       group_by: grouping,
       agents_view: socket.assigns.view == {:smart, "agents"},
       # The Group by pill: where the view offers grouping and has open items to group.
@@ -341,15 +341,15 @@ defmodule WxWeb.AppLive do
   end
 
   # Search results group by list; elsewhere as Group by says (Starred, All and Assigned by list until something else is picked).
-  defp groups(user, {:search, _}, open, _today, _grouping, _lists, _users, _offset),
+  defp groups(user, {:search, _}, open, _today, _grouping, _users, _offset),
     do: for({l, ts} <- Web.grouped_by_list(user, open), do: {if(l.is_inbox, do: "Inbox", else: l.title), ts, "list:" <> l.id})
 
-  defp groups(_user, _view, open, today, grouping, lists, users, offset) do
+  defp groups(user, _view, open, today, grouping, users, offset) do
     by_id = Map.new(open, &{&1.id, &1})
     # By status, each agent's to-do's section (Working, Queued, Quiet: Wx.AgentWork.sections).
     sections = if grouping == "status", do: Wx.AgentWork.sections(open, today), else: %{}
 
-    case Wx.Grouping.sections(Wx.Grouping.items(open, lists, users, sections, offset), grouping || "none", today) do
+    case Wx.Grouping.sections(Wx.Grouping.items(open, Web.lists_in_order(user), users, sections, offset), grouping || "none", today) do
       nil -> nil
       sections -> for {id, title, ids} <- sections, do: {title, Enum.map(ids, &by_id[&1]), id}
     end
@@ -2795,20 +2795,20 @@ defmodule WxWeb.AppLive do
   defp invite_problem(who, message), do: "#{who}: #{message}"
 
   # Dragging within a group (Wx.GroupReorder), where the page's sections are in the order the
-  # drag writes: a list in the shared order or mine, Today and Tomorrow. (Starred, Assigned and
-  # All are ordered by due date here, so a drag there wouldn't stay where it's dropped.)
+  # drag writes: a list in the shared order or mine, Today and Tomorrow, and the others by list.
   defp reorders_in_group?({:list, _}, sort, group_by), do: Wx.GroupReorder.allowed?(nil, sort, group_by)
-  defp reorders_in_group?({:smart, kind}, sort, group_by) when kind in ~w(today tomorrow), do: Wx.GroupReorder.allowed?(kind, sort, group_by)
+  defp reorders_in_group?({:smart, kind}, sort, group_by), do: Wx.GroupReorder.allowed?(kind, sort, group_by)
   defp reorders_in_group?(_view, _sort, _group_by), do: false
 
   # Placed before a to-do, or after one (before the one after it, in the order the write uses).
-  defp place_in_group(user, {:smart, _} = view, task, placement, today) do
+  # Today and Tomorrow by position across lists; the others are in each list's shared order.
+  defp place_in_group(user, {:smart, kind} = view, task, placement, today) when kind in ~w(today tomorrow) do
     ordered = for t <- Web.tasks(user, view, today), not t.completed, t.id != task.id, do: {t.id, t.position}
     Web.reorder(user, task.id, ordered, before_id(placement, Enum.map(ordered, &elem(&1, 0))))
   end
 
-  defp place_in_group(user, {:list, _}, task, placement, _today) do
-    case Web.list_sort(user, task.list_id) do
+  defp place_in_group(user, view, task, placement, _today) do
+    case match?({:list, _}, view) && Web.list_sort(user, task.list_id) do
       "manual" ->
         order = for t <- Web.tasks(user, {:list, task.list_id}), t.id != task.id, do: t.id
         Web.reorder_privately(user, task.list_id, task.id, before_id(placement, order))

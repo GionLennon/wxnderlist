@@ -59,6 +59,22 @@ defmodule Wx.Web do
   end
 
   @doc """
+  The lists in the order they count in across lists (WxCore's `Store.lists`): by my place for
+  the list, or for the shared folder it's in, then the list's own, then id. Starred, Assigned, All
+  and Agents go in it, and so do the sections of Group by List.
+  """
+  def lists_in_order(%User{} = user) do
+    lists = for m <- Reads.memberships_for_user(user), m.status == "accepted", into: %{}, do: {m.list_id, m.sidebar_position}
+    folders = for m <- Reads.folder_memberships_for_user(user), m.status == "accepted", into: %{}, do: {m.shared_folder_id, m.sidebar_position}
+    user |> readable_lists() |> Enum.sort_by(&{folders[&1.shared_folder_id] || lists[&1.id] || "", &1.position || "", &1.id})
+  end
+
+  defp by_list(tasks, user) do
+    rank = user |> lists_in_order() |> Enum.with_index() |> Map.new(fn {l, i} -> {l.id, i} end)
+    Enum.sort_by(tasks, &{rank[&1.list_id], &1.position, &1.id})
+  end
+
+  @doc """
   Of these lists, the ones shared with someone: more than one accepted member,
   not counting your own agents (as the apps count them, `Store.memberCounts`).
   """
@@ -227,12 +243,14 @@ defmodule Wx.Web do
   # what is due that day or before, Tomorrow what is due the day after (WxCore's Store.holds, fixtures/smart_days.json).
   def tasks(%User{} = user, {:smart, kind}, today) when kind in @smart do
     query = smart_query(user, readable_list_ids(user), kind, today)
-    query = if kind == "completed", do: limit(query, 200), else: query
 
-    # Today and Tomorrow by position alone (as WxCore): a drag there sets it, moving it in its list too.
-    if kind in ~w(today tomorrow),
-      do: query |> order_by([t], [t.position, t.id]) |> Repo.all(),
-      else: query |> order_by([t], [t.due_date, t.position, t.id]) |> Repo.all()
+    # As WxCore's Store.smartLists.
+    case kind do
+      # By position alone: a drag there sets it, moving it in its list too.
+      k when k in ~w(today tomorrow) -> query |> order_by([t], [t.position, t.id]) |> Repo.all()
+      "completed" -> query |> order_by([t], desc: coalesce(t.completed_at, t.updated_at), desc: t.id) |> limit(200) |> Repo.all()
+      _ -> query |> Repo.all() |> by_list(user)
+    end
   end
 
   @doc "How many to-dos each of these smart lists holds, counted in the database: `[{kind, count}]`."
@@ -266,10 +284,10 @@ defmodule Wx.Web do
     where(base, [t], t.assignee_id in subquery(agents) and not t.completed)
   end
 
-  @doc "The Agents smart list, mine (agents I made) or everyone's (any agent's on my lists), in list order."
+  @doc "The Agents smart list, mine (agents I made) or everyone's (any agent's on my lists), by list."
   def agents_tasks(%User{} = user, scope) do
     base = from t in Wx.Task, where: t.list_id in ^readable_list_ids(user) and is_nil(t.deleted_at)
-    base |> agents_query(user, scope) |> order_by([t], [t.list_id, t.position, t.id]) |> Repo.all()
+    base |> agents_query(user, scope) |> Repo.all() |> by_list(user)
   end
 
   @doc """

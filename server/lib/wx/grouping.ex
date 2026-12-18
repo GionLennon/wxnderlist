@@ -193,11 +193,11 @@ defmodule Wx.Grouping do
   def section("working", last, now), do: if(DateTime.diff(now, last, :second) >= @quiet_after, do: "quiet", else: "working")
 
   @doc """
-  The web's items for to-dos: the lists in the order the web groups them by list (Wx.Web.grouped_by_list),
+  The web's items for to-dos: `lists` in the order their sections go in (Wx.Web.lists_in_order),
   people and agents by name (a heading draws whose agent it is after it, dimmer: Wx.MemberName).
   """
   def items(tasks, lists, users, sections \\ %{}, offset \\ 0) do
-    rank = lists |> Enum.sort_by(&{not &1.is_inbox, String.downcase(&1.title)}) |> Enum.with_index() |> Map.new(fn {l, i} -> {l.id, {i, l}} end)
+    rank = lists |> Enum.with_index() |> Map.new(fn {l, i} -> {l.id, {i, l}} end)
 
     Enum.map(tasks, fn t ->
       {r, list} = Map.get(rank, t.list_id, {99_999_999, nil})
