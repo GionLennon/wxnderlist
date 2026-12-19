@@ -118,7 +118,7 @@ await run({ name: "writable" });
 await run({ name: "read-only", readOnly: true });
 await run({ name: "no-server-tools", hostCapabilities: { openLinks: {} }, canWrite: false });
 
-// Every list beside one's to-dos (the open tool), as Claude's sidebar opens it.
+// Every list beside one's to-dos (the open tool), filling the window or narrow.
 async function runHome({ name, width, given }) {
   const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {});
   const page = await browser.newPage({ viewport: { width: width + 40, height: 700 } });

@@ -70,21 +70,21 @@ defmodule WxWeb.MCPAppsTest do
     assert %{"error" => %{"code" => -32002}} = rpc(token, "resources/read", %{uri: "ui://wxnderlist/nope.html"}, session) |> json_response(200)
   end
 
-  test "open has what Claude's sidebar asks of a tool, and its page opens beside the chat", %{token: token} do
+  test "a person can open it beside a conversation, it isn't in the assistant's sidebar, and its page opens beside the chat", %{token: token} do
     {_, session} = initialize(token, @apps)
     open = tools(token, session)["open"]
 
-    assert %{"ui" => %{"resourceUri" => @home} = ui, "openai/ui" => %{"entrypoints" => [%{"type" => "global"}]}} = open["_meta"]
+    assert %{"ui" => %{"resourceUri" => @home} = ui, "openai/ui" => %{"entrypoints" => [%{"type" => "thread"}]}} = open["_meta"]
     refute Map.has_key?(ui, "visibility")
     assert open["title"] == "Wxnderlist"
     assert open["inputSchema"]["required"] == []
     assert open["annotations"]["readOnlyHint"]
 
     read = fn uri -> rpc(token, "resources/read", %{uri: uri}, session) |> json_response(200) |> get_in(["result", "contents"]) |> hd() end
-    assert %{"mimeType" => @mime, "text" => html, "_meta" => %{"ui" => %{"preferredDisplayMode" => "fullscreen"}}} = read.(@home)
+    assert %{"mimeType" => @mime, "text" => html, "_meta" => %{"ui" => %{"preferredDisplayMode" => "fullscreen"}, "openai/ui" => %{"availableDisplayModes" => ["inline", "fullscreen"], "preferredDisplayMode" => "fullscreen"}}} = read.(@home)
     assert html =~ ~s(<html data-home="true">)
     # A list shown in a chat stays in the chat.
-    refute Map.has_key?(read.(@uri)["_meta"]["ui"], "preferredDisplayMode")
+    assert read.(@uri)["_meta"] == %{"ui" => %{"prefersBorder" => true}}
     assert Wx.MCP.Apps.page([read_only: true], true) =~ ~s(<html data-read-only="true" data-home="true">)
   end
 

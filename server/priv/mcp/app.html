@@ -671,7 +671,7 @@ request("ui/initialize", {
   hostCapabilities = (result && result.hostCapabilities) || null;
   applyContext(result && result.hostContext);
   notify("ui/notifications/initialized", {});
-  // Opened from the sidebar, a host may give no result: then it asks for itself.
+  // Opened by a person, a host may give no result: then it asks for itself.
   if (isHome) setTimeout(() => { if (state.screen === "waiting" && !homeLoading) openHome(); }, 1500);
 }).catch(() => notify("ui/notifications/initialized", {}));
 </script>

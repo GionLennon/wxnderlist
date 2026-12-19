@@ -10,8 +10,8 @@ defmodule Wx.MCP.Apps do
   - `tasks`: a list's to-dos, tickable, each opening its detail;
   - `task`: one to-do, with its subtasks tickable and its page;
   - `work_queue`: an agent's work queue;
-  - `open`: all their lists beside one list's to-dos. Claude offers it in its
-    sidebar and opens it beside the chat, so it has an address of its own
+  - `open`: all their lists beside one list's to-dos. It opens beside the chat, so it
+    has an address of its own
     (`ui://wxnderlist/home.html`): how a page opens is said once for the page.
 
   The page writes through the host (`tools/call` with `update_task` and
@@ -172,9 +172,10 @@ defmodule Wx.MCP.Apps do
   end
 
   @doc "A tool with its view linked (`_meta.ui.resourceUri`, and the older flat key hosts still read)."
-  # `entrypoints` is what lists it in Claude's sidebar (docs/mcp-apps.md).
+  # `thread`: a person can open it beside a conversation themselves (ChatGPT; docs/mcp-apps.md).
+  # Not `global`, which puts it in the assistant's own sidebar.
   def link(%{name: "open"} = tool),
-    do: Map.put(tool, :_meta, %{ui: %{resourceUri: @home_uri}, "ui/resourceUri": @home_uri, "openai/ui": %{entrypoints: [%{type: "global"}]}})
+    do: Map.put(tool, :_meta, %{ui: %{resourceUri: @home_uri}, "ui/resourceUri": @home_uri, "openai/ui": %{entrypoints: [%{type: "thread"}]}})
 
   def link(%{name: name} = tool) when name in @tools,
     do: Map.put(tool, :_meta, %{ui: %{resourceUri: @uri}, "ui/resourceUri": @uri})
@@ -187,9 +188,10 @@ defmodule Wx.MCP.Apps do
     {:ok, %{contents: [%{uri: @uri, mimeType: @mime, text: page(opts), _meta: %{ui: %{prefersBorder: true}}}]}}
   end
 
-  # Beside the chat, not in it: there's room for the lists.
+  # Beside the chat, not in it: there's room for the lists. (Claude reads `ui`, ChatGPT `openai/ui`.)
+  @beside_chat %{availableDisplayModes: ["inline", "fullscreen"], preferredDisplayMode: "fullscreen"}
   defp read(@home_uri, opts) do
-    {:ok, %{contents: [%{uri: @home_uri, mimeType: @mime, text: page(opts, true), _meta: %{ui: %{prefersBorder: true, preferredDisplayMode: "fullscreen"}}}]}}
+    {:ok, %{contents: [%{uri: @home_uri, mimeType: @mime, text: page(opts, true), _meta: %{ui: %{prefersBorder: true, preferredDisplayMode: "fullscreen"}, "openai/ui": @beside_chat}}]}}
   end
 
   defp read(uri, _opts), do: {:error, -32002, "Resource not found: #{inspect(uri)}"}
