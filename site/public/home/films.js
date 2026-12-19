@@ -458,8 +458,8 @@ function tripFilm(host, stop) {
   root.innerHTML = `<style>
 *{box-sizing:border-box}body{margin:0;color:var(--fg-primary);background:#f2f2f2;font:14px -apple-system,BlinkMacSystemFont,Arial,sans-serif;overflow:hidden}button,select,input{font:inherit;color:inherit;cursor:pointer}button,select{border:0;background:none;border-radius:20px;padding:0 12px;height:36px;font-weight:550;display:flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap}button:hover,select:hover{background:#0000000c}button:active{transform:scale(.95)}:focus-visible{outline:2px solid #d8453b}svg{display:block;flex:none}#dock button svg,.mic{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
 #stage{position:absolute;inset:0;overflow:hidden;touch-action:none;user-select:none;background:var(--bg-base);color:var(--fg-primary)}
-#list{position:absolute;transform-origin:0 0;font-family:ui-rounded,"SF Pro Rounded","Arial Rounded MT Bold",system-ui,sans-serif;font-size:15px;line-height:1.2;letter-spacing:.44px}
-header{color:var(--title);height:46px;display:flex;align-items:center;padding:0 2px 10px;font-weight:700;font-size:30px;letter-spacing:.37px}#members{margin-left:auto;display:flex;align-items:center;letter-spacing:0}.person{display:block;width:28px;height:28px;border-radius:50%;box-shadow:0 0 0 2px var(--bg-base)}.second{margin-left:-5px}.veg{font:26px "Apple Color Emoji","Segoe UI Emoji",sans-serif;margin-right:8px}
+#list{position:absolute;transform-origin:0 0;font-family:ui-rounded,"SF Pro Rounded","Arial Rounded MT Bold",system-ui,sans-serif;font-size:15px;line-height:1.2}
+header{color:var(--title);height:46px;display:flex;align-items:center;padding:0 2px 10px;font-weight:700;font-size:30px}#members{margin-left:auto;display:flex;align-items:center}.person{display:block;width:28px;height:28px;border-radius:50%;box-shadow:0 0 0 2px var(--bg-base)}.second{margin-left:-5px}.veg{font:26px "Apple Color Emoji","Segoe UI Emoji",sans-serif;margin-right:8px}
 .more{display:flex;margin-left:17px;color:var(--fg-secondary)}.more i{background:var(--fg-secondary);border-radius:50%;width:3px;height:3px}
 #add,.row{position:absolute;left:0;width:100%;height:44px;border-radius:12px;background:var(--bg-raised);display:flex;align-items:center;padding-left:48px;white-space:nowrap}
 #add{top:46px;color:var(--fg-secondary);background:var(--bg-sunken)}.plus{position:absolute;left:12px;top:12px;width:20px;height:20px}
@@ -476,7 +476,7 @@ header{color:var(--title);height:46px;display:flex;align-items:center;padding:0 
 #completed svg{width:12px;height:12px}
 #cursor{display:none}
 #members{flex:none}
-#tripName{white-space:nowrap;letter-spacing:.37px}
+#tripName{white-space:nowrap}
 #join{position:absolute;right:32px;z-index:3;display:flex}
 .face{width:20px;height:20px;overflow:visible}
 #join .face{width:29px;height:29px}
@@ -484,7 +484,7 @@ header{color:var(--title);height:46px;display:flex;align-items:center;padding:0 
 #tripRows .row{padding-right:44px}
 .rowText{overflow:hidden;text-overflow:ellipsis}
 #hero{display:block;position:absolute;top:98px;left:0;width:100%;background:var(--bg-raised);overflow:hidden;transform-origin:top left;z-index:4}
-#taskTitle{position:absolute;line-height:24px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.44px}
+#taskTitle{position:absolute;line-height:24px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #summary{position:absolute;display:flex;gap:8px;align-items:center;right:37.5px;top:11px;color:var(--fg-secondary);font-size:12px}
 #whoRow{width:20px;height:20px;position:relative}
 #whoRow>*{position:absolute;inset:0}
@@ -533,11 +533,6 @@ header{color:var(--title);height:46px;display:flex;align-items:center;padding:0 
 #stage.dark{--face:#a792f2;--eyes:#1d2320}
 #stage .face{fill:var(--face);stroke:none}
 #stage .face rect{fill:var(--eyes)}
-#paper{letter-spacing:.48px}
-.pills>span,.commentCard .message,.comment,#controls{letter-spacing:.51px}
-#summary,#notes .caption{letter-spacing:.54px}
-#notes h2{letter-spacing:.41px}
-.commentCard small,.commentCard b,.comment small{letter-spacing:.56px}
 #departing{align-items:center;pointer-events:none;background:var(--bg-raised)}
 #who{position:relative;transform-origin:10% 50%;z-index:2;white-space:nowrap;box-sizing:border-box}
 #who> *{position:absolute;left:6px}
@@ -734,7 +729,7 @@ header{color:var(--title);height:46px;display:flex;align-items:center;padding:0 
       answer +
       "</span><small>Me</small></span><b>3</b></div>",
   )
-  function finale(W, view, width, z, cy, open) {
+  function finale(W, view, width, z, cy, open, stacked) {
     const typed = clamp((t - 18.38) / 1.44),
       send = ease(t, 19.96, 20.42),
       done = t >= 21.57,
@@ -770,7 +765,7 @@ header{color:var(--title);height:46px;display:flex;align-items:center;padding:0 
     $("rules").style.overflow = "hidden"
     $("rules").style.transform = "translateY(" + px(42 * fall) + ")"
     $("completed").style.opacity = fall
-    const center = cy - 30 * ease(t, 23.22, 24.48)
+    const center = cy - (stacked ? 30 : 0) * ease(t, 23.22, 24.48)
     const x = W * (0.5 + params.Horizontal / 100) - (width * z) / 2
     const y = view * (0.5 + params.Vertical / 100) - center * z
     list.style.transform = "translate(" + px(x) + "," + px(y) + ") " + scale(z)
@@ -813,7 +808,11 @@ header{color:var(--title);height:46px;display:flex;align-items:center;padding:0 
       Math.max(0, Math.min(fit * 0.055, roomBelow / (cardHeight - anchor), (W * 0.97) / width - fit))
     const z =
       (push + mix(base, fit, open) + closer * Math.min(base * 0.05, (W * 0.96) / width - base)) * params.Zoom
-    const cy = mix(170 - closer * 16, cardHeight / 2, open) - (push * (cardHeight / 2 - anchor)) / z
+    // Beside the copy, the list starts level with the heading; stacked under it, it's centered.
+    const stacked = matchMedia("(max-width:760px),(max-aspect-ratio:4/5)").matches
+    const rise = stacked ? 0 : mix(view / 2 - (170 - closer * 16) * z, Math.max(0, (view - fit * cardHeight) / 2 - 6 * fit), open)
+    const cy =
+      mix(170 - closer * 16, cardHeight / 2, open) - (push * (cardHeight / 2 - anchor)) / z + rise / z
     list.style.transform =
       "translate(" +
       px(W * (0.5 + params.Horizontal / 100) - (width * z) / 2) +
@@ -847,7 +846,6 @@ header{color:var(--title);height:46px;display:flex;align-items:center;padding:0 
     title.style.left = px(48 + 2 * open)
     title.style.top = px(10 + 6 * open)
     title.style.fontSize = px(mix(width < 374 ? 14.5 : 15, 18, open))
-    title.style.letterSpacing = px(0.44 - 0.07 * open)
     title.style.fontWeight = Math.round(500 + 200 * open)
     title.style.maxWidth = px(mix(width - (t > 15 ? 188 : 120), width - 104, open))
     show(summary, 1 - ease(open, 0, 0.25))
@@ -923,7 +921,7 @@ header{color:var(--title);height:46px;display:flex;align-items:center;padding:0 
     latest.hidden = threadOpen
     latest.style.display = threadOpen ? "none" : "flex"
     $("thread").style.visibility = threadOpen ? "visible" : "hidden"
-    finale(W, view, width, z, cy, open)
+    finale(W, view, width, z, cy, open, stacked)
   }
 
   root.querySelector(".more")?.remove()
