@@ -77,6 +77,8 @@ defmodule WxWeb.MCPAppsTest do
     assert %{"ui" => %{"resourceUri" => @home} = ui, "openai/ui" => %{"entrypoints" => [%{"type" => "thread"}]}} = open["_meta"]
     refute Map.has_key?(ui, "visibility")
     assert open["title"] == "Wxnderlist"
+    assert [%{"src" => src, "mimeType" => "image/png", "sizes" => ["192x192"]}] = open["icons"]
+    assert build_conn() |> get(URI.parse(src).path) |> response(200) =~ "PNG"
     assert open["inputSchema"]["required"] == []
     assert open["annotations"]["readOnlyHint"]
 

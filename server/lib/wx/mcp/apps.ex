@@ -174,8 +174,9 @@ defmodule Wx.MCP.Apps do
   @doc "A tool with its view linked (`_meta.ui.resourceUri`, and the older flat key hosts still read)."
   # `thread`: a person can open it beside a conversation themselves (ChatGPT; docs/mcp-apps.md).
   # Not `global`, which puts it in the assistant's own sidebar.
+  # The icon is what ChatGPT shows on its tab.
   def link(%{name: "open"} = tool),
-    do: Map.put(tool, :_meta, %{ui: %{resourceUri: @home_uri}, "ui/resourceUri": @home_uri, "openai/ui": %{entrypoints: [%{type: "thread"}]}})
+    do: tool |> Map.put(:icons, [%{src: WxWeb.Endpoint.url() <> "/icon-192.png", mimeType: "image/png", sizes: ["192x192"]}]) |> Map.put(:_meta, %{ui: %{resourceUri: @home_uri}, "ui/resourceUri": @home_uri, "openai/ui": %{entrypoints: [%{type: "thread"}]}})
 
   def link(%{name: name} = tool) when name in @tools,
     do: Map.put(tool, :_meta, %{ui: %{resourceUri: @uri}, "ui/resourceUri": @uri})

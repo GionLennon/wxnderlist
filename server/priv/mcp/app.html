@@ -246,12 +246,6 @@ function expandButton() {
   return el("button", { class: "quiet", title: "Open beside the chat", onclick: () => request("ui/request-display-mode", { mode: "fullscreen" }).catch(() => {}) }, "Expand");
 }
 
-// Filling the window there's no chat to see. In the chat, Expand puts it beside the conversation.
-function chatButton() {
-  if (hostContext.displayMode !== "fullscreen" || !(hostContext.availableDisplayModes || []).includes("inline")) return null;
-  return el("button", { class: "quiet", title: "Show this in the conversation. Expand there opens it beside the chat.", onclick: () => request("ui/request-display-mode", { mode: "inline" }).catch(failed) }, "Show in chat");
-}
-
 let lastHeight = 0;
 function reportSize() {
   const height = Math.ceil(app.getBoundingClientRect().height);
@@ -381,7 +375,7 @@ function listView(s) {
   const open = todos.filter((t) => !t.completed).length;
   const lists = new Set(s.items.map((t) => t.list_id));
   return el("div", {},
-    el("header", {}, el("h1", {}, s.title), s.screen === "home" && el("button", { class: "quiet", "aria-label": "Refresh", title: "Refresh", onclick: () => openHome(s.home.open) }, "↻"), s.screen === "home" && chatButton(), expandButton()),
+    el("header", {}, el("h1", {}, s.title), s.screen === "home" && el("button", { class: "quiet", "aria-label": "Refresh", title: "Refresh", onclick: () => openHome(s.home.open) }, "↻"), expandButton()),
     el("div", { class: "meta" }, el("span", {}, `${open} open`), todos.length > open && el("span", {}, `${todos.length - open} done`)),
     banner(s),
     s.screen === "home" && addField(s),

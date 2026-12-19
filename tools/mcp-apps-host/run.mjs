@@ -161,10 +161,6 @@ async function runHome({ name, width, given }) {
   const wrote = (await log()).filter(([k, p]) => k === "tools/call" && p.name !== "open").map(([, p]) => [p.name, p.arguments]);
   assert.deepEqual(wrote, [["add_task", { list: "L0", title: "Post the letter" }], ["update_task", { task: "N0", due_date: today }]]);
   assert.equal(await frame.locator("nav svg").count(), 7);
-  if (width > 600) {
-    await frame.locator("button", { hasText: "Show in chat" }).click();
-    await page.waitForFunction(() => window.log.some(([k, p]) => k === "request-display-mode" && p.mode === "inline"));
-  }
   assert.match(await frame.textContent("nav"), /Today1Tomorrow.*Inbox.*Groceries2.*House.*Paint/);
   await page.screenshot({ path: `${outDir}/${name}-today.png` });
 
