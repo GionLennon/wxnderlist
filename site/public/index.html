@@ -3,502 +3,115 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Wxnderlist</title>
-  <meta name="description" content="A list app for people who share lists. Try the beta on your iPhone and Mac.">
+  <title>Wxnderlist — Shared to-do lists for Mac and iPhone</title>
+  <meta name="description" content="Share grocery lists, plan trips and see what’s due today on Mac and iPhone.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://wxnderlist.app/">
   <meta property="og:site_name" content="Wxnderlist">
-  <meta property="og:title" content="Wxnderlist">
-  <meta property="og:description" content="A list app for people who share lists. Try the beta on your iPhone and Mac.">
+  <meta property="og:title" content="Wxnderlist — Shared to-do lists for Mac and iPhone">
+  <meta property="og:description" content="Share grocery lists, plan trips and see what’s due today on Mac and iPhone.">
   <!-- og-home.png is made from og-home.html by bin/site-screenshots. -->
   <meta property="og:image" content="https://wxnderlist.app/og-home.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="The Wxnderlist app icon and name beside the Mac app's window and an iPhone showing a list of lists.">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Wxnderlist">
-  <meta name="twitter:description" content="A list app for people who share lists. Try the beta on your iPhone and Mac.">
+  <meta name="twitter:title" content="Wxnderlist — Shared to-do lists for Mac and iPhone">
+  <meta name="twitter:description" content="Share grocery lists, plan trips and see what’s due today on Mac and iPhone.">
   <meta name="twitter:image" content="https://wxnderlist.app/og-home.png">
-  <meta name="theme-color" content="#F4F1EC" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#121214" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f2f2f2">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-  <style>
-    :root {
-      --ground: #F4F1EC;
-      --text: #1C1B1A;
-      --text2: #6B6863;
-      --a: #E8341C;
-      --b: #FF8A5C;
-      --card: rgba(255, 255, 255, 0.55);
-      --rule: rgba(28, 27, 26, 0.12);
-      --tip: #FFFFFF;
-      --box: rgba(20, 30, 50, 0.07);
-      --box-hover: rgba(20, 30, 50, 0.14);
-      --accent-text: #C42E16;
-      --muted: #E0E0E2;
-      --muted-hover: #C4C4C8;
-    }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --ground: #121214;
-        --text: #F2F0ED;
-        --text2: #9C9893;
-        --card: rgba(255, 255, 255, 0.05);
-        --rule: rgba(242, 240, 237, 0.14);
-        --tip: #1E1E21;
-        --box: rgba(0, 0, 0, 0.35);
-        --box-hover: rgba(0, 0, 0, 0.55);
-        --accent-text: #FF5A40;
-        --muted: #3F3F43;
-        --muted-hover: #5C5C61;
-      }
-    }
-    * { box-sizing: border-box; }
-    html { -webkit-text-size-adjust: 100%; }
-    body {
-      margin: 0;
-      background: var(--ground);
-      color: var(--text);
-      font: 17px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
-      -webkit-font-smoothing: antialiased;
-    }
-    /* The landing page's colours as a soft wash at the top, drawn with gradients only: Safari
-       paints a dark box for a blurred, masked layer. */
-    .glow { position: absolute; inset: 0 0 auto 0; height: 480px; pointer-events: none; z-index: -1; opacity: 0.35;
-            background: radial-gradient(min(60vmax, 960px) min(40vmax, 640px) at 0% 0%, var(--a), transparent 70%),
-                        radial-gradient(min(60vmax, 960px) min(40vmax, 640px) at 100% 0%, var(--b), transparent 70%); }
-    main { position: relative; padding: 40px 0 24px; }
-    .col { max-width: 700px; margin: 0 auto; padding: 0 24px; }
-    .wide { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
-    header { display: flex; flex-direction: column; align-items: center; gap: 12px; font-size: 22px; font-weight: 700; letter-spacing: -0.01em; }
-    header img { width: 112px; height: 112px; }
-    h1 { font-size: 34px; line-height: 1.15; margin: 0 0 6px; letter-spacing: -0.01em; }
-    .meta { color: var(--text2); font-size: 15px; margin: 0 0 28px; }
-    .join { text-align: center; margin: 12px 0 8px; }
-    .join h1 { font-size: 40px; }
-    .get { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; max-width: 640px; margin: 0 auto 28px; }
-    .get .download { display: block; text-align: center; }
-    .get p { color: var(--text2); font-size: 14px; margin: 10px 0 0; }
-    @media (max-width: 520px) { .get { grid-template-columns: 1fr; gap: 20px; } .join h1 { font-size: 32px; } }
-    .download { display: inline-block; background: var(--a); color: #fff; text-decoration: none; font-weight: 600;
-                padding: 12px 22px; border-radius: 12px; margin: 0 0 8px; }
-    .download:hover { filter: brightness(1.06); }
-    .card { background: var(--card); border: 1px solid var(--rule); border-radius: 16px; padding: 6px 22px; margin: 28px 0; }
-    h2 { font-size: 22px; line-height: 1.25; margin: 18px 0 10px; }
-    p, ol, ul { margin: 0 0 14px; }
-    ol, ul { padding-left: 22px; }
-    li { margin: 0 0 6px; }
-    a { color: var(--a); }
-    .repo { white-space: nowrap; }
-    .repo svg { vertical-align: -2px; margin-right: 5px; }
-    footer { max-width: 700px; margin: 48px auto 0; padding: 20px 24px calc(32px + env(safe-area-inset-bottom)); border-top: 1px solid var(--rule); color: var(--text2); font-size: 15px; display: flex; gap: 14px 24px; flex-wrap: wrap; justify-content: space-between; align-items: center; }
-    .legal { display: flex; gap: 18px; }
-    footer a { color: var(--text2); }
-    /* The pictures: a Mac window (its corners and shadow are in the picture) with an iPhone
-       standing in front of one of its lower corners. */
-    img { max-width: 100%; }
-    .stage { position: relative; margin: 0; padding-bottom: 7%; }
-    .stage .mac { display: block; width: 92%; height: auto; }
-    .stage .phone { position: absolute; bottom: 0; right: 0; width: 23%; }
-    .stage.flip .mac { margin-left: auto; }
-    .stage.flip .phone { right: auto; left: 0; }
-    .phone { border: 5px solid #1C1B1A; border-radius: 13% / 6%; overflow: hidden; background: #fff;
-             box-shadow: 0 8px 22px rgba(40, 20, 10, 0.13), 0 0 0 1px rgba(0, 0, 0, 0.18); }
-    .phone picture, .phone img { display: block; width: 100%; height: auto; }
-    @media (prefers-color-scheme: dark) {
-      .phone { border-color: #2A2A2D; background: #000; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.32), 0 0 0 1px rgba(255, 255, 255, 0.12); }
-    }
-    .hero { margin: 8px auto 4px; }
-    .tour { margin-top: 56px; }
-    .tour figure { margin: 40px 0 0; display: grid; grid-template-columns: 1fr 3fr; gap: 16px 36px; align-items: center; }
-    .tour figcaption h3 { font-size: 20px; line-height: 1.3; margin: 0 0 6px; }
-    .tour figcaption p { color: var(--text2); margin: 0; }
-    .tour figure.flip { grid-template-columns: 3fr 1fr; }
-    .tour figure.flip figcaption { order: 2; }
-    .ask { margin-top: 48px; }
-    /* Two iPhones side by side, for what only the iPhone pictures show. */
-    .pair { display: flex; justify-content: center; gap: 6%; padding: 8px 0 24px; }
-    .pair .phone { width: 30%; }
-    @media (max-width: 760px) {
-      .tour figure, .tour figure.flip { grid-template-columns: 1fr; }
-      .tour figure.flip figcaption { order: 0; }
-      .stage .phone { width: 28%; }
-      .stage .mac { width: 96%; }
-      .phone { border-width: 3px; }
-      .pair .phone { width: 40%; }
-    }
-    @media (max-width: 520px) { h1 { font-size: 28px; } }
-    /* The little list you can try: check things off, star them. It keeps room for its Completed
-       heading, so nothing below it moves. */
-    .list { max-width: 520px; min-height: 199px; margin: 28px auto 0; padding: 0 24px; display: flex; flex-direction: column; gap: 3px; }
-    .row { position: relative; display: flex; align-items: center; height: 48px; overflow: hidden; background: var(--tip); transition: opacity .3s; }
-    .row.done-group { opacity: 0.6; }
-    .cb { flex-shrink: 0; width: 48px; height: 48px; margin: 0; padding: 15px; border: none; background: none; cursor: pointer; display: flex; }
-    .box { display: block; width: 18px; height: 18px; border-radius: 5px; background: var(--box); transition: background 120ms; }
-    .cb:hover .box { background: var(--box-hover); }
-    .cb:hover .check { filter: brightness(.88); }
-    .title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 500; line-height: 21px; }
-    .row.done .title { color: var(--text2); text-decoration: line-through; }
-    .date { flex-shrink: 0; margin: 0 10px 0 12px; font-size: 13px; color: var(--accent-text); }
-    .sb { flex-shrink: 0; width: 42px; height: 48px; padding: 0; border: none; background: none; cursor: pointer; display: flex; align-items: center; justify-content: center; }
-    .off { fill: var(--muted); stroke: var(--muted); margin-right: 2px; }
-    .sb:hover .off { fill: var(--muted-hover); stroke: var(--muted-hover); }
-    .rib { position: absolute; top: 0; right: 7px; display: block; overflow: visible; }
-    .sb:hover .rib { filter: brightness(.88); }
-    .header { display: flex; align-items: center; justify-content: space-between; height: 32px; margin-top: 14px; padding: 0 4px 0 12px; }
-    .header h2 { margin: 0; line-height: 1.5; font-size: 12.5px; font-weight: 600; letter-spacing: 0.02em; color: var(--text2); }
-    .hide { height: 32px; padding: 0 8px; border: none; background: none; font-size: 12.5px; font-weight: 500; color: var(--text2); cursor: pointer; }
-
-    /* Animations. The list is drawn again on every change, so each one is started with a
-       negative delay (how long ago it began) to carry on where it was. */
-    /* These fade in to the row's own opacity (dimmed in Completed) and hold nothing after they end,
-       so a row is right even when nothing draws the list again afterwards. */
-    .in-row { animation: rowIn .5s cubic-bezier(.2,.8,.25,1) backwards; }
-    @keyframes rowIn { from { opacity: 0; transform: translateY(-8px) scale(.98); } }
-    .moveout { animation: moveOut .3s cubic-bezier(.4,0,.2,1) both; }
-    @keyframes moveOut { 0% { opacity: 1; height: 48px; transform: none; } 100% { opacity: 0; height: 0; transform: translateY(-6px) scale(.98); } }
-    .form-in { animation: formIn .7s cubic-bezier(.2,.8,.25,1) backwards; }
-    @keyframes formIn { 0% { opacity: 0; transform: translateY(-8px) scale(.98); } 45% { opacity: 1; transform: none; } 100% { opacity: 1; transform: none; } }
-    .check-in { transform-origin: center; animation: checkIn 520ms cubic-bezier(.3,1.4,.5,1) both; }
-    @keyframes checkIn { 0% { transform: scale(.4) rotate(-12deg); opacity: 0; } 55% { transform: scale(1.15) rotate(4deg); opacity: 1; } 100% { transform: none; opacity: 1; } }
-    .xpop { transform-box: fill-box; transform-origin: center; animation: xPop 280ms cubic-bezier(.3,1.5,.5,1) both; }
-    @keyframes xPop { 0% { opacity: 0; transform: scale(.3) rotate(-20deg); } 100% { opacity: 1; transform: none; } }
-    .unfurl { transform-origin: 50% 0; animation: unfurl 760ms cubic-bezier(.2,.8,.25,1) both; }
-    @keyframes unfurl { 0% { clip-path: inset(0 0 100% 0); transform: scaleY(.55); } 45% { clip-path: inset(0 0 0 0); transform: scaleY(1.07); }
-      62% { transform: scaleY(.97) rotate(2.4deg); } 78% { transform: scaleY(1.01) rotate(-1.4deg); } 90% { transform: rotate(.5deg); } 100% { clip-path: inset(0 0 0 0); transform: none; } }
-    .roll { transform-box: fill-box; animation: roll 760ms cubic-bezier(.2,.8,.25,1) both; }
-    .roll-off { opacity: 0; }
-    @keyframes roll { 0% { transform: translateY(0); opacity: .3; } 45% { transform: translateY(42px); opacity: .22; } 60%, 100% { transform: translateY(42px); opacity: 0; } }
-    .star-in { transform-box: fill-box; transform-origin: center; animation: starIn 760ms cubic-bezier(.3,1.4,.5,1) both; }
-    @keyframes starIn { 0%, 40% { opacity: 0; transform: scale(.3) rotate(-30deg); } 75% { opacity: 1; transform: scale(1.15) rotate(6deg); } 100% { opacity: 1; transform: none; } }
-    .made { display: flex; align-items: center; white-space: pre; }
-    .heart { display: inline-block; margin: 0 1px; }
-    /* The heart beats once while you're on either of us. */
-    .made:has(.person:hover, .person:focus-visible, .person.show) .heart { animation: beat .6s ease-out; }
-    @keyframes beat { 0%, 100% { transform: scale(1); } 25% { transform: scale(1.3); } 50% { transform: scale(.95); } 70% { transform: scale(1.12); } }
-    .people { display: flex; gap: 6px; margin-left: 8px; }
-    .person { position: relative; display: block; width: 22px; height: 22px; border-radius: 50%; -webkit-tap-highlight-color: transparent; }
-    .person:hover, .person:focus-visible { text-decoration: none; }
-    .person:focus-visible { outline: 2px solid #E8341C; outline-offset: 2px; }
-    /* A soft shadow, and a hairline ring drawn over the picture's edge (dark in light mode, light in dark mode). */
-    .person img { display: block; width: 100%; height: 100%; border-radius: 50%; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); transition: transform .2s cubic-bezier(.3,1.6,.5,1); }
-    .person::after { content: ""; position: absolute; inset: 0; border-radius: 50%; box-shadow: inset 0 0 0 0.5px var(--rule); pointer-events: none; transition: transform .2s cubic-bezier(.3,1.6,.5,1); }
-    .person:hover img, .person:focus-visible img, .person.show img, .person:hover::after, .person:focus-visible::after, .person.show::after { transform: scale(1.12); }
-    /* The name label: pops up above the avatar on hover, on keyboard focus, or on the first tap on a phone. */
-    .tip { position: absolute; bottom: calc(100% + 10px); left: 50%; display: flex; gap: 6px; padding: 6px 10px; border-radius: 8px; white-space: nowrap;
-           background: var(--tip); color: var(--text); font-size: 12.5px; font-weight: 600; box-shadow: 0 6px 20px rgba(0,0,0,0.18);
-           opacity: 0; pointer-events: none; transform: translate(-50%, 4px) scale(.92); transform-origin: 50% 100%; transition: opacity .12s ease-out, transform .18s cubic-bezier(.3,1.5,.5,1); }
-    .tip::after { content: ""; position: absolute; top: 100%; left: 50%; margin-left: -5px; border: 5px solid transparent; border-top-color: var(--tip); }
-    .tip .handle { color: var(--text2); font-weight: 500; }
-    .person:hover .tip, .person:focus-visible .tip, .person.show .tip { opacity: 1; transform: translate(-50%, 0) scale(1); }
-    /* On the narrowest phones, the right-hand label would run off the edge: it hangs left from the avatar instead. */
-    @media (max-width: 400px) {
-      .person:last-child .tip { left: auto; right: -8px; transform: translate(0, 4px) scale(.92); transform-origin: 100% 100%; }
-      .person:last-child .tip::after { left: auto; right: 14px; margin-left: 0; }
-      .person:last-child:hover .tip, .person:last-child:focus-visible .tip, .person:last-child.show .tip { transform: none; }
-    }
-    @media (prefers-reduced-motion: reduce) {
-      .in-row, .moveout, .form-in, .check-in, .xpop, .unfurl, .roll, .star-in, .made .heart { animation: none !important; }
-      .person img, .person::after, .tip { transition: none; }
-    }
-  </style>
+  <link rel="stylesheet" href="/home/story.css">
+  <script defer src="/home/films.js"></script>
+  <script defer src="/home/story.js"></script>
 </head>
 <body>
 <!--email_off-->
-  <div class="glow" aria-hidden="true"></div>
-  <main>
-    <header><img src="/icon.svg" alt="" width="112" height="112">Wxnderlist</header>
+<header id="nav">
+ <a class="brand" href="#top"><img src="/icon.svg" alt="">Wxnderlist</a>
+ <nav><a href="https://github.com/myobie/wxnderlist">GitHub ↗</a></nav>
+</header>
+<main>
+<section class="hero" id="top">
+ <div class="opening"><h1>A <span>home<svg class="underline" viewBox="0 0 352 22" preserveAspectRatio="none" aria-hidden="true"><path d="M4 19C69 5 205 -2 341 7Q353 9 347 12C218 8 103 12 6 22Q0 22 4 19Z"/></svg></span> for<br>all your lists.</h1>
+ <div class="deck" id="pile" aria-label="Choose a list"></div></div>
+</section>
+<section id="beta" aria-label="Downloads">
+ <div class="apps"><a class="pill" href="/mac"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M12 17v3m-4 0h8"/></svg><span class="long-label">Download for Mac</span><span class="short-label">Get for Mac</span></a>
+ <a class="pill" href="https://testflight.apple.com/join/ZURPxhJG"><svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 19h2"/></svg><span class="long-label">Join the iPhone beta</span><span class="short-label">iPhone beta</span></a></div>
+ <small>macOS 26 or later · iPhone via <a href="https://apps.apple.com/app/testflight/id899247664">TestFlight</a></small>
+</section>
+<section id="story" aria-label="Product demos">
+ <div class="pin">
+  <div class="spread">
+   <div class="words"><div id="chapters" class="chapter-list" role="group" aria-label="Pizza night"></div></div>
+   <div id="screen">
+    <div class="film active" id="pizza"><div class="list" id="party"></div></div>
+    <div class="film" id="editable"><div id="basket" class="list"></div></div>
+   </div>
+   <div class="transport"><button id="pause"></button><button id="audio"></button><button id="edit">Try the list</button><button id="reset-list" hidden>Reset list</button></div>
+  </div>
+ </div>
+</section>
+<section id="themes">
+ <div class="themegrid">
+  <div class="choose">
+   <h2>Pick your style.</h2>
 
-    <section class="list" id="list" aria-label="A list to try"></section>
-
-    <div class="col">
-      <div class="join">
-        <h1>Join the beta</h1>
-        <p class="meta">iPhone and Mac · your lists sync</p>
-        <div class="get">
-          <div>
-            <a class="download" href="https://testflight.apple.com/join/ZURPxhJG">Download for iOS</a>
-            <p>Install the <a href="https://apps.apple.com/app/testflight/id899247664">TestFlight</a> app to join</p>
-          </div>
-          <div>
-            <a class="download" href="/mac">Download for Mac</a>
-            <p>macOS 26 or later</p>
-          </div>
-        </div>
-        <p class="meta">It's a beta: things may break. Please send in your feedback. <a href="mailto:support@wxnderlist.app">support@wxnderlist.app</a></p>
-        <p class="meta">Open source, and you can host it yourself:
-          <a class="repo" href="https://github.com/myobie/wxnderlist"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg>myobie/wxnderlist</a></p>
-      </div>
+   <div class="preferences">
+    <div class="selection"><strong class="name" aria-live="polite"></strong><button class="mode" role="switch" aria-checked="false">Dark mode<span aria-hidden="true"></span></button></div>
+    <div class="colors" role="group" aria-label="Themes"></div>
+    <div class="font-choice"><span id="font-label">Font</span><button id="theme-font" type="button">Theme default</button></div>
+    <div class="typefaces" role="radiogroup" aria-labelledby="font-label">
+     <label><input type="radio" name="typeface" value="rounded"><span data-font="rounded" aria-hidden="true">Aa</span>Rounded</label>
+     <label><input type="radio" name="typeface" value="grotesk"><span data-font="grotesk" aria-hidden="true">Aa</span>Grotesk</label>
+     <label><input type="radio" name="typeface" value="serif"><span data-font="serif" aria-hidden="true">Aa</span>Serif</label>
+     <label><input type="radio" name="typeface" value="mono"><span data-font="mono" aria-hidden="true">Aa</span>Mono</label>
     </div>
+   </div>
+  </div>
+  <div class="list sample"></div>
+ </div>
+</section>
+<section id="agents" aria-labelledby="agent-title">
+ <div class="agent-grid">
+  <div class="agent-copy">
+   <h2 id="agent-title">Work with your agent.</h2>
+   <p>Invite Claude or ChatGPT to a list.</p>
+   <div class="chapter-list" role="group" aria-label="Pico’s beach search">
+    <button aria-pressed="false">Assign a to-do</button>
+    <button aria-pressed="false">Follow the progress</button>
+    <button aria-pressed="true">Review the options</button>
+   </div>
 
-    <div class="wide hero">
-      <div class="stage">
-        <picture>
-          <source srcset="/shots/mac-home-dark-1000.webp 1000w, /shots/mac-home-dark.webp 2448w" sizes="(max-width: 760px) calc(96vw - 46px), (max-width: 1080px) calc(92vw - 44px), 950px" media="(prefers-color-scheme: dark)">
-          <img class="mac" src="/shots/mac-home-light.webp" srcset="/shots/mac-home-light-1000.webp 1000w, /shots/mac-home-light.webp 2448w" sizes="(max-width: 760px) calc(96vw - 46px), (max-width: 1080px) calc(92vw - 44px), 950px" width="2448" height="1608" fetchpriority="high" decoding="async"
-               alt="The Mac app: a sidebar with Inbox, Starred, Today, Tomorrow and lists such as Home, Groceries and Lisbon in May; the Home list, shared with two people, open beside it with its to-dos, due dates and a starred one.">
-        </picture>
-        <div class="phone"><picture><source srcset="/shots/iphone-lists-dark.webp" media="(prefers-color-scheme: dark)"><img src="/shots/iphone-lists.webp" width="660" height="1434" decoding="async"
-             alt="The iPhone app's home screen: Inbox, Starred, Today and Tomorrow, then the lists, with a Work folder open."></picture></div>
-      </div>
-    </div>
-
-
-    <section class="wide tour">
-
-    <figure>
-      <figcaption>
-        <h3>Get the details right</h3>
-        <p>Notes, subtasks to tick off, and comments from the people you share the list with.</p>
-      </figcaption>
-      <div class="stage">
-        <picture>
-          <source srcset="/shots/mac-todo-dark-1000.webp 1000w, /shots/mac-todo-dark.webp 2448w" sizes="(max-width: 760px) calc(96vw - 46px), (max-width: 1080px) calc(92vw - 44px), 950px" media="(prefers-color-scheme: dark)">
-          <img class="mac" src="/shots/mac-todo-light.webp" srcset="/shots/mac-todo-light-1000.webp 1000w, /shots/mac-todo-light.webp 2448w" sizes="(max-width: 760px) calc(96vw - 46px), (max-width: 1080px) calc(92vw - 44px), 950px" width="2448" height="1608" loading="lazy" decoding="async"
-               alt="The Mac app with the to-do Repaint the hallway open on the right: a note about the paint, six subtasks with two done, and Sam's latest comment.">
-        </picture>
-        <div class="phone"><picture><source srcset="/shots/iphone-todo-page-dark.webp" media="(prefers-color-scheme: dark)"><img src="/shots/iphone-todo-page.webp" width="660" height="1434" loading="lazy" decoding="async"
-             alt="The same to-do on the iPhone: its note, subtasks and comments."></picture></div>
-      </div>
-    </figure>
-
-
-    <figure class="flip">
-      <figcaption>
-        <h3>Today</h3>
-        <p>What's due today, wherever it lives. Group it by list, date or person.</p>
-      </figcaption>
-      <div class="stage flip">
-        <picture>
-          <source srcset="/shots/mac-today-dark-1000.webp 1000w, /shots/mac-today-dark.webp 2448w" sizes="(max-width: 760px) calc(96vw - 46px), (max-width: 1080px) calc(92vw - 44px), 950px" media="(prefers-color-scheme: dark)">
-          <img class="mac" src="/shots/mac-today-light.webp" srcset="/shots/mac-today-light-1000.webp 1000w, /shots/mac-today-light.webp 2448w" sizes="(max-width: 760px) calc(96vw - 46px), (max-width: 1080px) calc(92vw - 44px), 950px" width="2448" height="1608" loading="lazy" decoding="async"
-               alt="The Mac app's Today, grouped by list: to-dos from the Inbox, Home, Lisbon in May, Work and Website relaunch under their own headings.">
-        </picture>
-        <div class="phone"><picture><source srcset="/shots/iphone-today-dark.webp" media="(prefers-color-scheme: dark)"><img src="/shots/iphone-today.webp" width="660" height="1434" loading="lazy" decoding="async"
-             alt="Today on the iPhone: each to-do with the name of its list."></picture></div>
-      </div>
-    </figure>
-
-
-
-      <figure>
-        <figcaption>
-          <h3>Sharing</h3>
-          <p>Share a list, and everyone on it sees changes as they happen. Invite people by email or with a link, see who's on it, and change it any time.</p>
-        </figcaption>
-        <div class="pair">
-          <div class="phone"><picture><source srcset="/shots/iphone-shared-list-dark.webp" media="(prefers-color-scheme: dark)"><img src="/shots/iphone-shared-list.webp" width="660" height="1434" loading="lazy" decoding="async"
-             alt="The shared Home list on the iPhone, with the avatars of the three people on it."></picture></div>
-          <div class="phone"><picture><source srcset="/shots/iphone-sharing-dark.webp" media="(prefers-color-scheme: dark)"><img src="/shots/iphone-sharing.webp" width="660" height="1434" loading="lazy" decoding="async"
-             alt="The Share sheet for Home: Robin, the owner, Mia and Sam, who can edit, Invite People, and who can join by link."></picture></div>
-        </div>
-      </figure>
-
-    <figure class="flip">
-      <figcaption>
-        <h3>Themes</h3>
-        <p>Eight themes, each in light and dark. Here, Mint.</p>
-      </figcaption>
-      <div class="stage flip">
-        <picture>
-          <source srcset="/shots/mac-trip-dark-1000.webp 1000w, /shots/mac-trip-dark.webp 2448w" sizes="(max-width: 760px) calc(96vw - 46px), (max-width: 1080px) calc(92vw - 44px), 950px" media="(prefers-color-scheme: dark)">
-          <img class="mac" src="/shots/mac-trip-light.webp" srcset="/shots/mac-trip-light-1000.webp 1000w, /shots/mac-trip-light.webp 2448w" sizes="(max-width: 760px) calc(96vw - 46px), (max-width: 1080px) calc(92vw - 44px), 950px" width="2448" height="1608" loading="lazy" decoding="async"
-               alt="The Mac app in the green Mint theme: the shared list Lisbon in May, with Book the flat in Alfama open and its subtasks.">
-        </picture>
-        <div class="phone"><picture><source srcset="/shots/iphone-trip-dark.webp" media="(prefers-color-scheme: dark)"><img src="/shots/iphone-trip.webp" width="660" height="1434" loading="lazy" decoding="async"
-             alt="Lisbon in May on the iPhone, in the Mint theme."></picture></div>
-      </div>
-    </figure>
-
-    <figure>
-      <figcaption>
-        <h3>Agents</h3>
-        <p>Wxnderlist connects to your own agent, like Claude: add it to a list and assign it to-dos like anyone else. It comments, ticks off subtasks and hands the work back.</p>
-      </figcaption>
-      <div class="stage">
-        <picture>
-          <source srcset="/shots/mac-agents-dark-1000.webp 1000w, /shots/mac-agents-dark.webp 2448w" sizes="(max-width: 760px) calc(96vw - 46px), (max-width: 1080px) calc(92vw - 44px), 950px" media="(prefers-color-scheme: dark)">
-          <img class="mac" src="/shots/mac-agents-light.webp" srcset="/shots/mac-agents-light-1000.webp 1000w, /shots/mac-agents-light.webp 2448w" sizes="(max-width: 760px) calc(96vw - 46px), (max-width: 1080px) calc(92vw - 44px), 950px" width="2448" height="1608" loading="lazy" decoding="async"
-               alt="The Mac app's Agents list, grouped by status: Robin's agent Claude, with its hexagon avatar, is working on two to-dos from Website relaunch and has two more queued. Find the old pricing links is open on the right: its note, four subtasks with the first two ticked, and Claude's latest comment, Will do. Found 14 so far. On to the blog.">
-        </picture>
-        <div class="phone"><picture><source srcset="/shots/iphone-agents-dark.webp" media="(prefers-color-scheme: dark)"><img src="/shots/iphone-agents.webp" width="660" height="1434" loading="lazy" decoding="async"
-             alt="The same to-do on the iPhone, assigned to Claude: its note, four subtasks with two ticked, and Claude's latest comment."></picture></div>
-      </div>
-    </figure>
-    </section>
-
-    <div class="col">
-      <p class="ask">Something wrong, or an idea? <a href="mailto:support@wxnderlist.app">support@wxnderlist.app</a></p>
-    </div>
-  </main>
-  <footer>
+   <a class="textlink" href="https://github.com/myobie/wxnderlist/blob/main/docs/your-claude.md">How to connect an agent <span>↗</span></a>
+  </div>
+  <div class="agent-stage"><div class="film active" id="agent-view"></div></div>
+ </div>
+</section>
+</main>
+<footer>
+  <p class="ask">
+    <a href="mailto:support@wxnderlist.app">
+      <span class="wx-app" aria-hidden="true"><span class="wx-here-capsule">
+        <svg class="wx-here-eyes" viewBox="0 0 23 22">
+          <g class="wx-eye"><ellipse class="wx-eye-white" cx="7.5" cy="11" rx="3.5" ry="5.25"/><ellipse class="wx-eye-pupil" cx="6.925" cy="11" rx="1.925" ry="3"/></g>
+          <g class="wx-eye"><ellipse class="wx-eye-white" cx="15.25" cy="11" rx="3.5" ry="5.25"/><ellipse class="wx-eye-pupil" cx="14.675" cy="11" rx="1.925" ry="3"/></g>
+        </svg>
+      </span></span>
+      <span>Found a bug? Got an idea?</span>
+      <span class="address">support@wxnderlist.app<svg viewBox="0 0 240 12" preserveAspectRatio="none" aria-hidden="true"><path fill="currentColor" d="M1 10Q75 -3 235 4Q244 6 236 7Q114 4 3 12Q0 12 1 10Z"/></svg></span>
+    </a>
+  </p>
+  <div class="footrow">
     <span class="made">Made with <span class="heart" role="img" aria-label="love">❤️</span> in Berlin by<span class="people">
       <a class="person" href="https://www.threads.com/@myobie"><img src="/people/nathan.jpg" alt="" width="22" height="22"><span class="tip">Nathan Herald <span class="handle">@myobie</span></span></a>
       <a class="person" href="https://www.threads.com/@julius.yanik"><img src="/people/julius.jpg" alt="" width="22" height="22"><span class="tip">Julius Yanik <span class="handle">@julius.yanik</span></span></a>
     </span></span>
-    <span class="legal"><a href="/support">Support</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></span>
-  </footer>
-  <script>
-    // A small to-do list that works like the app: check things off, star them.
-    const ROWS = [
-      { id: "a", title: "Bring it back", date: "Today" },
-      { id: "b", title: "Make it nice" },
-      { id: "c", title: "Create some lists" },
-    ]
-    const state = {
-      items: ROWS.map(r => ({ ...r })),
-      done: {}, settled: {}, star: { a: true }, moving: {}, hideDone: false,
-    }
-    let seq = 0
-
-    // When each animation began, so a redraw carries on with it instead of starting over.
-    const started = {}
-    const begin = key => { started[key] = performance.now() }
-    // The style for an animation still running (or "" once it's over), with its own delay added.
-    const anim = (key, ms, extraDelay = 0) => {
-      const at = started[key]
-      if (at === undefined) return null
-      const gone = performance.now() - at
-      if (gone > ms + extraDelay) { delete started[key]; return null }
-      return `animation-delay:${extraDelay - gone}ms`
-    }
-
-    const later = (ms, fn) => setTimeout(fn, ms)
-    const esc = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c])
-
-    // The app's completion sound: Pop, the default theme's (Classic, WxCore Theme.personas), synthesized the way
-    // WxCore's ThemeSoundSynth does it: each note a sine whose gain ramps up over 12 ms and decays exponentially.
-    const POP = { type: "sine", notes: [784, 1175], gap: 0.06, len: 0.18, vol: 0.14 }
-    let audio
-    function playPop() {
-      try {
-        audio = audio || new (window.AudioContext || window.webkitAudioContext)()
-        if (audio.state === "suspended") audio.resume()
-        const t = audio.currentTime + 0.01
-        POP.notes.forEach((freq, k) => {
-          const t0 = t + k * POP.gap, osc = audio.createOscillator(), gain = audio.createGain()
-          osc.type = POP.type
-          osc.frequency.value = freq
-          gain.gain.setValueAtTime(0.0001, t0)
-          gain.gain.exponentialRampToValueAtTime(POP.vol, t0 + 0.012)
-          gain.gain.exponentialRampToValueAtTime(0.0001, t0 + POP.len)
-          osc.connect(gain).connect(audio.destination)
-          osc.start(t0)
-          osc.stop(t0 + POP.len + 0.03)
-        })
-      } catch {
-        // A sound is a nicety.
-      }
-    }
-
-    // Checking ticks it; a moment later it moves into Completed (newest first). Unchecking brings it straight back.
-    function setDone(id, on) {
-      if (!on) { state.done[id] = false; state.settled[id] = 0; begin("in:" + id); draw(); return }
-      state.done[id] = true
-      playPop()
-      begin("check:" + id)
-      draw()
-      later(700, () => {
-        if (!state.done[id]) return
-        state.settled[id] = ++seq
-        begin("in:" + id)
-        draw()
-      })
-    }
-
-    // Like the app: the row folds away where it is, then forms again at the top with the ribbon unfurling.
-    function toggleStar(id, inDone) {
-      if (inDone) { state.star[id] = !state.star[id]; draw(); return }
-      if (state.moving[id]) return
-      state.moving[id] = true
-      begin("out:" + id)
-      draw()
-      later(300, () => {
-        state.star[id] = !state.star[id]
-        state.items = [state.items.find(x => x.id === id), ...state.items.filter(x => x.id !== id)]
-        state.moving[id] = false
-        begin("form:" + id)
-        if (state.star[id]) begin("ribbon:" + id)
-        draw()
-      })
-    }
-
-    const CHECK = `<path d="M15.15,6.59 Q15.47,6.27 15.79,6.59 L17.41,8.21 Q17.73,8.53 17.41,8.85 L14.26,12 L17.41,15.15 Q17.73,15.47 17.41,15.79 L15.79,17.41 Q15.47,17.73 15.15,17.41 L12,14.26 L8.85,17.41 Q8.53,17.73 8.21,17.41 L6.59,15.79 Q6.27,15.47 6.59,15.15 L9.74,12 L6.59,8.85 Q6.27,8.53 6.59,8.21 L8.21,6.59 Q8.53,6.27 8.85,6.59 L12,9.74 Z" fill="#FFFFFF"/>`
-    const STAR = "m12 2.8 2.8 5.8 6.3.9-4.6 4.4 1.1 6.3L12 17.2l-5.6 3 1.1-6.3-4.6-4.4 6.3-.9z"
-
-    function rowHTML(r, i, n, inDone) {
-      const done = !!state.done[r.id], starred = !!state.star[r.id]
-      const top = i === 0 ? 12 : 8, bottom = i === n - 1 ? 12 : 8
-      const out = anim("out:" + r.id, 300), form = anim("form:" + r.id, 700), rowIn = anim("in:" + r.id, 500)
-      const [cls, delay] = out ? ["moveout", out] : form ? ["form-in", form] : rowIn ? ["in-row", rowIn] : ["", ""]
-      const title = esc(r.title)
-
-      let box
-      if (done) {
-        const pop = anim("check:" + r.id, 520), x = anim("check:" + r.id, 280, 140)
-        box = `<svg class="check${pop ? " check-in" : ""}" style="${pop || ""}" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6.5" fill="#E8341C"/>${x ? CHECK.replace("<path ", `<path class="xpop" style="${x}" `) : CHECK}</svg>`
-      } else {
-        box = `<span class="box"></span>`
-      }
-
-      let starHTML
-      if (starred) {
-        const rib = anim("ribbon:" + r.id, 760)
-        starHTML = `<svg class="rib${rib ? " unfurl" : ""}" style="${rib || ""}" width="30" height="48" viewBox="0 0 30 48" preserveAspectRatio="xMidYMin meet" aria-hidden="true"><path d="M0 0h30v40.4q0 2.2-2 1.3L15 36 2 41.7Q0 42.6 0 40.4z" fill="#E8341C"/><rect class="${rib ? "roll" : "roll-off"}" style="${rib || ""}" x="0" y="-3" width="30" height="6" rx="3" fill="#000000"/><g class="${rib ? "star-in" : ""}" style="${rib || ""}"><path transform="translate(6.6 12) scale(0.7)" d="${STAR}" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1.5" stroke-linejoin="round"/></g></svg>`
-      } else {
-        starHTML = `<svg class="off" width="19" height="19" viewBox="0 0 24 24" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="${STAR}"/></svg>`
-      }
-
-      return `<div class="row ${cls}${done ? " done" : ""}${inDone ? " done-group" : ""}" style="border-radius:${top}px ${top}px ${bottom}px ${bottom}px;${delay}">
-        <button type="button" class="cb" data-k="cb:${r.id}" data-check="${r.id}" aria-label="${done ? "Mark not done: " : "Mark done: "}${title}" aria-pressed="${done}">${box}</button>
-        <span class="title">${title}</span>
-        ${r.date && !done ? `<span class="date">${esc(r.date)}</span>` : ""}
-        <button type="button" class="sb" data-k="sb:${r.id}" data-star="${r.id}" data-in-done="${inDone}" aria-label="${starred ? "Unstar: " : "Star: "}${title}" aria-pressed="${starred}">${starHTML}</button>
-      </div>`
-    }
-
-    const list = document.getElementById("list")
-    function draw() {
-      // Starred items are grouped first.
-      const rest = state.items.filter(r => !state.settled[r.id])
-      const open = [...rest.filter(r => state.star[r.id]), ...rest.filter(r => !state.star[r.id])]
-      const completed = state.items.filter(r => state.settled[r.id]).sort((a, b) => state.settled[b.id] - state.settled[a.id])
-
-      const parts = open.map((r, i) => rowHTML(r, i, open.length, false))
-      if (completed.length) {
-        parts.push(`<div class="header"><h2>${state.hideDone ? `Completed · ${completed.length}` : "Completed"}</h2><button type="button" class="hide" data-k="hide" data-hide aria-expanded="${!state.hideDone}">${state.hideDone ? "Show" : "Hide"}</button></div>`)
-        if (!state.hideDone) completed.forEach((r, i) => { parts.push(rowHTML(r, i, completed.length, true)) })
-      }
-
-      const focused = document.activeElement?.dataset?.k
-      list.innerHTML = parts.join("")
-      if (focused) list.querySelector(`[data-k="${focused}"]`)?.focus()
-    }
-
-    list.addEventListener("click", event => {
-      const b = event.target.closest("button")
-      if (!b) return
-      if (b.dataset.check) setDone(b.dataset.check, !state.done[b.dataset.check])
-      else if (b.dataset.star) toggleStar(b.dataset.star, b.dataset.inDone === "true")
-      else if ("hide" in b.dataset) { state.hideDone = !state.hideDone; draw() }
-    })
-    draw()
-
-    // On a phone there's no hover: the first tap on an avatar shows the name, a second tap opens the profile.
-    let lastPointer = "mouse"
-    document.addEventListener("pointerdown", e => { lastPointer = e.pointerType }, true)
-    document.querySelectorAll(".person").forEach(a => a.addEventListener("click", e => {
-      if (lastPointer !== "touch" || a.classList.contains("show")) return
-      e.preventDefault()
-      document.querySelectorAll(".person.show").forEach(o => o.classList.remove("show"))
-      a.classList.add("show")
-    }))
-    document.addEventListener("pointerdown", e => {
-      if (!e.target.closest(".person")) document.querySelectorAll(".person.show").forEach(o => o.classList.remove("show"))
-    })
-  </script>
+    <span class="links"><span class="legal"><a href="https://github.com/myobie/wxnderlist">Open source ↗</a><a href="https://github.com/myobie/wxnderlist/blob/main/docs/self-hosting.md">Self-hosting ↗</a></span><span class="legal"><a href="/support">Support</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></span></span>
+  </div>
+</footer>
 <!--/email_off-->
-</body>
-</html>
+</body></html>
