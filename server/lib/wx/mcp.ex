@@ -319,7 +319,7 @@ defmodule Wx.MCP do
         {:list, id} -> id
       end
 
-      {:ok, %{home: %{open: opened, smart_lists: smart, lists: home_lists(user), at: iso(DateTime.utc_now())}, results: results}}
+      {:ok, %{home: %{open: opened, today: Date.to_iso8601(today), smart_lists: smart, lists: home_lists(user), at: iso(DateTime.utc_now())}, results: results}}
     end
   end
 

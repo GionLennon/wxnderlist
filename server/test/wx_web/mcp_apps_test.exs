@@ -102,6 +102,7 @@ defmodule WxWeb.MCPAppsTest do
     assert Enum.map(smart, & &1["name"]) == ~w(today tomorrow starred assigned)
     assert Enum.map(lists, &{&1["title"], &1["open"]}) == [{"Inbox", 0}, {"Groceries", 1}]
     assert {:ok, _, 0} = DateTime.from_iso8601(at)
+    assert {:ok, _} = Date.from_iso8601(result["structuredContent"]["home"]["today"])
     assert result["_meta"]["wxTheme"]["light"]["bg"]
 
     assert %{"home" => %{"open" => id}, "results" => [%{"title" => "Oat milk", "id" => task_id}]} = call.(%{list: list.id})["structuredContent"]

@@ -84,8 +84,8 @@
   .home { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 20px; }
   .home nav { border-right: 1px solid var(--line); padding-right: 12px; }
   .home nav button { display: flex; gap: 8px; width: 100%; border: 0; background: transparent; text-align: left; padding: 5px 8px; border-radius: var(--radius); cursor: pointer; }
-  .home nav button span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .home nav button span + span { color: var(--ink2); }
+  .home nav button .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .home nav button .name + span { color: var(--ink2); }
   .home nav button:hover { text-decoration: underline; }
   .home nav button[aria-current] { background: var(--bg2); font-weight: 600; }
   .home nav .section { padding: 0 8px; }
@@ -95,6 +95,18 @@
     .home nav button { width: auto; flex: none; max-width: 180px; }
     .home nav .section { display: none; }
   }
+  .home nav svg { flex: none; width: 18px; height: 18px; margin-top: 1px; color: var(--accent); }
+  .home nav button[aria-current] { color: var(--accent); }
+  /* Filling the window: the size of the app itself, and room for the chat's box over the bottom. */
+  html.full, html.full body { font-size: 15.5px; }
+  html.full main { padding-bottom: 130px !important; }
+  html.full .home { grid-template-columns: 250px minmax(0, 1fr); gap: 28px; }
+  html.full .home nav button { padding: 8px 10px; gap: 10px; }
+  html.full h1 { font-size: 24px; }
+  html.full li { padding: 10px 0; gap: 12px; }
+  html.full .check:not(.small) { width: 21px; height: 21px; }
+  html.full .add { padding: 11px 14px; margin: 4px 0 10px; border-radius: 10px; }
+  html.full .sub, html.full .meta { font-size: 13.5px; }
   .add { width: 100%; font: inherit; color: inherit; background: var(--bg2); border: 1px solid var(--line); border-radius: var(--radius); padding: 7px 10px; margin-bottom: 6px; }
   .add::placeholder { color: var(--ink2); }
 </style>
@@ -112,6 +124,14 @@ const pending = new Map();
 let hostContext = {};
 let hostCapabilities = null;
 let toolArgs = null;
+const svg = "http:" + "/" + "/www.w3.org/2000/svg"; // the name of SVG, not an address it fetches
+const icons = {"inbox": ["M2.25 13.5h3.86a2.25 2.25 0 0 1 2.012 1.244l.256.512a2.25 2.25 0 0 0 2.013 1.244h3.218a2.25 2.25 0 0 0 2.013-1.244l.256-.512a2.25 2.25 0 0 1 2.013-1.244h3.859m-19.5.338V18a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18v-4.162c0-.224-.034-.447-.1-.661L19.24 5.338a2.25 2.25 0 0 0-2.15-1.588H6.911a2.25 2.25 0 0 0-2.15 1.588L2.35 13.177a2.25 2.25 0 0 0-.1.661Z"], "starred": ["M11.48 3.499a.562.562 0 0 1 1.04 0l2.125 5.111a.563.563 0 0 0 .475.345l5.518.442c.499.04.701.663.321.988l-4.204 3.602a.563.563 0 0 0-.182.557l1.285 5.385a.562.562 0 0 1-.84.61l-4.725-2.885a.562.562 0 0 0-.586 0L6.982 20.54a.562.562 0 0 1-.84-.61l1.285-5.386a.562.562 0 0 0-.182-.557l-4.204-3.602a.562.562 0 0 1 .321-.988l5.518-.442a.563.563 0 0 0 .475-.345L11.48 3.5Z"], "today": ["M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5"], "tomorrow": ["M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5m-9-6h.008v.008H12v-.008ZM12 15h.008v.008H12V15Zm0 2.25h.008v.008H12v-.008ZM9.75 15h.008v.008H9.75V15Zm0 2.25h.008v.008H9.75v-.008ZM7.5 15h.008v.008H7.5V15Zm0 2.25h.008v.008H7.5v-.008Zm6.75-4.5h.008v.008h-.008v-.008Zm0 2.25h.008v.008h-.008V15Zm0 2.25h.008v.008h-.008v-.008Zm2.25-4.5h.008v.008H16.5v-.008Zm0 2.25h.008v.008H16.5V15Z"], "assigned": ["M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21.75c-2.676 0-5.216-.584-7.499-1.632Z"], "list": ["M8.25 6.75h12M8.25 12h12m-12 5.25h12M3.75 6.75h.007v.008H3.75V6.75Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0ZM3.75 12h.007v.008H3.75V12Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm-.375 5.25h.007v.008H3.75v-.008Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"]};
+function icon(name) {
+  const e = document.createElementNS(svg, "svg");
+  for (const [k, v] of Object.entries({ viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "1.7", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" })) e.setAttribute(k, v);
+  for (const d of icons[name]) { const p = document.createElementNS(svg, "path"); p.setAttribute("d", d); e.append(p); }
+  return e;
+}
 const isHome = document.documentElement.dataset.home === "true";
 
 function send(msg) { host.postMessage(Object.assign({ jsonrpc: "2.0" }, msg), "*"); }
@@ -208,6 +228,7 @@ function applyContext(context) {
   }
   if (context.theme) root.style.colorScheme = context.theme;
   applyTheme();
+  root.classList.toggle("full", hostContext.displayMode === "fullscreen");
   const inset = context.safeAreaInsets;
   if (inset) app.style.padding = `${12 + inset.top}px ${16 + inset.right}px ${14 + inset.bottom}px ${16 + inset.left}px`;
   const dims = hostContext.containerDimensions || {};
@@ -223,6 +244,12 @@ function canExpand() {
 function expandButton() {
   if (!canExpand()) return null;
   return el("button", { class: "quiet", title: "Open beside the chat", onclick: () => request("ui/request-display-mode", { mode: "fullscreen" }).catch(() => {}) }, "Expand");
+}
+
+// Filling the window there's no chat to see. In the chat, Expand puts it beside the conversation.
+function chatButton() {
+  if (hostContext.displayMode !== "fullscreen" || !(hostContext.availableDisplayModes || []).includes("inline")) return null;
+  return el("button", { class: "quiet", title: "Show this in the conversation. Expand there opens it beside the chat.", onclick: () => request("ui/request-display-mode", { mode: "inline" }).catch(failed) }, "Show in chat");
 }
 
 let lastHeight = 0;
@@ -354,11 +381,11 @@ function listView(s) {
   const open = todos.filter((t) => !t.completed).length;
   const lists = new Set(s.items.map((t) => t.list_id));
   return el("div", {},
-    el("header", {}, el("h1", {}, s.title), s.screen === "home" && el("button", { class: "quiet", "aria-label": "Refresh", title: "Refresh", onclick: () => openHome(s.home.open) }, "↻"), expandButton()),
+    el("header", {}, el("h1", {}, s.title), s.screen === "home" && el("button", { class: "quiet", "aria-label": "Refresh", title: "Refresh", onclick: () => openHome(s.home.open) }, "↻"), s.screen === "home" && chatButton(), expandButton()),
     el("div", { class: "meta" }, el("span", {}, `${open} open`), todos.length > open && el("span", {}, `${todos.length - open} done`)),
     banner(s),
     s.screen === "home" && addField(s),
-    s.items.length === 0 ? el("p", { class: "empty" }, "No to-dos.") :
+    s.items.length === 0 ? el("p", { class: "empty" }, s.screen === "home" && s.home.open === "today" ? "Nothing due today." : "No to-dos.") :
       el("ul", {}, s.items.map((t) => listRow(t, lists.size > 1))));
 }
 
@@ -581,40 +608,54 @@ function refreshHome() {
 document.addEventListener("visibilitychange", refreshHome);
 
 function homeView(s) {
-  const entry = (ref, title, count) =>
-    el("button", { "aria-current": ref === s.home.open ? "page" : null, title, onclick: () => openHome(ref) }, el("span", {}, title), el("span", {}, count || ""));
-  const nav = s.home.smart_lists.map((l) => entry(l.name, smartNames[l.name] || l.name, l.count));
+  const entry = (ref, title, count, picture) =>
+    el("button", { "aria-current": ref === s.home.open ? "page" : null, title, onclick: () => openHome(ref) }, icon(picture), el("span", { class: "name" }, title), el("span", {}, count || ""));
+  const nav = s.home.smart_lists.map((l) => entry(l.name, smartNames[l.name] || l.name, l.count, icons[l.name] ? l.name : "list"));
   nav.push(el("div", { class: "section" }, "Lists"));
   let folder = null;
   for (const l of s.home.lists) {
     if (l.folder && l.folder !== folder) nav.push(el("div", { class: "section" }, l.folder));
     folder = l.folder;
-    nav.push(entry(l.id, l.title, l.open));
+    nav.push(entry(l.id, l.title, l.open, l.inbox ? "inbox" : "list"));
   }
   return el("div", { class: "home" }, el("nav", { "aria-label": "Lists" }, nav), listView(s));
 }
 
-// A new to-do goes at the end of the open list. Smart lists gather to-dos, so they have no field.
+// Where a new to-do goes: the open list, or from Today, Tomorrow and Starred the Inbox, with what
+// puts it in that smart list. A day or a star in the words themselves counts first.
+function addTo(home) {
+  const inbox = home.lists.find((l) => l.inbox);
+  const fields = { today: { due_date: home.today }, tomorrow: { due_date: addDays(home.today, 1) }, starred: { starred: true } }[home.open];
+  if (fields) return inbox && { list: inbox, fields, hint: { today: "Add a to-do for today", tomorrow: "Add a to-do for tomorrow", starred: "Add a starred to-do" }[home.open] };
+  const list = home.lists.find((l) => l.id === home.open);
+  return list && { list, fields: {}, hint: `Add a to-do in “${list.title}”` };
+}
+
 function addField(s) {
-  const list = s.home.lists.find((l) => l.id === s.home.open);
-  if (!list || !writable()) return null;
-  const field = el("input", { id: "add", class: "add", placeholder: `Add a to-do in “${list.title}”`, "aria-label": "Add a to-do", oninput: () => { drafts[list.id] = field.value; },
-    onkeydown: (e) => { if (e.key === "Enter" && !e.isComposing) addTask(list); } });
-  field.value = drafts[list.id] || "";
+  const to = addTo(s.home), key = s.home.open;
+  if (!to || !writable()) return null;
+  const field = el("input", { id: "add", class: "add", placeholder: to.hint, "aria-label": to.hint, oninput: () => { drafts[key] = field.value; },
+    onkeydown: (e) => { if (e.key === "Enter" && !e.isComposing) addTask(to, key); } });
+  field.value = drafts[key] || "";
   return field;
 }
 
-async function addTask(list) {
-  const title = (drafts[list.id] || "").trim();
+async function addTask(to, key) {
+  const title = (drafts[key] || "").trim();
   if (!title) return;
-  drafts[list.id] = "";
+  drafts[key] = "";
   draw(Object.assign({}, state, { error: null }));
+  let added;
   try {
-    await callTool("add_task", { list: list.id, title });
-    tellModel(`added the to-do “${title}” to ${list.title}`);
-    if (state.screen === "home" && state.home.open === list.id) openHome(list.id);
+    added = (await callTool("add_task", { list: to.list.id, title })).added;
+    const missing = Object.fromEntries(Object.entries(to.fields).filter(([field]) => !added[field]));
+    if (Object.keys(missing).length) await callTool("update_task", Object.assign({ task: added.id }, missing));
+    tellModel(`added the to-do “${added.title}” to ${to.list.title}`);
+    if (state.screen === "home" && state.home.open === key) openHome(key);
   } catch (e) {
-    drafts[list.id] = drafts[list.id] || title;
+    // It's there but not in this smart list: typing it again would make two.
+    if (added) return failed(new Error(`“${added.title}” is in ${to.list.title}, but the rest didn't work: ${e.message}`));
+    drafts[key] = drafts[key] || title;
     failed(e);
   }
 }

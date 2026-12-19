@@ -3,7 +3,7 @@
 import { AppBridge, PostMessageTransport } from "@modelcontextprotocol/ext-apps/app-bridge";
 
 window.log = [];
-window.startHost = async ({ html, toolName, args, result, responses, hostCapabilities, width = 520 }) => {
+window.startHost = async ({ html, toolName, args, result, responses, hostCapabilities, width = 520, displayMode = "inline" }) => {
   const iframe = document.createElement("iframe");
   iframe.setAttribute("sandbox", "allow-scripts");
   iframe.style.width = `${width}px`;
@@ -15,7 +15,7 @@ window.startHost = async ({ html, toolName, args, result, responses, hostCapabil
   const bridge = new AppBridge(null, { name: "wx-test-host", version: "1.0.0" }, hostCapabilities || { serverTools: {}, openLinks: {}, updateModelContext: { text: {} } }, {
     hostContext: {
       theme: "dark",
-      displayMode: "inline",
+      displayMode,
       availableDisplayModes: ["inline", "fullscreen"],
       containerDimensions: { width, maxHeight: 600 },
       timeZone: "UTC",

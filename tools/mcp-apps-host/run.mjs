@@ -134,15 +134,16 @@ async function runHome({ name, width, given }) {
     const held = { today: [cfg.items[0]], L0: [], L1: cfg.items.slice(0, 2), L2: [] };
     const answer = (d) => ({ content: [{ type: "text", text: JSON.stringify(d) }], structuredContent: d, isError: false });
     window.held = held;
-    const open = (ref, at = new Date()) => answer({ home: { open: ref, smart_lists: [{ name: "today", count: 1 }, { name: "tomorrow", count: 0 }, { name: "starred", count: 1 }, { name: "assigned", count: 0 }], lists, at: at.toISOString() }, results: held[ref] });
+    const open = (ref, at = new Date()) => answer({ home: { open: ref, smart_lists: [{ name: "today", count: 1 }, { name: "tomorrow", count: 0 }, { name: "starred", count: 1 }, { name: "assigned", count: 0 }], lists, today: cfg.today, at: at.toISOString() }, results: held[ref] });
     cfg.responses = {
       open: async (p) => { const ref = p.arguments.list || "today"; if (ref === "L2") await new Promise((r) => setTimeout(r, 400)); return open(ref); },
-      add_task: (p) => { if (p.arguments.title === "refused") return { content: [{ type: "text", text: "This list is full." }], isError: true }; held[p.arguments.list].push({ ...cfg.items[0], id: "N" + held[p.arguments.list].length, title: p.arguments.title, starred: false }); return answer({ added: {} }); },
+      add_task: (p) => { if (p.arguments.title === "refused") return { content: [{ type: "text", text: "This list is full." }], isError: true }; held[p.arguments.list].push({ ...cfg.items[0], id: "N" + held[p.arguments.list].length, title: p.arguments.title, starred: false, due_date: null }); return answer({ added: held[p.arguments.list].at(-1) }); },
+      update_task: (p) => { const t = held.L0.find((x) => x.id === p.arguments.task); Object.assign(t, p.arguments); if (p.arguments.due_date) held.today.push(t); return answer({ updated: t }); },
       task: (p) => answer({ ...cfg.items.find((t) => t.id === p.arguments.task), subtasks: [], comments: [], links: [], files: [] }),
     };
     if (cfg.given) cfg.result = open("today", cfg.given === "old" ? new Date(Date.now() - 86400000) : new Date());
     return window.startHost(cfg);
-  }, { html: appHtml.replace("<html>", '<html data-home="true">'), toolName: "open", args: {}, items, given, width });
+  }, { html: appHtml.replace("<html>", '<html data-home="true">'), toolName: "open", args: {}, items, given, width, today, displayMode: width > 600 ? "fullscreen" : "inline" });
 
   const frame = page.frames()[1];
   const log = () => page.evaluate(() => window.log);
@@ -153,7 +154,17 @@ async function runHome({ name, width, given }) {
   await title("Today");
   await page.waitForTimeout(300);
   assert.equal((await asked()).length, given === "new" ? 0 : 1);
-  assert.equal(await frame.locator("#add").count(), 0, "a smart list has no field");
+  // From Today it goes in the Inbox, due today.
+  await frame.locator("#add").fill("Post the letter");
+  await frame.locator("#add").press("Enter");
+  await frame.locator(".title.open", { hasText: "Post the letter" }).waitFor();
+  const wrote = (await log()).filter(([k, p]) => k === "tools/call" && p.name !== "open").map(([, p]) => [p.name, p.arguments]);
+  assert.deepEqual(wrote, [["add_task", { list: "L0", title: "Post the letter" }], ["update_task", { task: "N0", due_date: today }]]);
+  assert.equal(await frame.locator("nav svg").count(), 7);
+  if (width > 600) {
+    await frame.locator("button", { hasText: "Show in chat" }).click();
+    await page.waitForFunction(() => window.log.some(([k, p]) => k === "request-display-mode" && p.mode === "inline"));
+  }
   assert.match(await frame.textContent("nav"), /Today1Tomorrow.*Inbox.*Groceries2.*House.*Paint/);
   await page.screenshot({ path: `${outDir}/${name}-today.png` });
 
@@ -171,7 +182,7 @@ async function runHome({ name, width, given }) {
   await frame.locator("#add").fill("Pears");
   await frame.locator("#add").press("Enter");
   await frame.locator(".title.open", { hasText: "Pears" }).waitFor();
-  assert.deepEqual((await log()).filter(([k, p]) => k === "tools/call" && p.name === "add_task").map(([, p]) => p.arguments), [{ list: "L1", title: "Pears" }]);
+  assert.deepEqual((await log()).filter(([k, p]) => k === "tools/call" && p.name === "add_task").map(([, p]) => p.arguments).slice(1), [{ list: "L1", title: "Pears" }]);
   await frame.locator("#add").pressSequentially("Pl");
   await page.evaluate(() => window.held.L1.push({ ...window.held.L1[0], id: "B", title: "From Bob" }));
   await frame.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
