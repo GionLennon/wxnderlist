@@ -197,6 +197,9 @@ struct TaskDetailView: View {
                 // Its detents and surface are its own (it fits its content as Repeat to-do and Remind me change).
                 DuePlanView(taskID: task.id)
             }
+            .sheet(isPresented: Binding(get: { session.downloaded != nil }, set: { if !$0 { session.downloaded = nil } })) {
+                if let files = session.downloaded { SaveFilesSheet(files: files) }
+            }
         } else {
             ContentUnavailableView("Deleted", systemImage: "trash")
         }
@@ -638,6 +641,11 @@ struct TaskDetailView: View {
             } label: { Label("Move to List…", systemImage: "arrow.right") }
             ShareLink(item: task.url.map { "\(task.title)\n\($0)" } ?? task.title) { Label("Share…", systemImage: "square.and.arrow.up") }
             Button { session.copyLink(task) } label: { Label("Copy Link", systemImage: "link") }
+            // Every attached file, then where to: Save to Files, Save Images, another app.
+            let files = (try? session.store.files(forTask: task.id)) ?? []
+            if let title = FileDownloads.menuTitle(files) {
+                Button { session.download(FileDownloads.ready(files)) } label: { Label(title, systemImage: "arrow.down.circle") }
+            }
             Button { session.showHistoryFor = task.id } label: { Label("History…", systemImage: "clock.arrow.circlepath") }
             Divider()
             Button(role: .destructive) {

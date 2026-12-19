@@ -38,8 +38,8 @@ defmodule WxWeb.Endpoint do
     from: :wxnderlist,
     gzip: not code_reloading?,
     only: WxWeb.static_paths(),
-    # The icons' digested names too (favicon-<hash>.svg: ~p links to them in production).
-    only_matching: ~w(favicon apple-touch-icon),
+    # The icons' and manifest's digested names too (favicon-<hash>.svg: ~p links to them in production).
+    only_matching: ~w(favicon apple-touch-icon manifest),
     raise_on_missing_only: code_reloading?
 
   # Code reloading can be explicitly enabled under the

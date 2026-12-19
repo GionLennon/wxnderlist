@@ -418,6 +418,44 @@ final class TouchTests: XCTestCase {
         XCTAssert(element(app, "listTitleField").exists, "the menu opened the to-do:\n\(app.debugDescription)")
     }
 
+    /// Long-press ▸ Due Date… opens When over the list; a day picked there is the to-do's, and the list stays.
+    @MainActor func testLongPressSetsAnyDueDate() {
+        let app = launch(animations: false)
+        app.buttons["stamps"].firstMatch.press(forDuration: 1.2)
+        let item = app.buttons["Due Date…"].firstMatch
+        XCTAssert(item.waitForExistence(timeout: 5), "no Due Date… in the menu:\n\(app.debugDescription)")
+        item.tap()
+        // The 15th of next month: no shortcut sets it.
+        let calendar = Calendar.current
+        let next = calendar.date(byAdding: .month, value: 1, to: Date())!
+        let parts = calendar.dateComponents([.year, .month], from: next)
+        let next15 = app.buttons["day-" + String(format: "%04d-%02d-15", parts.year!, parts.month!)].firstMatch
+        let forward = app.buttons["Next month"].firstMatch
+        XCTAssert(forward.waitForExistence(timeout: 5), "When didn't open:\n\(app.debugDescription)")
+        forward.tap()
+        XCTAssert(next15.waitForExistence(timeout: 5), "no 15th:\n\(app.debugDescription)")
+        next15.tap()
+        let picked = NSPredicate(format: "isSelected == true")
+        wait(for: [expectation(for: picked, evaluatedWith: next15)], timeout: 5)
+        app.buttons["Done"].firstMatch.tap()
+        XCTAssert(forward.waitForNonExistence(timeout: 5), "When stayed open")
+        XCTAssert(element(app, "listTitleField").exists, "the menu opened the to-do:\n\(app.debugDescription)")
+    }
+
+    /// A to-do with two files: Download All in its ⋯ fetches them both and asks where they go.
+    @MainActor func testDownloadAllAsksWhereTheFilesGo() {
+        let app = launch(animations: false, then: "attach:stamps=one.txt; attach:stamps=two.txt; wait:1000")
+        app.buttons["stamps"].firstMatch.tap()
+        let more = app.buttons["To-do options"].firstMatch
+        XCTAssert(more.waitForExistence(timeout: 5), "no ⋯:\n\(app.debugDescription)")
+        more.tap()
+        let all = app.buttons["Download All"].firstMatch
+        XCTAssert(all.waitForExistence(timeout: 5), "no Download All:\n\(app.debugDescription)")
+        all.tap()
+        XCTAssert(app.otherElements["ActivityListView"].firstMatch.waitForExistence(timeout: 15), "nothing asked where they go:\n\(app.debugDescription)")
+        XCTAssert(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '2 '")).firstMatch.waitForExistence(timeout: 5), "not both files:\n\(app.debugDescription)")
+    }
+
     /// Long-press ▸ Turn Into Page makes the to-do a page without opening it; its menu then offers
     /// Turn Into To-Do instead.
     @MainActor func testLongPressTurnsIntoAPage() {

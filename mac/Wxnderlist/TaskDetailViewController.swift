@@ -511,7 +511,7 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
 
     @objc func downloadFiles() {
         guard let task else { return }
-        Downloads.save((try? model.store.files(forTask: task.id)) ?? [], model: model)
+        Downloads.save(FileDownloads.ready((try? model.store.files(forTask: task.id)) ?? []), model: model)
     }
 
     @objc func showInFinder() {
@@ -591,14 +591,16 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
             if said { menu.addItem(.separator()) }
         }
         // The design's order: Quick Look, Open, Show in Finder (and Download), Turn into to-do, then History and Delete.
-        let hasFiles = task.map { !((try? model.store.files(forTask: $0.id)) ?? []).isEmpty } ?? false
-        if hasFiles {
+        let files = task.flatMap { try? model.store.files(forTask: $0.id) } ?? []
+        if !files.isEmpty {
             let q = menu.addItem(withTitle: String(localized: "Quick Look"), action: #selector(quickLookFiles), keyEquivalent: " ")
             q.keyEquivalentModifierMask = []
             q.target = self
             menu.addItem(withTitle: String(localized: "Open"), action: #selector(openFirstFile), keyEquivalent: "").target = self
             menu.addItem(withTitle: String(localized: "Show in Finder"), action: #selector(showInFinder), keyEquivalent: "").target = self
-            menu.addItem(withTitle: String(localized: "Download"), action: #selector(downloadFiles), keyEquivalent: "").target = self
+            if let title = FileDownloads.menuTitle(files) {
+                menu.addItem(withTitle: title, action: #selector(downloadFiles), keyEquivalent: "").target = self
+            }
         } else if task?.kind == .link {
             menu.addItem(withTitle: String(localized: "Open"), action: #selector(openLink), keyEquivalent: "").target = self
         }

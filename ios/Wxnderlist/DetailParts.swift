@@ -486,3 +486,10 @@ extension MemberName {
         return Text("\(Text(name)) \(Text(owner).foregroundStyle(ownerColor).fontWeight(.regular))")
     }
 }
+
+/// Where downloaded files go: iOS's own sheet (Save to Files, Save Images, AirDrop, another app).
+struct SaveFilesSheet: UIViewControllerRepresentable {
+    let files: [URL]
+    func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems: files, applicationActivities: nil) }
+    func updateUIViewController(_ sheet: UIActivityViewController, context: Context) {}
+}

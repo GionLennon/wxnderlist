@@ -12,6 +12,20 @@ extension FileRecord {
     }
 }
 
+/// Download in a to-do's ⋯ menu: every file attached to it that has finished uploading.
+public enum FileDownloads {
+    public static func ready(_ files: [FileRecord]) -> [FileRecord] { files.filter { $0.state == "ready" } }
+
+    /// The menu item's words for these files (nil: nothing to download, so no item).
+    public static func menuTitle(_ files: [FileRecord]) -> String? {
+        switch ready(files).count {
+        case 0: nil
+        case 1: "Download"
+        default: "Download All"
+        }
+    }
+}
+
 extension SyncEngine {
     /// Downloads a URL straight to disk (never into memory), replacing whatever
     /// is at `destination`.

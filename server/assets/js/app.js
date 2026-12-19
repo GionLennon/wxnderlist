@@ -10,6 +10,7 @@ import {Rows, Sidebar, Keys, Dialog, Idle} from "./interactions"
 import {Page, PageText, PageBlock} from "./page"
 import {WhenPopover, WhenGrid} from "./when"
 import "./phone"
+import "./theme_color"
 import {AgentAvatar} from "./agent_avatar"
 import {PresenceCapsule} from "./presence_capsule"
 

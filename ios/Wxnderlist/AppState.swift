@@ -316,8 +316,12 @@ final class Session {
     }
     /// The open to-do's due plan sheet is showing.
     var showDuePlan = false
+    /// The to-do whose When shows over the list (its row's Due Date…).
+    var duePlanFor: String?
     /// Your own agents, as last fetched: the Who menus offer them (AssignMenuItems).
     var ownAgents: [Agent] = []
+    /// The files Download fetched, while the sheet asks where to put them.
+    var downloaded: [URL]?
     /// The to-do whose history sheet is showing.
     var showHistoryFor: String?
 
@@ -764,6 +768,20 @@ final class Session {
         toastHide = Task { [weak self] in
             try? await Task.sleep(for: .seconds(6))
             if !Task.isCancelled { self?.toast = nil }
+        }
+    }
+
+    /// Download in a to-do's ⋯: fetches the files (kept ones aren't fetched again), then asks where to put them.
+    func download(_ files: [FileRecord]) {
+        let engine = engine
+        Task { @MainActor in
+            do {
+                var urls: [URL] = []
+                for file in files { urls.append(try await FileCache.shared.file(file, engine: engine)) }
+                downloaded = urls
+            } catch {
+                showToast(Self.describe(error))
+            }
         }
     }
 

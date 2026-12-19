@@ -1,0 +1,16 @@
+{
+  "id": "/app",
+  "name": "Wxnderlist",
+  "short_name": "Wxnderlist",
+  "description": "A list app for people who share lists.",
+  "start_url": "/app",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#EDECE9",
+  "theme_color": "#EDECE9",
+  "icons": [
+    { "src": "/icon-192.png", "type": "image/png", "sizes": "192x192" },
+    { "src": "/icon-512.png", "type": "image/png", "sizes": "512x512" },
+    { "src": "/icon-maskable-512.png", "type": "image/png", "sizes": "512x512", "purpose": "maskable" }
+  ]
+}

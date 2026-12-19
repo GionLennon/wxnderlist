@@ -2255,6 +2255,9 @@ defmodule WxWeb.AppLive do
 
   # A file item's file: the first of its files (by id, as every client picks
   # it). It shows above the page, so the page doesn't draw it again.
+  # Where the open item's files are, the ones that have finished uploading (Download All).
+  defp downloads(detail), do: for(%{state: "ready", id: id} <- detail.files, do: "/files/#{id}")
+
   defp own_file(%{task: %{kind: "file"}, files: [file | _]}), do: file
   defp own_file(_detail), do: nil
 
@@ -3408,6 +3411,7 @@ defmodule WxWeb.AppLive do
                 <select name="list_id" id="detail-list"><option :for={{id, l} <- Enum.sort_by(@lists, fn {_, l} -> {not l.is_inbox, l.title} end)} value={id} selected={id == @detail.task.list_id}>{if l.is_inbox, do: "Inbox", else: l.title}</option></select>
               </form>
               <button type="button" id="copy-task-link" data-copy={@origin <> Wx.TaskLink.web_path(@detail.task.id)} data-copied="Link copied" phx-click={JS.dispatch("wx:copy")}>Copy Link</button>
+              <button :if={length(downloads(@detail)) > 1} type="button" id="download-all" data-files={Enum.join(downloads(@detail), " ")} phx-click={JS.dispatch("wx:download-all")}>Download All</button>
               <button phx-click="show_history" phx-value-kind="task">History</button>
               <button phx-click="close" class="wx-wide-only">Close <kbd>Esc</kbd></button>
               <button phx-click="delete_task" class="wx-menu-danger">Delete</button>

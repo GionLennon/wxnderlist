@@ -70,6 +70,10 @@ struct RootView: View {
                     .sheet(isPresented: Binding(get: { session.askName != nil }, set: { if !$0 { session.askName = nil } })) {
                         NameStepView().environment(session)
                     }
+                    // A row's Due Date…: here and not on the row, which can leave the list as the date changes.
+                    .sheet(isPresented: Binding(get: { session.duePlanFor.flatMap(session.task) != nil }, set: { if !$0 { session.duePlanFor = nil } })) {
+                        if let id = session.duePlanFor { DuePlanView(taskID: id).environment(session) }
+                    }
                     // Report or Block (an invitation, a person, someone else's comment).
                     .reportSheet(session, host: .root)
                     .modifier(RestoredServerPrompt(session: session))
@@ -2289,6 +2293,8 @@ struct TaskRow: View {
                 let id = task.id, today = Store.localDate()
                 session.perform { try await $0.updateTask(id) { $0.dueDate = today } }
             }
+            // Any date (and a reminder or repeat): the to-do's When, over the list.
+            Button("Due Date…", systemImage: "calendar.badge.clock") { session.duePlanFor = task.id }
         }
         MoveToListMenu(taskID: task.id, listID: task.listID)
         Button("Copy Link", systemImage: "link") { session.copyLink(task) }
