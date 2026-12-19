@@ -27,6 +27,9 @@ defmodule WxWeb.Endpoint do
   plug :status
   # GET /_alerts: 200 "ok", or 503 and what's wrong (Wx.Alerts), for an uptime monitor. No secret.
   plug :alerts
+  # /stored/<token>: files, on a server that keeps them in a folder (Wx.Storage.Folder). Here, so
+  # the address isn't logged and the body isn't read by the parsers.
+  plug WxWeb.StoredFiles
 
   # Serve at "/" the static files from "priv/static" directory.
   #

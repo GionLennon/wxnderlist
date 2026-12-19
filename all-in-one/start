@@ -1,0 +1,149 @@
+#!/bin/bash
+# Starts Postgres and the server in one container, and stops both when either stops: Docker then
+# starts the container again. Everything it keeps is in /data:
+#
+#   postgres/          the database
+#   files/             attached files and profile pictures
+#   secret_key_base    what sign-ins are signed with
+#   version            the version that ran last
+#   backups/           what /app/backup makes, and a copy of the database from before each update
+#
+# It never deletes or replaces a database. When something in /data isn't as it should be, it says
+# so and stops.
+set -u -o pipefail
+
+data=${WX_DATA:-/data}
+pg_version=17
+pg=/usr/lib/postgresql/$pg_version/bin
+export PATH=$pg:$PATH
+
+say() { printf '%s\n' "$@"; }
+die() { say "$@" >&2; exit 1; }
+as_postgres() { setpriv --reuid=postgres --regid=postgres --init-groups "$@"; }
+sql() { as_postgres psql -X -v ON_ERROR_STOP=1 -h /var/run/postgresql -U postgres -At "$@"; }
+
+[ "$(id -u)" = 0 ] || die "Run this container as root (its default). The server and the database in it run as users of their own."
+[ -n "${WX_HOST:-}" ] || die "Set WX_HOST to the name or address people use to reach this server, for example: -e WX_HOST=192.168.1.20"
+# Without a volume everything would go with the container.
+mountpoint -q "$data" || die "Nothing is mounted at $data, so people's lists would be deleted with this container." "Add a volume: -v wxnderlist:$data"
+
+# ── The database ──────────────────────────────────────────────────────────
+postgres_pid="" server_pid=""
+
+# The server first, then the database. Both finish what they're doing.
+stop_all() {
+  trap '' TERM INT
+  [ -z "$server_pid" ] || { kill -TERM "$server_pid" 2>/dev/null; wait "$server_pid" 2>/dev/null; }
+  [ -z "$postgres_pid" ] || { kill -INT "$postgres_pid" 2>/dev/null; wait "$postgres_pid" 2>/dev/null; }
+}
+trap 'stop_all; exit 0' TERM INT
+trap 'stop_all' EXIT
+
+start_postgres() {
+  mkdir -p /var/run/postgresql && chown postgres:postgres /var/run/postgresql
+  # Only this container reaches it.
+  setpriv --reuid=postgres --regid=postgres --init-groups postgres -D "$data/postgres" \
+    -c listen_addresses=127.0.0.1 -c unix_socket_directories=/var/run/postgresql &
+  postgres_pid=$!
+  # After a crash it repairs itself first, which can take a while.
+  until pg_isready -q -h /var/run/postgresql; do
+    kill -0 "$postgres_pid" 2>/dev/null || die "The database didn't start. The reason is above. Nothing in $data was deleted."
+    sleep 0.5 & wait $!
+  done
+}
+
+new_database() {
+  # Beside its place, and moved there when it's whole: a start that's cut off begins again.
+  rm -rf "$data/postgres.new"
+  install -d -o postgres -g postgres -m 700 "$data/postgres.new"
+  as_postgres initdb -D "$data/postgres.new" -U postgres -E UTF8 --locale=C.UTF-8 --auth-local=peer --auth-host=scram-sha-256 >/dev/null ||
+    die "Couldn't make the database."
+  mv "$data/postgres.new" "$data/postgres"
+}
+
+own_database() {
+  if [ -e "$data/postgres/PG_VERSION" ]; then
+    local has
+    has=$(cat "$data/postgres/PG_VERSION")
+    [ "$has" = "$pg_version" ] || die "The database in $data was made by Postgres $has, and this image has Postgres $pg_version." \
+      "Nothing was changed. Use an image that has Postgres $has."
+  elif [ -e "$data/postgres" ] || [ -e "$data/files" ] || [ -e "$data/secret_key_base" ]; then
+    die "$data has Wxnderlist's files, but no database. Nothing was changed." \
+      "Is the right volume mounted? To start from a backup, mount an empty volume at $data and the backup at /import."
+  else
+    new_database
+  fi
+  start_postgres
+  # A new password at each start: nothing has to keep it.
+  local password exists
+  password=$(openssl rand -hex 24)
+  exists=$(sql -c "select 1 from pg_roles where rolname = 'wx'") || die "The database doesn't answer."
+  [ -n "$exists" ] || sql -c "create role wx login" >/dev/null || die "Couldn't set the database up."
+  printf "alter role wx password '%s'" "$password" | sql >/dev/null || die "Couldn't set the database up."
+  exists=$(sql -c "select 1 from pg_database where datname = 'wxnderlist'")
+  if [ -z "$exists" ]; then
+    if [ -e /import/database.dump ]; then import; else sql -c "create database wxnderlist owner wx" >/dev/null || die "Couldn't set the database up."; fi
+  fi
+  export DATABASE_URL="ecto://wx:$password@127.0.0.1/wxnderlist"
+}
+
+# The first start with a backup at /import (from /app/backup, or bin/self-host export).
+import() {
+  say "Putting back the backup in /import"
+  [ -f /import/files.tar ] && [ -f /import/secret_key_base ] || die "The backup in /import isn't whole: it needs database.dump, files.tar and secret_key_base."
+  # Under another name until it's all there: a start that's cut off does it again.
+  sql -c "drop database if exists importing" >/dev/null && sql -c "create database importing owner wx" >/dev/null || die "Couldn't set the database up."
+  pg_restore --no-owner --no-privileges --role=wx -f - /import/database.dump | sql -d importing -1 >/dev/null || die "Couldn't put the database back. The backup is untouched."
+  mkdir -p "$data/files" && tar -xf /import/files.tar -C "$data/files" || die "Couldn't put the files back. The backup is untouched."
+  cp /import/secret_key_base "$data/secret_key_base" || die "Couldn't put the settings back."
+  # The apps ask people what to do about what changed since. Not when the server only moved.
+  [ -n "${WX_MOVING:-}" ] || openssl rand -hex 8 > "$data/restored"
+  sql -c "alter database importing rename to wxnderlist" >/dev/null || die "Couldn't put the database back."
+  say "The backup is back. It isn't needed at /import any more."
+}
+
+# Before a new version changes the database, a copy of it. Without one, it doesn't go on.
+before_update() {
+  local now was made
+  now=${WX_GIT_SHA:-unknown} was=$(cat "$data/version" 2>/dev/null)
+  if [ -n "$was" ] && { [ "$was" != "$now" ] || [ "$now" = unknown ]; }; then
+    mkdir -p "$data/backups"
+    made=$data/backups/before-update-$(date +%Y-%m-%d-%H%M%S).dump
+    say "Saving the database before the update"
+    sql -d wxnderlist -c "select 1" >/dev/null && as_postgres pg_dump -h /var/run/postgresql -U postgres -Fc wxnderlist > "$made.part" && mv "$made.part" "$made" || {
+      rm -f "$made.part"
+      die "Couldn't save the database before the update (is the disk full?), so the new version wasn't started. Use the version from before: ${was}."
+    }
+    # The newest three.
+    ls -1 "$data"/backups/before-update-*.dump | head -n -3 | while read -r old; do rm -f "$old"; done
+  fi
+  echo "$now" > "$data/version.new" && mv "$data/version.new" "$data/version"
+}
+
+# ── The server ────────────────────────────────────────────────────────────
+if [ -z "${DATABASE_URL:-}" ]; then
+  own_database
+  before_update
+else
+  say "Using the database DATABASE_URL names. Its backups are up to you."
+fi
+
+install -d -o wx -g wx -m 700 "$data/files"
+[ "$(stat -c %U "$data/files")" = wx ] && [ -z "$(find "$data/files" ! -user wx -print -quit)" ] || chown -R wx:wx "$data/files"
+if [ -z "${SECRET_KEY_BASE:-}" ]; then
+  [ -s "$data/secret_key_base" ] || { (umask 077; openssl rand -base64 48 > "$data/secret_key_base.new") && mv "$data/secret_key_base.new" "$data/secret_key_base"; } || die "Couldn't write in $data."
+  SECRET_KEY_BASE=$(cat "$data/secret_key_base")
+fi
+[ ! -s "$data/restored" ] || export WX_RESTORED=${WX_RESTORED:-$(cat "$data/restored")}
+
+export SECRET_KEY_BASE SELF_HOSTED=on FILES_DIR="$data/files"
+export PHX_HOST=$WX_HOST PHX_SCHEME=${WX_SCHEME:-http} PHX_OTHER_HOSTS=${WX_OTHER_HOSTS:-}
+# https is on 443 unless it says otherwise.
+[ "$PHX_SCHEME" = https ] && PHX_URL_PORT=${WX_PORT:-443} || PHX_URL_PORT=${WX_PORT:-4000}
+export PHX_URL_PORT
+
+/app/entrypoint &
+server_pid=$!
+wait -n "$server_pid" ${postgres_pid:+"$postgres_pid"}
+if kill -0 "$server_pid" 2>/dev/null; then say "The database stopped, so the server stops too." >&2; else say "The server stopped." >&2; fi
+exit 1

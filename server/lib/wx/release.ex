@@ -300,8 +300,13 @@ defmodule Wx.Release do
     end
   end
 
-  @doc "Creates the storage bucket if it's missing (never touches other buckets)."
+  @doc "Makes the folder for files (FILES_DIR), or creates the storage bucket if it's missing (never touches other buckets)."
   def setup_storage do
+    Application.load(@app)
+    if Wx.Storage.adapter() == Wx.Storage.Folder, do: Wx.Storage.Folder.setup(), else: setup_bucket()
+  end
+
+  defp setup_bucket do
     Application.ensure_all_started(:ex_aws)
     Application.ensure_all_started(:req)
     Application.load(@app)

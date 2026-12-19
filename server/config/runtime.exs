@@ -133,55 +133,63 @@ if config_env() == :prod do
   # Ours set it in fly.toml and fly.production.toml.
   config :wxnderlist, :mail_from, {"Wxnderlist", present.("MAIL_FROM") || "hello@#{present.("PHX_HOST") || "localhost"}"}
 
-  # File storage: any S3-compatible service (Tigris or R2 on Fly).
-  # `fly storage create` sets BUCKET_NAME and AWS_* instead; those work too.
-  storage_env = fn name, fly_name -> System.get_env(name) || System.fetch_env!(fly_name) end
+  # Files in a folder on this machine (Wx.Storage.Folder), when FILES_DIR names one.
+  files_dir = present.("FILES_DIR")
 
-  config :wxnderlist, Wx.Storage, adapter: Wx.Storage.S3, bucket: storage_env.("STORAGE_BUCKET", "BUCKET_NAME")
+  if files_dir do
+    config :wxnderlist, Wx.Storage, adapter: Wx.Storage.Folder
+    config :wxnderlist, Wx.Storage.Folder, folder: files_dir
+  else
+    # File storage: any S3-compatible service (Tigris or R2 on Fly).
+    # `fly storage create` sets BUCKET_NAME and AWS_* instead; those work too.
+    storage_env = fn name, fly_name -> System.get_env(name) || System.fetch_env!(fly_name) end
 
-  config :ex_aws,
-    access_key_id: storage_env.("STORAGE_ACCESS_KEY_ID", "AWS_ACCESS_KEY_ID"),
-    secret_access_key: storage_env.("STORAGE_SECRET_ACCESS_KEY", "AWS_SECRET_ACCESS_KEY")
+    config :wxnderlist, Wx.Storage, adapter: Wx.Storage.S3, bucket: storage_env.("STORAGE_BUCKET", "BUCKET_NAME")
 
-  # Where storage is, as clients reach it (they upload to it straight): STORAGE_PUBLIC_URL
-  # (https://files.example.com, http://my-mac.ts.net:9000) says it all at once; otherwise
-  # https at STORAGE_HOST and STORAGE_PORT.
-  storage_endpoint =
-    case System.get_env("STORAGE_PUBLIC_URL") do
+    config :ex_aws,
+      access_key_id: storage_env.("STORAGE_ACCESS_KEY_ID", "AWS_ACCESS_KEY_ID"),
+      secret_access_key: storage_env.("STORAGE_SECRET_ACCESS_KEY", "AWS_SECRET_ACCESS_KEY")
+
+    # Where storage is, as clients reach it (they upload to it straight): STORAGE_PUBLIC_URL
+    # (https://files.example.com, http://my-mac.ts.net:9000) says it all at once; otherwise
+    # https at STORAGE_HOST and STORAGE_PORT.
+    storage_endpoint =
+      case System.get_env("STORAGE_PUBLIC_URL") do
+        url when url not in [nil, ""] ->
+          %URI{scheme: scheme, host: host, port: port} = URI.parse(String.trim(url))
+
+          if scheme not in ["http", "https"] or host in [nil, ""],
+            do: raise("STORAGE_PUBLIC_URL must be an http or https address, like https://files.example.com")
+
+          [scheme: scheme <> "://", host: host, port: port]
+
+        _ ->
+          [
+            scheme: "https://",
+            host: System.fetch_env!("STORAGE_HOST"),
+            port: String.to_integer(System.get_env("STORAGE_PORT", "443"))
+          ]
+      end
+
+    storage_region = [region: System.get_env("STORAGE_REGION", "auto")]
+
+    # STORAGE_INTERNAL_URL: where the server itself reaches storage, when that isn't where
+    # clients do (compose.yaml: http://storage:3900 on its own network, so the server never
+    # has to reach WX_HOST from inside a container). Upload and download URLs still name
+    # the public address.
+    case System.get_env("STORAGE_INTERNAL_URL") do
       url when url not in [nil, ""] ->
         %URI{scheme: scheme, host: host, port: port} = URI.parse(String.trim(url))
 
         if scheme not in ["http", "https"] or host in [nil, ""],
-          do: raise("STORAGE_PUBLIC_URL must be an http or https address, like https://files.example.com")
+          do: raise("STORAGE_INTERNAL_URL must be an http or https address, like http://storage:3900")
 
-        [scheme: scheme <> "://", host: host, port: port]
+        config :ex_aws, :s3, [scheme: scheme <> "://", host: host, port: port] ++ storage_region
+        config :wxnderlist, Wx.Storage.S3, public_endpoint: storage_endpoint
 
       _ ->
-        [
-          scheme: "https://",
-          host: System.fetch_env!("STORAGE_HOST"),
-          port: String.to_integer(System.get_env("STORAGE_PORT", "443"))
-        ]
+        config :ex_aws, :s3, storage_endpoint ++ storage_region
     end
-
-  storage_region = [region: System.get_env("STORAGE_REGION", "auto")]
-
-  # STORAGE_INTERNAL_URL: where the server itself reaches storage, when that isn't where
-  # clients do (compose.yaml: http://storage:3900 on its own network, so the server never
-  # has to reach WX_HOST from inside a container). Upload and download URLs still name
-  # the public address.
-  case System.get_env("STORAGE_INTERNAL_URL") do
-    url when url not in [nil, ""] ->
-      %URI{scheme: scheme, host: host, port: port} = URI.parse(String.trim(url))
-
-      if scheme not in ["http", "https"] or host in [nil, ""],
-        do: raise("STORAGE_INTERNAL_URL must be an http or https address, like http://storage:3900")
-
-      config :ex_aws, :s3, [scheme: scheme <> "://", host: host, port: port] ++ storage_region
-      config :wxnderlist, Wx.Storage.S3, public_endpoint: storage_endpoint
-
-    _ ->
-      config :ex_aws, :s3, storage_endpoint ++ storage_region
   end
 
   database_url =

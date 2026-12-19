@@ -1,0 +1,26 @@
+#!/bin/bash
+# Backs up a server that runs in one container, while it runs:
+#   docker exec wxnderlist /app/backup              in /data/backups, the newest 14
+#   docker exec wxnderlist /app/backup /backups 30  in a folder of yours that's mounted, the newest 30
+# To put one back, start with an empty volume and the backup at /import (docs/self-hosting.md).
+set -u -o pipefail
+data=${WX_DATA:-/data} folder=${1:-${WX_DATA:-/data}/backups} keep=${2:-14}
+name=wx-$(date +%Y-%m-%d-%H%M%S)
+die() { printf '%s\n' "$@" >&2; exit 1; }
+case $keep in "" | 0* | *[!0-9]*) die "How many to keep is a number, 1 or more." ;; esac
+[ -e "$data/postgres/PG_VERSION" ] || die "This server's database isn't in $data, so back it up where it is."
+
+part=$folder/$name.part
+umask 077
+mkdir -p "$part" || die "Couldn't make a folder in $folder. There's no new backup."
+trap 'rm -rf "$part"' EXIT
+# The database first: every file it names is in the folder by then. Files are never changed in place.
+setpriv --reuid=postgres --regid=postgres --init-groups /usr/lib/postgresql/17/bin/pg_dump -h /var/run/postgresql -U postgres -Fc wxnderlist > "$part/database.dump" ||
+  die "Couldn't save the database. There's no new backup."
+tar -cf "$part/files.tar" -C "$data/files" --exclude=./incoming --warning=no-file-changed --warning=no-file-removed . || [ $? = 1 ] ||
+  die "Couldn't save the files. There's no new backup."
+cp "$data/secret_key_base" "$part/secret_key_base" && mv "$part" "$folder/$name" || die "Couldn't finish the backup. There's no new backup."
+trap - EXIT
+/app/bin/wxnderlist rpc "Wx.Release.backup_made($(cat "$folder/$name"/* | wc -c))" >/dev/null || echo "Couldn't tell the server about this backup." >&2
+echo "The backup is $folder/$name. It holds everyone's lists and files: keep it private, and copy it to another machine."
+ls -1d "$folder"/wx-[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-[0-9][0-9][0-9][0-9][0-9][0-9] | head -n "-$keep" | while read -r old; do rm -rf "${old:?}" && echo "Deleted the old backup $old."; done
