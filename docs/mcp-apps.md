@@ -24,10 +24,15 @@ The official pages:
 
 **Tools.** `tasks` (a list or smart list), `task` and `work_queue` link to the page. The page calls `task`, `update_task` and `update_subtask` through the host, with their default visibility (model and app).
 
+`open` shows all of Wxnderlist: every list in the person's order beside the to-dos of one of them, Today first. It links to the same page at an address of its own, `ui://wxnderlist/home.html`, because how a page opens is set once per page: this one asks to open beside the chat (`preferredDisplayMode: "fullscreen"`). Clients that don't draw views aren't offered `open`, and `wx mcp` doesn't have it.
+
+**Claude's sidebar.** `open` has `_meta["openai/ui"].entrypoints: [{"type": "global"}]`. With it, Claude on the web lists Wxnderlist at claude.ai/artifacts and under New, and it can be pinned to the sidebar ([entry points](https://claude.com/docs/connectors/building/mcp-apps/entry-points)). It needs a remote connector, so it doesn't work with `wx mcp`. Each opening starts a new conversation.
+
 **The page** draws from the tool result:
 - `tasks`: the list's title, open and done counts, and its to-dos. A checkbox completes or reopens one (`update_task`). Pages, links and files in the list show with an icon. A title opens the to-do in the same view, with a way back.
 - `task`: a checkbox and a star, list, due date, repeat, assignee, agent status, subtasks with progress (each tickable, `update_subtask`), the page, links (opened through the host), files and the last three comments.
 - `work_queue`: each waiting to-do with its list and the reason or comment.
+- `open`: the smart lists and lists with their counts, and the open one's to-dos (up to 200). A list has a field to add a to-do (`add_task`). It asks for everything again when you come back to it, when its result is more than a minute old (a chat opened again later), and with the ↻ button. When the host gives it no result, it asks for one itself.
 
 It also:
 - Looks as Wx does for the person: their theme's colours and font, from `_meta.wxTheme` on the tool result (`Wx.MCP.Apps.theme/1`). It follows the chat's light or dark mode, unless they set Wx to always use one. When an agent asks, it's the agent's person's theme. Until the result arrives it uses the host's colours and font. Safe area and container size come from the host. The view reports its height.
@@ -44,7 +49,7 @@ It also:
 
 - `server/test/wx_web/mcp_apps_test.exs`: negotiation with and without the extension, by session id and per request, batches, `resources/list` and `resources/read`, the tools' `_meta`, the page having no outside URLs, a read-only URL, and `DELETE`.
 - `server/test/wx/agent_work_test.exs`: the work queue's view.
-- `tools/mcp-apps-host`: a headless host built on the official `AppBridge` from `@modelcontextprotocol/ext-apps`. It loads `app.html` in Chromium, sends a `tasks` result, ticks a to-do, opens one, ticks a subtask, goes back, and expands. It checks the exact `tools/call` arguments, the model-context update, the size reports, and that there are no errors. It also checks a read-only URL and a host without `serverTools`. Run it with `cd tools/mcp-apps-host && npm install && npm run check` (set `CHROME=` to a Chromium if Playwright's isn't installed). Screenshots go to `tools/mcp-apps-host/out/`.
+- `tools/mcp-apps-host`: a headless host built on the official `AppBridge` from `@modelcontextprotocol/ext-apps`. It loads `app.html` in Chromium, sends a `tasks` result, ticks a to-do, opens one, ticks a subtask, goes back, and expands. It checks the exact `tools/call` arguments, the model-context update, the size reports, and that there are no errors. It also checks a read-only URL, a host without `serverTools`, and `open`: wide, narrow, with an old result and with none. Run it with `cd tools/mcp-apps-host && npm install && npm run check` (set `CHROME=` to a Chromium if Playwright's isn't installed). Screenshots go to `tools/mcp-apps-host/out/`.
 
 The ext-apps repo's own `basic-host` example doesn't send the extension in `initialize`, so against this server it shows no views.
 
@@ -60,7 +65,7 @@ If nothing shows, look for `MCP initialize: … apps=false` in the server log: t
 
 ## What the views don't do
 
-- Views stay in the conversation until someone presses Expand.
+- Views stay in the conversation until someone presses Expand, except `open`.
 - `search` and `lists` have no view.
-- The list view doesn't add or reorder to-dos, and doesn't show other people's changes until it's drawn again.
+- The list view doesn't add or reorder to-dos, and doesn't show other people's changes until it's drawn again (`open` adds, and asks again).
 - From MCP 2026-07-28, the server reads per-request capabilities only. It doesn't have `server/discover`.

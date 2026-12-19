@@ -3,10 +3,10 @@
 import { AppBridge, PostMessageTransport } from "@modelcontextprotocol/ext-apps/app-bridge";
 
 window.log = [];
-window.startHost = async ({ html, toolName, args, result, responses, hostCapabilities }) => {
+window.startHost = async ({ html, toolName, args, result, responses, hostCapabilities, width = 520 }) => {
   const iframe = document.createElement("iframe");
   iframe.setAttribute("sandbox", "allow-scripts");
-  iframe.style.width = "520px";
+  iframe.style.width = `${width}px`;
   iframe.style.height = "600px";
   iframe.srcdoc = html;
   document.body.append(iframe);
@@ -17,7 +17,7 @@ window.startHost = async ({ html, toolName, args, result, responses, hostCapabil
       theme: "dark",
       displayMode: "inline",
       availableDisplayModes: ["inline", "fullscreen"],
-      containerDimensions: { width: 520, maxHeight: 600 },
+      containerDimensions: { width, maxHeight: 600 },
       timeZone: "UTC",
       locale: "en-US",
       styles: { variables: { "--color-background-primary": "rgb(16, 16, 16)", "--color-text-primary": "rgb(240, 240, 240)" } },
@@ -36,6 +36,7 @@ window.startHost = async ({ html, toolName, args, result, responses, hostCapabil
   bridge.onopenlink = async (p) => { log.push(["open-link", p]); return {}; };
   bridge.oninitialized = () => {
     log.push(["initialized", bridge.getAppCapabilities ? bridge.getAppCapabilities() : null]);
+    if (!result) return; // a host that opens a view and gives it nothing
     bridge.sendToolInput({ arguments: args });
     bridge.sendToolResult(result);
   };

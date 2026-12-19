@@ -4,12 +4,15 @@ defmodule Wx.MCP.Apps do
   Claude draw a tool's result with our own HTML, in a sandboxed iframe in the
   chat. See docs/mcp-apps.md.
 
-  One page, `priv/mcp/app.html` (`ui://wxnderlist/app.html`), draws three
-  things from a tool's structured result:
+  One page, `priv/mcp/app.html` (`ui://wxnderlist/app.html`), draws these
+  from a tool's structured result:
 
   - `tasks`: a list's to-dos, tickable, each opening its detail;
   - `task`: one to-do, with its subtasks tickable and its page;
-  - `work_queue`: an agent's work queue.
+  - `work_queue`: an agent's work queue;
+  - `open`: all their lists beside one list's to-dos. Claude offers it in its
+    sidebar and opens it beside the chat, so it has an address of its own
+    (`ui://wxnderlist/home.html`): how a page opens is said once for the page.
 
   The page writes through the host (`tools/call` with `update_task` and
   `update_subtask`), so a read-only MCP URL can't write from it
@@ -37,7 +40,8 @@ defmodule Wx.MCP.Apps do
   @uri "ui://wxnderlist/app.html"
   @session_prefix "wxui."
   @no_prefix "wxno."
-  @tools ~w(task tasks work_queue)
+  @home_uri "ui://wxnderlist/home.html"
+  @tools ~w(task tasks work_queue open)
 
   @external_resource Path.join(:code.priv_dir(:wxnderlist), "mcp/app.html")
   @html File.read!(Path.join(:code.priv_dir(:wxnderlist), "mcp/app.html"))
@@ -148,11 +152,12 @@ defmodule Wx.MCP.Apps do
 
       "tools/list" ->
         with {:ok, %{tools: tools} = result} <- next.() do
-          {:ok, if(ui, do: %{result | tools: Enum.map(tools, &link/1)}, else: result)}
+          # `open` is only its view: nothing for a client that doesn't draw it.
+          {:ok, %{result | tools: if(ui, do: Enum.map(tools, &link/1), else: Enum.reject(tools, &(&1.name == "open")))}}
         end
 
       "resources/list" ->
-        {:ok, %{resources: if(ui, do: [resource()], else: [])}}
+        {:ok, %{resources: if(ui, do: [resource(), home_resource()], else: [])}}
 
       "resources/read" ->
         read(params["uri"], opts)
@@ -167,6 +172,10 @@ defmodule Wx.MCP.Apps do
   end
 
   @doc "A tool with its view linked (`_meta.ui.resourceUri`, and the older flat key hosts still read)."
+  # `entrypoints` is what lists it in Claude's sidebar (docs/mcp-apps.md).
+  def link(%{name: "open"} = tool),
+    do: Map.put(tool, :_meta, %{ui: %{resourceUri: @home_uri}, "ui/resourceUri": @home_uri, "openai/ui": %{entrypoints: [%{type: "global"}]}})
+
   def link(%{name: name} = tool) when name in @tools,
     do: Map.put(tool, :_meta, %{ui: %{resourceUri: @uri}, "ui/resourceUri": @uri})
 
@@ -178,8 +187,18 @@ defmodule Wx.MCP.Apps do
     {:ok, %{contents: [%{uri: @uri, mimeType: @mime, text: page(opts), _meta: %{ui: %{prefersBorder: true}}}]}}
   end
 
+  # Beside the chat, not in it: there's room for the lists.
+  defp read(@home_uri, opts) do
+    {:ok, %{contents: [%{uri: @home_uri, mimeType: @mime, text: page(opts, true), _meta: %{ui: %{prefersBorder: true, preferredDisplayMode: "fullscreen"}}}]}}
+  end
+
   defp read(uri, _opts), do: {:error, -32002, "Resource not found: #{inspect(uri)}"}
 
-  @doc "The page."
-  def page(opts), do: if(opts[:read_only], do: String.replace(@html, "<html>", ~s(<html data-read-only="true">), global: false), else: @html)
+  def home_resource, do: %{uri: @home_uri, name: "Wxnderlist: all lists", description: "Every list, and the to-dos of the one that's open.", mimeType: @mime}
+
+  @doc "The page. `home`: the one that shows every list, and fetches them itself when the host gives it nothing."
+  def page(opts, home \\ false) do
+    marks = if(opts[:read_only], do: ~s( data-read-only="true"), else: "") <> if(home, do: ~s( data-home="true"), else: "")
+    if marks == "", do: @html, else: String.replace(@html, "<html>", "<html#{marks}>", global: false)
+  end
 end

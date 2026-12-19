@@ -297,8 +297,9 @@ defmodule WxWeb.MCPTest do
   defp shape(name), do: Enum.sort(@fixture["shapes"][name])
   defp keys(map), do: map |> Map.keys() |> Enum.sort()
 
+  # Except open, which is only its view: wx mcp draws none.
   test "the tools are wx mcp's (fixtures/mcp_tools.json)" do
-    mine = Wx.MCP.tools() |> Enum.map(&Map.delete(&1, :_meta)) |> Jason.encode!() |> Jason.decode!()
+    mine = Wx.MCP.tools() |> Enum.reject(&(&1.name == "open")) |> Enum.map(&Map.delete(&1, :_meta)) |> Jason.encode!() |> Jason.decode!()
     assert Enum.map(mine, & &1["name"]) == Enum.map(@fixture["tools"], & &1["name"])
     for {m, f} <- Enum.zip(mine, @fixture["tools"]), do: assert(m == f, m["name"])
   end

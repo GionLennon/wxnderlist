@@ -7,8 +7,8 @@
 <title>Wxnderlist</title>
 <!--
   Wxnderlist's MCP App (Wx.MCP.Apps, docs/mcp-apps.md): a list's to-dos (the
-  tasks tool), one to-do (task) or an agent's work queue (work_queue), drawn from the
-  tool's structured result. Ticking writes through the host (tools/call), so
+  tasks tool), one to-do (task), an agent's work queue (work_queue) or every list beside
+  one's to-dos (open), drawn from the tool's structured result. Ticking writes through the host (tools/call), so
   the server checks every write as it does any other MCP call.
 
   Self-contained: no network, no outside scripts, styles or fonts of its own.
@@ -80,6 +80,23 @@
   .row:first-child { border-top: 0; }
   .why { color: var(--ink2); font-size: 12.5px; }
   .empty { color: var(--ink2); }
+  /* Every list beside the open one's to-dos; above them when it's narrow. */
+  .home { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 20px; }
+  .home nav { border-right: 1px solid var(--line); padding-right: 12px; }
+  .home nav button { display: flex; gap: 8px; width: 100%; border: 0; background: transparent; text-align: left; padding: 5px 8px; border-radius: var(--radius); cursor: pointer; }
+  .home nav button span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .home nav button span + span { color: var(--ink2); }
+  .home nav button:hover { text-decoration: underline; }
+  .home nav button[aria-current] { background: var(--bg2); font-weight: 600; }
+  .home nav .section { padding: 0 8px; }
+  @media (max-width: 600px) {
+    .home { display: block; }
+    .home nav { display: flex; gap: 4px; overflow-x: auto; border: 0; border-bottom: 1px solid var(--line); padding: 0 0 8px; margin-bottom: 10px; }
+    .home nav button { width: auto; flex: none; max-width: 180px; }
+    .home nav .section { display: none; }
+  }
+  .add { width: 100%; font: inherit; color: inherit; background: var(--bg2); border: 1px solid var(--line); border-radius: var(--radius); padding: 7px 10px; margin-bottom: 6px; }
+  .add::placeholder { color: var(--ink2); }
 </style>
 </head>
 <body>
@@ -95,6 +112,7 @@ const pending = new Map();
 let hostContext = {};
 let hostCapabilities = null;
 let toolArgs = null;
+const isHome = document.documentElement.dataset.home === "true";
 
 function send(msg) { host.postMessage(Object.assign({ jsonrpc: "2.0" }, msg), "*"); }
 function request(method, params) {
@@ -135,8 +153,10 @@ function writable() {
 }
 
 // A tool on the Wxnderlist server, through the host. Rejects with the server's message.
+let writing = 0;
 async function callTool(name, args) {
-  const result = await request("tools/call", { name, arguments: args });
+  writing++;
+  const result = await request("tools/call", { name, arguments: args }).finally(() => { writing--; });
   const d = data(result);
   if (result && result.isError) throw new Error(textOf(result) || "That didn't work.");
   return d;
@@ -215,7 +235,7 @@ function reportSize() {
 
 // ── Drawing ────────────────────────────────────────────────────────────────
 const app = document.getElementById("app");
-const smartNames = { today: "Today", starred: "Starred", assigned: "Assigned to me", all: "All", completed: "Completed" };
+const smartNames = { today: "Today", tomorrow: "Tomorrow", starred: "Starred", assigned: "Assigned to me", all: "All", completed: "Completed" };
 
 function el(tag, attrs, ...children) {
   const e = document.createElement(tag);
@@ -234,14 +254,26 @@ let state = { screen: "waiting" };
 function draw(next) {
   state = next;
   const scroll = app.scrollTop;
+  // Someone typing a new to-do keeps typing where they were.
+  const typing = document.activeElement && document.activeElement.id === "add" ? document.activeElement.selectionStart : null;
+  const across = document.querySelector("nav")?.scrollLeft || 0;
   app.replaceChildren(view(state));
   app.scrollTop = scroll;
+  // The row of lists in a narrow view stays where it was, with the open one in sight.
+  const nav = document.querySelector("nav"), open = nav && nav.querySelector("[aria-current]");
+  if (open && nav.scrollWidth > nav.clientWidth) {
+    const left = open.offsetLeft - nav.offsetLeft;
+    nav.scrollLeft = Math.min(left, Math.max(across, left + open.offsetWidth - nav.clientWidth));
+  }
+  const add = typing === null ? null : document.getElementById("add");
+  if (add) { add.focus(); add.setSelectionRange(typing, typing); }
   setTimeout(reportSize, 0);
 }
 
 function view(s) {
   switch (s.screen) {
     case "list": return listView(s);
+    case "home": return homeView(s);
     case "task": return taskView(s);
     case "work_queue": return workQueueView(s.items);
     case "empty": return el("p", { class: "empty" }, s.message || "Nothing to show.");
@@ -259,6 +291,7 @@ function showResult(result) {
   const tool = hostContext.toolInfo && hostContext.toolInfo.tool && hostContext.toolInfo.tool.name;
   if (result && result.isError) return draw({ screen: "empty", message: textOf(result) || "That didn't work." });
   if (!d) return draw({ screen: "empty" });
+  if (d.home && Array.isArray(d.results)) return showHome(d);
   if (Array.isArray(d.waiting)) return draw({ screen: "work_queue", items: d.waiting });
   if (Array.isArray(d.results) || tool === "tasks") return draw({ screen: "list", title: listTitle(d.results || []), items: d.results || [] });
   if (d.id && d.title !== undefined) return draw({ screen: "task", task: d });
@@ -321,9 +354,10 @@ function listView(s) {
   const open = todos.filter((t) => !t.completed).length;
   const lists = new Set(s.items.map((t) => t.list_id));
   return el("div", {},
-    el("header", {}, el("h1", {}, s.title), expandButton()),
+    el("header", {}, el("h1", {}, s.title), s.screen === "home" && el("button", { class: "quiet", "aria-label": "Refresh", title: "Refresh", onclick: () => openHome(s.home.open) }, "↻"), expandButton()),
     el("div", { class: "meta" }, el("span", {}, `${open} open`), todos.length > open && el("span", {}, `${todos.length - open} done`)),
     banner(s),
+    s.screen === "home" && addField(s),
     s.items.length === 0 ? el("p", { class: "empty" }, "No to-dos.") :
       el("ul", {}, s.items.map((t) => listRow(t, lists.size > 1))));
 }
@@ -348,7 +382,7 @@ function listRow(t, showList) {
 
 // Changes a to-do wherever it shows: the list, and the open to-do (and the list behind it).
 function patchTask(id, fields) {
-  if (state.screen === "list") draw(Object.assign({}, state, { error: null, items: state.items.map((t) => (t.id === id ? Object.assign({}, t, fields) : t)) }));
+  if (isList(state)) draw(Object.assign({}, state, { error: null, items: state.items.map((t) => (t.id === id ? Object.assign({}, t, fields) : t)) }));
   else if (state.screen === "task") {
     const back = state.back && Object.assign({}, state.back, { items: state.back.items.map((t) => (t.id === id ? Object.assign({}, t, fields) : t)) });
     draw(Object.assign({}, state, { error: null, back, task: state.task.id === id ? Object.assign({}, state.task, fields) : state.task }));
@@ -358,6 +392,8 @@ function patchTask(id, fields) {
 function failed(error) {
   draw(Object.assign({}, state, { error: (error && error.message) || "That didn't work." }));
 }
+
+function isList(s) { return s.screen === "list" || s.screen === "home"; }
 
 async function toggleTask(t) {
   const completed = !t.completed;
@@ -386,7 +422,7 @@ async function toggleStar(t) {
 }
 
 async function openTask(t) {
-  if (state.screen !== "list") return;
+  if (!isList(state)) return;
   const back = state;
   // Show what's known at once; the rest comes from the task tool.
   draw({ screen: "task", task: t, back, loading: true });
@@ -497,6 +533,92 @@ function workQueueView(items) {
       el("div", { class: "why" }, i.comment ? `${i.comment.author}: ${i.comment.text}` : i.reason)))));
 }
 
+// ── Every list, and one of them open ──────────────────────────────────────
+// What's written in the new to-do field, by list: kept when the view is drawn again.
+const drafts = {};
+let homeAsked = 0; // the newest question; answers to older ones aren't drawn
+let homeLoading = false;
+
+function homeTitle(home) {
+  const list = home.lists.find((l) => l.id === home.open);
+  return list ? list.title : smartNames[home.open] || "To-dos";
+}
+
+function showHome(d) {
+  const shown = { screen: "home", home: d.home, items: d.results, title: homeTitle(d.home) };
+  // A to-do that's open stays open; the list behind it is the new one.
+  if (state.screen === "task" && state.back && state.back.screen === "home") draw(Object.assign({}, state, { back: shown }));
+  else draw(shown);
+  // A chat opened again later gives the result from then.
+  if (Date.now() - Date.parse(d.home.at) > 60000 && !homeLoading) openHome(d.home.open);
+}
+
+// Asks for the lists again, and the to-dos of this one. The one asked for is marked at once.
+async function openHome(ref) {
+  const asked = ++homeAsked;
+  homeLoading = true;
+  if (state.screen === "home") draw(Object.assign({}, state, { error: null, home: Object.assign({}, state.home, { open: ref }) }));
+  try {
+    const result = await request("tools/call", { name: "open", arguments: ref ? { list: ref } : {} });
+    if (asked !== homeAsked) return;
+    if (result && result.isError) throw new Error(textOf(result) || "That didn't work.");
+    showResult(result);
+  } catch (e) {
+    if (asked !== homeAsked) return;
+    if (state.screen === "waiting") draw({ screen: "empty", message: (e && e.message) || "Couldn't reach Wxnderlist." });
+    else failed(e);
+  } finally {
+    if (asked === homeAsked) homeLoading = false;
+  }
+}
+
+// Back to a view that was out of sight: what others changed meanwhile.
+function refreshHome() {
+  if (document.hidden || homeLoading || writing > 0) return;
+  const home = state.screen === "home" ? state.home : state.back && state.back.home;
+  if (home) openHome(home.open);
+}
+document.addEventListener("visibilitychange", refreshHome);
+
+function homeView(s) {
+  const entry = (ref, title, count) =>
+    el("button", { "aria-current": ref === s.home.open ? "page" : null, title, onclick: () => openHome(ref) }, el("span", {}, title), el("span", {}, count || ""));
+  const nav = s.home.smart_lists.map((l) => entry(l.name, smartNames[l.name] || l.name, l.count));
+  nav.push(el("div", { class: "section" }, "Lists"));
+  let folder = null;
+  for (const l of s.home.lists) {
+    if (l.folder && l.folder !== folder) nav.push(el("div", { class: "section" }, l.folder));
+    folder = l.folder;
+    nav.push(entry(l.id, l.title, l.open));
+  }
+  return el("div", { class: "home" }, el("nav", { "aria-label": "Lists" }, nav), listView(s));
+}
+
+// A new to-do goes at the end of the open list. Smart lists gather to-dos, so they have no field.
+function addField(s) {
+  const list = s.home.lists.find((l) => l.id === s.home.open);
+  if (!list || !writable()) return null;
+  const field = el("input", { id: "add", class: "add", placeholder: `Add a to-do in “${list.title}”`, "aria-label": "Add a to-do", oninput: () => { drafts[list.id] = field.value; },
+    onkeydown: (e) => { if (e.key === "Enter" && !e.isComposing) addTask(list); } });
+  field.value = drafts[list.id] || "";
+  return field;
+}
+
+async function addTask(list) {
+  const title = (drafts[list.id] || "").trim();
+  if (!title) return;
+  drafts[list.id] = "";
+  draw(Object.assign({}, state, { error: null }));
+  try {
+    await callTool("add_task", { list: list.id, title });
+    tellModel(`added the to-do “${title}” to ${list.title}`);
+    if (state.screen === "home" && state.home.open === list.id) openHome(list.id);
+  } catch (e) {
+    drafts[list.id] = drafts[list.id] || title;
+    failed(e);
+  }
+}
+
 // ── Start ──────────────────────────────────────────────────────────────────
 new ResizeObserver(reportSize).observe(app);
 
@@ -508,6 +630,8 @@ request("ui/initialize", {
   hostCapabilities = (result && result.hostCapabilities) || null;
   applyContext(result && result.hostContext);
   notify("ui/notifications/initialized", {});
+  // Opened from the sidebar, a host may give no result: then it asks for itself.
+  if (isHome) setTimeout(() => { if (state.screen === "waiting" && !homeLoading) openHome(); }, 1500);
 }).catch(() => notify("ui/notifications/initialized", {}));
 </script>
 </body>

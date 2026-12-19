@@ -33,7 +33,7 @@ defmodule Wx.MCP do
     case result do
       {:ok, %{isError: false} = data} when method == "tools/call" ->
         meta =
-          if params["name"] in ~w(tasks task work_queue) and Wx.MCP.Apps.ui?(opts, params) do
+          if params["name"] in Wx.MCP.Apps.tools() and Wx.MCP.Apps.ui?(opts, params) do
             %{wxTheme: Wx.MCP.Apps.theme(user), readOnly: !!opts[:read_only]}
           else
             %{}
@@ -203,6 +203,11 @@ defmodule Wx.MCP do
 
   def tools do
     [
+      tool("open", "Open Wxnderlist itself for the person to use: their lists beside the to-dos of one of them (Today, unless list says another). " <>
+             "Use it when they ask to open or see Wxnderlist. To read or change things yourself, use the other tools. " <>
+             "Answers with home (the lists, the smart lists with their counts, and which is open) and results (its open to-dos, with the same fields as tasks).",
+        %{list: str("A list (id or title) or a smart list to open on: today, tomorrow, starred or assigned.")}, [], true)
+      |> Map.put(:title, "Wxnderlist"),
       tool("lists", "Every list (the Inbox first, then by title), the smart lists with their counts, and how many invitations are waiting (see invitations). " <> @list_fields <> " " <> @times, %{}, [], true),
       tool("list", "One list in full: what lists shows for it, plus its members (id, name, kind person or agent, role, and via: list, or folder when they're in it through its shared folder). " <> @times,
         %{list: str(@list_ref)}, ["list"], true),
@@ -298,6 +303,25 @@ defmodule Wx.MCP do
   end
 
   @smart ~w(today tomorrow starred assigned agents all completed)
+
+  # How many to-dos the app that opens in the chat shows of a list.
+  @home_tasks 200
+
+  def call("open", args, user) do
+    ref = if args["list"] in [nil, ""], do: "today", else: args["list"]
+
+    with {:ok, view} <- view_for(ref, user),
+         {:ok, results} <- call("tasks", %{"list" => ref, "limit" => @home_tasks}, user) do
+      {today, _zone} = day(user)
+      smart = for {k, count} <- Web.smart_counts(user, ~w(today tomorrow starred assigned), today), do: %{name: k, count: count}
+      opened = case view do
+        {:smart, name} -> name
+        {:list, id} -> id
+      end
+
+      {:ok, %{home: %{open: opened, smart_lists: smart, lists: home_lists(user), at: iso(DateTime.utc_now())}, results: results}}
+    end
+  end
 
   def call("lists", _args, user) do
     sidebar = Web.sidebar(user)
@@ -994,6 +1018,24 @@ defmodule Wx.MCP do
 
   defp view_for(ref, user) do
     if String.downcase(ref) in @smart, do: {:ok, {:smart, String.downcase(ref)}}, else: with({:ok, l} <- find_list(ref, user), do: {:ok, {:list, l.id}})
+  end
+
+  # The lists in the person's own order, the Inbox first, each with its folder's name.
+  defp home_lists(user) do
+    sidebar = Web.sidebar(user)
+    readable = user |> readable_lists() |> MapSet.new(& &1.id)
+
+    items =
+      Enum.flat_map(sidebar.items, fn
+        {:list, list, open} -> [{list, open, nil}]
+        {_folder, folder, lists} -> for {list, open} <- lists, do: {list, open, folder.title}
+      end)
+
+    inbox = if sidebar.inbox, do: [Tuple.insert_at(sidebar.inbox, 2, nil)], else: []
+
+    for {list, open, folder} <- inbox ++ items, list.id in readable do
+      %{id: list.id, title: list_title(list), inbox: list.is_inbox, folder: folder, shared: list.id in sidebar.shared, open: open}
+    end
   end
 
   defp list_title(%Wx.List{is_inbox: true}), do: "Inbox"
