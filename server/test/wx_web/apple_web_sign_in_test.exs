@@ -57,6 +57,22 @@ defmodule WxWeb.AppleWebSignInTest do
     assert return.("elsewhere.example") == URI.parse(WxWeb.Endpoint.url() <> "/auth/apple/callback")
   end
 
+  test "the web app on a name Apple can't return to goes to the server's own name first, once", %{conn: conn} do
+    Application.put_env(:wxnderlist, :hosts, ["app.wxnderlist.app", "app.wxlist.app"])
+    on_exit(fn -> Application.delete_env(:wxnderlist, :hosts) end)
+
+    moved = get(%{conn | host: "elsewhere.example"}, "/auth/apple")
+    assert redirected_to(moved, 302) == WxWeb.Endpoint.url() <> "/auth/apple?moved=1"
+    # The secret is made where the sign-in finishes, not here.
+    refute get_session(moved, :apple_verifier)
+
+    for {host, path} <- [{"app.wxnderlist.app", "/auth/apple?moved=1"}, {"app.wxlist.app", "/auth/apple"}, {"elsewhere.example", "/auth/apple?moved=1"}] do
+      conn = get(%{build_conn() | host: host}, path)
+      assert "https://appleid.apple.com/" <> _ = redirected_to(conn, 302)
+      assert get_session(conn, :apple_verifier)
+    end
+  end
+
   defp app_reply(conn) do
     assert "wxnderlist://apple-sign-in?" <> query = redirected_to(conn, 302)
     URI.decode_query(query)
