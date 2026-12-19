@@ -48,7 +48,7 @@ flowchart LR
 | Mac UI | AppKit | |
 | iPhone UI | SwiftUI | |
 | Pages | One Automerge document per page | Text merges character by character, and people can write at the same time. Everything else is plain fields. |
-| Files | S3-compatible storage | Clients upload straight to it. The server signs URLs and stores metadata. |
+| Files | S3-compatible storage | Clients upload straight to it. The server signs URLs and stores metadata. A self-hosted server can keep files in a folder instead, at addresses of its own that work the same way. |
 | Push | APNs, sent from Oban jobs | [push.md](push.md) |
 | Sign-in | Email codes and links, Sign in with Apple | No passwords. |
 

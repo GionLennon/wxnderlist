@@ -74,6 +74,7 @@ Setup takes the person's name from their address. They can change it in Settings
 | back up now and every night | `bin/self-host backup --nightly` |
 | restore on a machine without Wxnderlist | `bin/self-host restore <backup>` |
 | stop the server before moving it | `bin/self-host stop` |
+| save everything for a server in one container | `bin/self-host export <new folder>` |
 | start it again | `bin/self-host start` |
 | update | `bin/self-host update` |
 | test email | `bin/self-host test-email ann@example.com` |

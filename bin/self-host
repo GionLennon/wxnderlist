@@ -12,6 +12,7 @@
 #   bin/self-host https <way>            reach it over https: tailscale, funnel or cloudflare (or off)
 #   bin/self-host backup [folder]        save everything in a new folder there (./backups)
 #   bin/self-host restore <backup>       put a backup on a machine that has no Wxnderlist yet
+#   bin/self-host export <folder>        save everything for a server in one container
 #   bin/self-host stop                   stop the server, so nothing changes any more (before moving it)
 #   bin/self-host start                  start it again
 #   bin/self-host update                 back up, get the newest version and start it
@@ -44,7 +45,7 @@ umask 077
 started_in=$PWD
 PATH=$PATH:/usr/local/bin:/opt/homebrew/bin # cron's is shorter
 cd "$(dirname "$0")/.." || exit 1
-for part in common settings people https status backup restore update messages; do . "bin/self-host.d/$part.sh" || exit 1; done
+for part in common settings people https status backup restore export update messages; do . "bin/self-host.d/$part.sh" || exit 1; done
 
 usage() { sed -n '2,/^$/s/^# \{0,1\}//p' bin/self-host; }
 
@@ -114,13 +115,14 @@ main() {
       case $argument in ?*@?*) ;; *) die "Say whose email address: bin/self-host $command ann@example.com" ;; esac ;;
     https) [ -n "$argument" ] || die "Say which way: bin/self-host https tailscale, funnel, cloudflare or off"; way=$argument ;;
     restore) [ -n "$argument" ] || die "Say which backup: bin/self-host restore backups/<name>" ;;
+    export) [ -n "$argument" ] || die "Say which new folder: bin/self-host export ../wxnderlist-export" ;;
     backup) case $keep in *[!0-9]* | 0*) die "--keep needs a number, 1 or more." ;; esac ;;
     *) die "There's no command $command. Run bin/self-host help." ;;
   esac
   case $way in "" | off | tailscale | funnel | cloudflare) ;; *) die "There's no way called $way. Use tailscale, funnel, cloudflare or off." ;; esac
   # A folder is named from where the command was typed.
   case $command:$argument in
-    backup:[!/]* | restore:[!/]*) argument=$started_in/$argument ;;
+    backup:[!/]* | restore:[!/]* | export:[!/]*) argument=$started_in/$argument ;;
   esac
 
   local tool
@@ -134,6 +136,7 @@ main() {
   case $command in people | add | admin | member | remove) need_setup ;; esac
   case $command in
     setup) setup ;;
+    export) export_server "$argument" ;;
     status) status ;;
     sign-in-link) sign_in_link "$argument" ;;
     people) people list "$argument" ;;

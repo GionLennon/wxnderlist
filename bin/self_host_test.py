@@ -32,6 +32,7 @@ case "$*" in
   *pg_dump*) [ ! -f "$STATE/no-dump" ] && echo "the database" ;;
   *"pg_restore --list"*) cat >/dev/null ;;
   *pg_restore*) cat > "$STATE/restored-database" ;;
+  *save_files*) cat "$STATE/files-said" >&2; tar -cf - -T /dev/null ;;
   "run "*"tar xz") cat > "$STATE/restored-files" ;;
   "run "*) echo "the files" | gzip ;;
   *"/app/people remove"*--yes) echo "Removed." ;;
@@ -750,6 +751,25 @@ class SelfHost(unittest.TestCase):
         self.assertIn("compose build", self.get("calls"))
         self.fails("update", "--undo")
         self.assertIn("Nothing was changed.", self.out)
+
+    def test_export_for_one_container(self):
+        self.set_up()
+        self.ok("export", "out")
+        self.assertEqual(sorted(os.listdir(f"{self.repo}/out")), ["database.dump", "files.tar", "secret_key_base"])
+        with open(f"{self.repo}/out/secret_key_base") as f:
+            self.assertEqual(f.read().strip(), self.env_file()["SECRET_KEY_BASE"])
+        self.assertEqual(os.stat(f"{self.repo}/out").st_mode & 0o777, 0o700)
+        self.assertIn("still running", self.out)
+        self.fails("export", "out")
+        self.assertIn("already there", self.out)
+        self.ok("stop")
+        self.put("files-said", "files 4 missing 1\n")
+        self.ok("export", "stopped")
+        self.assertNotIn("still running", self.out)
+        self.assertIn("1 of 4 files aren't in storage", self.out)
+        self.put("fail", "pg_dump")
+        self.fails("export", "none")
+        self.assertFalse([n for n in os.listdir(self.repo) if n.startswith("none")])
 
     def test_undo_is_gits_where_there_is_git(self):
         self.set_up()

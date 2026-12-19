@@ -2,7 +2,7 @@
 
 How to run Wxnderlist on your own server.
 
-It runs as three containers: the server, a [Postgres](https://www.postgresql.org) database, and [Garage](https://garagehq.deuxfleurs.fr), which stores attached files.
+It runs as three containers: the server, a [Postgres](https://www.postgresql.org) database, and [Garage](https://garagehq.deuxfleurs.fr), which stores attached files. It can also run [in one container](#in-one-container).
 
 [`bin/self-host`](../bin/self-host) sets it up and looks after it. `bin/self-host help` lists everything it does. A coding agent can do all of this for you: open the repository in it and ask it to set up a server ([the skill it follows](../.claude/skills/self-host/SKILL.md)).
 
@@ -10,7 +10,6 @@ It runs as three containers: the server, a [Postgres](https://www.postgresql.org
 
 - A Linux machine or a Mac with 4 GB of memory and 10 GB of free disk.
 - A way for people to reach it: [Tailscale](https://tailscale.com), a Cloudflare Tunnel, or your own network.
-
 - Docker, with Docker Compose 2.20 or newer.
 
 ## Install Docker
@@ -416,17 +415,65 @@ We haven't tested this ourselves. [Someone who runs it on a DS224+](https://gith
 - For nightly backups, run `bin/self-host backup --nightly` once. It shows the command to put in Task Scheduler.
 - For https with Synology's own reverse proxy or another one, see [Your own reverse proxy](#your-own-reverse-proxy).
 
+## In one container
+
+The server, its database and the files can run together in one container, with everything they keep in one volume. `bin/self-host` doesn't work with it: you run it with Docker yourself. There's one port and one address, also for files.
+
+Build it in a checkout of the repository (about 10 minutes the first time), then start it:
+
+```bash
+docker build -t wxnderlist --build-arg GIT_SHA=$(git rev-parse --short HEAD) .
+docker build -t wxnderlist-all-in-one all-in-one
+docker run -d --name wxnderlist --restart unless-stopped --stop-timeout 60 \
+  -p 4000:4000 -v wxnderlist:/data -e WX_HOST=192.168.1.20 wxnderlist-all-in-one
+```
+
+`WX_HOST` is the address people use. Add yourself with `docker exec wxnderlist /app/people add you@example.com --admin`. It prints a link that signs you in. `/app/people list` and the other commands in [People](#people) work the same way.
+
+**Settings.** Give them with `-e`:
+
+| Setting | What it is |
+|---|---|
+| `WX_PORT` | The port people use, when it isn't 4000 |
+| `WX_SCHEME=https` | There's HTTPS in front of it, with your [own proxy](#your-own-reverse-proxy) or a tunnel. Only one name and port 4000, also for files: let uploads of 1 GB through. Use `-p 127.0.0.1:4000:4000`, so nobody goes around it. |
+| `CLIENT_IP_HEADER` | The header your proxy puts the visitor's address in |
+| `DATABASE_URL` | A Postgres database of your own, 17 or newer. Then the one inside doesn't run, and backups and updates of the database are up to you. |
+
+The [optional extras](#optional-extras) work too.
+
+**Backups.** `docker exec wxnderlist /app/backup` saves everything in a new folder in `/data/backups`, while the server runs, and keeps the newest 14. Run it every night from cron. To have them outside the volume, mount a folder (`-v /mnt/disk/wx:/backups`) and run `/app/backup /backups`. Copy them to another machine too.
+
+**Restoring.** Start a container with an empty volume and the backup at `/import`: `-v wxnderlist-new:/data -v /mnt/disk/wx/wx-2026-01-31-030000:/import:ro`. It puts the backup back at its first start. The apps then ask people what to do, as in [If the machine breaks](#if-the-machine-breaks). With `-e WX_MOVING=1` they don't: use that only when nothing changed after the backup.
+
+**Updating.** Get the newest version, build both images again, then `docker stop wxnderlist && docker rm wxnderlist` and the same `docker run`. Before a new version changes the database, it saves a copy of it in `/data/backups` (`before-update-…`, the newest three). If it can't, it doesn't start.
+
+**What it won't do.** It doesn't start without a volume at `/data`. It never makes a new database when there are files but no database, and never opens one from another version of Postgres. It says so in `docker logs wxnderlist`.
+
+**Moving from three containers.** Stop the server, so nothing changes any more, and save everything. Then start the container with an empty volume and that folder:
+
+```bash
+bin/self-host stop
+bin/self-host export ../wxnderlist-export
+docker run -d --name wxnderlist --restart unless-stopped --stop-timeout 60 \
+  -p 4000:4000 -v wxnderlist:/data -v "$PWD/../wxnderlist-export:/import:ro" \
+  -e WX_MOVING=1 -e WX_HOST=192.168.1.20 wxnderlist-all-in-one
+```
+
+At the same address, everyone stays signed in. Settings for email and the other extras are in the old `.env`: give them again with `-e`. Don't start the old server again once people use the new one. There's no way back to three containers yet.
+
 ## Without Docker
 
 The server also runs straight on a machine. `bin/self-host` doesn't work there: starting it, backups and updates are up to you.
 
-You need at least Postgres 17 and Garage 2.6 (or other S3-compatible storage), and Elixir, Rust, Node and a C compiler to build the server.
+You need at least Postgres 17, and Elixir, Rust, Node and a C compiler to build the server.
 
 1. **Build it** with the steps in the [`Dockerfile`](../Dockerfile): everything from `mix deps.get` to `mix release`, in `server/` of a checkout, with `MIX_ENV=prod`. The release is in `server/_build/prod/rel/wxnderlist`.
 2. **Set the settings** as environment variables. They're in [`compose.yaml`](../compose.yaml), under `app`, with `STORAGE_ACCESS_KEY_ID` and `STORAGE_SECRET_ACCESS_KEY` beside them. Garage's configuration is in [`garage/garage.toml`](../garage/garage.toml). Also set `PHX_SERVER=true`, `PORT=4000`, and `WX_RELEASE` to the full path of the release's `bin/wxnderlist`. `SELF_HOSTED=on` keeps strangers from making accounts.
 3. **Start it** with [`bin/container-entrypoint`](../bin/container-entrypoint). It updates the database, then runs the server.
 4. **Add yourself** with the same settings: `bin/container-people add you@example.com --admin`. It prints a link that signs you in. `bin/container-sign-in-link you@example.com` makes another.
 
-People's apps talk to the server and to storage, so both need an address they can reach, over HTTPS.
+Files can be in a folder instead of Garage: set `FILES_DIR` to it, and leave out every setting that starts with `STORAGE_`. Then the server's address is the only one. It works for a server on one machine. Back up the folder with the database.
+
+With Garage (2.6 or newer) or other S3-compatible storage, people's apps talk to the server and to storage, so both need an address they can reach, over HTTPS.
 
 Back up the database and Garage's `meta` and `data` folders together. After putting back an older backup, set `WX_RESTORED` to something new, such as the output of `openssl rand -hex 8`. The apps then ask people what to do, as in [If the machine breaks](#if-the-machine-breaks).
