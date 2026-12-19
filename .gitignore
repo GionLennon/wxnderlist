@@ -9,6 +9,9 @@ xcuserdata/
 .env.old
 /backups/
 /.stopped
+/.version
+/.update/
+/.before-update/
 /.restoring/
 /backup.log
 /self-host.log

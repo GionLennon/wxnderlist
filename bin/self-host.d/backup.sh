@@ -44,10 +44,16 @@ backup() {
 # Docker needs sudo. The backups still belong to whoever set the server up.
 every_night() {
   local crontab=crontab line script="$PWD/bin/self-host"
-  command -v crontab >/dev/null || die "The backup is made, but this machine has no cron for the nightly ones. Install it, then run this again:" "  sudo apt install -y cron"
-  [ "${docker%% *}" != sudo ] || crontab="sudo crontab"
+  local docker_as_root=""
+  [ "${docker%% *}" != sudo ] || crontab="sudo crontab" docker_as_root=1
+  [ "$(id -u)" != 0 ] || docker_as_root=1
   case $PWD$1 in *[\'%]*) die "The backup is made, but cron can't use a folder with ' or % in its name." ;; esac
   line="0 3 * * * '$script' backup '$1' --keep $keep > '$PWD/backup.log' 2>&1"
+  # A Synology has no crontab, but a scheduler of its own.
+  command -v crontab >/dev/null || die "The backup is made, but the nightly ones aren't set up: this machine has no crontab command." \
+    "If it has its own scheduler (Task Scheduler on a Synology), run this there every night${docker_as_root:+, as root}:" \
+    "  '$script' backup '$1' --keep $keep > '$PWD/backup.log' 2>&1" \
+    "Otherwise install cron (sudo apt install -y cron on Ubuntu), then run this again."
   { $crontab -l 2>/dev/null | grep -vF -e "'$script' backup"; say "$line"; } | $crontab - || die "The backup is made, but cron didn't take the nightly one."
   say "" "From now on there's a backup every night at 3:00 ($(date +%Z), this machine's time zone)." \
     "It keeps the last $keep in that folder. This line is in $([ "$crontab" = crontab ] && echo your || echo "root's") crontab:" "  $line" \

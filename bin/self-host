@@ -30,6 +30,8 @@
 # Options for add:
 #   --name <name>                        their name
 #   --admin                              they can manage people
+# Options for update:
+#   --undo                               go back to the version from before the last update (only without git)
 # Options for backup:
 #   --keep <number>                      then delete the oldest backups in the folder beyond this many
 #   --nightly                            also make one every night at 3:00, and keep 14 (or --keep)
@@ -42,7 +44,7 @@ umask 077
 started_in=$PWD
 PATH=$PATH:/usr/local/bin:/opt/homebrew/bin # cron's is shorter
 cd "$(dirname "$0")/.." || exit 1
-for part in common settings people https status backup restore messages; do . "bin/self-host.d/$part.sh" || exit 1; done
+for part in common settings people https status backup restore update messages; do . "bin/self-host.d/$part.sh" || exit 1; done
 
 usage() { sed -n '2,/^$/s/^# \{0,1\}//p' bin/self-host; }
 
@@ -75,45 +77,16 @@ setup() {
   status
 }
 
-update() {
-  need_setup
-  not_stopped
-  local version
-  version=$(git rev-parse --short HEAD)
-  backup ""
-  run git pull --ff-only || die "Couldn't get the newest version. The server is still running the old one."
-  run_long $compose build || {
-    say "" "The new version couldn't be built. The server is still running the old one."
-    say_go_back "$version"
-    exit 1
-  }
-  run_long $compose up -d --wait || {
-    say "" "The new version didn't start. Its log may say why:" "  $compose logs --tail 50 app"
-    say_go_back "$version"
-    exit 1
-  }
-  say ""
-  status
-}
-
-# After an update that failed. $1 is the version from before.
-say_go_back() {
-  say "Your data is still here. The backup from before the update is $made." \
-    "To go back to the version from before:" \
-    "  git checkout $1" "  bin/self-host setup --yes" \
-    "If that doesn't start either, restore that backup on another machine, with version $1 there too." \
-    "To update again later: git checkout main, then bin/self-host update"
-}
-
 main() {
   local command=${1:-help} argument=""
   [ $# = 0 ] || shift
-  address="" way="" storage_address="" port="" storage_port="" email="" name="" admin="" keep="" nightly="" moving="" yes="" made="" restoring="" settings_file=.env
+  address="" way="" storage_address="" port="" storage_port="" email="" name="" admin="" keep="" nightly="" undo="" moving="" yes="" made="" restoring="" settings_file=.env
   while [ $# -gt 0 ]; do
     case $1 in
       --yes) yes=1; shift; continue ;;
       --admin) admin=1; shift; continue ;;
       --nightly) nightly=1; shift; continue ;;
+      --undo) undo=1; shift; continue ;;
       --moving) moving=1; shift; continue ;;
       --help | -h) usage; exit ;;
       --address | --https | --storage-address | --port | --storage-port | --email | --name | --keep) [ -n "${2:-}" ] || die "$1 needs a value." ;;
