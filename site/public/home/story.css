@@ -92,9 +92,14 @@ footer div,
   align-items: center;
 }
 .brand {
+  font-weight: 800;
   font-size: clamp(23px, 2.1vw, 32px);
   letter-spacing: -0.026em;
   gap: 0.32em;
+}
+/* Tuck the x under the W. */
+.brand .x {
+  margin-left: -0.04em;
 }
 .brand img {
   width: 1.52em;
@@ -242,7 +247,7 @@ h1 span {
   height: 2.933333em;
   padding: 0 2.5em 0 3.2em;
   text-align: left;
-  letter-spacing: 0.029333em;
+  letter-spacing: 0;
   font-weight: 500;
   line-height: 1.2;
 }
@@ -496,7 +501,7 @@ p {
 }
 .add input {
   padding: 0;
-  letter-spacing: 0.029333em;
+  letter-spacing: 0;
   border: none;
   background: none;
   min-width: 0;
@@ -1352,7 +1357,7 @@ footer .links {
 }
 .listname {
   font-size: min(2em, calc((100cqw - 10.6em) / 8.6));
-  letter-spacing: 0.01233em;
+  letter-spacing: 0;
 }
 #basket .listname {
   font-size: min(2em, 9.55cqw);
@@ -1430,7 +1435,7 @@ footer .links {
   align-items: center;
   font-size: 0.866667em;
   font-weight: 600;
-  letter-spacing: 0.03385em;
+  letter-spacing: 0;
 }
 .list h4[hidden] {
   display: none;
@@ -1510,7 +1515,7 @@ footer .links {
 }
 .mini .pick > span:nth-child(2) {
   font-size: var(--heading);
-  letter-spacing: 0.012em;
+  letter-spacing: 0;
 }
 .mini .pick-emoji {
   position: absolute;
@@ -1619,7 +1624,7 @@ footer .links {
   position: absolute;
   top: 3.066667em;
   width: 100%;
-  letter-spacing: 0.02933em;
+  letter-spacing: 0;
 }
 #party > .add .plus {
   position: absolute;
@@ -1634,13 +1639,13 @@ footer .links {
   align-items: center;
   color: var(--fg-secondary);
   font-size: 0.84em;
-  letter-spacing: 0.025em;
+  letter-spacing: 0;
   white-space: nowrap;
 }
 .dayTitle {
   font-size: 2em;
   font-weight: 700;
-  letter-spacing: 0.012em;
+  letter-spacing: 0;
   line-height: 1.2;
   color: var(--title);
 }
@@ -2000,6 +2005,10 @@ footer .links {
   opacity: 0.15;
 }
 @media (min-width: 761px) and (aspect-ratio > 4/5) {
+  .themegrid,
+  .agent-grid {
+    align-items: start;
+  }
   #story .spread {
     grid-template-columns: 52% 43%;
     column-gap: 5%;
