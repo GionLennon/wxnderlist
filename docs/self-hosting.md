@@ -459,7 +459,7 @@ docker run -d --name wxnderlist --restart unless-stopped --stop-timeout 60 \
   -e WX_MOVING=1 -e WX_HOST=192.168.1.20 wxnderlist-all-in-one
 ```
 
-At the same address, everyone stays signed in. Settings for email and the other extras are in the old `.env`: give them again with `-e`. Don't start the old server again once people use the new one. There's no way back to three containers yet.
+At the same address, everyone stays signed in. Settings for email and the other extras are in the old `.env`: give them again with `-e`. Don't start the old server again once people use the new one. An export can't be turned back into three containers.
 
 ## Without Docker
 
