@@ -98,11 +98,14 @@ async function run({ name, readOnly = false, hostCapabilities, canWrite = !readO
 
   await page.evaluate(() => window.bridge.sendToolResult({
     content: [], structuredContent: { waiting: [{ title: "Plan a trip", reason: "Assigned" }] },
-    _meta: { wxTheme: { dark: { bg: "#132435" } } }
+    _meta: { wxTheme: { dark: { scheme: "light", font: "Georgia, serif", bg: "#132435", link: "#445566" } } }
   }));
   await frame.getByText("Plan a trip").waitFor();
   assert.equal(await frame.getByRole("button", { name: "Work on this" }).count(), 0);
   assert.equal(await frame.evaluate(() => getComputedStyle(document.body).backgroundColor), "rgb(19, 36, 53)");
+  // The person's theme: its font, and its own light or dark whatever the chat's is.
+  const drawn = await frame.evaluate(() => { const s = getComputedStyle(document.body); return [s.fontFamily, getComputedStyle(document.documentElement).colorScheme, s.getPropertyValue("--link").trim()]; });
+  assert.deepEqual(drawn, ["Georgia, serif", "light", "#445566"]);
   const all = await log();
   assert.ok(all.some(([k]) => k === "initialized"), "never initialized");
   assert.ok(all.some(([k, p]) => k === "size-changed" && p.height > 0), "never reported a size");

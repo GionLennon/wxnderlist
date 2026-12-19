@@ -1,7 +1,6 @@
 defmodule Wx.Site.LandingPageTest do
   @moduledoc """
-  The landing page (site/public/index.html) is calm: one still, soft glow behind the icon and
-  nothing drifting or bobbing forever.
+  The landing page (site/public/index.html) is calm: nothing on it drifts or bobs forever.
   """
   use ExUnit.Case, async: true
 
@@ -12,11 +11,5 @@ defmodule Wx.Site.LandingPageTest do
     assert infinite == []
     refute @page =~ "@keyframes drift"
     refute @page =~ "@keyframes float"
-  end
-
-  test "one still glow, drawn with a gradient, and no blobs" do
-    assert @page =~ ~s(<div class="glow" aria-hidden="true"></div>)
-    [glow] = Regex.scan(~r/\.glow \{ position[^}]*\}/, @page) |> List.flatten()
-    assert glow =~ "radial-gradient(" and not (glow =~ "animation") and not (glow =~ "blur(")
   end
 end

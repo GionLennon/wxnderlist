@@ -30,7 +30,7 @@ The official pages:
 - `work_queue`: each waiting to-do with its list and the reason or comment.
 
 It also:
-- Uses Wx colours from `_meta.wxTheme` for the host's light or dark mode. Fonts, safe area and container size come from the host. The view reports its height.
+- Looks as Wx does for the person: their theme's colours and font, from `_meta.wxTheme` on the tool result (`Wx.MCP.Apps.theme/1`). It follows the chat's light or dark mode, unless they set Wx to always use one. When an agent asks, it's the agent's person's theme. Until the result arrives it uses the host's colours and font. Safe area and container size come from the host. The view reports its height.
 - Declares `inline` and `fullscreen` and shows "Expand" when the host offers the side panel.
 - Ticks at once and redraws from the server's answer; a failed write puts it back and shows the server's message.
 - After each change, tells Claude what the person changed (`ui/update-model-context`), so Claude knows what the list looks like now.

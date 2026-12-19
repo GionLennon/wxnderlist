@@ -25,6 +25,7 @@
     --line: var(--color-border-primary, light-dark(#e6e4dd, #4a4945));
     --danger: var(--color-text-danger, light-dark(#b3261e, #f2b8b5));
     --accent: #1e8a5e;
+    --link: var(--accent);
     --star: #e0a100;
     --radius: var(--border-radius-md, 8px);
     --font: var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
@@ -60,15 +61,15 @@
   .note .line { display: flex; gap: 8px; align-items: flex-start; min-height: 1.4em; }
   .note .line.done span { color: var(--ink2); text-decoration: line-through; }
   .comment b { font-weight: 600; }
-  a { color: var(--accent); text-decoration: none; cursor: pointer; }
+  a { color: var(--link); text-decoration: none; cursor: pointer; }
   button { font: inherit; color: inherit; }
-  .quiet { border: 0; background: transparent; color: var(--accent); padding: 2px 4px; cursor: pointer; font-weight: 600; }
+  .quiet { border: 0; background: transparent; color: var(--link); padding: 2px 4px; cursor: pointer; font-weight: 600; }
   button[disabled] { opacity: .5; cursor: default; }
   /* A to-do's checkbox: a button, so it works by keyboard too. */
   .check { flex: none; width: 18px; height: 18px; margin-top: 1px; padding: 0; border: 1.5px solid var(--ink2); border-radius: 4px; background: transparent; cursor: pointer; position: relative; }
   .check.small { width: 15px; height: 15px; margin-top: 2px; }
   .check.on { background: var(--accent); border-color: var(--accent); color: var(--onAccent, white); }
-  .check.on::after { content: ""; position: absolute; left: 30%; top: 8%; width: 30%; height: 55%; border: solid white; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+  .check.on::after { content: ""; position: absolute; left: 30%; top: 8%; width: 30%; height: 55%; border: solid var(--onAccent, white); border-width: 0 2px 2px 0; transform: rotate(45deg); }
   .check[disabled] { cursor: default; opacity: 1; }
   .star { border: 0; background: transparent; padding: 0 2px; cursor: pointer; color: var(--ink2); font-size: 15px; }
   .star.on { color: var(--star); }
@@ -164,9 +165,13 @@ let wxTheme;
 function applyTheme() {
   const palette = wxTheme && wxTheme[hostContext.theme === "dark" ? "dark" : "light"];
   if (!palette) return;
-  for (const key of ["bg", "bg2", "ink", "ink2", "line", "accent", "onAccent"]) {
-    if (/^#[0-9a-f]{6,8}$/i.test(palette[key])) document.documentElement.style.setProperty("--" + key, palette[key]);
+  const style = document.documentElement.style;
+  for (const key of ["bg", "bg2", "ink", "ink2", "line", "accent", "onAccent", "link", "star", "danger"]) {
+    if (/^#[0-9a-f]{6,8}$/i.test(palette[key])) style.setProperty("--" + key, palette[key]);
   }
+  if (palette.font) style.setProperty("--font", palette.font);
+  // Someone who always uses dark sees it in a light chat too (scrollbars follow).
+  if (palette.scheme) style.colorScheme = palette.scheme;
 }
 function applyContext(context) {
   if (!context) return;

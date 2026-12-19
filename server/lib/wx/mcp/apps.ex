@@ -47,21 +47,36 @@ defmodule Wx.MCP.Apps do
   def uri, do: @uri
   def html, do: @html
 
+  @doc """
+  The view's colours and font, as the person sees Wx: their theme (an agent's person's, when an
+  agent asked), and their light or dark when they always use one, whatever the chat is in. The
+  page picks `light` or `dark` by the host's mode; `scheme` says which of the two it got.
+  """
   def theme(user) do
-    name = Wx.Web.setting(user, "theme", Wx.Theme.default_name())
+    person = Wx.Agents.person(user) || user
+    chosen = Wx.Web.setting(person, "theme", nil)
+    name = chosen || Wx.Theme.default_name()
+    always = Wx.Web.setting(person, "appearance", Wx.Theme.default_appearance(chosen))
+    font = Wx.Theme.font(name, Wx.Web.setting(person, "font", "theme"))
 
     for mode <- ~w(light dark), into: %{} do
-      c = name |> Wx.Theme.set(mode) |> Wx.ColorSystem.resolve()
+      scheme = if always in ~w(light dark), do: always, else: mode
+      c = name |> Wx.Theme.set(scheme) |> Wx.ColorSystem.resolve()
 
       {mode,
        %{
+         scheme: scheme,
+         font: font,
          bg: c["bg.base"],
          bg2: c["bg.raised"],
          ink: c["fg.primary"],
          ink2: c["fg.secondary"],
          line: c["border.base"],
          accent: c["solid.base"],
-         onAccent: c["on.solid"]
+         onAccent: c["on.solid"],
+         link: c["link"],
+         star: c["ribbon"],
+         danger: c["fg.danger"]
        }}
     end
   end

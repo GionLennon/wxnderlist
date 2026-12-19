@@ -126,6 +126,40 @@ defmodule WxWeb.MCPAppsTest do
     assert reload(task).completed
   end
 
+  test "the view is in the person's own theme, and an agent's is in its person's", %{ann: ann, token: token} do
+    {_, session} = initialize(token, @apps)
+
+    theme = fn token, session ->
+      rpc(token, "tools/call", %{name: "tasks", arguments: %{list: "today"}}, session) |> json_response(200) |> get_in(["result", "_meta", "wxTheme"])
+    end
+
+    colours = fn name, mode -> name |> Wx.Theme.set(mode) |> Wx.ColorSystem.resolve() end
+
+    # Never chose one: Classic, following the chat.
+    assert %{"light" => %{"scheme" => "light", "bg" => light}, "dark" => %{"scheme" => "dark", "bg" => dark}} = theme.(token, session)
+    assert {light, dark} == {colours.("Classic", "light")["bg.base"], colours.("Classic", "dark")["bg.base"]}
+
+    set = fn key, value -> {:ok, _} = Wx.Api.Router.call("POST", "settings", %{"id" => Wx.UUIDv7.generate(), "key" => key, "value" => value}, ann) end
+    set.("theme", "Mint")
+    set.("font", "serif")
+    mint = colours.("Mint", "dark")
+    assert %{"light" => %{"scheme" => "light"}, "dark" => drawn} = theme.(token, session)
+
+    assert drawn == %{
+             "scheme" => "dark", "font" => Wx.Theme.fonts()["serif"], "bg" => mint["bg.base"], "bg2" => mint["bg.raised"], "ink" => mint["fg.primary"],
+             "ink2" => mint["fg.secondary"], "line" => mint["border.base"], "accent" => mint["solid.base"], "onAccent" => mint["on.solid"],
+             "link" => mint["link"], "star" => mint["ribbon"], "danger" => mint["fg.danger"]
+           }
+
+    # Always dark: in a light chat too.
+    set.("appearance", "dark")
+    assert %{"light" => ^drawn, "dark" => ^drawn} = theme.(token, session)
+
+    {:ok, %{token: agent}} = Wx.Agents.create(ann, "Helper")
+    {_, session} = initialize(agent, @apps)
+    assert %{"light" => ^drawn} = theme.(agent, session)
+  end
+
   test "there's no session to end: DELETE is 405", %{token: token} do
     assert build_conn() |> put_req_header("authorization", "Bearer #{token}") |> delete("/mcp") |> response(405)
   end
