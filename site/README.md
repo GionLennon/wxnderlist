@@ -3,12 +3,13 @@
 The landing page, on Cloudflare Pages. No build step.
 
 - `public/`: the page. `index.html` is the homepage, with the iPhone's TestFlight link and the Mac download. `mac.html` (`/mac`) is the Mac download itself. Also the app icon (`icon.svg`, with light and dark versions).
+- `public/home/` holds the interactive homepage. Load `films.js` (shared artwork and agent demo) before `story.js` (controls and playback). The footer uses a static copy of `server/assets/js/presence_capsule.js` as `presence.js`.
 - `wrangler.toml`: the project (`wx-site`).
 - `public/_redirects`: `/beta` goes to the homepage, and the old addresses of the link preview picture give the current one.
 
 ## The pictures
 
-The homepage's pictures are in `public/shots/`, as WebP, each in light and dark (`prefers-color-scheme` picks one):
+The app screenshots are in `public/shots/`, as WebP, each in light and dark (`prefers-color-scheme` picks one):
 
 - Mac windows at 2448 wide (2×, lossless: it looks sharper than lossy on a Retina screen, and is smaller for app screens) and 1000 wide at quality 80 for phones.
 - iPhone screens at 660 wide, quality 80.
