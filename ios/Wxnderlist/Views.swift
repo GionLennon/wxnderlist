@@ -1050,11 +1050,12 @@ extension View {
     /// above and below a group's rows matches the room at its sides.
     ///
     /// The words first get the height that makes a 52 row (the list's minimum, less the cell's
-    /// own 15 above and below), so the 6 adds to the row instead of being taken from that
-    /// minimum: a row shorter than the minimum is centred in it, and the 6 moved its words 3 up,
-    /// and back down when it stopped being last (opening the last folder, Dec 19 2026).
+    /// own 15 above and below), so the edge adds to the row instead of being taken from that
+    /// minimum. A row shorter than the minimum is centred in it, so a 6 taken from it moved the
+    /// words 3, and back when the row stopped being last (opening the last folder, Dec 19 2026).
+    /// 3 added keeps the words where that 6 put them, as far from the card's edges.
     func cardEdges(first: Bool, last: Bool) -> some View {
-        frame(minHeight: 52 - 2 * 15).padding(.top, first ? 6 : 0).padding(.bottom, last ? 6 : 0)
+        frame(minHeight: 52 - 2 * 15).padding(.top, first ? 3 : 0).padding(.bottom, last ? 3 : 0)
     }
 }
 
