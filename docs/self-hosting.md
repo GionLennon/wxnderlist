@@ -11,6 +11,8 @@ It runs as three containers: the server, a [Postgres](https://www.postgresql.org
 - A Linux machine or a Mac with 4 GB of memory and 10 GB of free disk.
 - A way for people to reach it: [Tailscale](https://tailscale.com), a Cloudflare Tunnel, or your own network.
 
+- Docker, with Docker Compose 2.20 or newer.
+
 ## Install Docker
 
 On Ubuntu 24.04:
@@ -28,10 +30,20 @@ colima start --cpu 4 --memory 4
 
 After restarting the Mac, run `colima start` again. On Linux the server starts by itself.
 
+On a Synology, see [On a Synology](#on-a-synology).
+
 ## Set it up
 
 ```bash
 git clone https://github.com/myobie/wxnderlist.git && cd wxnderlist
+bin/self-host setup
+```
+
+Without git, download it instead:
+
+```bash
+mkdir wxnderlist && cd wxnderlist
+curl -L https://github.com/myobie/wxnderlist/archive/refs/heads/main.tar.gz | tar xz --strip-components 1
 bin/self-host setup
 ```
 
@@ -145,6 +157,62 @@ wx.example.com         http://localhost:4000
 wx-files.example.com   http://localhost:9000
 ```
 
+### Your own reverse proxy
+
+If you already run one, such as nginx, Caddy or Nginx Proxy Manager, give it two names: one for the server, and one for files. Each needs a certificate.
+
+```
+wx.example.com         http://<this machine>:4000
+wx-files.example.com   http://<this machine>:9000
+```
+
+For both names, the proxy has to:
+
+- Pass on the name people used, in the `Host` header. Files don't work without it.
+- Say who's visiting, in one header that it always sets itself, such as `X-Real-IP`.
+
+For the server's name, let WebSockets through. For the files' name, allow large uploads (a file can be up to 1 GB), and pass them on as they come.
+
+In nginx, that's:
+
+```nginx
+# wx.example.com
+location / {
+  proxy_pass http://127.0.0.1:4000;
+  proxy_http_version 1.1;
+  proxy_set_header Upgrade $http_upgrade;
+  proxy_set_header Connection "upgrade";
+  proxy_set_header Host $host;
+  proxy_set_header X-Real-IP $remote_addr;
+  proxy_read_timeout 120s;
+}
+
+# wx-files.example.com
+location / {
+  proxy_pass http://127.0.0.1:9000;
+  proxy_set_header Host $host;
+  proxy_set_header X-Real-IP $remote_addr;
+  client_max_body_size 0;
+  proxy_request_buffering off;
+}
+```
+
+Nginx Proxy Manager sets both headers itself. Turn on **Websockets Support** for the server's name. For the files' name, put the last two lines above in **Advanced**.
+
+Then put this in `.env`, and run `bin/self-host setup --yes`:
+
+```bash
+WX_HOST=wx.example.com
+WX_SCHEME=https
+WX_PORT=443
+STORAGE_PUBLIC_URL=https://wx-files.example.com
+WX_LISTEN=127.0.0.1
+CLIENT_IP_HEADER=x-real-ip
+```
+
+- `WX_LISTEN` is the address the two ports listen on. Without it, people on your network can go around the proxy. `127.0.0.1` is right when the proxy runs straight on this machine. When the proxy runs in a container, or on another machine, use this machine's own address on your network, in the proxy's settings too. Then let only the proxy reach the two ports, with your firewall.
+- `CLIENT_IP_HEADER` names the header that says who's visiting. Without it, everyone seems to come from the proxy's address, and they share one set of [rate limits](limits.md#rate-limits).
+
 ### If you did it yourself
 
 Put the addresses in `.env`:
@@ -180,6 +248,7 @@ A backup has everyone's lists and files, and the server's settings with its pass
 - `--keep 30` keeps 30. That counts every backup in the folder. To keep one for good, put it in another folder: `bin/self-host backup ~/keep`.
 - `bin/self-host status` says when the last backup was. It warns when that's more than a week ago. `backup.log` says what went wrong.
 - It adds a line to cron (root's, when Docker needs `sudo`) and shows it. On a Mac, Colima must be running at that time.
+- Where there's no `crontab` command, it makes one backup and shows the command to put in the machine's own scheduler.
 
 Or do it yourself. `pg_dump` saves the lists, but attached files and passwords are kept outside the database, so save those too:
 
@@ -286,6 +355,15 @@ bin/self-host update
 
 It makes a backup, gets the newest version, builds it and starts it. If the new version doesn't build or start, it says how to go back. Your data stays where it is. `docker image prune` deletes the old builds.
 
+Without git, it downloads the newest version and replaces Wxnderlist's files in the folder. Your `.env`, the backups and files of your own stay. The files it replaced are in `.before-update` until the next update. `bin/self-host update --undo` goes back to them. If you changed one of Wxnderlist's own files, your version is in there too.
+
+If the folder came from a download before Dec 19, 2026, its `update` still needs git. Make a backup, then run this in the folder once. After that, `bin/self-host update` works.
+
+```bash
+bin/self-host backup
+curl -L https://github.com/myobie/wxnderlist/archive/refs/heads/main.tar.gz | tar xz --strip-components 1
+```
+
 ## Optional extras
 
 Put any of these in `.env`, then run `bin/self-host setup --yes`.
@@ -327,6 +405,17 @@ SMTP_PASSWORD=...
 
 The mail server's certificate must be valid for the name in `SMTP_HOST`. If it isn't, no email is sent.
 
+## On a Synology
+
+We haven't tested this ourselves. [Someone who runs it on a DS224+](https://github.com/4tegs/wxnderlist-on-synology) wrote down how. In short:
+
+- Install **Container Manager** from the Package Center. Its own Docker Compose is new enough.
+- Put the folder on a volume, such as `/volume1/docker/wxnderlist`. There's no git, so [download it](#set-it-up).
+- Synology uses port 9000 itself. `setup` notices and suggests another one for files.
+- Run the commands over SSH, or as root in Control Panel ▸ Task Scheduler. There they can't ask questions, so give the answers: `bin/self-host setup --https off --address 192.168.1.20 --storage-port 9939 --email you@example.com --yes`. The sign-in link is in the task's output.
+- For nightly backups, run `bin/self-host backup --nightly` once. It shows the command to put in Task Scheduler.
+- For https with Synology's own reverse proxy or another one, see [Your own reverse proxy](#your-own-reverse-proxy).
+
 ## Without Docker
 
 The server also runs straight on a machine. `bin/self-host` doesn't work there: starting it, backups and updates are up to you.
@@ -334,7 +423,7 @@ The server also runs straight on a machine. `bin/self-host` doesn't work there: 
 You need at least Postgres 17 and Garage 2.6 (or other S3-compatible storage), and Elixir, Rust, Node and a C compiler to build the server.
 
 1. **Build it** with the steps in the [`Dockerfile`](../Dockerfile): everything from `mix deps.get` to `mix release`, in `server/` of a checkout, with `MIX_ENV=prod`. The release is in `server/_build/prod/rel/wxnderlist`.
-2. **Set the settings** as environment variables. They're in [`compose.yaml`](../compose.yaml), under `app`, with `STORAGE_ACCESS_KEY_ID` and `STORAGE_SECRET_ACCESS_KEY` beside them. Garage's configuration is there too. Also set `PHX_SERVER=true`, `PORT=4000`, and `WX_RELEASE` to the full path of the release's `bin/wxnderlist`. `SELF_HOSTED=on` keeps strangers from making accounts.
+2. **Set the settings** as environment variables. They're in [`compose.yaml`](../compose.yaml), under `app`, with `STORAGE_ACCESS_KEY_ID` and `STORAGE_SECRET_ACCESS_KEY` beside them. Garage's configuration is in [`garage/garage.toml`](../garage/garage.toml). Also set `PHX_SERVER=true`, `PORT=4000`, and `WX_RELEASE` to the full path of the release's `bin/wxnderlist`. `SELF_HOSTED=on` keeps strangers from making accounts.
 3. **Start it** with [`bin/container-entrypoint`](../bin/container-entrypoint). It updates the database, then runs the server.
 4. **Add yourself** with the same settings: `bin/container-people add you@example.com --admin`. It prints a link that signs you in. `bin/container-sign-in-link you@example.com` makes another.
 

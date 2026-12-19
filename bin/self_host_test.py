@@ -662,7 +662,7 @@ class SelfHost(unittest.TestCase):
         with tarfile.open(f"{self.state}/new.tar.gz", "w:gz", format=tarfile.PAX_FORMAT, pax_headers={"comment": "abcdef1234567890abcdef1234567890abcdef12"}) as tar:
             for path, text in files.items():
                 info = tarfile.TarInfo("wxnderlist-main/" + path)
-                info.size, info.mode = len(text), 0o755 if path.startswith("bin/") else 0o644
+                info.size, info.mode = len(text.encode()), 0o755 if path.startswith("bin/") else 0o644
                 tar.addfile(info, io.BytesIO(text.encode()))
 
     def without_git(self):
@@ -685,6 +685,10 @@ class SelfHost(unittest.TestCase):
             with open(f"{REPO}/{path}") as f:
                 found[path] = f.read()
         return found
+
+    def update_fails(self):
+        shutil.rmtree(f"{self.repo}/backups", ignore_errors=True)
+        self.fails("update")
 
     def tree(self):
         found = {}
@@ -710,7 +714,8 @@ class SelfHost(unittest.TestCase):
         self.assertEqual(len(self.backups()), 1)
         self.assertEqual(os.stat(f"{self.repo}/server/new.ex").st_mode & 0o777, 0o644)
         self.assertTrue(os.access(f"{self.repo}/bin/self-host", os.X_OK))
-        # And again, from that version.
+        # And again, from that version (a backup's name has its second).
+        shutil.rmtree(f"{self.repo}/backups")
         self.ok("update")
         self.assertEqual(self.tree(), self.NEW)
         self.ok("update", "--undo")
@@ -720,21 +725,21 @@ class SelfHost(unittest.TestCase):
         self.without_git()
         # Nothing to get, or not Wxnderlist: nothing changes.
         os.rename(f"{self.state}/new.tar.gz", f"{self.state}/kept")
-        self.fails("update")
+        self.update_fails()
         self.assertIn("still running the old one", self.out)
         self.newest({"index.html": "a page"})
-        self.fails("update")
+        self.update_fails()
         self.assertEqual(self.tree(), self.OLD)
         self.assertNotIn("compose build", self.get("calls"))
         os.rename(f"{self.state}/kept", f"{self.state}/new.tar.gz")
         # It doesn't build: the old files are back by themselves.
         self.put("fail", "compose build")
-        self.fails("update")
+        self.update_fails()
         self.assertIn("The old version's files are back", self.out)
         self.assertEqual(self.tree(), self.OLD)
         # It doesn't start: --undo puts them back.
         self.put("fail", "compose up -d --wait")
-        self.fails("update")
+        self.update_fails()
         self.assertIn("bin/self-host update --undo", self.out)
         self.assertNotIn("git checkout", self.out)
         self.assertEqual(self.tree(), self.NEW)
