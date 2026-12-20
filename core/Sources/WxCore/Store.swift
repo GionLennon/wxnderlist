@@ -457,29 +457,12 @@ public final class Store: Sendable {
         }
     }
 
-    /// A list's to-dos the way I've chosen to see them: the shared order,
-    /// alphabetical, newest first, or my private manual order (to-dos not in
-    /// it yet come after, newest first).
+    /// A list's to-dos the way I've chosen to see them (`ListSort`): the shared order,
+    /// alphabetical, newest first, by due date, or my private manual order.
     public func sortedTasks(inList listID: String) throws -> [TaskRecord] {
-        let shared = try tasks(inList: listID)
-        switch try preference(forList: listID) {
-        case nil:
-            return shared
-        case let pref?:
-            switch pref.sort {
-            case "alpha":
-                return shared.sorted { ($0.title.lowercased(), $0.id) < ($1.title.lowercased(), $1.id) }
-            case "recent":
-                return shared.sorted { $0.id > $1.id }
-            case "manual":
-                let rank = Dictionary(pref.manualOrder.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
-                let ranked = shared.filter { rank[$0.id] != nil }.sorted { rank[$0.id]! < rank[$1.id]! }
-                let rest = shared.filter { rank[$0.id] == nil }.sorted { $0.id > $1.id }
-                return ranked + rest
-            default:
-                return shared
-            }
-        }
+        let pref = try preference(forList: listID)
+        return ListSort.sorted(try tasks(inList: listID), sort: pref?.sort, manualOrder: pref?.manualOrder ?? [],
+                               id: \.id, title: \.title, due: \.dueDate)
     }
 
     public func memberships(ofList listID: String) throws -> [MembershipRecord] {

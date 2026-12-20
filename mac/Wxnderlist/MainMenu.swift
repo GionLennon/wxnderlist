@@ -83,7 +83,7 @@ enum MainMenu {
         add(view, String(localized: "Show Completed To-Dos"), "toggleShowCompleted:", "h", [.command, .shift])
         let sortItem = view.addItem(withTitle: String(localized: "Sort List"), action: nil, keyEquivalent: "")
         let sort = NSMenu(title: String(localized: "Sort List"))
-        for (title, value) in [("Shared Order", "shared"), ("Alphabetically", "alpha"), ("Newest First", "recent"), ("My Own Order", "manual")] {
+        for (title, value) in [("Shared Order", "shared"), ("Alphabetically", "alpha"), ("Newest First", "recent"), ("Due Date", "due"), ("My Own Order", "manual")] {
             let item = sort.addItem(withTitle: title, action: Selector(("setSort:")), keyEquivalent: "")
             item.representedObject = value
         }

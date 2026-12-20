@@ -112,8 +112,8 @@ public enum ListMenu {
     /// shared: its "shared" order is "Manual order", and it has no "My own order".
     public static func sortChoices(inbox: Bool) -> [(value: String, title: String)] {
         inbox
-            ? [("shared", "Manual Order"), ("alpha", "Alphabetically"), ("recent", "Newest First")]
-            : [("shared", "Shared Order"), ("alpha", "Alphabetically"), ("recent", "Newest First"), ("manual", "My Own Order")]
+            ? [("shared", "Manual Order"), ("alpha", "Alphabetically"), ("recent", "Newest First"), ("due", "Due Date")]
+            : [("shared", "Shared Order"), ("alpha", "Alphabetically"), ("recent", "Newest First"), ("due", "Due Date"), ("manual", "My Own Order")]
     }
 
     /// The sort choice that's checked: the stored one (the Inbox's "manual" is its one manual order).

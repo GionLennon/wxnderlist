@@ -949,7 +949,7 @@ def list_menu():
     # The ⋯ is one menu, the Mac's. The pill row shows only when there's something to filter. An account of its own (a clean Inbox).
     email = f"ioscheck-listmenu-{TAG}@example.com"
     r = launch("list-menu", route="list:Inbox", actions="add:Milk #shop; add:Fence #home; add:Call Sam; wait:1500; route:list:Inbox; wait:300", email=email)
-    expect(r["list_menu"] == group_items(LIST_CHOICES, "None") + ["Sort By", "Sort By>Manual order ✓", "Sort By>Alphabetically", "Sort By>Newest first",
+    expect(r["list_menu"] == group_items(LIST_CHOICES, "None") + ["Sort By", "Sort By>Manual order ✓", "Sort By>Alphabetically", "Sort By>Newest first", "Sort By>Due date",
                                                                   "-", "Copy Link", "Copy as Text", "Share as Text…"], f"the Inbox's ⋯ menu: {r['list_menu']}")
     expect(r["pill_row"] and r["row_lines"] == ["Call Sam", "Fence #home", "Milk #shop"], f"tags: a pill row, not grouped: {r['pill_row']} {r['row_lines']}")
     # With the row, the Group by pill at its end: quiet while nothing's grouped, its menu the ⋯'s Group By.
@@ -974,7 +974,7 @@ def list_menu():
     me("add", "Trip", "Tent")
     r = launch("list-menu-trip", route="list:Trip", actions="wait:1500; route:list:Trip; wait:300", email=other_email)
     expect(not r["pill_row"] and r["group_pill"] == {}, f"a pill row in a list with nothing to filter: {r['group_pill']}")
-    expect(r["list_menu"] == group_items(LIST_CHOICES, "None") + ["Sort By", "Sort By>Shared order ✓", "Sort By>Alphabetically", "Sort By>Newest first", "Sort By>My own order",
+    expect(r["list_menu"] == group_items(LIST_CHOICES, "None") + ["Sort By", "Sort By>Shared order ✓", "Sort By>Alphabetically", "Sort By>Newest first", "Sort By>Due date", "Sort By>My own order",
                                                                   "-", "Show History", "Share…", "-", "Copy Link", "Copy as Text", "Share as Text…", "-", "Delete List…"], f"Trip's ⋯ menu: {r['list_menu']}")
     r = launch("list-menu-delete-asks", route="leave:Trip", actions="wait:1500; route:leave:Trip; wait:1000", email=other_email)
     expect(r["leave_ask"] == "Delete “Trip”? | Its to-dos are deleted for everyone on the list. | Delete", f"the ask: {r['leave_ask']!r}")

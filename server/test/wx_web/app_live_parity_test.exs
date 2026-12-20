@@ -44,6 +44,13 @@ defmodule WxWeb.AppLiveParityTest do
       view |> element("form[id^=list-sort]") |> render_change(%{"sort" => "recent"})
       assert titles(view) == ~w(bravo alpha charlie)
 
+      # By due date: the earliest first, no date last (Wx.ListSort).
+      for {title, due} <- [{"alpha", ~D[2027-01-05]}, {"bravo", ~D[2027-01-02]}],
+          do: Wx.Repo.get_by!(Wx.Task, title: title) |> Ecto.Changeset.change(due_date: due) |> Wx.Repo.update!()
+      view |> element("form[id^=list-sort]") |> render_change(%{"sort" => "due"})
+      assert titles(view) == ~w(bravo alpha charlie)
+      assert has_element?(view, "#list-sort option[value=due][selected]", "Due date")
+
       # Bob still sees the shared order.
       {:ok, bobs, _} = live(sign_in(build_conn(), bob), "/app/lists/#{list.id}")
       assert titles(bobs) == ~w(charlie alpha bravo)

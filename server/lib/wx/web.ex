@@ -179,13 +179,8 @@ defmodule Wx.Web do
         else: []
 
     case list_preference(user, list_id) do
-      %{sort: "alpha"} -> Enum.sort_by(tasks, &{String.downcase(&1.title), &1.id})
-      %{sort: "recent"} -> Enum.sort_by(tasks, & &1.id, :desc)
-      %{sort: "manual", manual_order: order} ->
-        rank = order |> Enum.with_index() |> Map.new()
-        {ranked, rest} = Enum.split_with(tasks, &Map.has_key?(rank, &1.id))
-        Enum.sort_by(ranked, &rank[&1.id]) ++ Enum.sort_by(rest, & &1.id, :desc)
-      _ -> tasks
+      %{sort: sort, manual_order: order} -> Wx.ListSort.sort(tasks, sort, order)
+      nil -> tasks
     end
   end
 
@@ -195,7 +190,7 @@ defmodule Wx.Web do
       do: Repo.one(from p in Wx.ListPreference, where: p.user_id == ^user.id and p.list_id == ^list_id and is_nil(p.deleted_at))
   end
 
-  @doc "How I sort a list: `shared` (the default), `alpha`, `recent` or `manual`."
+  @doc "How I sort a list: `shared` (the default), `alpha`, `recent`, `due` or `manual` (Wx.ListSort)."
   def list_sort(%User{} = user, list_id) do
     case list_preference(user, list_id) do
       %{sort: sort} -> sort

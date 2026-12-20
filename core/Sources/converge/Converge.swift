@@ -437,7 +437,7 @@ struct Harness {
                 }
             case 121..<124:
                 if let list = pick(lists) {
-                    let sort = ["shared", "alpha", "recent", "manual"][Int.random(in: 0..<4, using: &rng)]
+                    let sort = ListSort.values[Int.random(in: 0..<ListSort.values.count, using: &rng)]
                     log("\(device.name) sorts \(list.title) by \(sort)")
                     try await engine.setSort(listID: list.id, sort)
                 }

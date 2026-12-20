@@ -329,7 +329,7 @@ One user's view settings for one list. Only exists once they opt out of the shar
 | Field | Notes |
 |---|---|
 | `user_id`, `list_id` | |
-| `sort` | `shared` (default), `alpha`, `recent`, `manual`. |
+| `sort` | `shared` (default), `alpha`, `recent`, `due` (by due date, no date last), `manual`. |
 | `manual_order` | Array of task ids, used when `sort` is `manual`. Only this user's devices edit it, so a plain array is fine. Tasks not in the array (new, or moved in) show after the ordered ones, newest first, until dragged. |
 
 ### read_marker

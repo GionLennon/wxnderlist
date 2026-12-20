@@ -15,7 +15,7 @@ What Wxnderlist does, and where: on the Mac, the iPhone and iPad, and the web. "
 | Sidebar order | Mac · iPhone · web | Drag to reorder. Each person has their own. |
 | Completed to-dos | Mac · iPhone · web | Collapsed at the bottom of each list, under a "Completed" heading with a chevron (right when hidden, down when shown) that shows or hides them. |
 | List menu | Mac · iPhone | Each list's ⋯ menu (WxCore `ListMenu`): Group By, Sort By; Show History, Share… (not the Inbox); Copy Link, Copy as Text, Share as Text…; Delete List…, Leave List… or Leave Folder…, which ask first. The Mac's also has Open in New Window, Rename…, Duplicate and moving to a folder, and a right-click on a list in its sidebar has the same menu without Group By and Sort By. Show History opens a small panel. Smart lists that can be grouped have Group By alone. |
-| Sort a list | Mac · iPhone · web | Everyone's shared manual order, or a sort only you see: alphabetical, recent (newest first), or your own manual order. |
+| Sort a list | Mac · iPhone · web | Everyone's shared manual order, or a sort only you see: alphabetical, recent (newest first), by due date (no date last), or your own manual order. |
 | Duplicate a list | Mac · iPhone · web | For lists you reuse, like packing lists. |
 
 ## Smart lists

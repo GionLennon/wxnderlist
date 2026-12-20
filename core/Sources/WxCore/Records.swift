@@ -364,7 +364,7 @@ public struct ListPreferenceRecord: SyncRecord {
     public var revision: Int
     public var userID: String
     public var listID: String
-    /// `shared`, `alpha`, `recent` or `manual`.
+    /// `shared`, `alpha`, `recent`, `due` or `manual` (`ListSort`).
     public var sort: String
     public var manualOrder: [String]
 

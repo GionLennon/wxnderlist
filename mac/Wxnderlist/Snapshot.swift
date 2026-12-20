@@ -1544,7 +1544,7 @@ enum Snapshot {
         let axis = one ? controller.detail.iconAxis() : [:]
         // View ▸ Sort List as it shows now: the visible items, the checked one marked "✓".
         let sortMenu = NSMenu()
-        for value in ["shared", "alpha", "recent", "manual"] {
+        for value in ListSort.values {
             let item = sortMenu.addItem(withTitle: value, action: #selector(TaskListViewController.setSort(_:)), keyEquivalent: "")
             item.representedObject = value
         }

@@ -114,7 +114,7 @@ extension SyncEngine {
         try setPreference(listID: task.listID, sort: "manual", manualOrder: order)
     }
 
-    /// How I sort a list: `shared`, `alpha`, `recent` or `manual`.
+    /// How I sort a list: `shared`, `alpha`, `recent`, `due` or `manual` (`ListSort`).
     public func setSort(listID: String, _ sort: String) throws {
         let current = try store.preference(forList: listID)
         let order = sort == "manual" && (current?.manualOrder.isEmpty ?? true)

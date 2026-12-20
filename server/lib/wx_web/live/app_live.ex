@@ -742,7 +742,7 @@ defmodule WxWeb.AppLive do
   end
 
   # How I sort the open list (the ⋯ menu's Sort).
-  def handle_event("set_sort", %{"sort" => sort}, socket) when sort in ~w(shared alpha recent manual) do
+  def handle_event("set_sort", %{"sort" => sort}, socket) when sort in ~w(shared alpha recent due manual) do
     case current_list_id(socket) do
       nil -> {:noreply, socket}
       list_id -> write(socket, Web.set_sort(socket.assigns.current_user, list_id, sort))
@@ -2882,8 +2882,8 @@ defmodule WxWeb.AppLive do
   end
 
   # The Sort choices, worded as on the iPhone (Extras.swift's list settings).
-  def sort_choices(true = _inbox), do: [{"Manual order", "shared"}, {"Alphabetically", "alpha"}, {"Newest first", "recent"}]
-  def sort_choices(false), do: [{"Shared order", "shared"}, {"Alphabetically", "alpha"}, {"Newest first", "recent"}, {"My own order", "manual"}]
+  def sort_choices(true = _inbox), do: [{"Manual order", "shared"}, {"Alphabetically", "alpha"}, {"Newest first", "recent"}, {"Due date", "due"}]
+  def sort_choices(false), do: [{"Shared order", "shared"}, {"Alphabetically", "alpha"}, {"Newest first", "recent"}, {"Due date", "due"}, {"My own order", "manual"}]
 
   # The Inbox has no "my own order" to show: it shows as its manual (shared) order.
   def shown_sort("manual", true), do: "shared"

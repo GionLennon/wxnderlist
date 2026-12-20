@@ -353,9 +353,9 @@ def check_links_on_a_todo():
 def check_inbox_has_one_manual_order():
     # The Inbox can't be shared: its Sort menu has one manual order, not "shared" and "my own".
     r, _ = launch("inbox-sort", "wait:800", select="Inbox")
-    expect(r["sort_menu"] == ["Manual Order ✓", "alpha", "recent"], f"the Inbox's sort menu: {r['sort_menu']}")
+    expect(r["sort_menu"] == ["Manual Order ✓", "alpha", "recent", "due"], f"the Inbox's sort menu: {r['sort_menu']}")
     r, _ = launch("list-sort2", lambda cli: f"{cli('list', 'add', 'Errands')}; wait:1500; show:Errands; wait:800")
-    expect(r["sort_menu"] == ["Shared Order ✓", "alpha", "recent", "manual"], f"a list's sort menu: {r['sort_menu']}")
+    expect(r["sort_menu"] == ["Shared Order ✓", "alpha", "recent", "due", "manual"], f"a list's sort menu: {r['sort_menu']}")
 
 
 def check_capture_email_and_page():
@@ -563,7 +563,7 @@ def check_list_menu():
     r, _ = launch("list-menu-inbox", tags)
     m, bar = r["list_menu"], r["filter_bar"]
     # The Inbox: no History or Share, one manual order, nothing to delete.
-    expect(m == group_items(LIST_CHOICES, "None") + ["Sort By", "Sort By>Manual Order ✓", "Sort By>Alphabetically", "Sort By>Newest First",
+    expect(m == group_items(LIST_CHOICES, "None") + ["Sort By", "Sort By>Manual Order ✓", "Sort By>Alphabetically", "Sort By>Newest First", "Sort By>Due Date",
                                                      "-", "Copy Link", "Copy as Text", "Share as Text…"], f"the Inbox's ⋯ menu: {m}")
     # The tag pills, then Group by pinned at the field's end.
     expect(bar["pills"] == ["All  3", "#home  1", "#shop  1"] and bar["row_height"] == 26 and r["group_pill"]["pill"] == "Group by", f"the tag pills: {bar} {r['group_pill']}")
@@ -593,7 +593,7 @@ def check_list_menu():
     # A list of my own: History and Share, the list as text, Delete List…; deleting asks first.
     trip = lambda cli: "; ".join([cli("list", "add", "Trip"), cli("add", "Trip", "Tent"), "wait:2500", "show:Trip", "wait:600"])
     r, _ = launch("list-menu-trip", trip)
-    expect(r["list_menu"] == group_items(LIST_CHOICES, "None") + ["Sort By", "Sort By>Shared Order ✓", "Sort By>Alphabetically", "Sort By>Newest First", "Sort By>My Own Order",
+    expect(r["list_menu"] == group_items(LIST_CHOICES, "None") + ["Sort By", "Sort By>Shared Order ✓", "Sort By>Alphabetically", "Sort By>Newest First", "Sort By>Due Date", "Sort By>My Own Order",
                                                                   "-", "Open in New Window", "-", "Rename…", "Duplicate", "Show History", "Share…", "-", "Copy Link", "Copy as Text", "Share as Text…",
                                                                   "-", "Delete List…"], f"Trip's ⋯ menu: {r['list_menu']}")
     # A right-click on it in the sidebar is the same menu, without Group By and Sort By; with a folder, both can move it there.

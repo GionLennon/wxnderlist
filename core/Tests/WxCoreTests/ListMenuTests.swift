@@ -47,8 +47,8 @@ import Testing
     }
 
     @Test func sortChoices() {
-        #expect(ListMenu.sortChoices(inbox: false).map(\.title) == ["Shared Order", "Alphabetically", "Newest First", "My Own Order"])
-        #expect(ListMenu.sortChoices(inbox: true).map(\.title) == ["Manual Order", "Alphabetically", "Newest First"])
+        #expect(ListMenu.sortChoices(inbox: false).map(\.title) == ["Shared Order", "Alphabetically", "Newest First", "Due Date", "My Own Order"])
+        #expect(ListMenu.sortChoices(inbox: true).map(\.title) == ["Manual Order", "Alphabetically", "Newest First", "Due Date"])
         #expect(ListMenu.checkedSort(nil, inbox: false) == "shared")
         #expect(ListMenu.checkedSort("manual", inbox: true) == "shared")
         #expect(ListMenu.checkedSort("manual", inbox: false) == "manual")

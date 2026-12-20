@@ -689,7 +689,7 @@ extension TaskListViewController: NSMenuItemValidation, NSMenuDelegate {
     }
 
     /// Reordering works in a list sorted by the shared order or by hand, not grouped;
-    /// alphabetical and newest-first lists have no order to change.
+    /// alphabetical, newest-first and due-date lists have no order to change.
     var canReorder: Bool {
         // Grouped (Group by), rows sit in sections: a drag would mean moving it to another
         // section (another date, person…), which isn't what a drag in the list does.
