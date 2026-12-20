@@ -3203,7 +3203,7 @@ def check_try_without_an_account():
     # Deleting one with no email asks once, with no code from an email it hasn't got.
     guests = "select count(*) from users where email like '%@guests.wxnderlist.invalid' and deleted_at is null"
     before = int(sql(guests))
-    r = run_app("guest-delete", "wait:1500; answer:Delete Account; deleteAccount; wait:3000", tempfile.mkdtemp(prefix="wx-mac-check-guest-delete-"), "guest", select="Inbox")
+    r = run_app("guest-delete", "wait:1500; answer:Delete Account; deleteAccount", tempfile.mkdtemp(prefix="wx-mac-check-guest-delete-"), "guest", select="Inbox")
     expect([d["title"] for d in r["dialogs"]] == ["Delete your account?"], f"dialogs: {r['dialogs']}")
     expect(int(sql(guests)) == before, "the account is still there")
 
