@@ -36,6 +36,8 @@ struct TaskDetailView: View {
     /// The keyboard is up for the page or the title (not the comment): only an × shows, where ⋯ is.
     /// From the keyboard showing until it has gone, so nothing else rides it down.
     @State private var writingPage = false
+    /// On screen: not under a to-do opened from this one, whose keyboard isn't this page's.
+    @State private var showing = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var editingComment: CommentRecord?
     @State private var editedText = ""
@@ -109,7 +111,7 @@ struct TaskDetailView: View {
                     .toolbar(.hidden, for: .navigationBar)
                     .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
                         keyboardUp = true
-                        if !writingComment { writingPage = true }
+                        if showing, !writingComment { writingPage = true }
                     }
                     .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
                         writingPage = false
@@ -128,7 +130,10 @@ struct TaskDetailView: View {
                     }
                     .onChange(of: writingComment) { _, now in if now { writingPage = false } }
                     .task { if let agents = try? await session.engine.agents(), agents != session.ownAgents { session.ownAgents = agents } }
+                    // A to-do opened from this one has its own keyboard.
+                    .modifier(IgnoresKeyboardOver())
                     .onAppear {
+                        showing = true
                         title = task.title
                         titleBase = task.title
                         session.perform { try await $0.markRead(task: task.id) }
@@ -138,7 +143,10 @@ struct TaskDetailView: View {
                         if title == titleBase { title = stored }
                         titleBase = stored
                     }
-                    .onDisappear(perform: saveTitle)
+                    .onDisappear {
+                        showing = false
+                        saveTitle()
+                    }
                     .task {
                         // Automation (and links) can ask for a part, once.
                         if let target = session.scrollTarget {

@@ -949,6 +949,40 @@ final class TouchTests: XCTestCase {
                   "the swipe didn't go back to the list:\n\(app.debugDescription)")
     }
 
+    /// Swiping back while writing on a to-do's page: the list's add field is at the bottom all
+    /// along (the page's keyboard doesn't lift it).
+    @MainActor func testSwipingBackWhileWritingKeepsTheAddFieldAtTheBottom() {
+        let app = XCUIApplication()
+        app.launchEnvironment = [
+            "WX_SERVER_URL": Self.server,
+            "WX_SIGN_IN_EMAIL": "touch-\(UUID().uuidString.prefix(8).lowercased())@example.com",
+            "WX_ROUTE": "list:Groceries",
+            "WX_ACTIONS": "new-list:Groceries; add-to:Groceries=Milk; add-to:Groceries=Eggs; add-to:Groceries=Bread",
+        ]
+        app.launch()
+        waitForAutomation(app)
+        let row = app.buttons["Milk"].firstMatch
+        XCTAssert(row.waitForExistence(timeout: 10), "no list:\n\(app.debugDescription)")
+        row.tap()
+        let end = element(app, "page-end")
+        XCTAssert(end.waitForExistence(timeout: 10), "the to-do didn't open:\n\(app.debugDescription)")
+        end.tap()
+        XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 5), "no keyboard")
+        Thread.sleep(forTimeInterval: 1)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.3)).withOffset(CGVector(dx: 2, dy: 0))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.3)),
+                   withVelocity: XCUIGestureVelocity(rawValue: 150), thenHoldForDuration: 1)
+        XCTAssert(end.waitForNonExistence(timeout: 5), "the swipe didn't go back:\n\(app.debugDescription)")
+        XCTAssertEqual(element(app, "add-bar-highest").value as? String, "bottom", "the keyboard lifted the list's add field (its bottom, of \(app.frame.height))")
+        // The list's own keyboard still does.
+        let field = element(app, "addField"), keyboard = app.keyboards.firstMatch
+        XCTAssert(keyboard.waitForNonExistence(timeout: 5), "the page's keyboard stayed")
+        field.tap()
+        XCTAssert(keyboard.waitForExistence(timeout: 5), "no keyboard for the add field")
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertLessThan(field.frame.maxY, keyboard.frame.minY, "the add field is under its keyboard")
+    }
+
     /// A swipe in from the left edge across a tile on the page (a picture or a web link,
     /// full width) goes back too.
     @MainActor func testSwipeFromTheEdgeAcrossATileGoesBack() {

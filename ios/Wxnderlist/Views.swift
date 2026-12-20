@@ -63,6 +63,7 @@ struct RootView: View {
                     // For touch tests: how many times the keyboard went away (a drop and return is too quick to see).
                     .overlay(alignment: .topTrailing) { KeyboardHides() }
                     .overlay(alignment: .leading) { Draws() }
+                    .overlay(alignment: .trailing) { AddBarPlace.Reader() }
                     #endif
                     // Deleting the account (Settings) ends with signing out here.
                     .onChange(of: session.accountDeleted) { _, gone in if gone { Task { await app.signOut() } } }
@@ -1150,6 +1151,7 @@ struct TasksView: View {
     /// from the sidebar (Back at the bottom goes there). Not `isPresented`: an edge swipe begun
     /// and cancelled turns that false and it never comes back.
     @Environment(\.splitNavigation) private var splitNavigation
+    @Environment(\.opensBeside) private var opensBeside
     private var pushed: Bool { !splitNavigation }
     @Environment(\.dismiss) private var dismiss
     /// The list's name as typed in its big title, while editing it (nil: not editing).
@@ -1350,9 +1352,17 @@ struct TasksView: View {
         .navigationBarBackButtonHidden(true)
         .safeAreaInset(edge: .bottom) {
             if invitation == nil {
-            if !splitNavigation { addBar }
+            if !splitNavigation {
+                addBar
+                    #if DEBUG
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { AddBarPlace.shared.moved(to: $0) }
+                    #endif
+            }
             }
         }
+        // A to-do's page over this list has its own keyboard: it doesn't lift the bar here, which a
+        // swipe back would show sliding down into place. (Side by side, the list keeps room for it.)
+        .modifier(IgnoresKeyboardOver(on: !splitNavigation && !opensBeside))
         .safeAreaInset(edge: .top, spacing: 0) {
             if splitNavigation { header }
         }
@@ -2657,7 +2667,60 @@ extension HomeRowCard.Box {
     init(_ r: CGRect) { self.init(x: r.minX, y: r.minY, width: r.width, height: r.height) }
 }
 
+/// Whether a keyboard is on the screen, whichever screen opened it.
+@MainActor final class KeyboardUp {
+    static let shared = KeyboardUp()
+    private(set) var now = false
+    private init() {
+        for (name, up) in [(UIResponder.keyboardWillShowNotification, true), (UIResponder.keyboardDidHideNotification, false)] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { KeyboardUp.shared.now = up }
+            }
+        }
+    }
+}
+
+/// A screen under another one makes no room for that one's keyboard. It's still up while a
+/// swipe goes back, and would lift this screen's bottom bar for the length of the swipe.
+/// (Its own keyboard is never ignored, so the bar rides up and down with that.)
+struct IgnoresKeyboardOver: ViewModifier {
+    var on = true
+    /// Another screen is over this one, or was and its keyboard is still going away.
+    @State private var covered = false
+
+    func body(content: Content) -> some View {
+        let _ = KeyboardUp.shared
+        content
+            .ignoresSafeArea(on && covered ? .keyboard : [], edges: .bottom)
+            .onDisappear { covered = true }
+            .onAppear { if !KeyboardUp.shared.now { covered = false } }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in covered = false }
+    }
+}
+
 #if DEBUG
+/// The highest a list's add bar has been with a keyboard up: touch tests read it
+/// ("add-bar-highest": its bottom, in points from the top; "bottom" when no keyboard has moved it)
+/// to prove another screen's keyboard doesn't lift it, also during a swipe.
+@MainActor @Observable final class AddBarPlace {
+    static let shared = AddBarPlace()
+    var highest: Int?
+    func moved(to y: CGFloat) {
+        guard KeyboardUp.shared.now, Int(y) < highest ?? .max else { return }
+        highest = Int(y)
+    }
+
+    struct Reader: View {
+        var body: some View {
+            Color.clear.frame(width: 1, height: 1)
+                .accessibilityElement()
+                .accessibilityIdentifier("add-bar-highest")
+                .accessibilityValue(AddBarPlace.shared.highest.map { String($0) } ?? "bottom")
+                .allowsHitTesting(false)
+        }
+    }
+}
+
 /// How many times the keyboard has gone away since launch: touch tests read it
 /// ("keyboard-hides") to prove the keyboard stayed up, even for a moment.
 struct KeyboardHides: View {
