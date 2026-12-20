@@ -37,7 +37,12 @@ struct Account: Codable {
 /// on every store change so views re-read what they show.
 @Observable
 final class AppState {
-    var session: Session?
+    var session: Session? {
+        didSet { if let session { Self.latestSession = session } }
+    }
+    /// The session signed in last, while anything still uses it: for a view drawn before SwiftUI
+    /// gives it one (CurrentSession).
+    private(set) static weak var latestSession: Session?
     var signInError: String?
     /// Which server the sign-in screen is for (WxCore's rule): session state, so Settings ▸ Sign In
     /// to Another Server… can open it with the address field showing.

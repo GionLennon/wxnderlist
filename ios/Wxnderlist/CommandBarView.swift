@@ -7,7 +7,7 @@ import WxCore
 /// Add to, Go to; typed: commands, lists, items, and last adding what's typed.
 /// Move to…, Due… and Theme… drill in. Return runs the top match, tap runs one.
 struct CommandBarView: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     @Environment(\.dismiss) var dismiss
     @State private var query = ""
     /// The drill-in open ("move", "due", "theme"; nil: none).

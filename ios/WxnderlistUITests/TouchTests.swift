@@ -309,10 +309,9 @@ final class TouchTests: XCTestCase {
         back.tap()
         let errands = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Errands'")).firstMatch
         XCTAssert(errands.waitForExistence(timeout: 5), "no Errands row:\n\(app.debugDescription)")
-        // Errands is its group's only row: 6 more above it and below it (a group's first and
-        // last rows have them, so its room above and below matches its sides: 04f1e29).
-        let height = errands.frame.height - 12
-        XCTAssert(height <= 44.5 && height >= 36, "the Home screen's rows are \(height) tall (without the group's 12)")
+        // Errands is its group's only row: 3 more above it and below it (`cardEdges`), on a row of 52.
+        let height = errands.frame.height - 6
+        XCTAssertEqual(height, 52, accuracy: 0.5, "the Home screen's rows are \(height) tall (without the group's 6)")
     }
 
     /// The list's … is in the bottom bar, at its right (as a to-do's is), with no bar above; the
@@ -440,6 +439,60 @@ final class TouchTests: XCTestCase {
         app.buttons["Done"].firstMatch.tap()
         XCTAssert(forward.waitForNonExistence(timeout: 5), "When stayed open")
         XCTAssert(element(app, "listTitleField").exists, "the menu opened the to-do:\n\(app.debugDescription)")
+    }
+
+    /// A date picked in an open to-do's When, and Settings: both stay as they are when the app is left
+    /// and opened again, and on a phone that folds, when it's opened and closed meanwhile.
+    @MainActor func testSheetsStayThroughLeavingAndFolding() {
+        let app = launch(animations: false)
+        let elsewhere = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+        defer { elsewhere.terminate() }
+        func away(_ shown: XCUIElement, _ what: String) {
+            func stays(_ after: String) { XCTAssert(shown.waitForExistence(timeout: 10), "\(what) was gone after \(after):\n\(app.debugDescription)") }
+            /// In the background, running or suspended; not stopped.
+            func left(_ how: String) {
+                let gone = NSPredicate { _, _ in app.state == .runningBackground || app.state == .runningBackgroundSuspended || app.state == .notRunning }
+                wait(for: [expectation(for: gone, evaluatedWith: nil)], timeout: 10)
+                XCTAssertNotEqual(app.state, .notRunning, "the app stopped when it was left\(how)")
+            }
+            elsewhere.activate()
+            left("")
+            app.activate()
+            stays("leaving the app")
+            if #available(iOS 27.1, *), let hinge = XCUIDevice.shared.hinge {
+                defer { hinge.angle = 0 }
+                hinge.angle = .pi
+                stays("opening the phone")
+                elsewhere.activate()
+                left(", open")
+                hinge.angle = 0
+                app.activate()
+                stays("closing the phone")
+            }
+        }
+        app.buttons["stamps"].firstMatch.tap()
+        let when = app.buttons["When"].firstMatch
+        XCTAssert(when.waitForExistence(timeout: 5), "no When:\n\(app.debugDescription)")
+        when.tap()
+        let forward = app.buttons["Next month"].firstMatch
+        XCTAssert(forward.waitForExistence(timeout: 5), "When didn't open:\n\(app.debugDescription)")
+        let today = app.buttons["day-" + String(format: "%04d-%02d-%02d", Calendar.current.component(.year, from: Date()), Calendar.current.component(.month, from: Date()), Calendar.current.component(.day, from: Date()))].firstMatch
+        today.tap()
+        wait(for: [expectation(for: NSPredicate(format: "isSelected == true"), evaluatedWith: today)], timeout: 5)
+        away(forward, "When")
+        XCTAssert(today.isSelected, "the date was gone")
+        app.buttons["Done"].firstMatch.tap()
+        XCTAssert(forward.waitForNonExistence(timeout: 5), "When stayed open")
+        app.buttons["Back to Errands"].firstMatch.tap()
+        let back = app.buttons["Back"].firstMatch
+        XCTAssert(back.waitForExistence(timeout: 5), "no Back:\n\(app.debugDescription)")
+        back.tap()
+        let settings = app.buttons["Settings"].firstMatch
+        XCTAssert(settings.waitForExistence(timeout: 5), "no Settings:\n\(app.debugDescription)")
+        settings.tap()
+        let account = element(app, "settings-account")
+        XCTAssert(account.waitForExistence(timeout: 10), "Settings didn't open:\n\(app.debugDescription)")
+        away(account, "Settings")
     }
 
     /// A to-do with two files: Download All in its ⋯ fetches them both and asks where they go.

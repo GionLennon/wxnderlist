@@ -10,7 +10,7 @@ import WxCore
 /// results takes in the rest, and says what the list's other people will see.
 /// What's offered is `Store.linkCandidates` (WxCore), the same as the Mac's.
 struct LinkItemSheet: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     @Environment(\.dismiss) var dismiss
     let taskID: String
     /// What's typed in the search field (only while the sheet shows).

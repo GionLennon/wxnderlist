@@ -34,7 +34,7 @@ enum ListPeople {
 /// looking at the list now, yellow if they're idle (the app in the background
 /// or untouched for a while), none for the rest. You're in it too.
 struct ListPeopleRow: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     let people: [ListPeople.Person]
     let swatch: Swatch
     /// How many pictures before "+N" (fewer beside the title).

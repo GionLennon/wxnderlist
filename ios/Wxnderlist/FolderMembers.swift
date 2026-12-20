@@ -33,7 +33,7 @@ struct SharedFolderMove: Identifiable {
 /// A list's "Move to Shared Folder" menu (owners of the list, or of its shared
 /// folder): each shared folder it isn't in, and out of the one it's in.
 struct MoveToSharedFolderMenu: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     let list: ListRecord
     let ask: (String?) -> Void
 
@@ -54,7 +54,7 @@ struct MoveToSharedFolderMenu: View {
 
 /// Confirms a SharedFolderMove, then moves the list (it needs the server).
 struct SharedFolderMovePrompt: ViewModifier {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     @Binding var move: SharedFolderMove?
 
     func body(content: Content) -> some View {
@@ -80,7 +80,7 @@ struct SharedFolderMovePrompt: ViewModifier {
 /// invited to: who asked and as what, with Accept and Decline. Either goes back
 /// to the lists, where the folder (and its lists) then shows, or doesn't.
 struct FolderInvitationView: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     let membershipID: String
 
     var body: some View {

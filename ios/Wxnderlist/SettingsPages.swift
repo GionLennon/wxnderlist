@@ -72,8 +72,8 @@ enum SettingsPage: Hashable {
 
 /// The app's Settings: a page for each part, like the Mac's panes, then Support.
 struct SettingsView: View {
-    @Environment(AppState.self) var app
-    @Environment(Session.self) var session
+    var app: AppState { .instance }
+    @CurrentSession var session
     @Environment(\.dismiss) var dismiss
     @State private var tipJar: TipJarStore?
 
@@ -152,7 +152,7 @@ struct SettingsTile: View {
 // MARK: - A setting's control: drawn from the store, written as it's changed
 
 struct SettingPicker: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     let title: LocalizedStringKey
     let key: String
     let options: [SettingOptions.Option]
@@ -177,7 +177,7 @@ struct SettingPicker: View {
 }
 
 struct SettingToggle: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     let title: LocalizedStringKey
     let key: String
 
@@ -190,7 +190,7 @@ struct SettingToggle: View {
 // MARK: - The pages
 
 struct GeneralSettings: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
 
     var body: some View {
         let _ = session.version
@@ -212,7 +212,7 @@ struct GeneralSettings: View {
 }
 
 struct ListSettings: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
 
     var body: some View {
         let _ = session.version
@@ -249,7 +249,7 @@ private struct EvenEdges: ViewModifier {
 }
 
 struct AppearanceSettings: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
 
     var body: some View {
         let _ = session.version
@@ -280,7 +280,7 @@ struct AppearanceSettings: View {
 }
 
 struct NotificationSettings: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     @Environment(\.scenePhase) private var phase
     /// Push notifications on this iPhone (PushSetting): what it does now, and what's left to do.
     @State private var push: (status: PushSetting.Status, action: PushSetting.Action?) = (.connecting, nil)

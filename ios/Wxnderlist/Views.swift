@@ -7,7 +7,7 @@ import WxCore
 // MARK: - Root and sign-in
 
 struct RootView: View {
-    @Environment(AppState.self) var app
+    var app: AppState { .instance }
     @Environment(\.scenePhase) var scenePhase
 
     var body: some View {
@@ -96,7 +96,7 @@ struct RootView: View {
 /// A new account's one question after signing in, prefilled only with a plausible name
 /// (SignInName.guess), else empty with a placeholder. Continue saves a change (the usual rename); Skip keeps the guess.
 struct NameStepView: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     @State private var name = ""
     @FocusState private var focused: Bool
 
@@ -140,7 +140,7 @@ struct NameStepView: View {
 }
 
 struct SignInView: View {
-    @Environment(AppState.self) var app
+    var app: AppState { .instance }
     @State private var email = ""
     @State private var code = ""
     /// Debug builds offer staging; "This Mac" only in the simulator (on a phone, localhost is the phone).
@@ -423,7 +423,7 @@ enum Destination: Hashable {
 }
 
 struct HomeView: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     /// The home screen's big title has scrolled away (the bar shows the name then).
     var homeTitle: String { ((try? session.store.fetch(UserRecord.self, id: session.me)) ?? nil)?.name ?? "Lists" }
     @State private var renaming: (kind: String, id: String, title: String)?
@@ -621,7 +621,7 @@ struct HomeView: View {
             }
             .refreshable { await session.syncNow() }
             // Settings and every page pushed in it (an agent's page too) share what Settings ▸ Agents showed once.
-            .sheet(isPresented: Bindable(session).showSettings) { SettingsView().environment(session.agentsPane) }
+            .sheet(isPresented: Bindable(session).showSettings) { SettingsView() }
             // Sharing a list or shared folder: one sheet, from the list's people, its settings or a folder's menu.
             .sheet(isPresented: Binding(get: { session.sharing != nil }, set: { if !$0 { session.sharing = nil } })) {
                 if let target = session.sharing { ShareSheetView(target: target) }
@@ -992,7 +992,7 @@ struct HomeView: View {
 }
 
 struct Row: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     let symbol: String
     let title: String
     let count: Int
@@ -1063,7 +1063,7 @@ extension View {
 /// A folder in the sidebar: the chevron sits in the icon column, in the list
 /// icons' colour, and turns down while the folder is open. No folder icon.
 struct FolderRow: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     let title: String
     /// How many lists it holds: shown while it's closed, as on the Mac (none while open).
     var count = 0
@@ -1136,7 +1136,7 @@ enum TaskSelection: Hashable {
 
 struct TasksView: View {
     @Environment(\.accessibilityReduceMotion) var reduceMotion
-    @Environment(Session.self) var session
+    @CurrentSession var session
     let selection: TaskSelection
     @State private var newTask = ""
     @State private var showCompleted = false
@@ -2219,7 +2219,7 @@ enum PhoneRow {
 }
 
 struct TaskRow: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     @Environment(\.splitNavigation) var splitNavigation
     @Environment(\.opensBeside) var opensBeside
     /// The open to-do is on screen with the list.
@@ -2515,7 +2515,7 @@ enum Due {
 /// The design's mark for an item that isn't a to-do: a small tinted tile with
 /// a type badge (PDF), the image's thumbnail, the note glyph or ↗.
 struct KindTileView: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     let task: TaskRecord
     let fileType: String?
     /// Its side and corner radius (a row's 22 and 5; the detail's title draws it at the checkbox's 20 and 5.83).
@@ -2610,7 +2610,7 @@ struct HomeListStyle: ViewModifier {
 /// What's behind a Home screen row: its group's card, or in an iPad's pane nothing, and a rounded tint
 /// behind the open one (the Mac's: radius 8, 10 in from the pane's edges, 2 between rows).
 struct HomeRowBack: ViewModifier {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     let pane: Bool
     let open: Bool
     var lifts = true
@@ -2872,7 +2872,7 @@ struct AddLinkCard: View {
 /// A shared list's or folder's people icon in the sidebar: tapping it opens the Share sheet
 /// (its own button, so the row around it still opens the list).
 struct SharedMark: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     let share: (() -> Void)?
 
     var body: some View {

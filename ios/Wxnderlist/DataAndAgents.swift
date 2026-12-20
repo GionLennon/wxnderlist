@@ -10,7 +10,7 @@ import WxCore
 /// and the web's Settings ▸ Import): pick where it's from, then the file(s).
 /// The server reads them; the lists arrive with the sync that follows.
 struct ImportSection: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     @State private var sourceID = "todoist"
     @State private var choosing = false
     @State private var importing = false
@@ -68,7 +68,7 @@ struct ImportSection: View {
 /// Everything you can see, files included, as a .wxbackup file (the Mac's and
 /// the web's Backup). Restore it on any server with Import.
 struct BackupRow: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     @State private var file: BackupFile?
     @State private var downloading = false
     @State private var saving = false
@@ -215,7 +215,7 @@ final class AgentsPaneModel {
 
 /// An app's logo on a tile, or an agent's face: its hexagon in its colour, eyes still (as on the Mac and the web).
 struct AgentIcon: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     let agent: Bool
     let name: String
     var size: CGFloat = 30
@@ -264,8 +264,8 @@ extension ConnectAssistant {
 /// Settings ▸ Agents, as on the Mac and the web: Connected apps (signed in as you) with Connect App,
 /// then Agents (yours) with Add Agent.
 struct AgentsView: View {
-    @Environment(Session.self) var session
-    @Environment(AgentsPaneModel.self) var pane
+    @CurrentSession var session
+    var pane: AgentsPaneModel { session.agentsPane }
     @State private var agents: [Agent]?
     @State private var connections: MCPConnections?
     @State private var error: String?
@@ -317,8 +317,8 @@ struct AgentsView: View {
 
 /// Connect App: which app, then its three steps.
 struct ConnectAppView: View {
-    @Environment(Session.self) var session
-    @Environment(AgentsPaneModel.self) var pane
+    @CurrentSession var session
+    var pane: AgentsPaneModel { session.agentsPane }
     @State private var address: String?
     @State private var error: String?
 
@@ -369,8 +369,8 @@ struct ConnectAppView: View {
 
 /// Add Agent: a name and its shared folders.
 struct AddAgentView: View {
-    @Environment(Session.self) var session
-    @Environment(AgentsPaneModel.self) var pane
+    @CurrentSession var session
+    var pane: AgentsPaneModel { session.agentsPane }
     @State private var name = ""
     @State private var ticked: Set<String> = []
 
@@ -402,8 +402,8 @@ struct AddAgentView: View {
 
 /// A connected app: when it was added, what it may do, and Disconnect App.
 struct AgentAppView: View {
-    @Environment(Session.self) var session
-    @Environment(AgentsPaneModel.self) var pane
+    @CurrentSession var session
+    var pane: AgentsPaneModel { session.agentsPane }
     @Environment(\.dismiss) var dismiss
     let appID: String
     @State private var app: MCPConnections.App?
@@ -449,8 +449,8 @@ struct AgentAppView: View {
 /// One agent: its name, whose work it takes, its shared folders, what's connected as it, its Setup
 /// prompt (a token if it can't sign in), and Delete…. All in the page; no alerts or dialogs.
 struct AgentView: View {
-    @Environment(Session.self) var session
-    @Environment(AgentsPaneModel.self) var pane
+    @CurrentSession var session
+    var pane: AgentsPaneModel { session.agentsPane }
     @Environment(\.dismiss) var dismiss
     let agentID: String
     @State private var agent: Agent?

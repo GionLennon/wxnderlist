@@ -8,7 +8,7 @@ import WxCore
 
 /// A round profile picture, or initials on a colour.
 struct AvatarView: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     let userID: String?
     var size: CGFloat = 28
     /// The initials' size (nil: in step with the size).
@@ -133,7 +133,7 @@ struct AgentFaceView: View {
 // MARK: - Toast
 
 struct ToastOverlay: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
 
     var body: some View {
         if let toast = session.toast {
@@ -175,7 +175,7 @@ func taggedTitle(_ title: String, color: Color = .accentColor) -> AttributedStri
 /// like ⌘K (WxCore CommandSearch): commands first, then lists, then items,
 /// then "Show all results". A #tag shows its to-dos; ">" shows commands only.
 struct SearchResultsView: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     let query: String
     @State private var showingAll: String?
 
@@ -259,7 +259,7 @@ struct SearchResultsView: View {
 /// Given `history`, it draws a to-do's or list's history the same way (HistoryView):
 /// `ActivityFeed.items(history:)`, without its sheet's chrome, and a line's menu goes back.
 struct ActivityView: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     @Environment(\.dismiss) var dismiss
 
     /// A history drawn as the activity: its entries (newest first) and going back from one.
@@ -674,7 +674,7 @@ nonisolated struct Elbow: Shape {
 // MARK: - Files: attach from Photos, the camera or Files; open with Quick Look
 
 struct AttachButtons: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     let taskID: String
     @State private var photo: PhotosPickerItem?
     @State private var importing = false
@@ -779,7 +779,7 @@ struct CameraPicker: UIViewControllerRepresentable {
 // MARK: - Folders
 
 struct FolderActions: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     @State private var joining = false
     @State private var link = ""
     @State private var naming: String?

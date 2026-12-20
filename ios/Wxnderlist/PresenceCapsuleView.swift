@@ -5,7 +5,7 @@ import WxCore
 /// drawn from the session's PresenceTimeline and the time. It redraws every frame only until
 /// it settles (PresenceCapsule.settlesAt), then once more, and stays still.
 struct PresenceCapsuleView: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let capsule: PresenceTimeline.Capsule
     /// How many avatars there's room for (PresenceCapsule.steps).

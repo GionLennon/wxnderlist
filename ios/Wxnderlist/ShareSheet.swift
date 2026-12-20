@@ -8,7 +8,7 @@ import WxCore
 /// store; people push to their own page, the link goes through the share sheet.
 struct ShareSheetView: View {
     @Environment(\.dismiss) var dismiss
-    @Environment(Session.self) var session
+    @CurrentSession var session
     let target: InviteTarget
 
     var body: some View {
@@ -26,7 +26,7 @@ struct ShareSheetView: View {
 
 /// The sheet's two groups: the people (and Invite People), then the link; Stop Sharing or Leave last.
 struct ShareForm: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     @Environment(\.dismiss) var dismiss
     let target: InviteTarget
     /// The invite link: nil while unknown, `.some(nil)` when there's none (server data, not synced).
@@ -385,7 +385,7 @@ struct ShareAddLabel: View {
 
 /// A person's page: their role as an inline picker, Remove at the end. Drawn from the store.
 struct PersonSharingView: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     @Environment(\.dismiss) var dismiss
     let target: InviteTarget
     let membershipID: String
@@ -459,7 +459,7 @@ struct PersonSharingView: View {
 
 /// A pushed form: To: with tokens and suggestions, what they can do, Invite in the top bar.
 struct InvitePeopleForm: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     @Environment(\.dismiss) var dismiss
     let target: InviteTarget
     let agents: [Agent]

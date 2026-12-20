@@ -12,7 +12,7 @@ import WxCore
 /// Repeat (a menu at its right). Everything saves as it's picked and the sheet stays open; browsing
 /// months writes nothing. It draws only from the store; the detent is this sheet's own place.
 struct DuePlanView: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     @Environment(\.dismiss) var dismiss
     let taskID: String
 

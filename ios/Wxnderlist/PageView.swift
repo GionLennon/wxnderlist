@@ -19,7 +19,7 @@ import WxCore
 /// long-press it for its actions. Backspace at the start of the writing right
 /// after a block selects it (a ring); Backspace again deletes it.
 struct PageView: View, Equatable {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     @Environment(\.openURL) var openURL
     let taskID: String
     /// Children drawn above the page instead (a file item's own file), by lowercase id.

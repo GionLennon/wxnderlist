@@ -18,7 +18,7 @@ nonisolated struct ListText: Transferable, Sendable {
 
 /// A list's "Copy as Text" and "Share as Text…", for its menus.
 struct ListTextButtons: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     let list: ListRecord
 
     var body: some View {
@@ -36,7 +36,7 @@ struct ListTextButtons: View {
 /// "Move to…" a to-do's other lists, as in the detail's ⋯ menu. Its own view,
 /// so the lists are read when the menu shows, not with every row.
 struct MoveToListMenu: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     let taskID: String
     let listID: String
 
@@ -143,7 +143,7 @@ enum PillRow {
 /// and Share…; Copy as Text and Share as Text…; Delete or Leave (asked first). Its label is the
 /// bar's 48 glass circle, as a to-do's ⋯ is.
 struct ListOptionsMenu: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     let selection: TaskSelection
     let swatch: Swatch
 
@@ -212,7 +212,7 @@ struct ListOptionsMenu: View {
 /// (ListLeaveAsk), showing while `Session.askingToLeave` is the list on screen. Yes writes it and
 /// goes back to the lists.
 struct LeaveListPrompt: ViewModifier {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     let selection: TaskSelection
 
     func body(content: Content) -> some View {

@@ -9,7 +9,7 @@ import WxCore
 /// screen, not on the button: a list doesn't build rows that are off screen, so
 /// they'd never show from down there.
 struct DeleteAccountPrompts: ViewModifier {
-    @Environment(Session.self) var session
+    @CurrentSession var session
 
     func body(content: Content) -> some View {
         @Bindable var session = session

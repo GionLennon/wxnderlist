@@ -212,7 +212,7 @@ struct PressScale: ButtonStyle {
 /// A comment: a 28 avatar (12 / 700), 10 apart from its text (16 / 22,
 /// newlines kept), then "who · when" (13 / 16, c.doneText) 3 below.
 struct DetailComment: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     let comment: CommentRecord
     let now: Date
     let swatch: Swatch
@@ -267,7 +267,7 @@ struct DetailComment: View {
 /// how many there are (a 36 capsule on c.sub, 15 / 700 in c.primary). A tap
 /// goes to them.
 struct LatestCommentBubble: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     let latest: CommentRecord
     let count: Int
     let swatch: Swatch
@@ -347,7 +347,7 @@ struct DetailTile<Picture: View>: View {
 /// A file as a tile: its picture (read from the file on disk) or a document
 /// on c.subRow; a tap shows it in Quick Look.
 struct FileTile: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     let file: FileRecord
     let height: CGFloat
     @State private var thumbnail: UIImage?
@@ -384,7 +384,7 @@ struct FileTile: View {
 /// address, so the same address draws the same) filling a tile, or its globe
 /// and site on c.subRow. A tap opens it.
 struct LinkTile: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     @Environment(\.openURL) var openURL
     let address: String
     let name: String?

@@ -18,7 +18,7 @@ import WxCore
 /// where the Mac has right-click; "Move to…" in ⋯ (no dragging between lists
 /// on a phone).
 struct TaskDetailView: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     @Environment(\.dismiss) var dismiss
     @Environment(\.closeDetail) var closeDetail
     func goBack() { if let closeDetail { closeDetail.run() } else { dismiss() } }
@@ -726,7 +726,7 @@ struct TaskDetailView: View {
 /// …" (that list's to undo: no button). One whose item you can't see says
 /// only that (never its title). Linking one is in the + menu (as on the Mac).
 struct RelatedSection: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     let task: TaskRecord
 
     var body: some View {

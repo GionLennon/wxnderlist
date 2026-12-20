@@ -4,8 +4,8 @@ import WxCore
 
 /// Settings ▸ Account: you, your emails, where you're signed in, and your data.
 struct AccountSettings: View {
-    @Environment(AppState.self) var app
-    @Environment(Session.self) var session
+    var app: AppState { .instance }
+    @CurrentSession var session
     @State private var signingOut = false
 
     var body: some View {
@@ -38,7 +38,7 @@ struct AccountSettings: View {
 
 /// Your picture (tap to change it), name and email.
 struct AccountHeader: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     @State private var picture: PhotosPickerItem?
 
     var body: some View {
@@ -106,7 +106,7 @@ enum ThisDevice {
 
 /// This device, the others (each opens a page with Sign Out), another one, and the account's log.
 struct SignedInOnSection: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
 
     var body: some View {
         SettingsCard {
@@ -130,7 +130,7 @@ struct SignedInOnSection: View {
 
 /// One of your other devices.
 struct DeviceView: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     @Environment(\.dismiss) var dismiss
     let device: Device
     @State private var asking = false
@@ -163,7 +163,7 @@ struct DeviceView: View {
 
 /// What's happened to your account, newest first.
 struct RecentSignInsView: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     @State private var events: [SecurityEvent] = []
     @State private var problem: String?
 
@@ -196,7 +196,7 @@ struct RecentSignInsView: View {
 }
 
 struct YourDataSection: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
 
     var body: some View {
         let _ = session.version
@@ -220,8 +220,8 @@ struct YourDataSection: View {
 
 /// The server you're signed in to, and changing to another.
 struct ServerView: View {
-    @Environment(AppState.self) var app
-    @Environment(Session.self) var session
+    var app: AppState { .instance }
+    @CurrentSession var session
     @State private var switching = false
 
     var body: some View {

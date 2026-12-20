@@ -7,7 +7,7 @@ import WxCore
 struct HistoryView: View {
     enum Subject { case task(String), list(String) }
 
-    @Environment(Session.self) var session
+    @CurrentSession var session
     let subject: Subject
     @State private var entries: [HistoryEntry] = []
     @State private var message: String?
