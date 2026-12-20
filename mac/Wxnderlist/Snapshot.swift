@@ -1199,6 +1199,17 @@ enum Snapshot {
                 case "formatHover":
                     // Points at an option on the format bar ("style", "bold"…): its tip shows above it.
                     controller.detail.pageEditor?.formatBar.hover(named: arg)
+                case "fullScreen":
+                    // The window in full screen, as View ▸ Enter Full Screen, once macOS has finished its slide.
+                    if let window = controller.window, !window.styleMask.contains(.fullScreen) {
+                        NSApp.activate(ignoringOtherApps: true)
+                        window.makeKeyAndOrderFront(nil)
+                        let entered = Task { for await _ in NotificationCenter.default.notifications(named: NSWindow.didEnterFullScreenNotification, object: window).map({ _ in true }) { return } }
+                        let limit = Task { try? await Task.sleep(for: .seconds(10)); entered.cancel() }
+                        window.toggleFullScreen(nil)
+                        await entered.value
+                        limit.cancel()
+                    }
                 case "screen", "screenWithStyleMenu":
                     // A picture of the window as it is on screen, panels and glass too (the pull
                     // requests' pictures): `screencapture` of the window's frame, at the screen's scale.
@@ -1830,6 +1841,8 @@ extension Snapshot {
             "can_reorder": controller.tasks.canReorder,
             // The list's header in the window's top row: whether a click there reaches it (not the
             // toolbar), and whether it's level with the toolbar's controls.
+            "full_screen": controller.window?.styleMask.contains(.fullScreen) == true,
+            "below_toolbar": Double(controller.tasks.view.safeAreaInsets.top),
             "header_clicks": headerClicks(controller),
             "detail_width": Double(controller.detail.view.frame.width),
             // The list's header row and the detail's checkbox: each one's centre, down from the window's top.

@@ -19,6 +19,12 @@ struct ListHeaderSlideTests {
         #expect(TaskListViewController.titleTop(listX: 0, belowToolbar: below) == below)
     }
 
+    @Test func fullScreenPutsTheHeaderUnderTheToolbarsStrip() {
+        for x: CGFloat in [0, 124, 248, 320] {
+            #expect(TaskListViewController.titleTop(listX: x, belowToolbar: below, fullScreen: true) == below)
+        }
+    }
+
     @Test func slidingMovesTheHeaderInSmallSteps() {
         // The sidebar's slide, a point at a time: the header moves the same way each step, and
         // never more than a few pixels between two of them.

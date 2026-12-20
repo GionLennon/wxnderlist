@@ -1220,6 +1220,17 @@ def check_add_field_text_stays_put():
     expect(rest > 0 and r["add_ink_left"] == rest, f"the add field's text moved when focused: from {rest} to {r['add_ink_left']}")
 
 
+def check_full_screen_keeps_the_header_in_view():
+    # In full screen macOS draws the toolbar in a strip of its own over the window's top row (TestFlight
+    # feedback, Dec 17): the list's header and the open to-do's checkbox go below it, and clicks reach them.
+    r, _ = launch("full-screen", "add:Milk; wait:1200; select:Milk; wait:300; fullScreen; wait:800")
+    expect(r["full_screen"], "the window didn't go full screen")
+    strip, centers = r["below_toolbar"], r["header_centers"]
+    expect(all(centers[k] > strip for k in ["title", "more", "checkbox"]), f"under the toolbar's strip ({strip} tall): {centers}")
+    clicks = r["header_clicks"]
+    expect(clicks["title"]["reaches"] and not clicks["title"]["in_top_row"], f"the header is in the window's top row: {clicks}")
+
+
 def check_back_and_forward():
     # Back returns to the list and the item you had open; Forward undoes it.
     r, _ = launch("back", "add:Milk; wait:1200; select:Milk; wait:300; show:starred; wait:400; back; wait:600")
@@ -3388,7 +3399,7 @@ SCENARIOS = [check_today_groups_by_date_when_overdue, menu_bar_has_the_row_menu,
              state_presence_of_a_friend, state_invite_link_here,
              state_invite_link_from_another_device, state_people_you_work_with, state_link_preview,
              state_several_windows, check_offline_is_an_icon, check_edits_are_quick,
-             check_detail_icons_line_up, check_back_and_forward, check_add_field_text_stays_put, check_list_header_level_with_the_detail_checkbox, check_search_is_a_place,
+             check_detail_icons_line_up, check_back_and_forward, check_full_screen_keeps_the_header_in_view, check_add_field_text_stays_put, check_list_header_level_with_the_detail_checkbox, check_search_is_a_place,
              check_new_page_and_row_menu, check_add_offers_dates, check_page_links, check_today_drag_reorders, check_link_preview_lets_the_detail_narrow, check_writing_starts_in_view, check_right_click_keeps_the_detail_closed, check_right_click_menus_offer_delete, check_task_links, check_folders_named_in_place, check_naming_a_new_list_names_only_it, check_tags_are_links, check_title_stays_put_while_editing, check_title_stays_put_after_return,
              check_settings_fit_each_pane, check_choosing_a_theme_keeps_the_font, check_theme_cards_follow_the_font, check_a_refused_theme_says_why, check_settings_clicks_land_where_aimed, check_windows_follow_the_appearance_setting, check_agents_sidebar, check_agents_settings_inline, check_empty_is_ruled_lines, check_command_bar, check_due_month_grid, check_links_on_a_todo, check_capture_email_and_page, check_inbox_has_one_manual_order,
              check_click_to_deselect, check_comment_box_grows, check_comment_links,

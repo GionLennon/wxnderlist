@@ -174,8 +174,10 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
     /// With the sidebar shown (the list at least `sidebarMinimum` in) it's in the window's top row;
     /// with it hidden (the list at the edge) it's under the toolbar. While the sidebar slides, it
     /// goes between the two with the list's edge, so it moves with the sidebar's own animation
-    /// instead of jumping at its end.
-    static func titleTop(listX: CGFloat, belowToolbar: CGFloat) -> CGFloat {
+    /// instead of jumping at its end. In full screen macOS draws the toolbar in a strip of its own,
+    /// over the window's whole top row, so the header is under it there with the sidebar shown too.
+    static func titleTop(listX: CGFloat, belowToolbar: CGFloat, fullScreen: Bool = false) -> CGFloat {
+        if fullScreen { return belowToolbar }
         let hidden = min(1, max(0, 1 - listX / sidebarMinimum))
         // On whole pixels (2x), so the title stays sharp while it moves.
         return ((titleInRow + (belowToolbar - titleInRow) * hidden) * 2).rounded() / 2
@@ -183,9 +185,9 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
 
     override func viewDidLayout() {
         super.viewDidLayout()
-        guard view.window != nil else { return }
+        guard let window = view.window else { return }
         let x = view.convert(NSPoint.zero, to: nil).x
-        let top = Self.titleTop(listX: x, belowToolbar: view.safeAreaInsets.top + 6)
+        let top = Self.titleTop(listX: x, belowToolbar: view.safeAreaInsets.top + 6, fullScreen: window.styleMask.contains(.fullScreen))
         if let titleTop, titleTop.constant != top { titleTop.constant = top }
         // Nothing to its left in the window: the sidebar is hidden.
         onSidebarShown?(x >= 1)

@@ -24,6 +24,8 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
     /// A window of its own (not the main window's pane): no card, the to-do fills the window.
     /// Set before the view loads.
     var fillsWindow = false
+    /// The card's top: up in the window's top row, or under the toolbar's own strip in full screen.
+    var cardTop: NSLayoutConstraint!
     let commentsStack = NSStackView()
     let commentField = NSTextField()
     let sendComment = NSButton(title: String(localized: "Send"), target: nil, action: nil)
@@ -304,10 +306,11 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
             mentionBar.trailingAnchor.constraint(lessThanOrEqualTo: commentRow.trailingAnchor),
             mentionBar.bottomAnchor.constraint(equalTo: commentRow.topAnchor, constant: -6),
         ])
+        cardTop = card.topAnchor.constraint(equalTo: root.topAnchor, constant: fillsWindow ? 0 : L.paneInset)
         let pad = L.cardPadding
         NSLayoutConstraint.activate([
             // 12 around the card (none on the left: it follows the list).
-            card.topAnchor.constraint(equalTo: root.topAnchor, constant: fillsWindow ? 0 : L.paneInset),
+            cardTop,
             card.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: fillsWindow ? 0 : -L.paneInset),
             card.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             card.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: fillsWindow ? 0 : -L.paneInset),
@@ -1477,6 +1480,11 @@ extension TaskDetailViewController {
     /// The box's height depends on its width: fit again whenever the pane lays out.
     override func viewDidLayout() {
         super.viewDidLayout()
+        if !fillsWindow, let window = view.window {
+            let inset = DetailLayout.paneInset
+            let top = window.styleMask.contains(.fullScreen) ? max(inset, view.safeAreaInsets.top) : inset
+            if cardTop.constant != top { cardTop.constant = top }
+        }
         // The scroller runs below the header (the page scrolls under it, and would hide the scroller there).
         let top = header.frame.height
         if scroll.scrollerInsets.top != top { scroll.scrollerInsets = NSEdgeInsets(top: top, left: 0, bottom: 0, right: 0) }
