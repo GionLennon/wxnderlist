@@ -2667,6 +2667,11 @@ struct TaskRow: View {
                         .lineLimit(content.titleLineLimit)
                         .truncationMode(.tail)
                         .layoutPriority(1)
+                    if let amount = task.amount, session.isShopping(task.listID) {
+                        Text(amount).font(.footnote).foregroundStyle(state.struck ? swatch.fgTertiary : swatch.fgSecondary)
+                            .lineLimit(1)
+                            .fixedSize()
+                    }
                     let details = details
                     if !details.isEmpty {
                         Text(details).font(.footnote).foregroundStyle(swatch.fgSecondary).opacity(state.completing ? 0.5 : 1)

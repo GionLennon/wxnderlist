@@ -385,7 +385,13 @@ struct TaskDetailView: View {
                     .measured("preview")
                     .padding(.bottom, D.previewBottom)
             }
-        case .todo, .page:
+        case .todo:
+            if session.isShopping(task.listID) {
+                AmountField(task: task, color: swatch.fgSecondary)
+                    .padding(.leading, D.titleInset(for: task.kind))
+                    .padding(.bottom, 8)
+            }
+        case .page:
             EmptyView()
         }
     }
@@ -860,5 +866,38 @@ enum AddLink {
             let link = try await engine.addLink(to: taskID, url: url)
             await engine.describeFromPage(link.id)
         }
+    }
+}
+
+/// How much of it, under a shopping list item's title. Saved on return and when the field is left.
+private struct AmountField: View {
+    @CurrentSession var session
+    let task: TaskRecord
+    let color: Color
+    @State private var text = ""
+    @State private var base = ""
+    @FocusState private var writing: Bool
+
+    var body: some View {
+        TextField("Amount", text: $text)
+            .font(.subheadline)
+            .foregroundStyle(color)
+            .focused($writing)
+            .onSubmit(save)
+            .onChange(of: writing) { _, now in if !now { save() } }
+            // Changed elsewhere (added up, synced): shown, unless it's being typed.
+            .onChange(of: task.amount, initial: true) { _, amount in
+                if !writing { text = amount ?? ""; base = text }
+            }
+            .onDisappear(perform: save)
+            .accessibilityIdentifier("detail-amount")
+    }
+
+    private func save() {
+        let new = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Amounts.maxLength))
+        guard new != base else { return }
+        base = new
+        let id = task.id
+        session.perform { try await $0.updateTask(id) { $0.amount = new.isEmpty ? nil : new } }
     }
 }

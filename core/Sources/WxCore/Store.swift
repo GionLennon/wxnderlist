@@ -243,6 +243,14 @@ public final class Store: Sendable {
                                arguments: [type.rawValue])
             }
         }
+        migrator.registerMigration("v34 amounts") { db in
+            try db.alter(table: "tasks") { $0.add(column: "amount", .text) }
+            // An app from before this has synced past amounts others wrote: fetch the to-dos once more,
+            // apart from what has a change waiting.
+            try db.execute(sql: "UPDATE roots SET revision = -1")
+            try db.execute(sql: "UPDATE tasks SET revision = -1 WHERE id NOT IN (SELECT entity_id FROM pending WHERE entity_type = ?)",
+                           arguments: [EntityType.task.rawValue])
+        }
         return migrator
     }
 

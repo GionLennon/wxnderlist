@@ -23,6 +23,21 @@ struct ShoppingListTests {
         #expect(try await engine.createTask(listID: list.id, title: "Dingsbums").aisle == "other")
     }
 
+    @Test func theAmountGoesBesideTheNameAndAddsUp() async throws {
+        let (engine, store, list) = try await setup()
+        try await engine.setShopping(list.id, true)
+        let butter = try await engine.addItem("250g Butter", toList: list.id)
+        #expect(butter.title == "Butter" && butter.amount == "250 g" && butter.aisle == "dairy")
+        guard case .added(let more)? = try await engine.reuseInShopping(listID: list.id, title: "Butter", amount: "300 g") else { Issue.record("not added"); return }
+        #expect(more.id == butter.id && more.amount == "550 g")
+        try await engine.completeTask(butter.id)
+        guard case .reopened(let back)? = try await engine.reuseInShopping(listID: list.id, title: "butter") else { Issue.record("not reopened"); return }
+        #expect(back.amount == nil)
+        try await engine.setShopping(list.id, false)
+        #expect(try await engine.addItem("2 Stühle", toList: list.id).title == "2 Stühle")
+        _ = store
+    }
+
     @Test func turningTheSwitchOnGivesTheOldItemsAnAisle() async throws {
         let (engine, store, list) = try await setup()
         let milk = try await engine.createTask(listID: list.id, title: "Milch")

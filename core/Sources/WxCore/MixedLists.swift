@@ -363,11 +363,15 @@ extension SyncEngine {
             parsed.title = found.title
             assignee = found.assigneeID
         }
+        // In a shopping list: the amount typed with the name goes beside it.
+        var amount: String?
+        if parsed.kind == .todo, store.isShopping(listID) { (parsed.title, amount) = Amounts.split(parsed.title) }
         if let filter, parsed.kind != .link { parsed.title = filter.adding(parsed.title) }
         if smart == .assigned, assignee == nil { assignee = try store.currentUserID() }
         if let assigneeID { assignee = assigneeID }
         var task = try createTask(listID: listID, title: parsed.title, starred: parsed.starred,
                                   dueDate: parsed.quick?.dueDate ?? smart?.dueDate(today: Store.localDate(now)))
+        if let amount { try edit(TaskRecord.self, task.id) { $0.amount = amount } }
         if parsed.kind != .todo || parsed.url != nil || assignee != nil {
             try edit(TaskRecord.self, task.id) {
                 $0.kind = parsed.kind

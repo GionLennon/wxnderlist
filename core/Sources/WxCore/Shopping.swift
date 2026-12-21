@@ -47,13 +47,22 @@ extension SyncEngine {
     public enum ShoppingMatch: Equatable, Sendable {
         case reopened(TaskRecord)
         case alreadyOpen(TaskRecord)
+        /// Open already, and the amount asked for now was added to it.
+        case added(TaskRecord)
     }
 
-    public func reuseInShopping(listID: String, title: String) throws -> ShoppingMatch? {
+    public func reuseInShopping(listID: String, title: String, amount: String? = nil) throws -> ShoppingMatch? {
         guard store.isShopping(listID), let found = try store.shoppingMatch(inList: listID, title: title) else { return nil }
         if found.completed {
             try completeTask(found.id, false)
+            // It comes back with what's asked for now, not with last time's amount.
+            if found.amount != amount { try updateTask(found.id) { $0.amount = amount } }
             return .reopened(try task(found.id))
+        }
+        if let amount {
+            let total = Amounts.merge(found.amount, amount)
+            try updateTask(found.id) { $0.amount = total }
+            return .added(try task(found.id))
         }
         return .alreadyOpen(found)
     }

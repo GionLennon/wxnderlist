@@ -203,7 +203,7 @@ public struct TaskRecord: SyncRecord {
     public static let isLeaf = true
     public static let editableFields = [
         "list_id", "title", "position", "starred", "due_date", "recurrence_type", "recurrence_interval",
-        "completed", "assignee_id", "kind", "url", "aisle",
+        "completed", "assignee_id", "kind", "url", "aisle", "amount",
     ]
     public var id: String
     public var revision: Int
@@ -241,6 +241,8 @@ public struct TaskRecord: SyncRecord {
     public var url: String?
     /// The aisle in a shopping list (`Aisles` ids); nil elsewhere, and until the server has set one.
     public var aisle: String?
+    /// How much of it, in a shopping list (`Amounts`), beside the title so the name stays one item.
+    public var amount: String?
 
     public enum Kind: String, Sendable, CaseIterable, Codable {
         case todo, page, link, file
@@ -323,6 +325,7 @@ public struct TaskRecord: SyncRecord {
         case kindValue = "kind"
         case url
         case aisle
+        case amount
     }
 }
 
