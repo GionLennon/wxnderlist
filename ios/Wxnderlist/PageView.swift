@@ -37,6 +37,9 @@ struct PageView: View, Equatable {
     /// A link being renamed (its alert).
     @State private var renaming: LinkRecord?
     @State private var newTitle = ""
+    /// A link whose address is being edited (its alert).
+    @State private var editingAddress: LinkRecord?
+    @State private var newAddress = ""
     /// A block being dragged (from a long press that moves), and where it would land.
     @State private var dragging: String?
     @State private var dropAt: PageDropAt?
@@ -93,6 +96,21 @@ struct PageView: View, Equatable {
                 guard let id = renaming?.id else { return }
                 let title = newTitle
                 session.perform { try await $0.renameLink(id, title: title) }
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+        .alert("Edit Address", isPresented: Binding(get: { editingAddress != nil }, set: { if !$0 { editingAddress = nil } })) {
+            TextField("Address", text: $newAddress)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .keyboardType(.URL)
+            Button("Save") {
+                guard let link = editingAddress, newAddress != link.url else { return }
+                let id = link.id, url = newAddress
+                session.perform { engine in
+                    try await engine.editLinkAddress(id, url: url)
+                    await engine.describeFromPage(id)
+                }
             }
             Button("Cancel", role: .cancel) {}
         }
@@ -325,6 +343,7 @@ struct PageView: View, Equatable {
                 .contextMenu { LazyMenu {
                     Button { if let url = URL(string: link.url) { openURL(url) } } label: { Label("Open", icon: "safari") }
                     Button { UIPasteboard.general.string = link.url } label: { Label("Copy Address", icon: "doc.on.doc") }
+                    Button { newAddress = link.url; editingAddress = link } label: { Label("Edit Address", icon: "link") }
                     Button { newTitle = link.title ?? ""; renaming = link } label: { Label("Rename", icon: "pencil") }
                     moveButtons(blockID, child: child)
                     Button(role: .destructive) { self.delete(child, blockID: blockID) } label: { Label("Delete", icon: "trash") }

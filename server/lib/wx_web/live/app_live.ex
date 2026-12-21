@@ -1125,6 +1125,26 @@ defmodule WxWeb.AppLive do
       else: write(socket, Web.update(socket.assigns.current_user, Wx.Link, "links", id, %{"title" => blank(title)}))
   end
 
+  # A link's new address (WxCore editLinkAddress): read as on a page (example.com is https:), what
+  # the old page said about itself goes, and the new page's is fetched. The same address: nothing.
+  def handle_event("edit_link_address", %{"link_id" => id, "url" => url} = params, socket) do
+    url = page_url(url) || String.trim(url)
+
+    if url == String.trim(params["base"] || "") do
+      {:noreply, load(socket)}
+    else
+      fields = %{"url" => url, "title" => nil, "description" => nil, "image_url" => nil, "site_name" => nil, "snapshot_file_id" => nil}
+      result = Web.update(socket.assigns.current_user, Wx.Link, "links", id, fields)
+
+      if match?({:ok, _}, result) and String.starts_with?(url, ["http://", "https://"]) do
+        Wx.LinkPreview.fetch_async(url, self())
+        describe_links(socket.assigns.current_user, socket.assigns.task_id, url)
+      end
+
+      write(socket, result)
+    end
+  end
+
   # An attached file (WxCore deleteFile).
   def handle_event("remove_file", %{"id" => id}, socket), do: write(socket, Web.delete(socket.assigns.current_user, Wx.Attachment, "files", id) |> unplace(socket, id))
 
@@ -4188,12 +4208,18 @@ defmodule WxWeb.AppLive do
             <input name="title" value={@row.title || ""} placeholder={link_label(@row)} aria-label="Link name" autocomplete="off" />
             <button>Rename</button>
           </form>
+          <form phx-submit="edit_link_address" id={"edit-address-#{@row.id}-#{@row.revision}"}>
+            <input type="hidden" name="link_id" value={@row.id} /><input type="hidden" name="base" value={@row.url} />
+            <input name="url" value={@row.url} aria-label="Address" autocomplete="off" spellcheck="false" />
+            <button>Save Address</button>
+          </form>
         </div>
       </details>
       <button class="wx-quiet wx-page-x" phx-click="remove_link" phx-value-id={@row.id} aria-label={"Remove #{link_label(@row)}"}><.icon name="icon-hero-x-mark" /></button>
       <.page_menu dom={"page-link-#{@row.id}"}>
         <a href={@row.url} target="_blank" rel="noopener noreferrer" role="menuitem">Open</a>
         <button type="button" data-copy={@row.url} phx-click={JS.dispatch("wx:copy")}>Copy Address</button>
+        <button type="button" phx-click={JS.set_attribute({"open", ""}, to: "#link-more-#{@row.id}-#{@row.revision}") |> JS.focus(to: "#edit-address-#{@row.id}-#{@row.revision} input[name=url]")}>Edit Address…</button>
         <button type="button" phx-click={JS.set_attribute({"open", ""}, to: "#link-more-#{@row.id}-#{@row.revision}")}>Rename…</button>
         <button type="button" phx-click={write_above("link", @row.id)}>Write Above</button>
         <button type="button" phx-click="page_delete" phx-value-kind="link" phx-value-id={@row.id}>Delete</button>
