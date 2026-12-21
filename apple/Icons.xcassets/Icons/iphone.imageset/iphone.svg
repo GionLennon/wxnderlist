@@ -1,3 +1,3 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="450 790 20 20" fill="none">
-  <path d="M458.75 805H461.25M458.25 792.25H461.75C463.75 792.25 464.75 793.25 464.75 795.25V804.75C464.75 806.75 463.75 807.75 461.75 807.75H458.25C456.25 807.75 455.25 806.75 455.25 804.75V795.25C455.25 793.25 456.25 792.25 458.25 792.25Z" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke="#000"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20" fill="none">
+  <path d="M5.25 5.5C5.25 3.74 6.24 2.75 8 2.75L12 2.75C13.76 2.75 14.75 3.74 14.75 5.5L14.75 14.5C14.75 16.26 13.76 17.25 12 17.25L8 17.25C6.24 17.25 5.25 16.26 5.25 14.5ZM8.75 14.25L11.25 14.25" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke="#000"/>
 </svg>

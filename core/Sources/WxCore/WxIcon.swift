@@ -15,9 +15,9 @@ public enum WxIcon {
         "hero-arrow-path", "hero-computer-desktop-micro", "hero-exclamation-circle", "hero-information-circle", "hero-moon-micro", "hero-sun-micro",
         "hero-x-mark", "infinity", "ipad", "iphone", "italic", "key", "link", "link.16", "link.break", "list.bullet", "list.number",
         "magnifyingglass", "mic", "minus", "music.note", "my.day", "note.text", "option", "option.16", "paperclip", "pencil", "person", "person.16",
-        "person.crop.circle", "person.crop.circle.16", "photo", "play.fill", "plus", "questionmark", "rectangle.portrait.and.arrow.right", "return", "return.16",
+        "person.crop.circle", "person.crop.circle.16", "photo", "play.fill", "plus", "questionmark", "rectangle.grid.1x2", "rectangle.portrait.and.arrow.right", "return", "return.16",
         "ribbon", "safari", "shift", "shift.16", "sidebar.left", "someday", "sparkle", "sparkles", "speaker.wave.2", "square", "square.and.arrow.up",
-        "square.and.pencil", "square.stack", "star", "star.fill", "terminal", "text.insert", "text.quote", "textformat.size",
+        "square.and.pencil", "star", "star.fill", "terminal", "text.insert", "text.quote", "textformat.size",
         "textformat.size.larger", "themes", "tomorrow", "trash", "tray", "underline", "waveform", "xmark", "xmark.square", "xmark.square.16"
     ]
 
@@ -59,7 +59,7 @@ public enum WxIcon {
         "plus.circle": "plus",
         "plus.circle.fill": "plus",
         "plus.square.on.square": "doc.on.doc",
-        "rectangle.3.group": "square.stack",
+        "rectangle.3.group": "rectangle.grid.1x2",
         "repeat": "arrow.trianglehead.2.clockwise",
         "server.rack": "globe",
         "slider.horizontal.3": "gearshape",
