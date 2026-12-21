@@ -32,6 +32,7 @@ An app checks a limit **before** it saves, and says what's full, so nothing you 
 | A comment | 10,000 characters |
 | A note or page | 2 MB |
 | A file | 1 GB (its `byte_size` a whole number; its upload URL takes exactly that many bytes, for 15 minutes) |
+| A file's name, and its type | 1,000 characters; 255 |
 | A profile picture | 10 MB (the same kind of upload URL; a new one sends the old one's bytes to be deleted) |
 | All of a person's files | 5 GB |
 | A backup | 2 GB of files (restoring: 2.1 GB uploaded, 3 GB unpacked) |

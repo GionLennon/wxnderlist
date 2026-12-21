@@ -330,6 +330,7 @@ defmodule Wx.Folders do
              :ok <- allowed_changes(changes, target, me, user),
              :ok <- Wx.Agents.may_change(target, changes, memberships),
              {:ok, capped} <- Wx.Memberships.agents_to_cap(memberships, target, changes, me),
+             :ok <- if(changes["status"] == "accepted", do: Wx.Limits.folder(user), else: :ok),
              {:ok, _} <- target |> FolderMembership.changeset(changes) |> Wx.UserEmails.forget_invited() |> update_row() do
           if no_longer_manages?(target, changes), do: Wx.InviteLinks.turn_off_after(user, :shared_folder_id, target)
           for {agent, access} <- capped, do: Repo.update_all(where(FolderMembership, id: ^agent.id), set: Map.to_list(access))

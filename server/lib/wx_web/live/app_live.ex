@@ -1099,9 +1099,11 @@ defmodule WxWeb.AppLive do
     else
       last = Wx.Repo.one(from l in Wx.Link, where: l.task_id == ^task_id and is_nil(l.deleted_at), select: max(l.position))
       params = %{"id" => Web.new_id(), "task_id" => task_id, "url" => url, "position" => Wx.FractionalIndex.key_between!(last, nil)}
-      result = write(socket, Web.api(socket.assigns.current_user, "POST", "links", params))
-      # The page's title and description: read by the server for the web (like a link item's preview).
-      if String.starts_with?(url, ["http://", "https://"]) do
+      added = Web.api(socket.assigns.current_user, "POST", "links", params)
+      result = write(socket, added)
+      # The page's title and description: read by the server for the web (like a link item's
+      # preview), only once the link is there (someone who can't add it can't have it fetched).
+      if match?({:ok, _}, added) and String.starts_with?(url, ["http://", "https://"]) do
         Wx.LinkPreview.fetch_async(url, self())
         describe_links(socket.assigns.current_user, task_id, url)
       end
