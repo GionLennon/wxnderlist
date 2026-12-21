@@ -53,6 +53,8 @@ final class PresenceCapsuleView: NSView, DumpLeaf {
     }
 
     private func changed() {
+        // Under a check: when its viewers change, [time, -1, viewers, on screen].
+        Snapshot.capsuleFrames?.append([Self.now, -1, Double(capsule?.viewers.count ?? 0), window == nil ? 0 : 1])
         let users = Set(capsule?.viewers.map(\.user) ?? [])
         for (user, ring) in rings where !users.contains(user) {
             ring.removeFromSuperview()

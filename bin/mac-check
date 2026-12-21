@@ -1059,7 +1059,7 @@ def state_presence_of_a_friend():
         r, _ = launch("presence-animated", "wait:1500; show:Picnic; sleep:12000")
     finally:
         arrives.kill()
-    frames = [f for f in r["capsule_frames"] if f[3] > 0]
+    frames = [f for f in r["capsule_frames"] if f[1] >= 0 and f[3] > 0]
     settled = [i for i, f in enumerate(frames) if f[3] >= 0.99 and f[2] >= 0.99]
     expect(settled, f"the capsule never showed in full: {frames[:5]}")
     between = lambda f: 0.02 < f[3] < 0.98 or 0.02 < f[2] < 0.98
