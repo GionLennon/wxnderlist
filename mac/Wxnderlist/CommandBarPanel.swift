@@ -61,6 +61,8 @@ final class CommandBarPanel: NSPanel, NSTextFieldDelegate, NSTableViewDataSource
     static let fromTop: CGFloat = 110
     /// Where a row's icon and text start, inside the row (the list is `pad` in).
     static let iconX: CGFloat = 10
+    /// Every icon in the panel, the magnifier too.
+    static let iconSide: CGFloat = 20
     static let textX: CGFloat = 38
 
     /// What was run or opened here lately (`CommandSearch.Result` ids: command:…, list:…,
@@ -113,8 +115,7 @@ final class CommandBarPanel: NSPanel, NSTextFieldDelegate, NSTableViewDataSource
         field.cell?.lineBreakMode = .byTruncatingTail
         field.delegate = self
         field.setAccessibilityLabel(String(localized: "Search and commands"))
-        magnifier.image = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 16, weight: .regular))
+        magnifier.image = NSImage.icon("magnifyingglass", side: Self.iconSide)
         topLine.boxType = .custom
         topLine.borderWidth = 0
 
@@ -475,13 +476,14 @@ final class CommandBarPanel: NSPanel, NSTextFieldDelegate, NSTableViewDataSource
             icon = box
         } else {
             let symbol = NSImageView()
-            symbol.image = NSImage(systemSymbolName: p.symbol, accessibilityDescription: nil)?
-                .withSymbolConfiguration(.init(pointSize: 14, weight: .regular))
+            symbol.image = NSImage.icon(p.symbol, side: Self.iconSide, smartList: p.place)
             symbol.contentTintColor = palette.fgSecondary
             icon = symbol
         }
         // One line: the title, then what matched in it (secondary), cut at the end.
         let label = NSTextField(labelWithString: "")
+        // The field's own font too: a single-line field draws by its line, and another font there puts the text a point high.
+        label.font = palette.font(14)
         let text = NSMutableAttributedString(string: p.text, attributes: [.foregroundColor: ink, .font: palette.font(14)])
         if !p.snippet.isEmpty {
             text.append(NSAttributedString(string: "  " + p.snippet, attributes: [.foregroundColor: quiet, .font: palette.font(14)]))
@@ -514,7 +516,11 @@ final class CommandBarPanel: NSPanel, NSTextFieldDelegate, NSTableViewDataSource
             label.setAccessibilityHelp(p.keys.joined())
         } else if !p.detail.isEmpty {
             let detail = NSTextField(labelWithString: "")
-            detail.attributedStringValue = NSAttributedString(string: p.detail, attributes: [.foregroundColor: quiet, .font: palette.font(12)])
+            detail.font = palette.font(12)
+            let font = palette.font(12)
+            detail.attributedStringValue = p.detailIsKeys ? .keys(p.detail, font: font, color: quiet)
+                : NSAttributedString(string: p.detail, attributes: [.foregroundColor: quiet, .font: font])
+            detail.setAccessibilityLabel(p.detail)
             detail.maximumNumberOfLines = 1
             detail.lineBreakMode = .byTruncatingTail
             end.addArrangedSubview(detail)
@@ -528,7 +534,8 @@ final class CommandBarPanel: NSPanel, NSTextFieldDelegate, NSTableViewDataSource
             icon.centerXAnchor.constraint(equalTo: cell.leadingAnchor, constant: Self.iconX + 9),
             icon.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
             label.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: Self.textX),
-            label.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+            // The capitals sit on the row's middle, as the icon does and as in the sidebar.
+            label.firstBaselineAnchor.constraint(equalTo: cell.centerYAnchor, constant: SidebarCell.baseline(palette.font(14))),
             end.leadingAnchor.constraint(greaterThanOrEqualTo: label.trailingAnchor, constant: 12),
             end.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -8),
             end.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
@@ -539,7 +546,7 @@ final class CommandBarPanel: NSPanel, NSTextFieldDelegate, NSTableViewDataSource
 
     /// What a result's row draws: its SF Symbol, its text, the shortcut's keys,
     /// a switch (a setting: on or off) or a detail (an item's list).
-    struct Parts { var symbol: String, text: String, keys: [String] = [], toggle: Bool? = nil, detail = "", snippet = "", checkbox: Bool? = nil }
+    struct Parts { var symbol: String, place = false, text: String, keys: [String] = [], toggle: Bool? = nil, detail = "", detailIsKeys = false, snippet = "", checkbox: Bool? = nil }
 
     func parts(_ r: CommandSearch.Result) -> Parts {
         switch r {
@@ -553,8 +560,8 @@ final class CommandBarPanel: NSPanel, NSTextFieldDelegate, NSTableViewDataSource
             // Under Go to, a place is its name ("Today", not "Go to Today").
             let text = c.id.hasPrefix("go:") ? String(c.label.dropFirst(String(localized: "Go to ").count)) : c.label
             // A drill-in shows it opens more.
-            return Parts(symbol: Self.symbol(command: c.id, done: drawnContext?.selected?.completed ?? false), text: text, keys: keys,
-                         detail: c.id.hasPrefix("drill:") ? "›" : current ? "✓" : "")
+            return Parts(symbol: CommandBar.symbol(command: c.id, done: drawnContext?.selected?.completed ?? false), place: c.id.hasPrefix("go:"), text: text, keys: keys,
+                         detail: c.id.hasPrefix("drill:") ? "›" : current ? "✓" : "", detailIsKeys: true)
         case .list(_, let title):
             return Parts(symbol: "list.bullet", text: title)
         case .item(let id, let title, let list, let matched, let snippet):
@@ -562,66 +569,13 @@ final class CommandBarPanel: NSPanel, NSTextFieldDelegate, NSTableViewDataSource
             let kind = task?.kind ?? .todo
             let found = matched == "task" ? "" : snippet.replacingOccurrences(of: "[", with: "").replacingOccurrences(of: "]", with: "")
                 .replacingOccurrences(of: "\n", with: " ")
-            return Parts(symbol: Self.symbol(item: kind), text: title, detail: list, snippet: found,
+            return Parts(symbol: CommandBar.symbol(item: kind), text: title, detail: list, snippet: found,
                          checkbox: kind == .todo ? task?.completed ?? false : nil)
         case .showAll(let q):
             return Parts(symbol: "magnifyingglass", text: String(localized: "Show all results for “\(q)”"), keys: ["⌘", "↩"])
         case .add(let q):
             let list = drawnContext?.addTo.map { $0.isInbox ? String(localized: "Inbox") : $0.title } ?? String(localized: "Inbox")
-            return Parts(symbol: "plus.circle", text: String(localized: "Add “\(q)” to \(list)"), detail: String(localized: "⌥↩ Other list"))
-        }
-    }
-
-    /// A command's icon: the SF Symbols the rest of the app uses for the same things (lists and
-    /// places as the sidebar draws them).
-    static func symbol(command id: String, done: Bool) -> String {
-        if id.hasPrefix("move:") { return "arrow.right" }
-        if id.hasPrefix("theme:") { return "paintpalette" }
-        if id.hasPrefix("addto:") { return "list.bullet" }
-        if id.hasPrefix("font:") || id == "drill:font" { return "textformat" }
-        if id == "appearance:light" { return "sun.max" }
-        if id == "appearance:dark" { return "moon" }
-        if id.hasPrefix("appearance:") || id == "drill:appearance" { return "circle.lefthalf.filled" }
-        return switch id {
-        case "new-todo": "plus"
-        case "add-link": "link.badge.plus"
-        case "add-link-clipboard": "doc.on.clipboard"
-        case "add-file": "paperclip"
-        case "new-list": "list.bullet"
-        case "go:inbox": "tray"
-        case "go:today": "calendar"
-        case "go:starred": "star"
-        case "go:assigned": "person"
-        case "go:tomorrow": "calendar.day.timeline.right"
-        case "go:all": "tray.full"
-        case "go:completed": "checkmark.circle"
-        case "drill:due", "due-next-week": "calendar"
-        case "due-pick": "calendar.badge.plus"
-        case "drill:move": "arrow.right"
-        case "drill:theme": "paintpalette"
-        case "complete": done ? "circle" : "checkmark.circle"
-        case "star": "star"
-        case "quicklook": "eye"
-        case "rename": "character.cursor.ibeam"
-        case "due-today", "due-tomorrow": "calendar"
-        case "due-none": "calendar.badge.minus"
-        case "totodo": "checkmark.square"
-        case "link": "link"
-        case "indent": "arrow.right.to.line"
-        case "delete": "trash"
-        case "new-page": "square.and.pencil"
-        case "sidebar": "sidebar.left"
-        case "help": "keyboard"
-        default: "command"
-        }
-    }
-
-    static func symbol(item kind: TaskRecord.Kind) -> String {
-        switch kind {
-        case .todo: "circle"
-        case .page: "doc.text"
-        case .link: "link"
-        case .file: "doc"
+            return Parts(symbol: "plus.circle", text: String(localized: "Add “\(q)” to \(list)"), detail: String(localized: "⌥↩ Other list"), detailIsKeys: true)
         }
     }
 
@@ -763,17 +717,21 @@ final class PaletteRowView: NSTableRowView {
 final class KeyCap: NSView {
     let text: NSAttributedString
     let fill: NSColor
+    /// Our drawing of the key (⌘, ↩…), where there is one.
+    let mark: NSImage?
     init(_ key: String, fill: NSColor, ink: NSColor, font: NSFont) {
         text = NSAttributedString(string: key, attributes: [.font: font, .foregroundColor: ink])
         self.fill = fill
+        mark = key.count == 1 ? key.first.flatMap { WxIcon.key[$0] }.flatMap { NSImage.icon($0, color: ink, side: 16) } : nil
         super.init(frame: .zero)
         setAccessibilityElement(false)
     }
     required init?(coder: NSCoder) { fatalError() }
-    override var intrinsicContentSize: NSSize { NSSize(width: max(20, ceil(text.size().width) + 10), height: 20) }
+    override var intrinsicContentSize: NSSize { NSSize(width: mark == nil ? max(20, ceil(text.size().width) + 10) : 20, height: 20) }
     override func draw(_ dirtyRect: NSRect) {
         fill.setFill()
         NSBezierPath(roundedRect: bounds, xRadius: 5, yRadius: 5).fill()
+        if let mark { return mark.draw(in: NSRect(x: bounds.midX - 8, y: bounds.midY - 8, width: 16, height: 16)) }
         let size = text.size()
         text.draw(at: NSPoint(x: bounds.midX - size.width / 2, y: bounds.midY - size.height / 2))
     }

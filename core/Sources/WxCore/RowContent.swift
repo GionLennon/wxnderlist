@@ -342,13 +342,14 @@ public enum RowMeta {
         min(titleWidth, max(titleFloor, rowWidth * titleShare))
     }
 
-    /// Between two indicators, and between a count's icon and its number (both clients).
-    public static let gap = 8.0
-    public static let iconGap = 2.0
+    /// Between two indicators, and between a count's icon and its number (both clients). An icon is 16 square with
+    /// about 2 clear on each side of its shape, so what's seen is 2 more than these (4 more between two icons).
+    public static let gap = 10.0
+    public static let iconGap = 4.0
     /// Between the due label and its first icon (bell or repeat).
     public static let markGap = 4.0
-    /// Between the bell and the repeat icon: wider than markGap, or the two glyphs read as one.
-    public static let markIconGap = 6.0
+    /// Between the bell and the repeat icon.
+    public static let markIconGap = 2.0
 
     /// The forms to try, fullest first. Each is one step sparser than the last; only the
     /// indicators the row has are in them (`here`, `subtasks`, `links`, `comments`).

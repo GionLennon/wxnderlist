@@ -32,6 +32,7 @@ targets:
     platform: iOS
     sources:
       - path: Wxnderlist
+      - path: ../apple/Icons.xcassets
       - path: ../apple/PrivacyInfo.xcprivacy
         buildPhase: resources
     dependencies:
@@ -171,6 +172,7 @@ targets:
     platform: iOS
     sources:
       - path: ShareExtension
+      - path: ../apple/Icons.xcassets
       - path: ../apple/PrivacyInfo.xcprivacy
         buildPhase: resources
     dependencies:

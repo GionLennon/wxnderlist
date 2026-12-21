@@ -114,8 +114,8 @@ private struct ThemeEditor: View {
                     Text(theme.name).font(.title2.bold())
                     Spacer()
                     Picker("Appearance", selection: $dark) {
-                        Label("Light", systemImage: "sun.max").tag(false)
-                        Label("Dark", systemImage: "moon").tag(true)
+                        Label { Text("Light") } icon: { Image(icon: "sun.max") }.tag(false)
+                        Label { Text("Dark") } icon: { Image(icon: "moon") }.tag(true)
                     }.labelsHidden().labelStyle(.iconOnly).pickerStyle(.segmented).fixedSize()
                 }
             }.padding(16)
@@ -172,7 +172,7 @@ private struct ThemeEditor: View {
                         Divider()
                         Button("Import Colors…") { transfer(importing: true) }
                         Button("Export Colors…") { transfer(importing: false) }
-                    } label: { Image(systemName: "ellipsis.circle") }
+                    } label: { Image(icon: "ellipsis.circle") }
                     .menuStyle(.borderlessButton).fixedSize()
                     Button("Cancel") { finish(nil) }.keyboardShortcut(.cancelAction)
                     Button("Save") { finish(edits) }.keyboardShortcut("s", modifiers: .command)
@@ -198,7 +198,7 @@ private struct ThemeEditor: View {
                 withAnimation(.easeInOut(duration: 0.16)) { expanded = open ? "" : name }
             } label: {
                 HStack(spacing: 9) {
-                    Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
+                    Image(icon: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
                         .rotationEffect(.degrees(open ? 90 : 0))
                     Text(name).font(.headline)
                     Spacer()
@@ -468,7 +468,7 @@ private struct PrecisionControl: View {
             draft = nil
             value = dial.nudged(value, direction: direction, fine: NSEvent.modifierFlags.contains(fine))
         } label: {
-            Image(systemName: direction < 0 ? "chevron.left" : "chevron.right")
+            Image(icon: direction < 0 ? "chevron.left" : "chevron.right")
                 .font(.system(size: 10, weight: .semibold))
                 .frame(width: 20, height: 20).contentShape(Rectangle())
         }
@@ -498,7 +498,7 @@ private struct PrecisionControl: View {
                 Text(title)
                 Spacer()
                 if dial == .adjustment && value != 0 {
-                    Button { draft = nil; value = 0 } label: { Image(systemName: "arrow.uturn.backward") }
+                    Button { draft = nil; value = 0 } label: { Image(icon: "arrow.uturn.backward") }
                         .buttonStyle(.plain).foregroundStyle(.secondary).help("Reset to zero")
                 }
                 nudge(-1)
@@ -535,7 +535,7 @@ private struct ThemeColorRow: View {
             Text(name).lineLimit(1)
             Spacer()
             if override != nil {
-                Button { override = nil } label: { Image(systemName: "arrow.uturn.backward") }
+                Button { override = nil } label: { Image(icon: "arrow.uturn.backward") }
                     .buttonStyle(.plain).foregroundStyle(.secondary).help("Restore inherited color")
             }
             TextField(name, text: $input).font(.system(.body, design: .monospaced)).frame(width: 78)

@@ -67,7 +67,7 @@ struct ExportRow: View {
     @State private var saving = false
 
     var body: some View {
-        Button { Task { await export() } } label: { Label(exporting ? "Exporting…" : "Export", systemImage: "square.and.arrow.up") }
+        Button { Task { await export() } } label: { Label(exporting ? "Exporting…" : "Export", icon: "square.and.arrow.up") }
             .tint(.primary)
             .disabled(exporting)
         .fileExporter(isPresented: $saving, item: file, contentTypes: [.json], defaultFilename: "Wxnderlist Export.json") { result in

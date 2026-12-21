@@ -585,7 +585,7 @@ struct SharingSheetView: View {
                     Menu {
                         Button(String(localized: "Reset Link…")) { confirming = .resetLink }
                         Button(String(localized: "Turn Off Link")) { state.setAnyoneCanJoin(false) }
-                    } label: { Image(systemName: "ellipsis") }
+                    } label: { Image(icon: "ellipsis") }
                         .menuStyle(.button).buttonStyle(.borderless).menuIndicator(.hidden).fixedSize()
                         .accessibilityLabel(String(localized: "More"))
                         .disabled(state.linkBusy)
@@ -654,7 +654,7 @@ struct SheetHeader: View {
     var body: some View {
         VStack(spacing: 2) {
             Text(title).font(.headline)
-            Label(subject, systemImage: folder ? "folder" : "list.bullet")
+            Label { Text(subject) } icon: { Image(icon: folder ? "folder" : "list.bullet") }
                 .font(.subheadline).foregroundStyle(.secondary)
                 .labelStyle(.titleAndIcon)
                 .lineLimit(1)
@@ -699,7 +699,7 @@ struct PersonRow: View {
                         Divider()
                         Button(String(localized: "Report or Block…"), action: report)
                     }
-                } label: { Image(systemName: "ellipsis") }
+                } label: { Image(icon: "ellipsis") }
                     .menuStyle(.button).buttonStyle(.borderless).menuIndicator(.hidden).fixedSize()
                     .accessibilityLabel(String(localized: "Options for \(row.name)"))
             }
@@ -718,8 +718,7 @@ struct AddRowLabel: View {
     let title: String
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: "plus")
-                .font(.system(size: 12, weight: .semibold))
+            Image(icon: "plus")
                 .foregroundStyle(.tint)
                 .frame(width: 26, height: 26)
                 .background(Circle().fill(.quaternary))
@@ -806,8 +805,7 @@ struct InvitePeopleView: View {
                                 Button {
                                     if added.contains(token) { tokens.removeAll { $0 == token } } else { tokens.append(token) }
                                 } label: {
-                                    Image(systemName: added.contains(token) ? "checkmark" : "plus")
-                                        .font(.system(size: 11, weight: .semibold))
+                                    Image(icon: added.contains(token) ? "checkmark" : "plus")
                                         .foregroundStyle(added.contains(token) ? AnyShapeStyle(.white) : AnyShapeStyle(.tint))
                                         .frame(width: 22, height: 22)
                                         .background(Circle().fill(added.contains(token) ? AnyShapeStyle(.tint) : AnyShapeStyle(.quaternary)))

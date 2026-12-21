@@ -288,13 +288,14 @@ defmodule WxWeb.AppLiveParityTest do
     {:ok, view, _} = live(conn, "/app/lists/#{list.id}")
     assert has_element?(view, "#t-#{c.id} .wx-count[title=Comments]", "1")
     # A line icon, as the apps draw, not a colour emoji.
-    assert has_element?(view, "#t-#{c.id} .wx-count[title=Comments] .hero-chat-bubble-left")
+    assert has_element?(view, "#t-#{c.id} .wx-count[title=Comments] .icon-bubble-left-16")
     refute render(view) =~ "💬"
     refute has_element?(view, "#t-#{c.id} .wx-count.wx-unread")
 
     {:ok, _} = Wx.Api.Router.call("POST", "comments", %{"id" => Wx.UUIDv7.generate(), "task_id" => c.id, "text" => "from bob"}, bob)
     {:ok, view, _} = live(conn, "/app/lists/#{list.id}")
     assert has_element?(view, "#t-#{c.id} .wx-count.wx-unread[aria-label='2 comments, 1 new']")
+    assert has_element?(view, "#t-#{c.id} .wx-unread .icon-bubble-left-fill-16")
 
     # Opening it reads them.
     {:ok, _opened, _} = live(conn, "/app/lists/#{list.id}?task=#{c.id}")

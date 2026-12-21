@@ -348,6 +348,9 @@ enum Automation {
             case "command":
                 // ⌘K, type the query, Return: the top match on the open to-do.
                 if let first = session.commands(matching: arg).first { session.runCommand(first.id) }
+            case "open-commands":
+                // ⌘K itself, left open.
+                session.showCommandBar = true
             case "background-refresh":
                 // bin/ios-check background_refresh: once the script has sent the app to the
                 // background, a background refresh as iOS runs one (BackgroundSync.handle).

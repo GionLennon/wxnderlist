@@ -89,8 +89,7 @@ final class ActivityViewController: NSViewController, NSTableViewDataSource, NST
         let head = FlippedView()
         titleLabel.font = L.font(13, .semibold)
         titleLabel.frame = NSRect(x: L.margin - L.inset, y: 12, width: 200, height: 17)
-        menuButton.image = NSImage(systemSymbolName: "ellipsis", accessibilityDescription: String(localized: "Activity options"))?
-            .withSymbolConfiguration(.init(pointSize: 17, weight: .regular))
+        menuButton.image = NSImage.icon("ellipsis", String(localized: "Activity options"), pointSize: 17, weight: .regular)
         menuButton.isBordered = false
         menuButton.imagePosition = .imageOnly
         menuButton.target = self
@@ -728,8 +727,7 @@ final class ActivityLink: ActivityClickable {
         let colour = accent ? ActivityColors.accent(palette) : NSColor.secondaryLabelColor
         let iconSize: CGFloat = note ? 10 : 15, gap: CGFloat = note ? 4 : 6
         func icon(_ name: String) -> NSImageView {
-            let view = NSImageView(image: NSImage(systemSymbolName: name, accessibilityDescription: nil)?
-                .withSymbolConfiguration(.init(pointSize: note ? 9 : 12, weight: note ? .medium : .semibold)) ?? NSImage())
+            let view = NSImageView(image: NSImage.icon(name, pointSize: note ? 9 : 12, weight: note ? .medium : .semibold) ?? NSImage())
             view.contentTintColor = colour
             view.imageScaling = .scaleNone
             return view
@@ -872,7 +870,7 @@ final class SettingsWindowController: NSWindowController {
             controller.preferredContentSize = view.fittingSize
             let item = NSTabViewItem(viewController: controller)
             item.label = title
-            item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)
+            item.image = NSImage.icon(symbol, title)
             tabs.addTabViewItem(item)
         }
         add(generalPane(), String(localized: "General"), "slider.horizontal.3")
@@ -884,7 +882,7 @@ final class SettingsWindowController: NSWindowController {
         do {
             let item = NSTabViewItem(viewController: agentsPane)
             item.label = String(localized: "Agents")
-            item.image = NSImage(systemSymbolName: "link", accessibilityDescription: item.label)
+            item.image = NSImage.icon("link", item.label)
             tabs.addTabViewItem(item)
         }
         add(accountPane(), String(localized: "Account"), "person.crop.circle")

@@ -1987,7 +1987,7 @@ final class PageEditor: NSView, NSTextViewDelegate, NSTextStorageDelegate {
             let m = menu.addItem(withTitle: item.title, action: #selector(slashChosen(_:)), keyEquivalent: "")
             m.target = self
             m.tag = i
-            m.image = NSImage(systemSymbolName: item.symbol, accessibilityDescription: nil)
+            m.image = NSImage.icon(item.symbol, side: 16)
             if !item.hint.isEmpty {
                 // The title, then its typed shortcut at the menu's end in the faint text colour.
                 let tabs = NSMutableParagraphStyle()

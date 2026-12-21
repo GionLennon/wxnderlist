@@ -251,7 +251,7 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
         addField.action = #selector(addTask)
         addField.cell?.usesSingleLineMode = true
         addField.cell?.isScrollable = true
-        addIcon.image = NSImage(systemSymbolName: "plus", accessibilityDescription: String(localized: "Add"))
+        addIcon.image = NSImage.icon("plus", String(localized: "Add"))
         addIcon.isBordered = false
         addIcon.imagePosition = .imageOnly
         addIcon.target = self
@@ -259,7 +259,7 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
         addIcon.toolTip = String(localized: "Add a page, photo, scan or file")
 
         shareButton.title = String(localized: "Share")
-        shareButton.image = NSImage(systemSymbolName: "person.badge.plus", accessibilityDescription: nil)
+        shareButton.image = NSImage.icon("person.badge.plus", pointSize: 14)
         shareButton.imagePosition = .imageLeading
         shareButton.imageHugsTitle = true
         // Share and ⋯ are one height, like a Mac toolbar's buttons; the icon and words balance (14 points, regular).
@@ -271,7 +271,7 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
         shareButton.target = self
         shareButton.action = #selector(shareCurrentList)
         shareButton.toolTip = String(localized: "Share this list")
-        menuButton.image = NSImage(systemSymbolName: "ellipsis", accessibilityDescription: String(localized: "List options"))
+        menuButton.image = NSImage.icon("ellipsis", String(localized: "List options"), pointSize: 14)
         menuButton.imagePosition = .imageOnly
         menuButton.target = self
         menuButton.action = #selector(showListMenu(_:))
@@ -287,7 +287,7 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
         filterBar.spacing = 6
         filterBar.isHidden = true
         for (button, symbol, label, action) in [(micButton, "mic", String(localized: "Dictate"), #selector(dictateIntoAddField))] {
-            button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)
+            button.image = NSImage.icon(symbol, label)
             button.isBordered = false
             button.imagePosition = .imageOnly
             button.toolTip = label
@@ -722,7 +722,7 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
         }
         let menuItem = NSMenuItem(title: String(localized: String.LocalizationValue(item.title)), action: action, keyEquivalent: "")
         menuItem.target = self
-        menuItem.image = NSImage(systemSymbolName: item.symbol, accessibilityDescription: nil)
+        menuItem.image = NSImage.icon(item.symbol, side: 16)
         func pick(_ title: String, _ action: Selector, _ value: String, on: Bool) -> NSMenuItem {
             let pick = NSMenuItem(title: title, action: action, keyEquivalent: "")
             pick.target = self
@@ -790,12 +790,14 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
         if groupPill.identifier?.rawValue != signature {
             groupPill.identifier = .init(signature)
             groupPill.fill = pill.on ? palette.filterOn : palette.bgSunken
-            // The words, then the system's chevron.down (a menu) at the words' size, small scale, as the iPhone's pill has.
+            // The words, then a chevron down (a menu), 16, as the iPhone's pill has.
             let title = NSMutableAttributedString(string: String(localized: String.LocalizationValue(pill.title)) + " ", attributes: [
                 .foregroundColor: ink, .font: palette.font(PillButton.fontSize, .semibold)])
             let chevron = NSTextAttachment()
-            chevron.image = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)?
-                .withSymbolConfiguration(.init(pointSize: PillButton.fontSize, weight: .semibold, scale: .small).applying(.init(paletteColors: [ink])))
+            chevron.image = NSImage.icon("chevron.down", color: ink, side: 16)
+            // Centred on the words' cap height (an attachment sits on the baseline).
+            let words = palette.font(PillButton.fontSize, .semibold)
+            chevron.bounds = NSRect(x: 0, y: ((words.capHeight - 16) / 2).rounded(), width: 16, height: 16)
             title.append(NSAttributedString(attachment: chevron))
             groupPill.attributedTitle = title
             groupPill.setAccessibilityLabel(String(localized: String.LocalizationValue(pill.accessibilityLabel)))
@@ -1159,10 +1161,10 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
             item.target = self
             item.tag = i
             switch chip {
-            case .date(_, let set): item.image = NSImage(systemSymbolName: set ? "xmark.circle" : "calendar", accessibilityDescription: nil)
-            case .star(let on): item.image = NSImage(systemSymbolName: on ? "star.slash" : "star", accessibilityDescription: nil)
+            case .date(_, let set): item.image = NSImage.icon(set ? "xmark.circle" : "calendar", side: 16)
+            case .star(let on): item.image = NSImage.icon(on ? "star.slash" : "star", side: 16)
             case .assign:
-                item.image = NSImage(systemSymbolName: "person.crop.circle", accessibilityDescription: nil)
+                item.image = NSImage.icon("person.crop.circle", side: 16)
                 item.action = nil
                 item.submenu = assignMenu()
             }
@@ -1238,7 +1240,7 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
             button.layer?.backgroundColor = (look.set ? palette.buttons : .clear).cgColor
             button.dashed = look.set ? nil : palette.fgTertiary
             button.attributedTitle = NSAttributedString(string: " \(look.title) ", attributes: [.foregroundColor: ink, .font: NSFont.systemFont(ofSize: 12, weight: .medium)])
-            button.image = NSImage(systemSymbolName: look.symbol, accessibilityDescription: nil)
+            button.image = NSImage.icon(look.symbol)
             button.imagePosition = .imageLeading
             button.imageHugsTitle = true
             button.contentTintColor = ink
@@ -1252,7 +1254,7 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
             chipBar.addArrangedSubview(button)
         }
         if more {
-            let button = NSButton(image: NSImage(systemSymbolName: "ellipsis.circle", accessibilityDescription: String(localized: "More choices"))!,
+            let button = NSButton(image: NSImage.icon("ellipsis.circle", String(localized: "More choices"))!,
                                   target: self, action: #selector(showChoicesMenu(_:)))
             button.isBordered = false
             button.contentTintColor = palette.fgSecondary
@@ -1322,8 +1324,7 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
             // A heading with a chevron: right while they're hidden, down while they show.
             // The chevron has a slot of its own, so the word stays put as it turns.
             let palette = model.palette
-            let chevron = NSButton(image: NSImage(systemSymbolName: shown ? "chevron.down" : "chevron.right", accessibilityDescription: nil)!
-                .withSymbolConfiguration(.init(pointSize: 11, weight: .bold))!, target: self, action: #selector(toggleShowCompleted))
+            let chevron = NSButton(image: NSImage.icon(shown ? "chevron.down" : "chevron.right", pointSize: 11, weight: .bold)!, target: self, action: #selector(toggleShowCompleted))
             chevron.isBordered = false
             chevron.imagePosition = .imageOnly
             chevron.contentTintColor = palette.buttons
@@ -2037,9 +2038,8 @@ final class TaskCell: NSTableCellView, ThemeDrawn {
     /// The date's place: the due label (if any), then each mark's icon: `RowMeta.markGap` after the label, `RowMeta.markIconGap` between icons.
     static func dateText(_ label: String?, marks: [DateMark], color: NSColor, font: NSFont) -> NSAttributedString {
         let text = NSMutableAttributedString(string: label ?? "", attributes: [.foregroundColor: color, .font: font])
-        let config = NSImage.SymbolConfiguration(pointSize: 11, weight: .regular).applying(.init(paletteColors: [color]))
         for mark in marks {
-            guard let image = NSImage(systemSymbolName: mark.symbol, accessibilityDescription: mark.rawValue)?.withSymbolConfiguration(config) else { continue }
+            guard let image = NSImage.icon(mark.symbol, mark.rawValue, pointSize: 11, color: color) else { continue }
             if text.length > 0 {
                 // The gap: an empty attachment markGap wide (kern on an attachment is ignored, which would
                 // leave the bell and the repeat icon touching).
@@ -2111,6 +2111,8 @@ enum LinkRowMark {
 final class KindTile: NSView {
     private let label = NSTextField(labelWithString: "")
     private let image = NSImageView()
+    /// Our icon in the tile's middle, where the item has no picture (a link's arrow).
+    private let symbol = NSImageView()
     private var glyph: Glyph = .none
     private var ink: NSColor = .labelColor
     /// A page's lines: the checkbox's colour (the theme's "checkbox", else fill.base).
@@ -2122,6 +2124,10 @@ final class KindTile: NSView {
     /// Its corner radius (the detail's header icon is rounded as its checkbox, 5.83).
     var radius: CGFloat = 5 { didSet { layer?.cornerRadius = radius } }
 
+    private func show(symbol name: String, palette: Palette) {
+        symbol.image = NSImage.icon(name, color: palette.buttons, side: 20)
+    }
+
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
@@ -2129,12 +2135,14 @@ final class KindTile: NSView {
         layer?.masksToBounds = true
         label.alignment = .center
         image.imageScaling = .scaleProportionallyUpOrDown
-        for v in [label, image] {
+        symbol.imageScaling = .scaleNone
+        for v in [label, image, symbol] {
             v.translatesAutoresizingMaskIntoConstraints = false
             addSubview(v)
         }
         NSLayoutConstraint.activate([
             label.centerXAnchor.constraint(equalTo: centerXAnchor), label.centerYAnchor.constraint(equalTo: centerYAnchor),
+            symbol.centerXAnchor.constraint(equalTo: centerXAnchor), symbol.centerYAnchor.constraint(equalTo: centerYAnchor),
             image.topAnchor.constraint(equalTo: topAnchor), image.bottomAnchor.constraint(equalTo: bottomAnchor),
             image.leadingAnchor.constraint(equalTo: leadingAnchor), image.trailingAnchor.constraint(equalTo: trailingAnchor),
         ])
@@ -2171,12 +2179,13 @@ final class KindTile: NSView {
         image.image = nil
         image.isHidden = true
         pictureEdge = false
+        symbol.image = nil
         label.stringValue = ""
         if task.kind != .link || task.url != loadingAddress { loading?.cancel(); loading = nil; loadingAddress = nil }
         let name: String
         switch task.kind {
         case .todo:
-            label.attributedStringValue = NSAttributedString(string: "☐", attributes: [.foregroundColor: palette.buttons, .font: NSFont.systemFont(ofSize: 12, weight: .bold)])
+            show(symbol: "square", palette: palette)
             name = String(localized: "To-do")
         case .page:
             glyph = .page
@@ -2209,7 +2218,7 @@ final class KindTile: NSView {
                 }
             }
             if image.isHidden {
-                label.attributedStringValue = NSAttributedString(string: "↗", attributes: [.foregroundColor: palette.buttons, .font: NSFont.systemFont(ofSize: 12, weight: .bold)])
+                show(symbol: "arrow.up.right", palette: palette)
             }
         case .file:
             name = fileType.map { String(localized: "\($0) file") } ?? String(localized: "File")
@@ -2655,7 +2664,7 @@ final class AddLinkCardView: NSView {
         layer?.backgroundColor = palette?.bgSunken.cgColor
         title.textColor = palette?.fgPrimary ?? .labelColor
         site.textColor = palette?.fgSecondary ?? .secondaryLabelColor
-        picture.image = shown?.image ?? NSImage(systemSymbolName: "link", accessibilityDescription: nil)
+        picture.image = shown?.image ?? NSImage.icon("link")
         picture.contentTintColor = palette?.fgSecondary
         let address = address ?? ""
         title.stringValue = shown?.preview.title ?? (shown == nil ? String(localized: "Reading the page…") : LinkRecord.shortAddress(address))

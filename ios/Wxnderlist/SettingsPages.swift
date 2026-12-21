@@ -141,8 +141,7 @@ struct SettingsTile: View {
     let page: SettingsPage
 
     var body: some View {
-        Image(systemName: page.symbol)
-            .font(.system(size: 15, weight: .medium))
+        WxImage(page.symbol, size: .iconSmall)
             .foregroundStyle(.white)
             .frame(width: 30, height: 30)
             .background(page.tile, in: RoundedRectangle(cornerRadius: 7))
@@ -219,8 +218,9 @@ struct ListSettings: View {
         Form {
             SettingsCard {
                 ForEach(Store.SmartList.allCases, id: \.self) { kind in
-                    HStack {
-                        Image(systemName: kind.symbol).foregroundStyle(session.swatch.navIcon).frame(width: 32).accessibilityHidden(true)
+                    // As a Label's icon and words on the other pages (Account, Agents).
+                    HStack(spacing: 16) {
+                        WxImage(kind.symbol, smartList: true).foregroundStyle(session.swatch.navIcon).accessibilityHidden(true)
                         SettingPicker(title: LocalizedStringKey(kind.title), key: "smart_list.\(kind.rawValue)", options: SettingOptions.smartList)
                     }
                 }
@@ -292,7 +292,7 @@ struct NotificationSettings: View {
                     Button { Notifications.perform(action, transport: session.transport) } label: {
                         HStack {
                             LabeledContent("Push notifications", value: Notifications.words(push.status))
-                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                            WxImage("chevron.right").foregroundStyle(.tertiary)
                         }
                     }
                     .tint(.primary)
@@ -314,7 +314,7 @@ struct NotificationSettings: View {
                 SettingPicker(title: "App badge", key: "badge", options: SettingOptions.badge)
             }
             SettingsCard {
-                Button("Subscribe in Calendar", systemImage: "calendar") { Task { await subscribe() } }
+                Button("Subscribe in Calendar", icon: "calendar") { Task { await subscribe() } }
             } header: { Text("Calendar") } footer: { Text("Dated to-dos appear as all-day events. Subscribing again replaces the previous link.") }
         }
     }

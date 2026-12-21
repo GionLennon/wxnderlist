@@ -26,9 +26,9 @@ struct ListTextButtons: View {
         Button {
             UIPasteboard.general.string = item.text
             session.showToast("Copied “\(list.displayName)”")
-        } label: { Label("Copy as Text", systemImage: "doc.on.doc") }
+        } label: { Label("Copy as Text", icon: "doc.on.doc") }
         ShareLink(item: item, preview: SharePreview(list.displayName)) {
-            Label("Share as Text…", systemImage: "square.and.arrow.up")
+            Label("Share as Text…", icon: "square.and.arrow.up")
         }
     }
 }
@@ -48,7 +48,7 @@ struct MoveToListMenu: View {
                     session.perform { try await $0.moveTask(id, toList: to) }
                 }
             }
-        } label: { Label("Move to…", systemImage: "arrow.right") }
+        } label: { Label("Move to…", icon: "arrow.right") }
     }
 }
 
@@ -170,7 +170,7 @@ struct ListOptionsMenu: View {
                                                       set: { session.groupings[key] = $0; session.version += 1 })) {
                     ForEach(Grouping.choices(smart: smart), id: \.self) { Text($0.label).tag($0) }
                 }
-            } label: { Label(item.title, systemImage: item.symbol) }
+            } label: { Label(item.title, icon: item.symbol) }
         case .sortBy:
             if case .list(let id) = selection {
                 let inbox = session.list(id)?.isInbox == true
@@ -181,14 +181,14 @@ struct ListOptionsMenu: View {
                         // The iPhone's words in sentence case, as its Settings and pickers write them.
                         ForEach(ListMenu.sortChoices(inbox: inbox), id: \.value) { Text(Self.sentence($0.title)).tag($0.value) }
                     }
-                } label: { Label(item.title, systemImage: item.symbol) }
+                } label: { Label(item.title, icon: item.symbol) }
             }
         case .showHistory:
-            if case .list(let id) = selection { Button { session.showListHistory = id } label: { Label(item.title, systemImage: item.symbol) } }
+            if case .list(let id) = selection { Button { session.showListHistory = id } label: { Label(item.title, icon: item.symbol) } }
         case .share:
-            if case .list(let id) = selection { Button { session.sharing = .list(id) } label: { Label(item.title, systemImage: item.symbol) } }
+            if case .list(let id) = selection { Button { session.sharing = .list(id) } label: { Label(item.title, icon: item.symbol) } }
         case .copyLink:
-            if case .list(let id) = selection, let l = session.list(id) { Button { session.copyLink(l) } label: { Label(item.title, systemImage: item.symbol) } }
+            if case .list(let id) = selection, let l = session.list(id) { Button { session.copyLink(l) } label: { Label(item.title, icon: item.symbol) } }
         case .copyAsText:
             // Copy as Text and Share as Text… are ListTextButtons, as the sidebar's menu has them.
             if case .list(let id) = selection, let l = session.list(id) { ListTextButtons(list: l) }
@@ -196,7 +196,7 @@ struct ListOptionsMenu: View {
             EmptyView()
         case .leave:
             if case .list(let id) = selection {
-                Button(role: .destructive) { session.askingToLeave = id } label: { Label(item.title, systemImage: item.symbol) }
+                Button(role: .destructive) { session.askingToLeave = id } label: { Label(item.title, icon: item.symbol) }
             }
         }
     }

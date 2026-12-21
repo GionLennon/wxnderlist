@@ -46,7 +46,7 @@ struct AccountHeader: View {
             PhotosPicker(selection: $picture, matching: .images) {
                 AvatarView(userID: session.me, size: 72)
                     .overlay(alignment: .bottomTrailing) {
-                        Image(systemName: "camera.fill").font(.system(size: 10)).foregroundStyle(Color(.label))
+                        WxImage("camera.fill", size: .iconMeta).foregroundStyle(Color(.label))
                             .frame(width: 22, height: 22)
                             .background(Color(.secondarySystemGroupedBackground), in: Circle())
                             .overlay(Circle().stroke(Color(.separator), lineWidth: 0.5))
@@ -113,17 +113,17 @@ struct SignedInOnSection: View {
             ForEach(Device.listed(session.devices ?? [])) { device in
                 if device.current {
                     let pad = UIDevice.current.userInterfaceIdiom == .pad
-                    LabeledContent { Text("This device") } label: { Label(pad ? "This iPad" : "This iPhone", systemImage: pad ? "ipad" : "iphone") }
+                    LabeledContent { Text("This device") } label: { Label(pad ? "This iPad" : "This iPhone", icon: pad ? "ipad" : "iphone") }
                 } else {
                     NavigationLink { DeviceView(device: device) } label: {
-                        LabeledContent { Text(device.lastUsed()) } label: { Label(device.name, systemImage: device.kind.symbol) }
+                        LabeledContent { Text(device.lastUsed()) } label: { Label(device.name, icon: device.kind.symbol) }
                     }
                 }
             }
             if let problem = session.devicesProblem { Text(problem).foregroundStyle(.secondary) }
-            NavigationLink { AddDeviceView() } label: { Label("Add a Device", systemImage: "plus") }
+            NavigationLink { AddDeviceView() } label: { Label("Add a Device", icon: "plus") }
                 .accessibilityIdentifier("add-device")
-            NavigationLink { RecentSignInsView() } label: { Label("Recent Sign-ins", systemImage: "clock") }
+            NavigationLink { RecentSignInsView() } label: { Label("Recent Sign-ins", icon: "clock") }
         } header: { Text("Signed in on") }
     }
 }
@@ -202,16 +202,16 @@ struct YourDataSection: View {
         let _ = session.version
         SettingsCard {
             NavigationLink { ServerView() } label: {
-                LabeledContent { Text(URL(string: session.account.server)?.host() ?? session.account.server) } label: { Label("Server", systemImage: "server.rack") }
+                LabeledContent { Text(URL(string: session.account.server)?.host() ?? session.account.server) } label: { Label("Server", icon: "server.rack") }
             }
             .accessibilityIdentifier("server")
             BackupRow()
             ExportRow()
             NavigationLink { Form { ImportSection() }.navigationTitle("Import").navigationBarTitleDisplayMode(.inline) } label: {
-                Label("Import", systemImage: "square.and.arrow.down")
+                Label("Import", icon: "square.and.arrow.down")
             }
             if !BlockedPeople.rows(session.store).isEmpty {
-                NavigationLink { BlockedPeopleView() } label: { Label(BlockedPeople.title, systemImage: "hand.raised") }
+                NavigationLink { BlockedPeopleView() } label: { Label(BlockedPeople.title, icon: "hand.raised") }
                     .accessibilityIdentifier("blocked-people")
             }
         } header: { Text("Your data") }

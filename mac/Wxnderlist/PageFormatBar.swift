@@ -59,8 +59,7 @@ final class PageFormatBar: NSObject {
         let symbols: [(PageMark.Name, String)] = [(.bold, "bold"), (.italic, "italic"), (.underline, "underline")]
         for (name, symbol) in symbols {
             let b = FormatBarButton()
-            b.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
-                .withSymbolConfiguration(.init(pointSize: 12, weight: .medium))
+            b.image = NSImage.icon(symbol, pointSize: 12, weight: .medium)
             b.tip = Self.tip(for: name)
             b.target = self
             b.action = #selector(markClicked(_:))
@@ -85,10 +84,8 @@ final class PageFormatBar: NSObject {
 
     /// ¶ with a small chevron: a menu opens under it.
     private static var styleImage: NSImage? {
-        guard let mark = NSImage(systemSymbolName: "paragraphsign", accessibilityDescription: String(localized: "Paragraph Style"))?
-                .withSymbolConfiguration(.init(pointSize: 12, weight: .medium)),
-              let chevron = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)?
-                .withSymbolConfiguration(.init(pointSize: 7, weight: .bold)) else { return nil }
+        guard let mark = NSImage.icon("paragraphsign", String(localized: "Paragraph Style"), pointSize: 12, weight: .medium),
+              let chevron = NSImage.icon("chevron.down", pointSize: 7, weight: .bold) else { return nil }
         let gap: CGFloat = 3
         let size = NSSize(width: mark.size.width + gap + chevron.size.width, height: max(mark.size.height, chevron.size.height))
         let image = NSImage(size: size, flipped: false) { _ in
@@ -245,7 +242,7 @@ final class PageFormatBar: NSObject {
             let item = menu.addItem(withTitle: style.0, action: #selector(styleChosen(_:)), keyEquivalent: "")
             item.target = self
             item.tag = i
-            item.image = NSImage(systemSymbolName: style.1, accessibilityDescription: nil)
+            item.image = NSImage.icon(style.1, side: 16)
         }
         return menu
     }

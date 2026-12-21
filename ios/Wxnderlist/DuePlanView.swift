@@ -124,9 +124,9 @@ struct DuePlanView: View {
                 Text(Self.monthTitle(shown)).font(.title3.weight(.semibold)).foregroundStyle(swatch.fgPrimary)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
-                Button { shownMonth = When.month(shown, adding: -1) } label: { Image(systemName: "chevron.left").font(.title3.weight(.medium)).frame(width: 44, height: 44) }
+                Button { shownMonth = When.month(shown, adding: -1) } label: { WxImage("chevron.left").frame(width: 44, height: 44) }
                     .accessibilityLabel("Previous month")
-                Button { shownMonth = When.month(shown, adding: 1) } label: { Image(systemName: "chevron.right").font(.title3.weight(.medium)).frame(width: 44, height: 44) }
+                Button { shownMonth = When.month(shown, adding: 1) } label: { WxImage("chevron.right").frame(width: 44, height: 44) }
                     .accessibilityLabel("Next month")
                     .foregroundStyle(swatch.buttons)
             }
@@ -170,8 +170,8 @@ struct DuePlanView: View {
         let value = When.summary(summary, due: due, recurrenceType: task.recurrenceType, recurrenceInterval: task.recurrenceInterval, today: today)
         return VStack(spacing: 0) {
             HStack(spacing: 0) {
-                Image(systemName: "bell").font(.body.weight(.medium)).foregroundStyle(swatch.buttons).frame(width: 21)
-                    .padding(.trailing, 11)
+                WxImage("bell").foregroundStyle(swatch.buttons)
+                    .padding(.trailing, 8)
                 Text("Remind Me").foregroundStyle(swatch.fgPrimary)
                 Spacer(minLength: 8)
                 Toggle("Remind Me", isOn: Binding(get: { reminder != nil }, set: { _ in switchRemind(task, on: reminder == nil, today: today) }))
@@ -225,7 +225,7 @@ struct DuePlanView: View {
                     let words = problem ?? (notificationsDenied ? "Notifications are off for Wxnderlist, so this reminder won't alert you." : nil)
                     if zone != nil || words != nil {
                         VStack(alignment: .leading, spacing: 4) {
-                            if let zone { Label(zone, systemImage: "globe").font(.footnote).foregroundStyle(swatch.fgSecondary) }
+                            if let zone { Label(zone, icon: "globe").font(.footnote).foregroundStyle(swatch.fgSecondary) }
                             if let words { Text(words).font(.footnote).foregroundStyle(problem != nil ? swatch.fgDanger : swatch.fgSecondary) }
                             if problem == nil, notificationsDenied, let url = URL(string: UIApplication.openNotificationSettingsURLString) {
                                 Button("Open Settings") { UIApplication.shared.open(url) }.font(.footnote.weight(.semibold)).foregroundStyle(swatch.buttons)
@@ -262,9 +262,9 @@ struct DuePlanView: View {
             HStack(spacing: 0) {
                 Text(Self.monthTitle(shown)).font(.title3.weight(.semibold)).foregroundStyle(swatch.fgPrimary)
                 Spacer()
-                Button { reminderMonth = When.month(shown, adding: -1) } label: { Image(systemName: "chevron.left").font(.title3.weight(.medium)).frame(width: 44, height: 44) }
+                Button { reminderMonth = When.month(shown, adding: -1) } label: { WxImage("chevron.left").frame(width: 44, height: 44) }
                     .accessibilityLabel("Previous month")
-                Button { reminderMonth = When.month(shown, adding: 1) } label: { Image(systemName: "chevron.right").font(.title3.weight(.medium)).frame(width: 44, height: 44) }
+                Button { reminderMonth = When.month(shown, adding: 1) } label: { WxImage("chevron.right").frame(width: 44, height: 44) }
                     .accessibilityLabel("Next month")
             }
             .foregroundStyle(swatch.buttons)
@@ -317,7 +317,7 @@ struct DuePlanView: View {
     func menuValue(_ words: String, ink: Color, chevron: Color, swatch: Swatch) -> some View {
         HStack(spacing: 6) {
             Text(words).lineLimit(1).foregroundStyle(ink)
-            Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.medium)).foregroundStyle(chevron)
+            WxImage("chevron.up.chevron.down", size: .iconSmall).foregroundStyle(chevron)
         }
         .frame(minHeight: 44)
         .contentShape(Rectangle())
@@ -327,7 +327,7 @@ struct DuePlanView: View {
 
     // MARK: Card 3: Repeat
 
-    /// Repeat (56 tall): the icon 13 in (21, accent), its title at 45, and at the right a menu of the
+    /// Repeat (56 tall): the icon 13 in (24, accent), its title at 45, and at the right a menu of the
     /// choices (the one there is checked), its value in the secondary colour with ⌃⌄.
     func repeatCard(_ task: TaskRecord, swatch: Swatch) -> some View {
         let current = Self.repeatValue(task.recurrenceType, task.recurrenceInterval)
@@ -338,8 +338,8 @@ struct DuePlanView: View {
         }
         let value = When.repeatLabel(type: task.recurrenceType, interval: task.recurrenceInterval)
         return HStack(spacing: 0) {
-            Image(systemName: "repeat").font(.body.weight(.medium)).foregroundStyle(swatch.buttons).frame(width: 21)
-                .padding(.trailing, 11)
+            WxImage("repeat").foregroundStyle(swatch.buttons)
+                .padding(.trailing, 8)
                 .accessibilityHidden(true)
             Text("Repeat").foregroundStyle(swatch.fgPrimary).layoutPriority(1)
                 .accessibilityHidden(true)
@@ -375,7 +375,7 @@ struct DuePlanView: View {
                 Button {
                     saveRelative(offset: choice.dayOffset, time: time, due: due)
                 } label: {
-                    if relativeOffset == choice.dayOffset { Label(choice.label, systemImage: "checkmark") } else { Text(choice.label) }
+                    if relativeOffset == choice.dayOffset { Label(choice.label, icon: "checkmark") } else { Text(choice.label) }
                     Text(When.shortDate(day, today: today))
                 }
                 .disabled(relativeOffset != choice.dayOffset && past(day, time))
@@ -385,7 +385,7 @@ struct DuePlanView: View {
                 // Custom: fixed where it is now.
                 if let o = relativeOffset { saveFixed(day: When.shift(due, o), time: time) }
             } label: {
-                if custom { Label("Custom…", systemImage: "checkmark") } else { Text("Custom…") }
+                if custom { Label("Custom…", icon: "checkmark") } else { Text("Custom…") }
             }
         } label: {
             menuValue(relativeOffset.map { When.offsetWords($0) } ?? "Custom", ink: custom ? swatch.buttons : swatch.fgPrimary, chevron: swatch.fgSecondary, swatch: swatch)

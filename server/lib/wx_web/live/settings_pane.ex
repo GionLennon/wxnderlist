@@ -321,7 +321,7 @@ defmodule WxWeb.SettingsPane do
       <form phx-change="validate_picture" phx-target="#settings-pane" id="picture-form">
         <label class="wx-picture" phx-drop-target={@uploads.picture.ref} title="Click or drop an image to change your picture">
           <WxWeb.AppLive.avatar user={@user} size={72} />
-          <span class="wx-picture-badge"><.icon name="hero-camera-solid" /></span>
+          <span class="wx-picture-badge"><.icon name="icon-camera" /></span>
           <span class="wx-hidden-words">Change Picture</span>
           <.live_file_input upload={@uploads.picture} class="wx-hidden-input" />
         </label>
@@ -358,7 +358,7 @@ defmodule WxWeb.SettingsPane do
         <button :if={d.id != @device_id} type="button" phx-click="revoke_device" phx-target="#settings-pane" phx-value-id={d.id} aria-label={"Sign out #{d.name}"}
           data-confirm={"Sign out #{d.name}? It stops syncing right away."}>Sign Out…</button>
       </SettingsPage.setting>
-      <SettingsPage.setting :if={!@device} label="Add a device" hint="With a QR code or link" icon="hero-plus">
+      <SettingsPage.setting :if={!@device} label="Add a device" hint="With a QR code or link" icon="icon-plus">
         <button type="button" phx-click="add_device" phx-target="#settings-pane" id="add-device">Add a Device</button>
       </SettingsPage.setting>
       <p :if={@device_problem} class="wx-error" role="alert" id="add-device-problem">{@device_problem}</p>
@@ -512,7 +512,7 @@ defmodule WxWeb.SettingsPane do
       </form>
       <.switch key="sounds" label="Completion sound" settings={@settings}>
         <button type="button" id="play-sound" class="wx-icon-button" aria-label="Play the completion sound"
-          phx-click={JS.dispatch("wx:play", detail: %{sound: Wx.Theme.get(@settings["theme"]).sound})}><.icon name="hero-play-circle" /></button>
+          phx-click={JS.dispatch("wx:play", detail: %{sound: Wx.Theme.get(@settings["theme"]).sound})}><.icon name="icon-play-fill" /></button>
       </.switch>
     </section>
     """
@@ -538,11 +538,11 @@ defmodule WxWeb.SettingsPane do
 
   defp device_icon(device) do
     case Wx.Security.kind(device.name) do
-      :phone -> "hero-device-phone-mobile"
-      :tablet -> "hero-device-tablet"
-      :computer -> "hero-computer-desktop"
-      :web -> "hero-globe-alt"
-      :terminal -> "hero-command-line"
+      :phone -> "icon-iphone"
+      :tablet -> "icon-ipad"
+      :computer -> "icon-hero-computer-desktop-micro"
+      :web -> "icon-globe"
+      :terminal -> "icon-terminal"
     end
   end
 

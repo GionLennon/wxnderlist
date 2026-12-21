@@ -156,12 +156,12 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
         sendComment.keyEquivalent = ""
         sendComment.isEnabled = false
         // The design's controls row: + (attach), the comment field, ⋯ (options).
-        plusButton.image = NSImage(systemSymbolName: "plus", accessibilityDescription: String(localized: "Add to this to-do"))
+        plusButton.image = NSImage.icon("plus", String(localized: "Add to this to-do"))
         plusButton.imagePosition = .imageOnly
         plusButton.target = self
         plusButton.action = #selector(showPlusMenu(_:))
         plusButton.toolTip = String(localized: "Add to this to-do")
-        optionsButton.image = NSImage(systemSymbolName: "ellipsis", accessibilityDescription: String(localized: "To-do options"))
+        optionsButton.image = NSImage.icon("ellipsis", String(localized: "To-do options"))
         optionsButton.imagePosition = .imageOnly
         optionsButton.target = self
         optionsButton.action = #selector(optionsOrClose(_:))
@@ -180,7 +180,7 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
         // The mic (dictation into the comment): shows while the pointer is over the field or you're writing in it.
         micButton.isBordered = false
         micButton.imagePosition = .imageOnly
-        micButton.image = NSImage(systemSymbolName: "mic", accessibilityDescription: String(localized: "Dictate"))
+        micButton.image = NSImage.icon("mic", String(localized: "Dictate"))
         micButton.toolTip = String(localized: "Dictate")
         micButton.target = self
         micButton.action = #selector(dictateComment)
@@ -647,7 +647,7 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
                 let image = known?.image.flatMap { NSImage(contentsOf: $0) }
                 image?.accessibilityDescription = "Preview: \(known?.preview.title ?? address)"
                 let meta = [host, known?.preview.description].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
-                self.itemPreview.draw(picture: image, document: nil, mark: image == nil ? "↗ " + host : nil, meta: meta, palette: palette)
+                self.itemPreview.draw(picture: image, document: nil, mark: image == nil ? host : nil, meta: meta, palette: palette)
                 if known == nil {
                     _ = await LinkPreviews.shared.preview(address)
                     if self.task?.id == id, let task = self.model.task(id) { self.drawPreview(task, own: nil) }
@@ -1424,7 +1424,7 @@ extension TaskDetailViewController {
     /// ⋯ as itself, or as × while a comment is being written.
     func drawOptionsButton(writing: Bool) {
         let label = writing ? String(localized: "Stop writing") : String(localized: "To-do options")
-        optionsButton.image = NSImage(systemSymbolName: writing ? "xmark" : "ellipsis", accessibilityDescription: label)
+        optionsButton.image = NSImage.icon(writing ? "xmark" : "ellipsis", label)
         optionsButton.toolTip = label
     }
 

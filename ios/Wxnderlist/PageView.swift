@@ -124,7 +124,7 @@ struct PageView: View, Equatable {
             .modifier(Ring(on: editing.selected == blockID, swatch: swatch))
             .contextMenu {
                 moveButtons(blockID)
-                Button(role: .destructive) { editing.deleteBlock(blockID) } label: { Label("Delete", systemImage: "trash") }
+                Button(role: .destructive) { editing.deleteBlock(blockID) } label: { Label("Delete", icon: "trash") }
             }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("page-divider")
@@ -202,7 +202,7 @@ struct PageView: View, Equatable {
                 Button {
                     choose(item)
                 } label: {
-                    Label(item.title, systemImage: item.symbol)
+                    Label(item.title, icon: item.symbol)
                         .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
                         .padding(.horizontal, 12)
                         .contentShape(Rectangle())
@@ -257,13 +257,13 @@ struct PageView: View, Equatable {
     /// the menu opens, and moving turns it into a drag). Not for a row no
     /// block places yet, nor past the top or the bottom.
     @ViewBuilder func moveButtons(_ blockID: String?, child: PageChild? = nil) -> some View {
-        Button { editing.writeAbove(blockID, child: child) } label: { Label("Write Above", systemImage: "text.insert") }
+        Button { editing.writeAbove(blockID, child: child) } label: { Label("Write Above", icon: "text.insert") }
         if let blockID {
             if editing.canStep(blockID, up: true) {
-                Button { editing.stepBlock(blockID, up: true) } label: { Label("Move Up", systemImage: "arrow.up") }
+                Button { editing.stepBlock(blockID, up: true) } label: { Label("Move Up", icon: "arrow.up") }
             }
             if editing.canStep(blockID, up: false) {
-                Button { editing.stepBlock(blockID, up: false) } label: { Label("Move Down", systemImage: "arrow.down") }
+                Button { editing.stepBlock(blockID, up: false) } label: { Label("Move Down", icon: "arrow.down") }
             }
         }
     }
@@ -294,14 +294,14 @@ struct PageView: View, Equatable {
                 }
                 .contextMenu {
                     Button { session.toggleSubtask(s.id, completed: !s.completed) } label: {
-                        s.completed ? Label("Reopen", systemImage: "arrow.uturn.backward") : Label("Complete", systemImage: "checkmark")
+                        s.completed ? Label("Reopen", icon: "arrow.uturn.backward") : Label("Complete", icon: "checkmark")
                     }
                     Button { editing.focus = PageFocus(id: blockID ?? "child:" + child.key, caret: (editing.titles[s.id.lowercased()] ?? s.title).utf16.count) } label: {
-                        Label("Rename", systemImage: "pencil")
+                        Label("Rename", icon: "pencil")
                     }
-                    Button { session.perform { _ = try await $0.promoteSubtask(s.id) } } label: { Label("Make a To-Do", systemImage: "arrow.up.left") }
+                    Button { session.perform { _ = try await $0.promoteSubtask(s.id) } } label: { Label("Make a To-Do", icon: "arrow.up.left") }
                     moveButtons(blockID, child: child)
-                    Button(role: .destructive) { self.delete(child, blockID: blockID) } label: { Label("Delete", systemImage: "trash") }
+                    Button(role: .destructive) { self.delete(child, blockID: blockID) } label: { Label("Delete", icon: "trash") }
                 }
             case .file(let f):
                 PageSwipeRow(trailing: delete) {
@@ -309,7 +309,7 @@ struct PageView: View, Equatable {
                 }
                 .contextMenu {
                     moveButtons(blockID, child: child)
-                    Button(role: .destructive) { self.delete(child, blockID: blockID) } label: { Label("Delete", systemImage: "trash") }
+                    Button(role: .destructive) { self.delete(child, blockID: blockID) } label: { Label("Delete", icon: "trash") }
                 }
             case .link(let link):
                 PageSwipeRow(trailing: delete) {
@@ -321,11 +321,11 @@ struct PageView: View, Equatable {
                     }
                 }
                 .contextMenu {
-                    Button { if let url = URL(string: link.url) { openURL(url) } } label: { Label("Open", systemImage: "safari") }
-                    Button { UIPasteboard.general.string = link.url } label: { Label("Copy Address", systemImage: "doc.on.doc") }
-                    Button { newTitle = link.title ?? ""; renaming = link } label: { Label("Rename", systemImage: "pencil") }
+                    Button { if let url = URL(string: link.url) { openURL(url) } } label: { Label("Open", icon: "safari") }
+                    Button { UIPasteboard.general.string = link.url } label: { Label("Copy Address", icon: "doc.on.doc") }
+                    Button { newTitle = link.title ?? ""; renaming = link } label: { Label("Rename", icon: "pencil") }
                     moveButtons(blockID, child: child)
-                    Button(role: .destructive) { self.delete(child, blockID: blockID) } label: { Label("Delete", systemImage: "trash") }
+                    Button(role: .destructive) { self.delete(child, blockID: blockID) } label: { Label("Delete", icon: "trash") }
                 }
             }
         }
@@ -677,7 +677,7 @@ struct PageSwipeRow<Content: View>: View {
     /// The action in the room the row left (`width`), 8 from the row, its icon in the middle.
     func button(_ action: Action, width: CGFloat) -> some View {
         Button { run(action) } label: {
-            Label(action.title, systemImage: action.symbol)
+            Label(action.title, icon: action.symbol)
                 .labelStyle(.iconOnly)
                 .font(.title3)
                 .foregroundStyle(.white)
@@ -1732,7 +1732,7 @@ struct PageField: UIViewRepresentable {
         /// The selection's menu: Cut, Copy and the rest, then what the line can become.
         func textView(_ view: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
             let blocks = PageSlash.barItems.filter { ![.link, .photo, .file].contains($0) }.map { item in
-                UIAction(title: item.title, image: UIImage(systemName: item.symbol)) { [weak self, weak view] _ in
+                UIAction(title: item.title, image: UIImage.icon(item.symbol)) { [weak self, weak view] _ in
                     self?.parent.events.block(item, range.location)
                     if let view { self?.showPage(view) }
                 }
@@ -1798,7 +1798,7 @@ final class PageTextView: UITextView, UIGestureRecognizerDelegate {
         stack.translatesAutoresizingMaskIntoConstraints = false
         for item in PageSlash.barItems {
             var config = UIButton.Configuration.plain()
-            config.image = UIImage(systemName: item.symbol)
+            config.image = UIImage.icon(item.symbol)
             config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 17, weight: .medium)
             config.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8)
             let button = UIButton(configuration: config, primaryAction: UIAction { [weak self] _ in
@@ -1820,7 +1820,7 @@ final class PageTextView: UITextView, UIGestureRecognizerDelegate {
         close.translatesAutoresizingMaskIntoConstraints = false
         close.cornerConfiguration = .capsule()
         var x = UIButton.Configuration.plain()
-        x.image = UIImage(systemName: "xmark")
+        x.image = UIImage.icon("xmark")
         x.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 19, weight: .semibold)
         let stop = UIButton(configuration: x, primaryAction: UIAction { [weak self] _ in _ = self?.resignFirstResponder() })
         stop.tintColor = tintColor

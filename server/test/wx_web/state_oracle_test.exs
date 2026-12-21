@@ -441,7 +441,8 @@ defmodule WxWeb.StateOracleTest do
     # No search field in the sidebar; + New List (a list or a folder), ⌘K (Ctrl+K elsewhere) and ? at its foot.
     refute html =~ ~s(class="wx-search")
     assert html =~ ~s(class="wx-side-foot") and html =~ ~s(id="new-list-form") and html =~ ~s(id="new-folder-form")
-    assert html =~ ~s(<span class="wx-mod-mac">⌘</span><span class="wx-mod-other">Ctrl+</span>K)
+    assert has_element?(view, ".wx-side-foot .wx-mod-mac .icon-command-16")
+    assert html =~ ~s(<span class="wx-mod-other">Ctrl+</span>K)
     # Every list: the + opens a menu (Photo, Take Photo, Choose File) over the hidden file input.
     assert html =~ ~s(class="wx-add-menu-button") and html =~ ~s(id="add-menu") and html =~ "data-page" and html =~ "wx-file-input"
     assert html =~ "Add a to-do, page, link, or file"

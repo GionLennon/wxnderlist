@@ -481,7 +481,7 @@ struct HomeView: View {
                             case .list(let id)?: TasksView(selection: .list(id)).id(id).environment(\.splitNavigation, true)
                             case .smart(let kind)?: TasksView(selection: .smart(kind)).id(kind.rawValue).environment(\.splitNavigation, true)
                             case .folderInvitation(let id)?: FolderInvitationView(membershipID: id).id(id)
-                            default: ContentUnavailableView("Choose a list", systemImage: "list.bullet")
+                            default: ContentUnavailableView("Choose a list", icon: "list.bullet")
                             }
                         }
                     }
@@ -548,7 +548,7 @@ struct HomeView: View {
             }
             .id(id)
         } else {
-            ContentUnavailableView("No to-do selected", systemImage: "checkmark.square")
+            ContentUnavailableView("No to-do selected", icon: "checkmark.square")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(session.swatch.bgBase)
         }
@@ -608,7 +608,7 @@ struct HomeView: View {
                 ToolbarItem {
                     let unread = (try? session.store.unreadActivityCount()) ?? 0
                     Button { session.showActivity = true } label: {
-                        Image(systemName: unread > 0 ? "bell.badge.fill" : "bell")
+                        Image(icon: unread > 0 ? "bell.badge.fill" : "bell")
                             .foregroundStyle(unread > 0 ? session.swatch.solidBase : session.swatch.buttons)
                     }
                     .buttonStyle(.plain)
@@ -715,19 +715,19 @@ struct HomeView: View {
                     .modifier(HomeRowBack(pane: pane, open: session.path.first == .list(m.listID), first: i == 0, last: i == total - 1))
                     .contextMenu {
                         if let prompt = session.invitationPrompt(listMembership: m) {
-                            Button(prompt.menuTitle, systemImage: "exclamationmark.bubble") { session.report(prompt) }
+                            Button(prompt.menuTitle, icon: "exclamationmark.bubble") { session.report(prompt) }
                         }
                     }
                 }
                 // Shared folders too: opening one shows who asked, with Accept and Decline.
                 ForEach(Array(folderInvites.enumerated()), id: \.element.id) { i, m in
                     NavigationLink(value: Destination.folderInvitation(m.id)) {
-                        Row(symbol: "folder.badge.person.crop", title: ((try? session.store.fetch(SharedFolderRecord.self, id: m.sharedFolderID)) ?? nil)?.title ?? "A shared folder", count: 0, isNew: true)
+                        Row(symbol: "folder", title: ((try? session.store.fetch(SharedFolderRecord.self, id: m.sharedFolderID)) ?? nil)?.title ?? "A shared folder", count: 0, isNew: true)
                     }
                     .modifier(HomeRowBack(pane: pane, open: session.path.first == .folderInvitation(m.id), first: invites.count + i == 0, last: invites.count + i == total - 1))
                     .contextMenu {
                         if let prompt = session.invitationPrompt(folderMembership: m) {
-                            Button(prompt.menuTitle, systemImage: "exclamationmark.bubble") { session.report(prompt) }
+                            Button(prompt.menuTitle, icon: "exclamationmark.bubble") { session.report(prompt) }
                         }
                     }
                 }
@@ -897,7 +897,7 @@ struct HomeView: View {
                       add: { newListIn = ("private", f.id, item.id) })
                     .modifier(HomeRowBack(pane: pane, open: false, first: first, last: last))
                     .contextMenu {
-                        Button("New List in Folder", systemImage: "plus") { newListIn = ("private", f.id, item.id) }
+                        Button("New List in Folder", icon: "plus") { newListIn = ("private", f.id, item.id) }
                         Divider()
                         Button("Rename") { newName = f.title; renaming = ("private", f.id, f.title) }
                         Button("Share Folder") { Task { _ = try? await session.engine.sharePrivateFolder(f.id); await session.coordinator.nudge() } }
@@ -916,7 +916,7 @@ struct HomeView: View {
                     .modifier(HomeRowBack(pane: pane, open: false, first: first, last: last))
                     .contextMenu {
                         if canAdd {
-                            Button("New List in Folder", systemImage: "plus") { newListIn = ("shared", f.id, item.id) }
+                            Button("New List in Folder", icon: "plus") { newListIn = ("shared", f.id, item.id) }
                             Divider()
                         }
                         Button("Share…") { session.sharing = .folder(f.id) }
@@ -952,21 +952,21 @@ struct HomeView: View {
             }
         }
         MoveToSharedFolderMenu(list: l) { folderID in SharedFolderMove.ask(session, listID: l.id, folderID: folderID) { sharedMove = $0 } }
-        Button("Copy Link", systemImage: "link") { session.copyLink(l) }
+        Button("Copy Link", icon: "link") { session.copyLink(l) }
         ListTextButtons(list: l)
         Divider()
         let leaving = ListLeaving.choice(me: session.me, list: l, listMemberships: (try? session.store.memberships(ofList: l.id)) ?? [],
                                          folderMemberships: l.sharedFolderID.flatMap { try? session.store.memberships(ofFolder: $0) } ?? [])
         switch leaving {
         case .delete?:
-            Button("Delete List", systemImage: "trash", role: .destructive) {
+            Button("Delete List", icon: "trash", role: .destructive) {
                 confirming = .init(title: "Delete “\(l.displayName)”?", message: "Its to-dos are deleted for everyone on the list.", button: "Delete") {
                     leaveIfOpen(l.id)
                     session.perform { try await $0.deleteList(l.id) }
                 }
             }
         case .leaveList(let id)?:
-            Button("Leave List", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
+            Button("Leave List", icon: "rectangle.portrait.and.arrow.right", role: .destructive) {
                 confirming = .init(title: "Leave “\(l.displayName)”?", message: "You can only come back if someone invites you again.", button: "Leave") {
                     leaveIfOpen(l.id)
                     session.perform { try await $0.removeMembership(id) }
@@ -974,7 +974,7 @@ struct HomeView: View {
             }
         case .leaveFolder(let id, _)?:
             // In someone's shared folder: the list comes through the folder, so leaving it leaves the folder.
-            Button("Leave Folder", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
+            Button("Leave Folder", icon: "rectangle.portrait.and.arrow.right", role: .destructive) {
                 confirming = .init(title: "Leave the folder?", message: "“\(l.displayName)” is yours through the shared folder, so you leave the folder and lose access to every list in it.", button: "Leave") {
                     leaveIfOpen(l.id)
                     session.perform { try await $0.removeFolderMembership(id) }
@@ -989,6 +989,15 @@ struct HomeView: View {
     func leaveIfOpen(_ listID: String) {
         if session.path.contains(.list(listID)) { session.path = [] }
     }
+}
+
+/// One of our own sidebar icons (apple/Icons.xcassets), in the text colour around it. They're drawn
+/// 20 by 20 for the Mac's 14 point rows; beside the iPhone's 17 point words they're 24.
+/// The shared mark has a small drawing of its own, 16.
+struct HomeIcon: View {
+    let symbol: String
+    var size: CGFloat = .icon
+    var body: some View { WxImage(symbol, size: size, smartList: true) }
 }
 
 struct Row: View {
@@ -1014,7 +1023,7 @@ struct Row: View {
             Label {
                 Text(title).foregroundStyle(swatch.fgPrimary).fontWeight(.medium)
             } icon: {
-                if let emoji { Text(emoji) } else { Image(systemName: symbol).foregroundStyle(swatch.navIcon) }
+                if let emoji { Text(emoji) } else { HomeIcon(symbol: symbol).foregroundStyle(swatch.navIcon) }
             }
             Spacer()
             if shared { SharedMark(share: share) }
@@ -1088,8 +1097,7 @@ struct FolderRow: View {
                 Label {
                     Text(title).foregroundStyle(swatch.fgPrimary).fontWeight(.medium)
                 } icon: {
-                    Image(systemName: "chevron.right")
-                        .font(.footnote.weight(.semibold))
+                    HomeIcon(symbol: "chevron.right")
                         .foregroundStyle(swatch.navIcon)
                         .rotationEffect(.degrees(open ? 90 : 0))
                 }
@@ -1097,7 +1105,7 @@ struct FolderRow: View {
                 if shared { SharedMark(share: share) }
                 if open, let add {
                     Button(action: add) {
-                        Image(systemName: "plus").font(.body.weight(.medium)).foregroundStyle(swatch.fgSecondary)
+                        HomeIcon(symbol: "plus").foregroundStyle(swatch.fgSecondary)
                             .frame(width: 32, height: 32).contentShape(Rectangle())
                     }
                     .buttonStyle(.borderless)
@@ -1293,8 +1301,7 @@ struct TasksView: View {
                     HStack(spacing: 6) {
                         // One symbol that turns, not two swapped (a swap only cross-fades
                         // between right and down), with the list's animation as the rows come and go.
-                        Image(systemName: "chevron.right")
-                            .font(.footnote.weight(.bold))
+                        WxImage("chevron.right")
                             .rotationEffect(.degrees(showCompleted ? 90 : 0))
                             .frame(width: 14)
                             .accessibilityHidden(true)
@@ -1554,7 +1561,7 @@ struct TasksView: View {
             // One glass group, as on a to-do: glass on its own draws a softer, thicker rim.
             GlassEffectContainer(spacing: D.navGap) { HStack(alignment: .bottom, spacing: D.navGap) {
             if pushed, !writing {
-                Button { dismiss() } label: { DetailControl(symbol: "chevron.left", swatch: swatch) }
+                Button { dismiss() } label: { DetailControl(symbol: "chevron.backward", swatch: swatch) }
                     .buttonStyle(PressScale())
                     .accessibilityLabel("Back")
                     .transition(.scale(scale: 0.01, anchor: .center).combined(with: .opacity))
@@ -1563,10 +1570,10 @@ struct TasksView: View {
                 // Listening: no + (the field is the words being heard).
                 if dictation.listening {
                 } else if mixedList != nil {
-                    Menu { addMenuItems } label: { Image(systemName: "plus").foregroundStyle(swatch.fgSecondary) }
+                    Menu { addMenuItems } label: { Image(icon: "plus").foregroundStyle(swatch.fgSecondary) }
                         .accessibilityLabel("Add a photo, scan or file")
                 } else {
-                    Image(systemName: "plus").foregroundStyle(swatch.fgSecondary)
+                    Image(icon: "plus").foregroundStyle(swatch.fgSecondary)
                 }
                 // Grows to a few lines, so Return types a line break instead of closing the keyboard
                 // (a one-line field closes it, and opening it again is slow when adding several).
@@ -1589,11 +1596,14 @@ struct TasksView: View {
                     }
                 if Dictation.available {
                     Button { toggleDictation() } label: {
-                        // Listening: a filled mic in the accent colour, pulsing; tap it to stop.
-                        Image(systemName: dictation.listening ? "waveform.circle.fill" : "mic")
-                            .font(dictation.listening ? .title2 : .body)
-                            .foregroundStyle(dictation.listening ? swatch.buttons : swatch.fgSecondary)
-                            .symbolEffect(.variableColor.iterative, isActive: dictation.listening)
+                        // Listening: a waveform in the accent colour, pulsing; tap it to stop.
+                        if dictation.listening {
+                            WxImage("waveform", size: .icon)
+                                .foregroundStyle(swatch.buttons)
+                                .phaseAnimator([1, 0.4]) { $0.opacity($1) } animation: { _ in .easeInOut(duration: 0.7) }
+                        } else {
+                            WxImage("mic", size: .icon).foregroundStyle(swatch.fgSecondary)
+                        }
                     }
                     .accessibilityLabel(dictation.listening ? "Stop listening" : "Type by voice")
                 }
@@ -1601,7 +1611,7 @@ struct TasksView: View {
                 if !newTask.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, dictation.listening || !adding {
                     Button { add() } label: {
                         // 30 points: larger than .title2.
-                        Image(systemName: "arrow.up.circle.fill").font(.system(size: 30)).foregroundStyle(swatch.buttons)
+                        WxImage("arrow.up.circle.fill", size: 42).foregroundStyle(swatch.buttons)
                     }
                     .accessibilityLabel("Add")
                     .accessibilityIdentifier("add-submit")
@@ -1815,7 +1825,7 @@ struct TasksView: View {
         } label: {
             HStack(spacing: 5) {
                 Text(pill.title).font(.footnote.weight(.semibold))
-                Image(systemName: "chevron.down").font(.footnote.weight(.semibold)).imageScale(.small)
+                WxImage("chevron.down", size: .iconMeta)
             }
             .padding(.horizontal, 12).frame(height: 30)
             .foregroundStyle(pill.on ? swatch.onFilterOn : swatch.fgSecondary)
@@ -1852,7 +1862,7 @@ struct TasksView: View {
                                     Text("All types").tag(ItemFilter.allTypes)
                                 }
                             } label: {
-                                Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold))
+                                WxImage("chevron.down", size: .iconMeta)
                                     .frame(width: 28, height: 30).padding(.trailing, 2)
                                     .contentShape(Rectangle())
                             }
@@ -1919,7 +1929,7 @@ struct TasksView: View {
             }
             ForEach(choices, id: \.self) { choice in
                 Button { chooseSlash(choice) } label: {
-                    Label(choice.title, systemImage: slashSymbol(choice))
+                    Label(choice.title, icon: slashSymbol(choice))
                         .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
                         .padding(.horizontal, 12)
                         .contentShape(Rectangle())
@@ -1964,15 +1974,15 @@ struct TasksView: View {
         Button {
             newTask = "/page " + newTask.replacingOccurrences(of: #"^/page\s*"#, with: "", options: [.regularExpression, .caseInsensitive])
             adding = true
-        } label: { Label("Page", systemImage: "doc.text") }
-        Button { pickingPhoto = true } label: { Label("Photo Library", systemImage: "photo.on.rectangle") }
+        } label: { Label("Page", icon: "doc.text") }
+        Button { pickingPhoto = true } label: { Label("Photo Library", icon: "photo.on.rectangle") }
         if UIImagePickerController.isSourceTypeAvailable(.camera) {
-            Button { takingPhoto = true } label: { Label("Take Photo", systemImage: "camera") }
+            Button { takingPhoto = true } label: { Label("Take Photo", icon: "camera") }
         }
         if DocumentScanner.available {
-            Button { scanning = true } label: { Label("Scan Document", systemImage: "doc.viewfinder") }
+            Button { scanning = true } label: { Label("Scan Document", icon: "doc.viewfinder") }
         }
-        Button { importingFiles = true } label: { Label("Choose File", systemImage: "folder") }
+        Button { importingFiles = true } label: { Label("Choose File", icon: "folder") }
     }
 
     /// The mic: what's heard goes after what's already typed. Tap again to stop.
@@ -2040,20 +2050,19 @@ struct TasksView: View {
                 switch chip {
                 case .date(let s, let set):
                     Button { tapChoice(chip) } label: {
-                        Label(set ? String(localized: "Remove Date (\(s.label))") : s.label, systemImage: set ? "xmark.circle" : "calendar")
+                        Label(set ? String(localized: "Remove Date (\(s.label))") : s.label, icon: set ? "xmark.circle" : "calendar")
                     }
                 case .star(let on):
                     Divider()
                     Button { tapChoice(chip) } label: {
-                        Label(on ? String(localized: "Unstar") : String(localized: "Star"), systemImage: on ? "star.slash" : "star")
+                        Label(on ? String(localized: "Unstar") : String(localized: "Star"), icon: on ? "star.slash" : "star")
                     }
                 case .assign(let who):
-                    Menu { assignItems(who) } label: { Label("Assign To", systemImage: "person.crop.circle") }
+                    Menu { assignItems(who) } label: { Label("Assign To", icon: "person.crop.circle") }
                 }
             }
         } label: {
-            Image(systemName: "ellipsis")
-                .font(.subheadline.weight(.semibold))
+            WxImage("ellipsis", size: .iconSmall)
                 .foregroundStyle(session.swatch.fgPrimary)
                 .frame(width: 32, height: 32)
                 .navGlass(Circle(), swatch: session.swatch)
@@ -2066,7 +2075,7 @@ struct TasksView: View {
     @ViewBuilder func assignItems(_ who: String?) -> some View {
         ForEach(assignPeople, id: \.self) { id in
             Button { addChoices.assigneeID = id } label: {
-                if who == id { Label(personName(id), systemImage: "checkmark") } else { Text(personName(id)) }
+                if who == id { Label(personName(id), icon: "checkmark") } else { Text(personName(id)) }
             }
         }
         if who != nil { Button("No One", role: .destructive) { addChoices.assigneeID = nil } }
@@ -2088,7 +2097,7 @@ struct TasksView: View {
         case .star(let on): (on ? String(localized: "Starred") : String(localized: "Star"), on ? "star.fill" : "plus", on, on ? "Don't star it" : "Star it")
         case .assign(let who): (who.map(personName) ?? String(localized: "Assign"), who != nil ? "person.crop.circle.fill" : "plus", who != nil, who.map { "Assigned to \(personName($0))" } ?? "Assign it")
         }
-        let label = Label { Text(look.title) } icon: { Image(systemName: look.symbol) }
+        let label = Label { Text(look.title) } icon: { WxImage(look.symbol, size: .iconSmall) }
             .font(.subheadline.weight(.medium))
             // Chosen (it will happen): filled, in the color's own ink, ✓. Offered (it won't unless
             // tapped): a dashed outline, dimmer, +.
@@ -2288,35 +2297,35 @@ struct TaskRow: View {
     @ViewBuilder var menuItems: some View {
         // Pages, links and files can't be completed or be due: only to-dos get those.
         if task.kind == .todo {
-            Button(state.actionTitle, systemImage: state.tap == .reopen ? "arrow.uturn.backward" : "checkmark.square", action: toggleComplete)
+            Button(state.actionTitle, icon: state.tap == .reopen ? "arrow.uturn.backward" : "checkmark.square", action: toggleComplete)
         } else {
             // A page, link or file can become a to-do (the detail's ⋯ has the same).
-            Button("Turn Into To-Do", systemImage: "checkmark.square") {
+            Button("Turn Into To-Do", icon: "checkmark.square") {
                 let id = task.id
                 session.perform { try await $0.setKind(id, .todo) }
             }
         }
-        Button(task.starred ? "Unstar" : "Star", systemImage: task.starred ? "star.slash" : "star", action: toggleStar)
+        Button(task.starred ? "Unstar" : "Star", icon: task.starred ? "star.slash" : "star", action: toggleStar)
         if state.canTurnIntoPage {
-            Button("Turn Into Page", systemImage: "doc.text") {
+            Button("Turn Into Page", icon: "doc.text") {
                 let id = task.id
                 session.perform { try await $0.setKind(id, .page) }
             }
         }
         if task.kind == .todo {
-            Menu("Assign To", systemImage: "person.crop.circle") { AssignMenuItems(task: task) }
-            Button("Due Today", systemImage: "calendar") {
+            Menu("Assign To", icon: "person.crop.circle") { AssignMenuItems(task: task) }
+            Button("Due Today", icon: "calendar") {
                 let id = task.id, today = Store.localDate()
                 session.perform { try await $0.updateTask(id) { $0.dueDate = today } }
             }
             // Any date (and a reminder or repeat): the to-do's When, over the list.
-            Button("Due Date…", systemImage: "calendar.badge.clock") { session.duePlanFor = task.id }
+            Button("Due Date…", icon: "calendar.badge.clock") { session.duePlanFor = task.id }
         }
         MoveToListMenu(taskID: task.id, listID: task.listID)
-        Button("Copy Link", systemImage: "link") { session.copyLink(task) }
+        Button("Copy Link", icon: "link") { session.copyLink(task) }
         // A web link item: read its page again (its title, picture and description).
         if task.isWebLink {
-            Button("Refresh Link Details", systemImage: "arrow.clockwise") {
+            Button("Refresh Link Details", icon: "arrow.clockwise") {
                 let id = task.id, session = session
                 Task { @MainActor in
                     if await session.engine.refreshLinkItem(id) == false { session.showToast(String(localized: "Couldn't read that page")) }
@@ -2324,7 +2333,7 @@ struct TaskRow: View {
             }
         }
         Divider()
-        Button("Delete", systemImage: "trash", role: .destructive) { session.deleteWithUndo(task) }
+        Button("Delete", icon: "trash", role: .destructive) { session.deleteWithUndo(task) }
     }
 
     @ViewBuilder var rowContent: some View {
@@ -2407,10 +2416,10 @@ struct TaskRow: View {
             }
         }
         .swipeActions(edge: .trailing) {
-            Button(role: .destructive) { session.deleteWithUndo(task) } label: { Label("Delete", systemImage: "trash") }
+            Button(role: .destructive) { session.deleteWithUndo(task) } label: { Label("Delete", icon: "trash") }
         }
         .swipeActions(edge: .leading) {
-            Button { toggleStar() } label: { Label("Star", systemImage: "star") }
+            Button { toggleStar() } label: { Label("Star", icon: "star") }
                 .tint(.red)
         }
     }
@@ -2438,7 +2447,7 @@ struct TaskRow: View {
                     if let text = content.dueText { Text(text).font(.footnote) }
                     HStack(spacing: RowMeta.markIconGap) {
                         ForEach(content.dateMarks, id: \.self) { mark in
-                            Image(systemName: mark.symbol).font(.caption2)
+                            WxImage(mark.symbol, size: .iconMeta)
                         }
                     }
                 }
@@ -2553,7 +2562,7 @@ struct KindTileView: View {
             } else {
                 switch task.kind {
                 case .page: PageLines(swatch: swatch, preview: pageMark ?? PagePreview.lines(task, store: session.store))
-                case .link: Text("↗").font(.caption.weight(.bold))
+                case .link: WxImage("arrow.up.right", size: .iconSmall)
                 default: Text((fileType ?? "FILE").prefix(4).uppercased()).font(.system(size: 7, weight: .heavy))
                 }
             }
@@ -2799,9 +2808,12 @@ struct SyncIndicatorView: View {
 
     var body: some View {
         Button { explaining = indicator != .syncing } label: {
-            Image(systemName: indicator.symbol)
-                .foregroundStyle(color)
-                .symbolEffect(.rotate, options: .repeating, isActive: indicator == .syncing && !reduceMotion)
+            // Our drawing isn't a symbol, so it's turned here: once in 1.2 seconds, by the clock.
+            let turning = indicator == .syncing && !reduceMotion
+            TimelineView(.animation(paused: !turning)) { time in
+                let turn = time.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.2) / 1.2
+                WxImage(indicator.symbol).foregroundStyle(color).rotationEffect(.degrees(turning ? turn * 360 : 0))
+            }
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("syncIndicator")
@@ -2841,7 +2853,7 @@ struct AddLinkCard: View {
                 if let image = shown?.image {
                     Image(uiImage: image).resizable().scaledToFill()
                 } else {
-                    Image(systemName: "link").foregroundStyle(swatch.fgSecondary)
+                    Image(icon: "link").foregroundStyle(swatch.fgSecondary)
                 }
             }
             .frame(width: 44, height: 44)
@@ -2876,7 +2888,7 @@ struct SharedMark: View {
     let share: (() -> Void)?
 
     var body: some View {
-        let icon = Image(systemName: "person.2").font(.footnote).foregroundStyle(session.swatch.fgSecondary)
+        let icon = HomeIcon(symbol: "person.crop.circle.16", size: .iconMeta).foregroundStyle(session.swatch.fgSecondary)
         if let share {
             Button(action: share) { icon.frame(width: 32, height: 32).contentShape(Rectangle()) }
                 .buttonStyle(.borderless)

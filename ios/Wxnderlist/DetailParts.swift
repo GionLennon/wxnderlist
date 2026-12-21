@@ -128,7 +128,7 @@ struct DetailStar: View {
 /// avatar and name). Empty ones say "When" and "Who" in the primary on c.sub.
 struct DetailPill<Leading: View>: View {
     let text: String
-    /// "↻" at the end (when it repeats), drawn lighter.
+    /// The repeat arrow at the end (when it repeats).
     var repeats = false
     /// An agent's: whose it is, after the name in the secondary colour.
     var owner: String? = nil
@@ -141,9 +141,10 @@ struct DetailPill<Leading: View>: View {
     var body: some View {
         HStack(spacing: D.pillIconGap) {
             leading
-            Text("\(Text(text).font(DetailFont.font(D.pillFont, .medium)))\(repeats ? Text(" ↻").font(DetailFont.font(D.pillFont, .regular)) : Text(""))\(owner.map { Text(" " + $0).font(DetailFont.font(D.pillFont, .regular)).foregroundStyle(ownerColor) } ?? Text(""))")
+            Text("\(Text(text).font(DetailFont.font(D.pillFont, .medium)))\(owner.map { Text(" " + $0).font(DetailFont.font(D.pillFont, .regular)).foregroundStyle(ownerColor) } ?? Text(""))")
                 .lineLimit(1)
                 .foregroundStyle(textColor)
+            if repeats { WxImage("arrow.clockwise", size: .iconMeta).foregroundStyle(textColor) }
         }
         .padding(.leading, leadingPadding)
         .padding(.trailing, 12)
@@ -189,8 +190,7 @@ struct DetailControl: View {
     let swatch: Swatch
 
     var body: some View {
-        Image(systemName: symbol)
-            .font(.system(size: 19, weight: .semibold))
+        WxImage(symbol)
             .foregroundStyle(swatch.buttons)
             .frame(width: D.navControl, height: D.navControl)
             .contentShape(Circle())
@@ -244,18 +244,18 @@ struct DetailComment: View {
         }
         .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 10, style: .continuous).inset(by: -6))
         .contextMenu {
-            Button { UIPasteboard.general.string = comment.text } label: { Label("Copy Text", systemImage: "doc.on.doc") }
+            Button { UIPasteboard.general.string = comment.text } label: { Label("Copy Text", icon: "doc.on.doc") }
             if mine {
-                Button(action: edit) { Label("Edit", systemImage: "pencil") }
+                Button(action: edit) { Label("Edit", icon: "pencil") }
                 Button(role: .destructive) {
                     let id = comment.id
                     session.perform { try await $0.deleteComment(id) }
-                } label: { Label("Delete Comment", systemImage: "trash") }
+                } label: { Label("Delete Comment", icon: "trash") }
             }
             // Someone else's: Report Comment… (docs/features.md, Report and block).
             if let prompt = ReportPrompt.comment(comment, store: session.store, me: session.me) {
                 Divider()
-                Button(prompt.menuTitle, systemImage: "exclamationmark.bubble") { session.report(prompt) }
+                Button(prompt.menuTitle, icon: "exclamationmark.bubble") { session.report(prompt) }
             }
         }
     }
@@ -363,8 +363,7 @@ struct FileTile: View {
                     Image(uiImage: thumbnail).resizable().scaledToFill()
                         .frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
                 } else {
-                    Image(systemName: "doc.text")
-                        .font(.system(size: min(64, height * 0.4), weight: .light))
+                    WxImage("doc.text", size: min(90, height * 0.56))
                         .foregroundStyle(swatch.fgTertiary)
                 }
             }
@@ -402,7 +401,7 @@ struct LinkTile: View {
                         .accessibilityLabel("Preview: \(name ?? address)")
                 } else {
                     VStack(spacing: 6) {
-                        Image(systemName: "globe").font(.system(size: 28, weight: .light))
+                        WxImage("globe", size: 40)
                         Text(LinkRecord.shortAddress(address)).font(DetailFont.font(D.metaFont, .medium, .caption1)).lineLimit(1)
                     }
                     .foregroundStyle(swatch.fgTertiary)
@@ -435,7 +434,7 @@ struct AddressRow: View {
     var body: some View {
         TapOnly(link.label) { if let url = URL(string: link.url) { openURL(url) } } label: {
             HStack(spacing: D.markGap) {
-                Image(systemName: link.symbol).font(.system(size: 15, weight: .medium))
+                WxImage(link.symbol, size: .iconSmall)
                     .frame(width: D.rowMark)
                 Text(link.label).font(DetailFont.font(D.pageText)).lineLimit(1)
                 Spacer(minLength: 0)
