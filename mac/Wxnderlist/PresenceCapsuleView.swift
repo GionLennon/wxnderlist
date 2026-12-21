@@ -99,6 +99,10 @@ final class PresenceCapsuleView: NSView, DumpLeaf {
     }
 
     @objc private func visibilityChanged() { updateClock() }
+    /// About to be drawn: on screen now, however it got there. A row made for an arriving viewer
+    /// joins the window while still hidden, and is shown later by an ancestor, which tells no one;
+    /// without this its clock never started and it appeared already settled.
+    override func viewWillDraw() { super.viewWillDraw(); if link == nil { updateClock() } }
     override func viewDidHide() { super.viewDidHide(); updateClock() }
     override func viewDidUnhide() { super.viewDidUnhide(); updateClock() }
 
