@@ -78,4 +78,4 @@ Setting it up, once:
 3. `bin/files-backup keys` asks for the R2 endpoint and the four key values and gives them to Fly as secrets. Nothing is shown or saved on the computer.
 4. `bin/files-backup deploy` makes the nightly machine; `bin/files-backup now` runs it once and waits; `bin/files-backup verify` compares every file on both sides.
 
-`bin/files-backup status` shows the machine and what its last runs said. To change one side's key later: `bin/files-backup keys tigris` or `bin/files-backup keys r2`. A bucket made in R2's EU jurisdiction has `.eu.` in its endpoint (`https://<account id>.eu.r2.cloudflarestorage.com`).
+`bin/files-backup status` shows the machine and what its last runs said. To change one side's key later: `bin/files-backup keys tigris` or `bin/files-backup keys r2`, then `bin/files-backup deploy` (the machine keeps the keys it was given until it's updated). A bucket made in R2's EU jurisdiction has `.eu.` in its endpoint (`https://<account id>.eu.r2.cloudflarestorage.com`).
