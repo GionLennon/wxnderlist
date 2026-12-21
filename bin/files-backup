@@ -61,6 +61,7 @@ case "${1:-}" in
     keys=""
     ask RCLONE_CONFIG_FROM_ACCESS_KEY_ID "Tigris access key ID"
     ask RCLONE_CONFIG_FROM_SECRET_ACCESS_KEY "Tigris secret access key"
+    ask RCLONE_CONFIG_COPY_ENDPOINT "Cloudflare R2 endpoint (https://<account id>.r2.cloudflarestorage.com)"
     ask RCLONE_CONFIG_COPY_ACCESS_KEY_ID "Cloudflare R2 access key ID"
     ask RCLONE_CONFIG_COPY_SECRET_ACCESS_KEY "Cloudflare R2 secret access key"
     printf %s "$keys" | fly secrets import -a "$app" --stage > /dev/null
