@@ -30,12 +30,12 @@ extension NSImage {
         return painted
     }
 
-    /// An icon for the Settings window's tabs, 24 square. macOS stretches a tab's picture to 32, so the drawing
+    /// An icon for the Settings window's tabs, 20 square. macOS stretches a tab's picture to 32, so the drawing
     /// sits in the middle of one that size already.
     static func settingsTab(_ symbol: String, _ description: String) -> NSImage? {
-        guard let drawn = icon(symbol, side: 24) else { return nil }
+        guard let drawn = icon(symbol, side: 20) else { return nil }
         let image = NSImage(size: NSSize(width: 32, height: 32), flipped: false) { _ in
-            drawn.draw(in: NSRect(x: 4, y: 4, width: 24, height: 24))
+            drawn.draw(in: NSRect(x: 6, y: 6, width: 20, height: 20))
             return true
         }
         image.isTemplate = true
