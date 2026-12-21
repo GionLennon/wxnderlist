@@ -370,7 +370,14 @@ final class ItemPreview: NSView {
         videoBadge.length = video?.length
         videoBadge.isHidden = video == nil || picture == nil || playing != nil
         self.mark.isHidden = mark == nil
-        self.mark.attributedStringValue = NSAttributedString(string: mark ?? "", attributes: [.font: palette.font(14, .semibold), .foregroundColor: palette.buttons])
+        // A link with no picture: an arrow and its address.
+        let font = palette.font(14, .semibold), words = NSMutableAttributedString()
+        if let mark {
+            words.append(.icon("arrow.up.right", font: font, color: palette.buttons, side: 20))
+            words.append(NSAttributedString(string: " " + mark))
+            words.addAttributes([.font: font, .foregroundColor: palette.buttons], range: NSRange(location: 0, length: words.length))
+        }
+        self.mark.attributedStringValue = words
         box.layer?.backgroundColor = palette.bgBase.cgColor
         // A picture gets a faint inner edge (14% black) so a white one doesn't melt into the card.
         box.layer?.borderWidth = picture == nil ? 0 : 0.5
@@ -491,36 +498,9 @@ final class HoverSymbolButton: NSButton {
     }
     override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
 
-    /// The link symbol in a colour; `broken`: cut through the middle (unlinking).
+    /// The link icon in a colour; `broken`: the broken one (unlinking).
     static func link(_ color: NSColor, broken: Bool, label: String) -> NSImage {
-        let symbol = NSImage(systemSymbolName: "link", accessibilityDescription: label)?
-            .withSymbolConfiguration(.init(pointSize: 13, weight: .medium)) ?? NSImage()
-        let image = NSImage(size: symbol.size, flipped: false) { rect in
-            symbol.draw(in: rect)
-            color.set()
-            rect.fill(using: .sourceAtop)
-            if broken, let context = NSGraphicsContext.current {
-                // A gap across the middle, at right angles to the link.
-                context.saveGraphicsState()
-                context.compositingOperation = .clear
-                let gap = NSBezierPath()
-                gap.move(to: NSPoint(x: rect.midX - rect.width * 0.32, y: rect.midY - rect.height * 0.32))
-                gap.line(to: NSPoint(x: rect.midX + rect.width * 0.32, y: rect.midY + rect.height * 0.32))
-                gap.lineWidth = 2.6
-                gap.lineCapStyle = .round
-                // The link runs bottom-left to top-right: the gap crosses it the other way.
-                let flip = NSAffineTransform()
-                flip.translateX(by: rect.midX, yBy: rect.midY)
-                flip.scaleX(by: -1, yBy: 1)
-                flip.translateX(by: -rect.midX, yBy: -rect.midY)
-                gap.transform(using: flip as AffineTransform)
-                gap.stroke()
-                context.restoreGraphicsState()
-            }
-            return true
-        }
-        image.accessibilityDescription = label
-        return image
+        NSImage.icon(broken ? "link.break" : "link", label, color: color) ?? NSImage()
     }
 }
 
@@ -904,7 +884,7 @@ final class AssignRow: NSButton {
             views.append(avatar)
         }
         views.append(label)
-        let check = NSImageView(image: NSImage(systemSymbolName: "checkmark", accessibilityDescription: on ? "Assigned" : nil) ?? NSImage())
+        let check = NSImageView(image: NSImage.icon("checkmark", on ? "Assigned" : nil) ?? NSImage())
         check.contentTintColor = palette.buttons
         check.isHidden = !on
         let spacer = NSView()

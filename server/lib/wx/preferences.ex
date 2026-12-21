@@ -2,7 +2,6 @@ defmodule Wx.ListPreference do
   use Wx.Schema
   import Wx.Schema, only: [synced_fields: 0]
 
-  @sorts ~w(shared alpha recent manual)
 
   schema "list_preferences" do
     field :user_id, :binary_id
@@ -16,7 +15,7 @@ defmodule Wx.ListPreference do
     pref
     |> cast(attrs, [:sort, :manual_order])
     |> validate_required([:sort])
-    |> validate_inclusion(:sort, @sorts)
+    |> validate_inclusion(:sort, Wx.ListSort.values())
     |> unique_constraint([:user_id, :list_id], name: :list_preferences_live_user_list_index)
   end
 end

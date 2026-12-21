@@ -11,12 +11,13 @@ public enum TipJar {
         public let id: String
         public let label: String
         public let symbol: String
-        /// Shown until the App Store answers with the real, local price.
+        /// The price on the web; the apps show the App Store's, in local currency.
         public let usd: String
     }
 
-    /// The same three everywhere (fixtures/tip_jar.json).
+    /// The same everywhere (fixtures/tip_jar.json).
     public static let tiers: [Tier] = [
+        Tier(id: "cookie", label: "A cookie", symbol: "🍪", usd: "1"),
         Tier(id: "coffee", label: String(localized: "A coffee"), symbol: "☕️", usd: "3"),
         Tier(id: "lunch", label: String(localized: "A lunch"), symbol: "🥪", usd: "8"),
         Tier(id: "thanks", label: String(localized: "A big thank-you"), symbol: "💚", usd: "20"),
@@ -24,6 +25,21 @@ public enum TipJar {
 
     /// The App Store product for a tier: the app's bundle id plus `.tip.<tier>`.
     public static func productID(bundleID: String, tier: String) -> String { "\(bundleID).tip.\(tier)" }
+
+    /// How buying a tip ended.
+    public enum Outcome: Equatable, Sendable { case thanked, pending, cancelled, failed }
+
+    /// What the app says afterwards (nil: nothing, they changed their mind).
+    public static func message(_ outcome: Outcome) -> String? {
+        switch outcome {
+        case .thanked: "Thank you! That means a lot."
+        case .pending: "Waiting for approval. Thank you!"
+        case .cancelled: nil
+        case .failed: "That didn't work. Please try again later."
+        }
+    }
+
+    public static let intro = "Wxnderlist is free, with no ads. If it helps you, you can leave a tip. It unlocks nothing: everything stays free for everyone."
 }
 
 extension SyncEngine {
@@ -35,13 +51,11 @@ extension SyncEngine {
 }
 
 #if canImport(StoreKit)
-/// Buying a tip with StoreKit. Products exist only once they're set up in
-/// App Store Connect (or a StoreKit configuration file in Xcode); until then
-/// `load` finds none and the apps say tips aren't available in this build.
+/// Buying a tip with StoreKit. Only builds from the App Store or TestFlight can, and only once the
+/// products are set up in App Store Connect. Elsewhere (the Mac app from the website, development
+/// builds) there are none, and the apps don't show the tip jar.
 @MainActor
 public final class TipJarStore {
-    public enum Outcome: Equatable { case thanked, cancelled, pending }
-
     public private(set) var products: [String: Product] = [:]
     let bundleID: String
 
@@ -56,23 +70,38 @@ public final class TipJarStore {
         products = Dictionary(found.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
     }
 
-    public var isAvailable: Bool { !products.isEmpty }
+    /// The tip jar to show: nil when the server has it off, or the App Store has nothing to sell here.
+    public static func open(_ engine: SyncEngine) async -> TipJarStore? {
+        guard await engine.tipJarEnabled() else { return nil }
+        let store = TipJarStore()
+        await store.load()
+        return store.tiers.isEmpty ? nil : store
+    }
 
-    /// The price to show for a tier: the store's, in local currency, or the fixture's.
-    public func price(_ tier: TipJar.Tier) -> String {
-        products[TipJar.productID(bundleID: bundleID, tier: tier.id)]?.displayPrice ?? "$\(tier.usd)"
+    /// The tiers the App Store sells, each with its price in local currency.
+    public var tiers: [(tier: TipJar.Tier, price: String)] {
+        TipJar.tiers.compactMap { tier in product(tier).map { (tier, $0.displayPrice) } }
+    }
+
+    private func product(_ tier: TipJar.Tier) -> Product? { products[TipJar.productID(bundleID: bundleID, tier: tier.id)] }
+
+    /// For the app's whole life, from launch: finishes tips that came through outside `tip`
+    /// (a parent approved it later, or the app was closed halfway). Apple offers them again until they're finished.
+    public static func finishLateTips() -> Task<Void, Never> {
+        Task { for await result in Transaction.updates { if case .verified(let tip) = result { await tip.finish() } } }
     }
 
     /// Leaves a tip. A tip is consumable: it's finished at once, and nothing is unlocked or stored.
-    public func tip(_ tier: TipJar.Tier) async throws -> Outcome {
-        guard let product = products[TipJar.productID(bundleID: bundleID, tier: tier.id)] else { return .cancelled }
-        switch try await product.purchase() {
-        case .success(let verification):
-            if case .verified(let transaction) = verification { await transaction.finish() }
+    public func tip(_ tier: TipJar.Tier) async -> TipJar.Outcome {
+        guard let product = product(tier), let result = try? await product.purchase() else { return .failed }
+        switch result {
+        case .success(.verified(let transaction)):
+            await transaction.finish()
             return .thanked
+        case .success(.unverified): return .failed
         case .pending: return .pending
         case .userCancelled: return .cancelled
-        @unknown default: return .cancelled
+        @unknown default: return .failed
         }
     }
 }

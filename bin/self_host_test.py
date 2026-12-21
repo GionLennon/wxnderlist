@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """bin/self-host against stand-ins for docker, sudo, curl and tailscale. No Docker, no server; seconds."""
-import os, pty, re, shutil, signal, socket, subprocess, sys, tempfile, time, unittest
+import io, os, pty, re, shutil, signal, socket, subprocess, sys, tarfile, tempfile, time, unittest
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -17,6 +17,7 @@ if [ -s "$STATE/hang" ] && [[ "$*" == *"$(cat "$STATE/hang")"* ]]; then touch "$
 case "$*" in
   info) [ -f "$STATE/denied" ] && [ -z "${AS_ROOT:-}" ] && { echo "permission denied while trying to connect to the Docker daemon socket" >&2; exit 1; }
         [ -f "$STATE/stopped" ] && { echo "Cannot connect to the Docker daemon" >&2; exit 1; }; exit 0 ;;
+  "compose version --short") cat "$STATE/compose-version" 2>/dev/null ;;
   "volume ls -q") cat "$STATE/volumes" 2>/dev/null; exit 0 ;;
   "compose ps --status running --services") cat "$STATE/running" 2>/dev/null ;;
   "compose port app 4000") cat "$STATE/app-port" 2>/dev/null ;;
@@ -31,6 +32,7 @@ case "$*" in
   *pg_dump*) [ ! -f "$STATE/no-dump" ] && echo "the database" ;;
   *"pg_restore --list"*) cat >/dev/null ;;
   *pg_restore*) cat > "$STATE/restored-database" ;;
+  *save_files*) cat "$STATE/files-said" >&2; tar -cf - -T /dev/null ;;
   "run "*"tar xz") cat > "$STATE/restored-files" ;;
   "run "*) echo "the files" | gzip ;;
   *"/app/people remove"*--yes) echo "Removed." ;;
@@ -46,6 +48,7 @@ esac""",
     # Answers as the server or storage for the addresses in $STATE/up-at.
     "curl": r"""
 for url; do :; done
+case $url in *.tar.gz) [ -f "$STATE/new.tar.gz" ] && cp "$STATE/new.tar.gz" "$3"; exit ;; esac
 while read -r what address; do
   [ "$url" != "$address/_health" ] || [ "$what" != server ] || echo "OK abc123"
   [ "$url" != "$address/" ] || [ "$what" != storage ] || echo "<Code>AccessDenied</Code>"
@@ -96,6 +99,7 @@ class SelfHost(unittest.TestCase):
         shutil.copy(f"{REPO}/bin/self-host", f"{self.repo}/bin/self-host")
         shutil.copytree(f"{REPO}/bin/self-host.d", f"{self.repo}/bin/self-host.d")
         shutil.copy(f"{REPO}/compose.yaml", self.repo)
+        os.makedirs(f"{self.repo}/.git")
         for name, body in STAND_INS.items():
             with open(f"{tools}/{name}", "w") as f:
                 f.write(f'#!/bin/bash\necho "{name} $*" >> "$STATE/calls"\n{body}\n')
@@ -622,6 +626,22 @@ class SelfHost(unittest.TestCase):
         self.assertIn("sudo crontab -", self.get("calls"))
         self.assertIn("root's crontab", self.out)
 
+    def test_nightly_without_crontab_shows_the_command_for_another_scheduler(self):
+        self.set_up()
+        # Nowhere on this machine's PATH: only the stand-ins, and what the script itself needs.
+        tools = self.env["PATH"].split(":")[0]
+        os.remove(f"{tools}/crontab")
+        for folder in ("/usr/bin", "/bin", "/usr/sbin", "/sbin"):
+            for name in os.listdir(folder):
+                if name != "crontab" and not os.path.exists(f"{tools}/{name}"):
+                    os.symlink(f"{folder}/{name}", f"{tools}/{name}")
+        self.env["PATH"] = tools
+        self.put("denied")
+        self.fails("backup", "--nightly", "--keep", "7")
+        self.assertEqual(len(self.backups()), 1)
+        self.assertIn("every night, as root:\n"
+                      f"  '{self.repo}/bin/self-host' backup '{self.repo}/backups' --keep 7 > '{self.repo}/backup.log' 2>&1\n", self.out)
+
     def test_a_failed_build_shows_the_end_of_its_output(self):
         self.put("no-build")
         self.fails("setup", "--address", "192.0.2.20", *self.ports)
@@ -637,6 +657,144 @@ class SelfHost(unittest.TestCase):
         calls = self.get("calls")
         self.assertTrue(calls.index("pg_dump") < calls.index("git pull --ff-only") < calls.index("compose build") < calls.index("compose up -d --wait"))
         self.assertEqual(len(self.backups()), 1)
+
+    def newest(self, files):
+        """What GitHub would send: these files in one folder, the commit in the header."""
+        with tarfile.open(f"{self.state}/new.tar.gz", "w:gz", format=tarfile.PAX_FORMAT, pax_headers={"comment": "abcdef1234567890abcdef1234567890abcdef12"}) as tar:
+            for path, text in files.items():
+                info = tarfile.TarInfo("wxnderlist-main/" + path)
+                info.size, info.mode = len(text.encode()), 0o755 if path.startswith("bin/") else 0o644
+                tar.addfile(info, io.BytesIO(text.encode()))
+
+    def without_git(self):
+        """A server set up from a download, with the old version's files, and a new version to get."""
+        os.rmdir(f"{self.repo}/.git")
+        self.set_up()
+        os.makedirs(f"{self.repo}/server")
+        for path, text in {"server/old.ex": "old", "Dockerfile": "old", "mine.txt": "mine", "compose.override.yaml": "mine"}.items():
+            with open(f"{self.repo}/{path}", "w") as f:
+                f.write(text)
+        self.newest({**self.whole, "server/new.ex": "new", "Dockerfile": "new", ".env": "not this one"})
+        self.put("calls")
+
+    @property
+    def whole(self):
+        """The real script and compose file, as a download has them."""
+        paths = ["bin/self-host", "compose.yaml"] + [f"bin/self-host.d/{n}" for n in os.listdir(f"{REPO}/bin/self-host.d")]
+        found = {}
+        for path in paths:
+            with open(f"{REPO}/{path}") as f:
+                found[path] = f.read()
+        return found
+
+    def update_fails(self):
+        shutil.rmtree(f"{self.repo}/backups", ignore_errors=True)
+        self.fails("update")
+
+    def tree(self):
+        found = {}
+        for path in ("server/old.ex", "server/new.ex", "Dockerfile", "mine.txt", "compose.override.yaml"):
+            if os.path.exists(f"{self.repo}/{path}"):
+                with open(f"{self.repo}/{path}") as f:
+                    found[path] = f.read()
+        return found
+
+    OLD = {"server/old.ex": "old", "Dockerfile": "old", "mine.txt": "mine", "compose.override.yaml": "mine"}
+    NEW = {"server/new.ex": "new", "Dockerfile": "new", "mine.txt": "mine", "compose.override.yaml": "mine"}
+
+    def test_update_without_git_downloads_the_newest_version(self):
+        self.without_git()
+        settings = self.env_file()
+        self.ok("update")
+        calls = self.get("calls")
+        self.assertNotIn("git ", calls)
+        self.assertTrue(calls.index("pg_dump") < calls.index("main.tar.gz") < calls.index("compose build --build-arg GIT_SHA=abcdef1") < calls.index("compose up -d --wait"))
+        # The old version's files are gone, people's own and the settings and backups aren't.
+        self.assertEqual(self.tree(), self.NEW)
+        self.assertEqual(self.env_file(), settings)
+        self.assertEqual(len(self.backups()), 1)
+        self.assertEqual(os.stat(f"{self.repo}/server/new.ex").st_mode & 0o777, 0o644)
+        self.assertTrue(os.access(f"{self.repo}/bin/self-host", os.X_OK))
+        # And again, from that version (a backup's name has its second).
+        shutil.rmtree(f"{self.repo}/backups")
+        self.ok("update")
+        self.assertEqual(self.tree(), self.NEW)
+        self.ok("update", "--undo")
+        self.assertEqual((self.tree(), self.env_file()), (self.NEW, settings))
+
+    def test_update_without_git_goes_back(self):
+        self.without_git()
+        # Nothing to get, or not Wxnderlist: nothing changes.
+        os.rename(f"{self.state}/new.tar.gz", f"{self.state}/kept")
+        self.update_fails()
+        self.assertIn("still running the old one", self.out)
+        self.newest({"index.html": "a page"})
+        self.update_fails()
+        self.assertEqual(self.tree(), self.OLD)
+        self.assertNotIn("compose build", self.get("calls"))
+        os.rename(f"{self.state}/kept", f"{self.state}/new.tar.gz")
+        # It doesn't build: the old files are back by themselves.
+        self.put("fail", "compose build")
+        self.update_fails()
+        self.assertIn("The old version's files are back", self.out)
+        self.assertEqual(self.tree(), self.OLD)
+        # It doesn't start: --undo puts them back.
+        self.put("fail", "compose up -d --wait")
+        self.update_fails()
+        self.assertIn("bin/self-host update --undo", self.out)
+        self.assertNotIn("git checkout", self.out)
+        self.assertEqual(self.tree(), self.NEW)
+        self.put("fail")
+        self.put("calls")
+        self.ok("update", "--undo")
+        self.assertEqual(self.tree(), self.OLD)
+        self.assertIn("compose build", self.get("calls"))
+        self.fails("update", "--undo")
+        self.assertIn("Nothing was changed.", self.out)
+
+    def test_export_for_one_container(self):
+        self.set_up()
+        self.ok("export", "out")
+        self.assertEqual(sorted(os.listdir(f"{self.repo}/out")), ["database.dump", "files.tar", "secret_key_base"])
+        with open(f"{self.repo}/out/secret_key_base") as f:
+            self.assertEqual(f.read().strip(), self.env_file()["SECRET_KEY_BASE"])
+        self.assertEqual(os.stat(f"{self.repo}/out").st_mode & 0o777, 0o700)
+        self.assertIn("still running", self.out)
+        self.fails("export", "out")
+        self.assertIn("already there", self.out)
+        self.ok("stop")
+        self.put("files-said", "files 4 missing 1\n")
+        self.ok("export", "stopped")
+        self.assertNotIn("still running", self.out)
+        self.assertIn("1 of 4 files aren't in storage", self.out)
+        self.put("fail", "pg_dump")
+        self.fails("export", "none")
+        self.assertFalse([n for n in os.listdir(self.repo) if n.startswith("none")])
+
+    def test_undo_is_gits_where_there_is_git(self):
+        self.set_up()
+        self.fails("update", "--undo")
+        self.assertIn("git checkout", self.out)
+
+    def test_docker_compose_too_old(self):
+        for version, works in [("2.17.3", False), ("v2.19.1", False), ("1.29.2", False), ("2.20.1-72806", True), ("v2.23.0", True), ("2.24.6+ds1-0ubuntu1", True), ("5.8.1", True), ("dev", True)]:
+            with self.subTest(version):
+                self.put("compose-version", version + "\n")
+                self.put("calls")
+                if works:
+                    self.set_up()
+                else:
+                    self.fails("setup", "--address", "192.0.2.20", *self.ports)
+                    self.assertRegex(self.out, r"version \d+\.\d+\. Wxnderlist needs 2\.20 or newer\. Nothing was changed\.")
+                    self.assertNotRegex(self.get("calls"), "compose (build|up)")
+
+    def test_the_compose_file_works_with_the_oldest_compose(self):
+        """Settings written inside compose.yaml need Docker Compose 2.23.1; a file shared into the
+        container doesn't work wherever Docker runs. So Garage's are in its image."""
+        with open(f"{REPO}/compose.yaml") as f:
+            compose = f.read()
+        self.assertNotRegex(compose, r"(?m)^\s*(configs|content|dockerfile_inline):|^\s*- \.{1,2}/")
+        self.assertIn("build: ./garage\n", compose)
 
     # --- messages
 

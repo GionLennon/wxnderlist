@@ -244,6 +244,34 @@ public enum AttachmentGrid {
             i + 1 < count ? Row(items: [i, i + 1], height: paired) : Row(items: [i], height: wideLast)
         }
     }
+
+    /// Where a tile sits in its row of the grid: its column (0 or 1) of `columns` (1 or 2).
+    public struct Slot: Equatable, Sendable {
+        public let column: Int
+        public let columns: Int
+        public init(column: Int, columns: Int) {
+            self.column = column
+            self.columns = columns
+        }
+    }
+
+    /// A page's lines in order, whether each is a tile (a file or a web link): each run of
+    /// tiles next to each other becomes `rows`; anything else (writing, a subtask, a divider)
+    /// ends the run and gets nil.
+    public static func slots(_ isTile: [Bool]) -> [Slot?] {
+        var out = [Slot?](repeating: nil, count: isTile.count)
+        var i = 0
+        while i < isTile.count {
+            guard isTile[i] else { i += 1; continue }
+            var end = i
+            while end < isTile.count, isTile[end] { end += 1 }
+            for row in rows(end - i) {
+                for (column, item) in row.items.enumerated() { out[i + item] = Slot(column: column, columns: row.items.count) }
+            }
+            i = end
+        }
+        return out
+    }
 }
 
 /// Comments start below the fold: a spacer pushes them just under what shows,

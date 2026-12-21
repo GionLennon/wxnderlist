@@ -23,6 +23,12 @@ extension SyncEngine {
         guard !isOffline else { throw EngineError.offline }
         try await withNetworkLock { _ = try await transport.request("DELETE", "/users/\(userID)", ["code": .string(code)]) }
     }
+
+    /// Deletes an account with no email (docs/guests.md), which has nobody to send a code to: the
+    /// question was enough, and the server answers with the code itself.
+    public func deleteGuestAccount() async throws {
+        try await deleteAccount(code: try await requestAccountDeletion().devCode ?? "")
+    }
 }
 
 extension Store {

@@ -148,6 +148,16 @@ extension Snapshot {
             for _ in 0..<40 { guard view.qrView.image == nil else { break }; try? await Task.sleep(for: .milliseconds(250)) }
             await Settle.drain()
             if view.qrView.image != nil { writeWindow(sheet, to: picturePath.replacingOccurrences(of: ".png", with: "-add-device.png")) }
+        case "deleteAccount":
+            // Settings ▸ Account ▸ Delete Account… (its dialogs take the answers given).
+            SettingsWindowController.show(model: model)
+            // From the run loop, as a click comes.
+            RunLoop.main.perform { MainActor.assumeIsolated { SettingsWindowController.shared?.deleteAccount() } }
+            // Until its questions are answered: the next step could settle before the first one shows.
+            for _ in 0..<40 {
+                if SnapshotDialogs.answers.isEmpty { break }
+                try? await Task.sleep(for: .milliseconds(250))
+            }
         case "addEmail":
             // Settings ▸ Account ▸ Add Your Email… (a guest); a development server fills in the code.
             SnapshotDialogs.typeNext = arg

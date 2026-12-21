@@ -18,6 +18,15 @@ extension UserRecord {
     public var isGuest: Bool { email.hasSuffix("@guests.wxnderlist.invalid") }
 }
 
+/// The question before an account is deleted: a code by email comes next, except for an account with no email.
+public enum DeleteAccountQuestion {
+    public static let title = "Delete your account?"
+    public static func message(isGuest: Bool) -> String {
+        isGuest ? "Your lists and everything in them are deleted. This can't be undone."
+            : "Lists you share go to the longest-standing member; everything else is deleted. This can't be undone."
+    }
+}
+
 extension Store {
     public func me() throws -> UserRecord? {
         guard let id = try currentUserID() else { return nil }

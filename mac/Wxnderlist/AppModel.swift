@@ -161,7 +161,31 @@ final class AppModel {
     /// Presence (ephemeral): who else has the open list open, and which item.
     var presence: ListPresence!
     var present: [ListPresence.Person] = [] {
-        didSet { if present != oldValue { NotificationCenter.default.post(name: .storeDidChange, object: self) } }
+        didSet {
+            guard present != oldValue else { return }
+            let listID: String? = { if case .list(let id) = selection { id } else { nil } }()
+            here = here.updated(people: present.map { ($0.userID, $0.open) }, listID: listID, at: PresenceCapsuleView.now)
+            NotificationCenter.default.post(name: .storeDidChange, object: self)
+        }
+    }
+
+    /// Who has each to-do open, and since when (PresenceTimeline): the rows' capsules are drawn
+    /// from it and the time. What has finished leaving is let go of when it has.
+    private(set) var here = PresenceTimeline() {
+        didSet { if here != oldValue { schedulePrune() } }
+    }
+    private var pruneTimer: Timer?
+
+    private func schedulePrune() {
+        pruneTimer?.invalidate()
+        guard let at = here.nextPrune else { return }
+        pruneTimer = Timer.scheduledTimer(withTimeInterval: max(at - PresenceCapsuleView.now, 0) + 0.005, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.here = self.here.pruned(at: PresenceCapsuleView.now)
+                NotificationCenter.default.post(name: .storeDidChange, object: self)
+            }
+        }
     }
 
     /// Tells the list's other copies what this one has open.
@@ -344,16 +368,15 @@ final class AppModel {
     /// (the window opened before the Inbox was in the store, as on a first
     /// sync) becomes the Inbox as soon as it arrives.
     func repairSelection() {
-        if startsNewAccount, let id = StartingPlace.forNewAccount(store: store) {
-            let lists = (try? store.lists()) ?? []
+        let places = startsNewAccount ? StartingPlace.lists(in: store) : []
+        if let id = StartingPlace.forNewAccount(places) {
             if selection != .list(id) {
                 repairing = true
                 selection = .list(id)
                 repairing = false
             }
-            // Only the Inbox so far (the first sync is still coming): keep waiting for the rest.
-            let waiting = list(id)?.isInbox == true && !lists.contains { !$0.isInbox }
-            if !waiting { startsNewAccount = false }
+            // Nothing to do anywhere so far (the first sync is still coming): keep looking.
+            if StartingPlace.isFinal(places) { startsNewAccount = false }
             return
         }
         let missing: Bool = switch selection {
@@ -368,8 +391,8 @@ final class AppModel {
 
     /// Runs an edit on the engine, then nudges a sync. Errors are shown on the
     /// main window. `then` runs afterwards on the main actor, worked or not.
-    /// Edits being written (perform). Not Deferred: the checks' steps don't wait for them.
-    private var writing = 0
+    /// Edits being written (perform). Not Deferred: the checks' steps don't wait for them, only their `wait` does.
+    private(set) var writing = 0
 
     /// What's being typed is written now (every field ends editing; open pages save), and
     /// then this waits for what the app has put off for a moment (Deferred: page saves, a
@@ -386,7 +409,10 @@ final class AppModel {
         // Counted until it's written: quitting waits for it (finishEditing).
         writing += 1
         Task {
-            defer { writing -= 1 }
+            defer {
+                writing -= 1
+                if writing == 0 { NotificationCenter.default.post(name: .deferredDidFinish, object: nil) }
+            }
             do {
                 try await edit(engine)
                 await coordinator.nudge()

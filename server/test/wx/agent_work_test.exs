@@ -336,7 +336,7 @@ defmodule Wx.AgentWorkTest do
     assert tools["work_queue"]._meta.ui.resourceUri == "ui://wxnderlist/app.html"
     refute Map.has_key?(tools["comment"], :_meta)
 
-    assert %{resources: [%{uri: "ui://wxnderlist/app.html"}]} = rpc.("resources/list", %{})
+    assert %{resources: [%{uri: "ui://wxnderlist/app.html"}, %{uri: "ui://wxnderlist/home.html"}]} = rpc.("resources/list", %{})
     assert %{contents: [%{mimeType: "text/html;profile=mcp-app", text: html}]} = rpc.("resources/read", %{"uri" => "ui://wxnderlist/app.html"})
     assert html =~ "ui/initialize" and html =~ "work_queue"
 

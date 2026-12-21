@@ -8,7 +8,7 @@ import WxCore
 
 /// A round profile picture, or initials on a colour.
 struct AvatarView: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     let userID: String?
     var size: CGFloat = 28
     /// The initials' size (nil: in step with the size).
@@ -133,7 +133,7 @@ struct AgentFaceView: View {
 // MARK: - Toast
 
 struct ToastOverlay: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
 
     var body: some View {
         if let toast = session.toast {
@@ -175,7 +175,7 @@ func taggedTitle(_ title: String, color: Color = .accentColor) -> AttributedStri
 /// like ⌘K (WxCore CommandSearch): commands first, then lists, then items,
 /// then "Show all results". A #tag shows its to-dos; ">" shows commands only.
 struct SearchResultsView: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     let query: String
     @State private var showingAll: String?
 
@@ -214,7 +214,7 @@ struct SearchResultsView: View {
                 if !found.isEmpty {
                     Section(heading: "Lists") {
                         ForEach(found, id: \.id) { l in
-                            NavigationLink(value: Destination.list(l.id)) { Label(l.title, systemImage: "list.bullet") }
+                            NavigationLink(value: Destination.list(l.id)) { Label(l.title, icon: "list.bullet") }
                         }
                     }
                 }
@@ -259,7 +259,7 @@ struct SearchResultsView: View {
 /// Given `history`, it draws a to-do's or list's history the same way (HistoryView):
 /// `ActivityFeed.items(history:)`, without its sheet's chrome, and a line's menu goes back.
 struct ActivityView: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     @Environment(\.dismiss) var dismiss
 
     /// A history drawn as the activity: its entries (newest first) and going back from one.
@@ -349,10 +349,10 @@ struct ActivityView: View {
         if let history, let id = line?.historyID, let i = history.entries.firstIndex(where: { $0.id == id }), i > 0 {
             let entry = history.entries[i]
             if entry.restorable {
-                Button("Restore This Version", systemImage: "arrow.uturn.backward") { history.restore(entry) }
+                Button("Restore This Version", icon: "arrow.uturn.backward") { history.restore(entry) }
             }
             if history.isList {
-                Button("Restore List to Here", systemImage: "clock.arrow.circlepath") { history.restoreList(entry) }
+                Button("Restore List to Here", icon: "clock.arrow.circlepath") { history.restoreList(entry) }
             }
         }
     }
@@ -364,8 +364,8 @@ struct ActivityView: View {
             ZStack {
                 Text("Activity").font(.system(size: 17, weight: .semibold)).foregroundStyle(.primary)
                     .contextMenu {
-                        Button("Mark All as Read", systemImage: "checkmark.circle") { markAllRead() }
-                        Button("Notification Settings", systemImage: "bell") { openSettings() }
+                        Button("Mark All as Read", icon: "checkmark.circle") { markAllRead() }
+                        Button("Notification Settings", icon: "bell") { openSettings() }
                     }
                     .accessibilityHint("Touch and hold for Mark All as Read and Notification Settings")
                 HStack {
@@ -536,9 +536,9 @@ struct ActivityView: View {
     /// "Show 5 more" or "2 comments ›": a 16 symbol, the text 15 medium 6 after it, in the accent.
     func link(_ symbol: String, _ text: String, trailing: String?, swatch: Swatch) -> some View {
         HStack(spacing: 6) {
-            Image(systemName: symbol).font(.system(size: 13, weight: .semibold)).frame(width: 16, height: 16)
+            WxImage(symbol, size: .iconMeta)
             Text(text).font(.system(size: 15, weight: .medium))
-            if let trailing { Image(systemName: trailing).font(.system(size: 13, weight: .semibold)).frame(width: 16, height: 16) }
+            if let trailing { WxImage(trailing, size: .iconMeta) }
         }
         .foregroundStyle(swatch.link)
         .contentShape(Rectangle())
@@ -548,9 +548,9 @@ struct ActivityView: View {
     /// both secondary, so they read as one kind of thing.
     func note(_ text: String, lead: String = "bubble.left", trailing: String? = "chevron.right") -> some View {
         HStack(spacing: 4) {
-            Image(systemName: lead).font(.system(size: 10, weight: .medium))
+            WxImage(lead, size: .iconMeta)
             Text(text).font(.system(size: 13))
-            if let trailing { Image(systemName: trailing).font(.system(size: 9, weight: .medium)) }
+            if let trailing { WxImage(trailing, size: .iconMeta) }
         }
         .foregroundStyle(.secondary)
         .contentShape(Rectangle())
@@ -575,7 +575,7 @@ struct ActivityView: View {
         // Press and hold: Report or Block… whoever sent it.
         .contextMenu {
             if let prompt = invitationPrompt(item) {
-                Button(prompt.menuTitle, systemImage: "exclamationmark.bubble") { session.report(prompt, from: .activity) }
+                Button(prompt.menuTitle, icon: "exclamationmark.bubble") { session.report(prompt, from: .activity) }
             }
         }
         .padding(.horizontal, 8)
@@ -673,7 +673,7 @@ nonisolated struct Elbow: Shape {
 // MARK: - Files: attach from Photos, the camera or Files; open with Quick Look
 
 struct AttachButtons: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     let taskID: String
     @State private var photo: PhotosPickerItem?
     @State private var importing = false
@@ -681,13 +681,13 @@ struct AttachButtons: View {
 
     var body: some View {
         HStack {
-            PhotosPicker(selection: $photo, matching: .images) { Label("Photo", systemImage: "photo") }
+            PhotosPicker(selection: $photo, matching: .images) { Label("Photo", icon: "photo") }
             Spacer()
             if UIImagePickerController.isSourceTypeAvailable(.camera) {
-                Button { camera = true } label: { Label("Camera", systemImage: "camera") }
+                Button { camera = true } label: { Label("Camera", icon: "camera") }
                 Spacer()
             }
-            Button { importing = true } label: { Label("File", systemImage: "doc") }
+            Button { importing = true } label: { Label("File", icon: "doc") }
         }
         .buttonStyle(.borderless)
         .onChange(of: photo) { _, item in
@@ -716,13 +716,16 @@ struct AttachButtons: View {
 
     /// Copies the bytes into the app's own folder (the upload reads them at sync time).
     static func attach(_ session: Session, taskID: String, data: Data, name: String, type: String) {
-        // A folder of its own, so the file keeps its name ("Pasted Image.png", not "<id>-Pasted Image.png").
-        let dir = uploadFolder()
-        let url = dir.appendingPathComponent(name)
-        guard (try? data.write(to: url)) != nil else { return }
+        guard let url = keep(data, name: name) else { return }
         let id = taskID, path = url.path
         // WxCore keeps its own copy until it's sent: this one, in a folder of its own, can go.
         session.perform { _ = try await $0.attachFile(to: id, path: path, contentType: type) } then: { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+    }
+
+    /// The bytes as a file in a folder of its own, so it keeps its name ("Pasted Image.png", not "<id>-Pasted Image.png").
+    static func keep(_ data: Data, name: String) -> URL? {
+        let url = uploadFolder().appendingPathComponent(name)
+        return (try? data.write(to: url)) != nil ? url : nil
     }
 
     /// A new folder under Uploads for one file: the file's name is what the file is called
@@ -775,7 +778,7 @@ struct CameraPicker: UIViewControllerRepresentable {
 // MARK: - Folders
 
 struct FolderActions: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     @State private var joining = false
     @State private var link = ""
     @State private var naming: String?
@@ -789,7 +792,7 @@ struct FolderActions: View {
             Divider()
             Button("Sort Lists A–Z") { session.perform { try await $0.sortSidebarAlphabetically() } }
             Button("Join with Invite Link…") { joining = true }
-        } label: { Image(systemName: "plus") }
+        } label: { Image(icon: "plus") }
             .alert("Join with Invite Link", isPresented: $joining) {
                 TextField("https://…/join/…", text: $link).textInputAutocapitalization(.never).autocorrectionDisabled()
                 Button("Join") { let text = link; link = ""; session.join(inviteLink: text) }

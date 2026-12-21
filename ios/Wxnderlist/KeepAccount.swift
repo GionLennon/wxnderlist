@@ -5,7 +5,7 @@ import WxCore
 /// Settings, for someone trying it without an account (docs/guests.md): add an
 /// email or Apple ID, and the account and everything in it stay.
 struct KeepAccountSection: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     /// What the last tap on Apple's button asked for.
     @State private var appleAsk: AppleAsk?
 
@@ -52,7 +52,7 @@ struct KeepAccountSection: View {
 
 /// On the whole Settings screen: a list doesn't build rows that are off screen.
 struct KeepAccountPrompts: ViewModifier {
-    @Environment(Session.self) var session
+    @CurrentSession var session
 
     func body(content: Content) -> some View {
         @Bindable var session = session

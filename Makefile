@@ -67,6 +67,8 @@ test-core:
 test-bin:
 	python3 bin/simctl_limits_test.py
 	python3 bin/self_host_test.py
+	python3 bin/files_backup_test.py
+	python3 bin/ios_environment_test.py
 
 build-core:
 	$(SWIFT) build > $(LOGS)/swift-build.log 2>&1; status=$$?; tail -40 $(LOGS)/swift-build.log; exit $$status
@@ -145,15 +147,16 @@ ios: ios-project
 # app group and the device as needed). DEVICE= is a name or id from
 # `xcrun devicectl list devices`; without it, it only builds.
 # FREE_TEAM=1: for a free Apple ID (a "Personal Team"), which Apple doesn't let
-# sign Sign in with Apple. The build leaves that one entitlement out (widgets,
-# share sheet and app group still work), then xcodegen writes the file back.
+# sign Sign in with Apple or push notifications. The build leaves those two
+# entitlements out (widgets, share sheet and app group still work), then
+# xcodegen writes the file back.
 # Put FREE_TEAM=1 and DEVICE=... in .wx-local.mk to make it the default here.
 # It starts on production (a phone has no server at localhost, the Debug preset for
 # the simulator); WX_SERVER_URL=https://... picks another.
 IOS_DEVICE_APP = ios/.build/Build/Products/Debug-iphoneos/Wxnderlist.app
 
 ios-device: ios-project
-	$(if $(FREE_TEAM),/usr/libexec/PlistBuddy -c 'Delete :com.apple.developer.applesignin' ios/Wxnderlist/Wxnderlist.entitlements 2>/dev/null || true)
+	$(if $(FREE_TEAM),for key in com.apple.developer.applesignin aps-environment; do /usr/libexec/PlistBuddy -c "Delete :$$key" ios/Wxnderlist/Wxnderlist.entitlements 2>/dev/null || true; done)
 	@# The lock file, as in `ios`.
 	@cp core/Package.resolved $(LOCAL)/ios-Package.resolved
 	cd ios && xcodebuild -project WxnderlistiOS.xcodeproj -scheme Wxnderlist -configuration Debug -destination 'generic/platform=iOS' -derivedDataPath .build -allowProvisioningUpdates WX_SERVER_URL=$(WX_SERVER_URL) build > $(LOGS)/ios-device-build.log 2>&1; status=$$?; \

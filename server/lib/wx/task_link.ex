@@ -13,35 +13,39 @@ defmodule Wx.TaskLink do
   def link(id), do: "wx://task/" <> id
   def web_path(id), do: "/app/tasks/" <> id
 
-  def id(text) when is_binary(text) do
+  def id(text), do: read(text, &from/3)
+
+  defp from({:app, "task"}, [id], _query), do: id
+  defp from(:web, ["app", "tasks", id], _query), do: id
+  defp from(:web, ["app" | _], query), do: query |> URI.decode_query() |> Map.get("task")
+  defp from(_, _, _), do: nil
+
+  @doc """
+  The id in `text`: a bare one, or the one `pick` finds in an address, given where it goes
+  (`{:app, host}` for wx:// and wxnderlist://, `:web` for https://), its path's parts and, if it
+  takes three, the query. Lowercase; nil when there's none. Lists' links are read with it too.
+  """
+  def read(text, pick) when is_binary(text) do
     s = String.trim(text)
     # A Markdown autolink: <wx://task/…>.
     s = if String.starts_with?(s, "<") and String.ends_with?(s, ">"), do: String.slice(s, 1..-2//1), else: s
-
-    uuid(s) || from_url(s)
+    uuid(s) || s |> URI.parse() |> from_uri(pick)
   end
 
-  def id(_), do: nil
+  def read(_, _pick), do: nil
 
-  defp from_url(s) do
-    uri = URI.parse(s)
+  defp from_uri(uri, pick) do
     scheme = uri.scheme && String.downcase(uri.scheme)
     path = String.split(uri.path || "", "/", trim: true)
 
-    cond do
-      scheme in @schemes ->
-        with "task" <- uri.host && String.downcase(uri.host), [id] <- path, do: uuid(id), else: (_ -> nil)
+    to =
+      cond do
+        scheme in @schemes -> {:app, String.downcase(uri.host || "")}
+        scheme in ~w(http https) -> :web
+        true -> nil
+      end
 
-      scheme in ~w(http https) ->
-        case path do
-          ["app", "tasks", id] -> uuid(id)
-          ["app" | _] -> uri.query && uri.query |> URI.decode_query() |> Map.get("task") |> uuid()
-          _ -> nil
-        end
-
-      true ->
-        nil
-    end
+    to && uuid(if(is_function(pick, 3), do: pick.(to, path, uri.query || ""), else: pick.(to, path)))
   end
 
   defp uuid(s) when is_binary(s) and byte_size(s) == 36 do

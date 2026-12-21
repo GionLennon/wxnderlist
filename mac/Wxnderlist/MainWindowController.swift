@@ -44,7 +44,7 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSWindo
         let sidebarItem = NSSplitViewItem(sidebarWithViewController: sidebar)
         // Its top row holds the toggle, the bell and back/forward: any narrower and back/forward go
         // into the toolbar's » menu.
-        sidebarItem.minimumThickness = 248
+        sidebarItem.minimumThickness = TaskListViewController.sidebarMinimum
         // First layout pins the sidebar at its maximum: start at the design's 248, relax once shown.
         sidebarItem.maximumThickness = 248
         self.sidebarItem = sidebarItem
@@ -157,21 +157,12 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSWindo
         (split.splitView as? ThemedSplitView)?.ground = palette.bgBase
     }
 
+    /// The detail pane is open while one to-do is selected.
     @objc func taskSelectionChanged() {
-        let show = model.selectedTaskIDs.count == 1
-        guard detailItem.isCollapsed == show else { return }
         // It slides in (and out); in snapshots and with Reduce Motion it just appears.
-        if window?.isKeyWindow == true, !Motion.reduced, !Checks.running {
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.2
-                context.allowsImplicitAnimation = true
-                detailItem.animator().isCollapsed = !show
-            }
-            return
-        }
-        // Not animated: the animator doesn't collapse a plain (non-inspector) split item.
-        detailItem.isCollapsed = !show
+        detailPane.follow(animated: window?.isKeyWindow == true && !Motion.reduced && !Checks.running)
     }
+    private lazy var detailPane = DetailPane(item: detailItem) { [weak self] in self?.model.selectedTaskIDs.count == 1 }
 
     @objc func drawSubtitle() {
         if window?.subtitle != model.title { window?.subtitle = model.title }
@@ -328,7 +319,9 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSWindo
         window.titlebarAppearsTransparent = true
         window.isReleasedWhenClosed = false
         window.contentMinSize = NSSize(width: ActivityViewController.width, height: 220)
-        window.contentViewController = ActivityViewController(model: model)
+        let activity = ActivityViewController(model: model)
+        activity.staysOpen = true
+        window.contentViewController = activity
         window.setContentSize(size)
         return window
     }
@@ -356,7 +349,7 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSWindo
         let symbol = unread > 0 ? "bell.badge.fill" : "bell"
         if activityButton.identifier?.rawValue != symbol {
             activityButton.identifier = .init(symbol)
-            activityButton.image = NSImage(systemSymbolName: symbol, accessibilityDescription: "Activity")
+            activityButton.image = NSImage.icon(symbol, "Activity")
             activityButton.contentTintColor = unread > 0 ? .systemRed : nil
         }
         let tip = unread > 0 ? "\(unread) new" : "Activity"
@@ -400,7 +393,7 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSWindo
     /// A toolbar button that's just its icon (no glass or bezel), with a 32-point
     /// hit area so it's as easy to click as a bordered one (the design: quiet chrome).
     static func iconButton(_ symbol: String, _ label: String, target: AnyObject?, action: Selector) -> NSButton {
-        let button = NSButton(image: NSImage(systemSymbolName: symbol, accessibilityDescription: label)!, target: target, action: action)
+        let button = NSButton(image: NSImage.icon(symbol, label, pointSize: 15)!, target: target, action: action)
         button.isBordered = false
         button.imagePosition = .imageOnly
         button.symbolConfiguration = .init(pointSize: 15, weight: .regular)
@@ -596,7 +589,7 @@ final class SyncStatusIcon: NSImageView {
         self.symbol = symbol
         toolTip = detail.map { "\(text): \($0)" } ?? text
         guard changed else { return }
-        image = NSImage(systemSymbolName: symbol, accessibilityDescription: text)
+        image = NSImage.icon(symbol, text)
         removeAllSymbolEffects(animated: false)
         // Turning while it syncs (still, with Reduce Motion).
         if symbol == Self.syncing, !Motion.reduced { addSymbolEffect(.rotate, options: .repeating) }

@@ -18,4 +18,16 @@ struct StartingPlaceTests {
             #expect(StartingPlace.forNewAccount(lists) == c.expect, "\(c.name)")
         }
     }
+
+    /// The first sync brings a list before its to-dos: empty lists aren't the last word.
+    @Test func itKeepsLookingUntilSomeListHasToDos() {
+        func lists(inbox: Int, welcome: Int?) -> [StartingPlace.List] {
+            [.init(id: "inbox", isInbox: true, open: inbox)] + (welcome.map { [.init(id: "welcome", isInbox: false, open: $0)] } ?? [])
+        }
+        #expect(!StartingPlace.isFinal([]))
+        #expect(!StartingPlace.isFinal(lists(inbox: 0, welcome: nil)))
+        #expect(!StartingPlace.isFinal(lists(inbox: 0, welcome: 0)))
+        #expect(StartingPlace.isFinal(lists(inbox: 0, welcome: 5)))
+        #expect(StartingPlace.isFinal(lists(inbox: 1, welcome: nil)))
+    }
 }

@@ -32,7 +32,7 @@ extension Session {
 }
 
 struct ReportSheet: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     @Environment(\.dismiss) var dismiss
     let prompt: ReportPrompt
     @State private var note = ""
@@ -143,7 +143,7 @@ extension View {
 
 /// Settings ▸ Account ▸ Blocked People: who you've blocked (name and email), each with Unblock.
 struct BlockedPeopleView: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
 
     var body: some View {
         let _ = session.version

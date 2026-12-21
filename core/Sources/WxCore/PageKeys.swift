@@ -95,6 +95,8 @@ public enum PageKeys {
         case type(String)
         /// Text pasted.
         case paste(String)
+        /// Files pasted (their rows' ids): pictures, or files copied elsewhere.
+        case files([String])
         case `return`
         /// Backspace.
         case backspace
@@ -146,6 +148,10 @@ public enum PageKeys {
             s.shortcut = nil
             s.selected = nil
             return pasted(text, s, newID)
+        case .files(let refs):
+            s.shortcut = nil
+            s.selected = nil
+            return pastedFiles(refs, s, newID)
         }
     }
 
@@ -188,6 +194,8 @@ public enum PageKeys {
                 s.lines[i] = joined(s.lines[i], s.lines[i + 1])
                 s.lines.remove(at: i + 1)
             }
+        case .files:
+            break
         }
         return s
     }
@@ -311,6 +319,25 @@ public enum PageKeys {
         out.caret = caret
         out.shortcut = Undo(lines: plain.lines, caret: plain.caret)
         return .changed(Change(state: out, links: [ref: url]))
+    }
+
+    /// Files go in where the caret is: in place of an empty line, else below the line (its words
+    /// stay together). The caret goes to the line after them.
+    static func pastedFiles(_ refs: [String], _ s: State, _ newID: () -> String) -> Outcome {
+        let files = refs.map { Line(block: newID(), kind: .file, ref: $0) }
+        guard let first = files.first else { return .plain }
+        var lines = s.lines
+        var i = s.caret.line
+        if !(lines[i].isWriting && PageText.isBlank(lines[i].text)) {
+            lines.insert(.text("", block: lines[i].isWriting ? lines[i].block : newID()), at: i + 1)
+            i += 1
+        }
+        (lines, _) = placing(first, for: i, in: lines, newID)
+        lines.insert(contentsOf: files.dropFirst(), at: i + 1)
+        var out = s
+        out.lines = lines
+        out.caret = Caret(line: i + files.count, offset: 0)
+        return .changed(Change(state: out))
     }
 
     // MARK: Return

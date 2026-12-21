@@ -33,7 +33,7 @@ settings:
     # DEVELOPMENT_TEAM, WX_BUNDLE_ID and WX_APP_GROUP come from ../Signing.xcconfig.
     CODE_SIGN_STYLE: Automatic
     ENABLE_HARDENED_RUNTIME: NO
-    MARKETING_VERSION: "0.1"
+    MARKETING_VERSION: "1.0"
     CURRENT_PROJECT_VERSION: "1"
     WX_UPDATE_FEED: ""
     WX_UPDATE_KEY: ""
@@ -66,6 +66,7 @@ targets:
     platform: macOS
     sources:
       - path: Wxnderlist
+      - path: ../apple/Icons.xcassets
     dependencies:
       - package: WxCore
         product: WxCore
@@ -111,6 +112,7 @@ targets:
           # Plain http to a self-hosted server on a private network (Tailscale, LAN).
           # Not NSAllowsLocalNetworking as well: with it, this key is ignored.
           NSAllowsArbitraryLoads: true
+        NSDownloadsFolderUsageDescription: Wxnderlist puts a file here when you choose Download.
         NSRemindersFullAccessUsageDescription: Wxnderlist reads your Reminders lists once, when you choose File ▸ Import from Reminders.
         # "Add to Wxnderlist" in the Services menu (ServicesProvider).
         NSAppleEventsUsageDescription: Wxnderlist asks Mail for the email you're capturing and your browser for the page you're on, only when you capture.

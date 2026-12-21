@@ -521,7 +521,7 @@ final class CountChip: NSView {
     var fill: NSColor = .clear { didSet { needsDisplay = true } }
     /// Off: the icon alone (a row short of room, WxCore's RowMeta `.icon`).
     var showsText = true { didSet { if showsText != oldValue { needsDisplay = true; invalidateIntrinsicContentSize() } } }
-    /// No padding (rows draw no pill behind the count); the icon 2 from its number (RowMeta.iconGap).
+    /// No padding (rows draw no pill behind the count); the icon beside its number (RowMeta.iconGap).
     static let padding: CGFloat = 0, gap = CGFloat(RowMeta.iconGap), height: CGFloat = 22
 
     override init(frame: NSRect) {
@@ -533,8 +533,7 @@ final class CountChip: NSView {
     required init?(coder: NSCoder) { fatalError() }
 
     private var icon: NSImage? {
-        NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: font.pointSize - 1, weight: .semibold))
+        NSImage.icon(symbol, pointSize: font.pointSize - 1, weight: .semibold)
     }
     private var shownText: String { showsText ? text : "" }
 
@@ -605,8 +604,8 @@ final class SplitPillButton: NSButton {
     var fill: NSColor = .controlBackgroundColor { didSet { needsDisplay = true } }
     /// What the ▾ does: show the menu under the pill.
     var showMenu: ((SplitPillButton) -> Void)?
-    /// The ▾'s part: 22 wide, so the menu is easy to hit beside the words.
-    static let menuWidth: CGFloat = 22
+    /// The ▾'s part: 26 wide, so the menu is easy to hit beside the words.
+    static let menuWidth: CGFloat = 26
 
     enum Part { case main, menu }
 
@@ -658,18 +657,9 @@ final class SplitPillButton: NSButton {
         let scale = window?.backingScaleFactor ?? 2
         ink.withAlphaComponent(0.35).setFill()
         NSRect(x: split, y: 7, width: 1 / scale, height: bounds.height - 14).fill()
-        // The ▾: a chevron 7 wide, 4 tall, in the middle of its part (a little left of it: the pill's round end).
-        let mid = NSPoint(x: (split + Self.menuWidth / 2 - 1).rounded() + 0.5, y: bounds.midY)
-        let down: CGFloat = isFlipped ? 1 : -1
-        let chevron = NSBezierPath()
-        chevron.move(to: NSPoint(x: mid.x - 3.5, y: mid.y - 2 * down))
-        chevron.line(to: NSPoint(x: mid.x, y: mid.y + 2 * down))
-        chevron.line(to: NSPoint(x: mid.x + 3.5, y: mid.y - 2 * down))
-        chevron.lineWidth = 1.5
-        chevron.lineCapStyle = .round
-        chevron.lineJoinStyle = .round
-        ink.setStroke()
-        chevron.stroke()
+        // The ▾: 16, in the middle of its part (a little left of it: the pill's round end).
+        let box = NSRect(x: (split + Self.menuWidth / 2 - 1).rounded() - 8, y: bounds.midY - 8, width: 16, height: 16)
+        NSImage.icon("chevron.down", color: ink, side: 16)?.draw(in: box, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
     }
 }
 

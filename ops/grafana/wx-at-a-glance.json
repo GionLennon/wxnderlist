@@ -7,7 +7,7 @@
   "timezone": "browser",
   "editable": true,
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "refresh": "1m",
   "time": {
     "from": "now-24h",
@@ -502,13 +502,323 @@
       }
     },
     {
+      "id": 20,
+      "type": "row",
+      "title": "Machines: why one starts or stops",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 25,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 21,
+      "type": "timeseries",
+      "title": "Machines running",
+      "description": "One always runs. Fly starts another when that one is past its limit or doesn't answer, or during a deploy.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 26,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "count(fly_instance_up{app=\"$app\"})",
+          "legendFormat": "running",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "fly_instance_up{app=\"$app\"}",
+          "legendFormat": "{{region}} {{instance}}",
+          "refId": "B"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {}
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 22,
+      "type": "timeseries",
+      "title": "Health checks answered per minute",
+      "description": "Fly's own checks (direct, every 30 seconds: 2 a minute for each machine) and others (proxy). A gap, or a status that isn't 200, can make Fly start another machine.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 26,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (instance, from, status) (rate(wx_health_duration_count{app=\"$app\"}[2m])) * 60",
+          "legendFormat": "{{instance}} {{from}} {{status}}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {}
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 23,
+      "type": "timeseries",
+      "title": "Slowest health check",
+      "description": "The slowest answer in 2 minutes. Fly gives up after 5 seconds.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 26,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "histogram_quantile(1, sum by (le, instance, from) (rate(wx_health_duration_bucket{app=\"$app\"}[2m])))",
+          "legendFormat": "{{instance}} {{from}}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "custom": {}
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 24,
+      "type": "timeseries",
+      "title": "Connections per machine",
+      "description": "As Fly's proxy counts them; above 0 on \"past the limit\", it starts another machine.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 34,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max by (instance) (fly_app_concurrency{app=\"$app\"})",
+          "legendFormat": "{{instance}}",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (instance) (increase(fly_app_soft_limit_reached_count{app=\"$app\"}[2m]))",
+          "legendFormat": "{{instance}} past the limit",
+          "refId": "B"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {}
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 25,
+      "type": "timeseries",
+      "title": "Load per machine",
+      "description": "Average over 1 minute; the machines have 2 CPUs.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 34,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max by (instance) (fly_instance_load_average{app=\"$app\", minutes=\"1\"})",
+          "legendFormat": "{{instance}}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {}
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 26,
+      "type": "timeseries",
+      "title": "Fly's errors",
+      "description": "Requests Fly's proxy couldn't pass on, and machines that ran out of memory.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 34,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(fly_edge_error_count{app=\"$app\"}[2m])) or vector(0)",
+          "legendFormat": "proxy errors",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max by (instance) (fly_instance_exit_oom{app=\"$app\"})",
+          "legendFormat": "{{instance}} out of memory",
+          "refId": "B"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {}
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
       "id": 10,
       "type": "row",
       "title": "People",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 25,
+        "y": 42,
         "w": 24,
         "h": 1
       },
@@ -525,7 +835,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 26,
+        "y": 43,
         "w": 8,
         "h": 8
       },
@@ -609,7 +919,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 26,
+        "y": 43,
         "w": 8,
         "h": 8
       },
@@ -662,7 +972,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 26,
+        "y": 43,
         "w": 8,
         "h": 8
       },
@@ -708,7 +1018,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 34,
+        "y": 51,
         "w": 12,
         "h": 8
       },
@@ -762,7 +1072,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 34,
+        "y": 51,
         "w": 12,
         "h": 8
       },
@@ -803,7 +1113,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 42,
+        "y": 59,
         "w": 24,
         "h": 1
       },
@@ -820,7 +1130,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 43,
+        "y": 60,
         "w": 8,
         "h": 8
       },
@@ -871,7 +1181,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 43,
+        "y": 60,
         "w": 8,
         "h": 8
       },
@@ -924,7 +1234,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 43,
+        "y": 60,
         "w": 8,
         "h": 8
       },

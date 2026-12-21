@@ -52,6 +52,23 @@ defmodule WxWeb.DetailPageTest do
     assert has_element?(view, "#when-chip #when-popover #when-grid")
   end
 
+  test "⋯ has Download All once several files have finished uploading", %{conn: conn, ann: ann, list: list, task: task, path: path} do
+    file = fn name, state ->
+      Repo.insert!(%Wx.Attachment{id: Wx.UUIDv7.generate(), task_id: task.id, list_id: list.id, uploader_id: ann.id, name: name, content_type: "application/pdf", byte_size: 3, storage_key: "files/#{name}", state: state})
+    end
+
+    a = file.("a.pdf", "ready")
+    file.("b.pdf", "pending")
+    {:ok, view, _} = live(conn, path)
+    refute has_element?(view, "#download-all")
+
+    c = file.("c.pdf", "ready")
+    {:ok, view, _} = live(conn, path)
+    html = view |> element("#download-all", "Download All") |> render()
+    [_, addresses] = Regex.run(~r/data-files="([^"]+)"/, html)
+    assert addresses |> String.split(" ") |> Enum.sort() == Enum.sort(["/files/#{a.id}", "/files/#{c.id}"])
+  end
+
   test "the page has no Add Subtask field: subtasks are made on the page with [ ]", %{conn: conn, path: path} do
     {:ok, view, html} = live(conn, path)
     refute has_element?(view, ".wx-add-subtask")

@@ -10,7 +10,7 @@ import WxCore
 /// and the web's Settings ▸ Import): pick where it's from, then the file(s).
 /// The server reads them; the lists arrive with the sync that follows.
 struct ImportSection: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     @State private var sourceID = "todoist"
     @State private var choosing = false
     @State private var importing = false
@@ -68,13 +68,13 @@ struct ImportSection: View {
 /// Everything you can see, files included, as a .wxbackup file (the Mac's and
 /// the web's Backup). Restore it on any server with Import.
 struct BackupRow: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     @State private var file: BackupFile?
     @State private var downloading = false
     @State private var saving = false
 
     var body: some View {
-        Button { Task { await download() } } label: { Label(downloading ? "Downloading…" : "Download Backup", systemImage: "arrow.down.circle") }
+        Button { Task { await download() } } label: { Label(downloading ? "Downloading…" : "Download Backup", icon: "arrow.down.circle") }
             .tint(.primary)
             .disabled(downloading)
         .fileExporter(isPresented: $saving, item: file, contentTypes: [BackupFile.contentType], defaultFilename: file?.url.lastPathComponent) { outcome in
@@ -215,7 +215,7 @@ final class AgentsPaneModel {
 
 /// An app's logo on a tile, or an agent's face: its hexagon in its colour, eyes still (as on the Mac and the web).
 struct AgentIcon: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     let agent: Bool
     let name: String
     var size: CGFloat = 30
@@ -229,7 +229,7 @@ struct AgentIcon: View {
                 if let logo = AgentsDirectory.logo(app: name) {
                     LogoMark(logo: logo, size: size * 0.6)
                 } else {
-                    Image(systemName: AppLogo.other).font(.system(size: size * 0.5))
+                    WxImage(AppLogo.other, size: size * 0.75)
                 }
             }
             .foregroundStyle(.primary)
@@ -264,8 +264,8 @@ extension ConnectAssistant {
 /// Settings ▸ Agents, as on the Mac and the web: Connected apps (signed in as you) with Connect App,
 /// then Agents (yours) with Add Agent.
 struct AgentsView: View {
-    @Environment(Session.self) var session
-    @Environment(AgentsPaneModel.self) var pane
+    @CurrentSession var session
+    var pane: AgentsPaneModel { session.agentsPane }
     @State private var agents: [Agent]?
     @State private var connections: MCPConnections?
     @State private var error: String?
@@ -277,14 +277,14 @@ struct AgentsView: View {
                 ForEach(d.apps) { app in
                     NavigationLink(value: SettingsPage.app(app.id)) { row(agent: false, app.name, AgentsDirectory.access(app)) }
                 }
-                NavigationLink(value: SettingsPage.connectApp) { Label(AgentsDirectory.connect, systemImage: "plus") }
+                NavigationLink(value: SettingsPage.connectApp) { Label(AgentsDirectory.connect, icon: "plus") }
                     .accessibilityIdentifier("connect-app")
             } header: { Text(AgentsDirectory.connectedApps) } footer: { Text(AgentsDirectory.connectedAppsNote) }
             SettingsCard {
                 ForEach(d.agents) { a in
                     NavigationLink(value: SettingsPage.agent(a.id)) { row(agent: true, a.name, d.used(a), color: a.color) }
                 }
-                NavigationLink(value: SettingsPage.addAgent) { Label(AgentsDirectory.add, systemImage: "plus") }
+                NavigationLink(value: SettingsPage.addAgent) { Label(AgentsDirectory.add, icon: "plus") }
                     .accessibilityIdentifier("add-agent")
             } header: { Text(AgentsDirectory.agentsTitle) } footer: { Text(AgentsDirectory.agentsNote) }
             if let error { SettingsCard { Text(error).foregroundStyle(.red) } }
@@ -317,8 +317,8 @@ struct AgentsView: View {
 
 /// Connect App: which app, then its three steps.
 struct ConnectAppView: View {
-    @Environment(Session.self) var session
-    @Environment(AgentsPaneModel.self) var pane
+    @CurrentSession var session
+    var pane: AgentsPaneModel { session.agentsPane }
     @State private var address: String?
     @State private var error: String?
 
@@ -339,7 +339,7 @@ struct ConnectAppView: View {
                             Text(address ?? error ?? "…").font(.footnote.monospaced()).textSelection(.enabled).lineLimit(1).truncationMode(.middle)
                                 .accessibilityIdentifier("connector-address")
                             Spacer()
-                            Button { UIPasteboard.general.string = address; session.showToast("Copied the address") } label: { Label("Copy", systemImage: "doc.on.doc") }
+                            Button { UIPasteboard.general.string = address; session.showToast("Copied the address") } label: { Label("Copy", icon: "doc.on.doc") }
                                 .buttonStyle(.borderless).disabled(address == nil)
                         }
                     }
@@ -348,7 +348,7 @@ struct ConnectAppView: View {
                         Link(destination: url) {
                             HStack {
                                 if let logo = app.logo { LogoMark(logo: logo, size: 16) }
-                                Text(open.title); Spacer(); Image(systemName: "arrow.up.right")
+                                Text(open.title); Spacer(); Image(icon: "arrow.up.right")
                             }
                         }
                     }
@@ -369,8 +369,8 @@ struct ConnectAppView: View {
 
 /// Add Agent: a name and its shared folders.
 struct AddAgentView: View {
-    @Environment(Session.self) var session
-    @Environment(AgentsPaneModel.self) var pane
+    @CurrentSession var session
+    var pane: AgentsPaneModel { session.agentsPane }
     @State private var name = ""
     @State private var ticked: Set<String> = []
 
@@ -385,7 +385,7 @@ struct AddAgentView: View {
             if !folders.isEmpty {
                 SettingsCard("Folder access") {
                     ForEach(folders, id: \.id) { f in
-                        Toggle(isOn: Binding(get: { ticked.contains(f.id) }, set: { if $0 { ticked.insert(f.id) } else { ticked.remove(f.id) } })) { Label(f.title, systemImage: "folder") }
+                        Toggle(isOn: Binding(get: { ticked.contains(f.id) }, set: { if $0 { ticked.insert(f.id) } else { ticked.remove(f.id) } })) { Label(f.title, icon: "folder") }
                     }
                 }
             }
@@ -402,8 +402,8 @@ struct AddAgentView: View {
 
 /// A connected app: when it was added, what it may do, and Disconnect App.
 struct AgentAppView: View {
-    @Environment(Session.self) var session
-    @Environment(AgentsPaneModel.self) var pane
+    @CurrentSession var session
+    var pane: AgentsPaneModel { session.agentsPane }
     @Environment(\.dismiss) var dismiss
     let appID: String
     @State private var app: MCPConnections.App?
@@ -449,8 +449,8 @@ struct AgentAppView: View {
 /// One agent: its name, whose work it takes, its shared folders, what's connected as it, its Setup
 /// prompt (a token if it can't sign in), and Delete…. All in the page; no alerts or dialogs.
 struct AgentView: View {
-    @Environment(Session.self) var session
-    @Environment(AgentsPaneModel.self) var pane
+    @CurrentSession var session
+    var pane: AgentsPaneModel { session.agentsPane }
     @Environment(\.dismiss) var dismiss
     let agentID: String
     @State private var agent: Agent?
@@ -505,7 +505,7 @@ struct AgentView: View {
                     if fs.isEmpty && AgentsDirectory.lists(agent).isEmpty { Text(AgentsDirectory.nowhere).foregroundStyle(.secondary) }
                     ForEach(fs, id: \.id) { f in
                         Toggle(isOn: Binding(get: { AgentsDirectory.worksIn(agent, folder: f.id) },
-                                             set: { on in Task { await pane.folder(agent, f.id, on: on, session); await load() } })) { Label(f.title, systemImage: "folder") }
+                                             set: { on in Task { await pane.folder(agent, f.id, on: on, session); await load() } })) { Label(f.title, icon: "folder") }
                     }
                     failure(.folder)
                 } header: { Text("Folder access") } footer: {
@@ -529,9 +529,9 @@ struct AgentView: View {
                     let setupOpen = pane.session.isOpen(.setup, agentID)
                     Button { pane.session.set(.setup, agentID, open: !setupOpen) } label: {
                         HStack {
-                            Label { Text(AgentSetup.title).foregroundStyle(Color.primary) } icon: { Image(systemName: "terminal") }
+                            Label { Text(AgentSetup.title).foregroundStyle(Color.primary) } icon: { Image(icon: "terminal") }
                             Spacer()
-                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color(.tertiaryLabel))
+                            WxImage("chevron.right").foregroundStyle(Color(.tertiaryLabel))
                                 .rotationEffect(.degrees(setupOpen ? 90 : 0))
                         }
                         // The whole row takes the tap, the space between its words and arrow too.
@@ -547,7 +547,7 @@ struct AgentView: View {
                                 Button { pane.copyPrompt(prompt, "Copied the prompt.", agentID) } label: {
                                     // Not a Label: a list gives its icon a row's width.
                                     HStack(spacing: 4) {
-                                        Image(systemName: copied ? "checkmark" : "doc.on.doc").accessibilityHidden(true)
+                                        WxImage(copied ? "checkmark" : "doc.on.doc", size: .iconMeta).accessibilityHidden(true)
                                         Text(copied ? "Copied" : "Copy")
                                     }
                                     .font(.footnote.weight(.medium))
@@ -564,7 +564,7 @@ struct AgentView: View {
                         }
                         if let token = shown.token {
                             Text(token).font(.footnote.monospaced()).textSelection(.enabled).accessibilityIdentifier("agent-token")
-                            Button { UIPasteboard.general.string = token; session.showToast("Copied the token") } label: { Label("Copy", systemImage: "doc.on.doc") }
+                            Button { UIPasteboard.general.string = token; session.showToast("Copied the token") } label: { Label("Copy", icon: "doc.on.doc") }
                             Text("Shown only now: it goes when you close Settings. Anyone with it can act as \(agent.name).").font(.footnote).foregroundStyle(.secondary)
                         } else {
                             Button("It can't sign in? Make a token instead") { Task { await pane.newToken(agent, session) } }
@@ -594,7 +594,7 @@ struct AgentView: View {
     /// A row under Sign-in methods: what it is, when it was used, and its button, which asks in place.
     @ViewBuilder func method(_ symbol: String, _ id: String, _ name: String, _ used: String?, _ title: String, asks: String, _ run: @escaping () async -> Void) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: symbol).foregroundStyle(Color.accentColor).frame(width: 24)
+            Image(icon: symbol).foregroundStyle(Color.accentColor).frame(width: 24)
             VStack(alignment: .leading, spacing: 1) {
                 Text(name).lineLimit(1)
                 Text(AgentsDirectory.used(used)).font(.footnote).foregroundStyle(.secondary)

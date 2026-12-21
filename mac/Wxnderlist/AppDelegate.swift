@@ -40,10 +40,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             } else if url.scheme == "wxnderlist" && url.host == "join" {
                 mainWindow?.join(inviteLink: "/join" + url.path)
                 mainWindow?.showWindow(nil)
-            } else if url.scheme == "wxnderlist", url.host == "list", let id = url.pathComponents.dropFirst().first, let model {
-                // The List widget: that list.
-                model.selection = .list(id)
-                mainWindow?.showWindow(nil)
+            } else if ListLink.isListLink(url), let mainWindow {
+                // Copy Link's, and the List widget's.
+                TaskLinks.open(list: url, in: mainWindow)
             } else if url.scheme == "wxnderlist", url.host == "smart", let kind = url.pathComponents.dropFirst().first.flatMap(Store.SmartList.init), let model {
                 model.selection = .smart(kind)
                 mainWindow?.showWindow(nil)

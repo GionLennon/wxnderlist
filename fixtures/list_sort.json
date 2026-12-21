@@ -1,0 +1,20 @@
+{
+  "about": "How a list's to-dos are sorted for one person (list_preferences.sort). tasks are the list's open to-dos in the shared order (by position); ids sort in the order they were made. due: the earliest due date first, to-dos with no date last, the shared order between equal dates. manual: manual_order's to-dos in that order, then the rest newest first. WxCore ListSort and Wx.ListSort both pass every case.",
+  "tasks": [
+    {"id": "01a0-0001", "title": "Water the plants", "due_date": null},
+    {"id": "01a0-0002", "title": "book flights", "due_date": "2026-12-24"},
+    {"id": "01a0-0003", "title": "Call the bank", "due_date": "2026-12-21"},
+    {"id": "01a0-0004", "title": "Pack", "due_date": "2026-12-24"},
+    {"id": "01a0-0005", "title": "Answer Ann", "due_date": null},
+    {"id": "01a0-0006", "title": "Pay rent", "due_date": "2027-01-01"}
+  ],
+  "cases": [
+    {"sort": null, "manual_order": [], "titles": ["Water the plants", "book flights", "Call the bank", "Pack", "Answer Ann", "Pay rent"]},
+    {"sort": "shared", "manual_order": [], "titles": ["Water the plants", "book flights", "Call the bank", "Pack", "Answer Ann", "Pay rent"]},
+    {"sort": "alpha", "manual_order": [], "titles": ["Answer Ann", "book flights", "Call the bank", "Pack", "Pay rent", "Water the plants"]},
+    {"sort": "recent", "manual_order": [], "titles": ["Pay rent", "Answer Ann", "Pack", "Call the bank", "book flights", "Water the plants"]},
+    {"sort": "due", "manual_order": [], "titles": ["Call the bank", "book flights", "Pack", "Pay rent", "Water the plants", "Answer Ann"]},
+    {"sort": "manual", "manual_order": ["01a0-0004", "01a0-0001"], "titles": ["Pack", "Water the plants", "Pay rent", "Answer Ann", "Call the bank", "book flights"]},
+    {"sort": "something new", "manual_order": [], "titles": ["Water the plants", "book flights", "Call the bank", "Pack", "Answer Ann", "Pay rent"]}
+  ]
+}

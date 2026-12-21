@@ -48,7 +48,7 @@ flowchart LR
 | Mac UI | AppKit | |
 | iPhone UI | SwiftUI | |
 | Pages | One Automerge document per page | Text merges character by character, and people can write at the same time. Everything else is plain fields. |
-| Files | S3-compatible storage | Clients upload straight to it. The server signs URLs and stores metadata. |
+| Files | S3-compatible storage | Clients upload straight to it. The server signs URLs and stores metadata. A self-hosted server can keep files in a folder instead, at addresses of its own that work the same way. |
 | Push | APNs, sent from Oban jobs | [push.md](push.md) |
 | Sign-in | Email codes and links, Sign in with Apple | No passwords. |
 
@@ -339,7 +339,7 @@ One user's view settings for one list. Only exists once they opt out of the shar
 | Field | Notes |
 |---|---|
 | `user_id`, `list_id` | |
-| `sort` | `shared` (default), `alpha`, `recent`, `manual`. |
+| `sort` | `shared` (default), `alpha`, `recent`, `due` (by due date, no date last), `manual`. |
 | `manual_order` | Array of task ids, used when `sort` is `manual`. Only this user's devices edit it, so a plain array is fine. Tasks not in the array (new, or moved in) show after the ordered ones, newest first, until dragged. |
 
 ### read_marker
@@ -597,6 +597,8 @@ Ordering uses fractional indexes. A move is a write of `position` (and `list_id`
 ## Presence
 
 Who has a list open, and which item each has open, is ephemeral: never stored, never synced, not part of any revision. Each open copy tracks itself on `list:<id>` (Phoenix Presence): the apps join `WxWeb.ListChannel` over their socket and push `"open"` with the item they have open; web pages track themselves from the LiveView. Everyone on the topic gets the whole summary (`[{user_id, open}]`) after every change, so clients apply no diffs. Only people who can read the list can join. A copy shows others, never the same account's other devices.
+
+On a row, someone else having the to-do open is a capsule in the checkbox's colour with a pair of eyes and their avatars (WxCore `PresenceCapsule`, `assets/js/presence_capsule.js`). Each copy keeps when it saw each person arrive and leave (`PresenceTimeline`, `Wx.PresenceTimeline`); the capsule's animations are drawn from those times and the clock, and stop once it has settled. People found within a second of opening a list are drawn as already there. `fixtures/presence-capsule.json` holds the cases.
 
 ## Files
 

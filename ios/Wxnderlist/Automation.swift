@@ -306,13 +306,14 @@ enum Automation {
                 // What Shortcuts and Siri run.
                 _ = try? await AddToDoIntent(text: arg).perform()
             case "open-url":
-                // What onOpenURL does with it. "{Pack}" is replaced by the id of the to-do titled Pack.
+                // What onOpenURL does with it. "{Pack}" is replaced by the id of the to-do titled Pack, "{list:Trip}" by a list's.
                 var text = arg
                 for t in (try? session.store.fetchAll(TaskRecord.self)) ?? [] { text = text.replacingOccurrences(of: "{\(t.title)}", with: t.id) }
+                for l in (try? session.store.lists()) ?? [] { text = text.replacingOccurrences(of: "{list:\(l.title)}", with: l.id) }
                 if let url = URL(string: text) { AppState.shared?.open(url: url) }
             case "copy-link":
-                // A row's long-press ▸ Copy Link.
-                if let t = task(named: arg, session) { session.copyLink(t) }
+                // A row's long-press ▸ Copy Link; "list:<name>" is a list's.
+                if arg.hasPrefix("list:") { if let l = list(named: String(arg.dropFirst(5)), session) { session.copyLink(l) } } else if let t = task(named: arg, session) { session.copyLink(t) }
             case "widget-complete":
                 // What the box on a widget row does (no app involved), then the app catching up.
                 if let t = task(named: arg, session) {
@@ -364,6 +365,9 @@ enum Automation {
             case "command":
                 // ⌘K, type the query, Return: the top match on the open to-do.
                 if let first = session.commands(matching: arg).first { session.runCommand(first.id) }
+            case "open-commands":
+                // ⌘K itself, left open.
+                session.showCommandBar = true
             case "background-refresh":
                 // bin/ios-check background_refresh: once the script has sent the app to the
                 // background, a background refresh as iOS runs one (BackgroundSync.handle).
@@ -417,7 +421,7 @@ enum Automation {
             case "paste-image":
                 // A picture on the pasteboard (the run's own, Session.pasteboard), as one copied from
                 // Messages carries it: the image and its file's address as text; then Paste in the open
-                // page's first field (the edit menu's Paste calls the same paste(_:)).
+                // page's first field (the edit menu's Paste calls the same paste(_:)), the caret at `arg`.
                 let image = UIGraphicsImageRenderer(size: CGSize(width: 40, height: 40)).image { c in
                     UIColor.systemOrange.setFill(); c.fill(CGRect(x: 0, y: 0, width: 40, height: 40))
                 }
@@ -428,6 +432,7 @@ enum Automation {
                 for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) { scene.windows.forEach(find) }
                 if let field {
                     field.becomeFirstResponder()
+                    if let at = Int(arg) { field.selectedRange = NSRange(location: min(at, field.text.utf16.count), length: 0) }
                     if !field.canPerformAction(#selector(UIResponder.paste(_:)), withSender: nil) { problems.append("\(step): Paste isn't offered") }
                     field.paste(nil)
                 } else {

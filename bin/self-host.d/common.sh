@@ -16,6 +16,8 @@ run_long() {
 interactive() { [ -t 0 ] && [ -z "$yes" ]; }
 on_mac() { [ "$(uname -s)" = Darwin ]; }
 
+oldest_compose=2.20
+
 # Sets $docker ("docker" or "sudo docker") and $compose ("docker compose" or "docker-compose").
 find_docker() {
   local install start error
@@ -52,13 +54,24 @@ find_docker() {
   else
     die "Docker Compose 2 isn't installed. Install it, then run this again:" "  $install"
   fi
+  # A version that can't be read is given the benefit of the doubt.
+  local has
+  has=$($compose version --short 2>/dev/null | sed -n 's/^v\{0,1\}\([0-9][0-9]*\)\.\([0-9][0-9]*\).*/\1 \2/p')
+  if [ -n "$has" ] && [ "${has% *}" -le 2 ] && { [ "${has% *}" -lt 2 ] || [ "${has#* }" -lt "${oldest_compose#2.}" ]; }; then
+    die "Docker Compose here is version ${has% *}.${has#* }. Wxnderlist needs $oldest_compose or newer. Nothing was changed." \
+      "Update Docker Compose, then run this again: https://docs.docker.com/compose/install/"
+  fi
+}
+
+# Which version this is, for the admins' page. Nothing when it isn't known.
+version_for_build() {
+  local version
+  version=$(version)
+  [ -z "$version" ] || say --build-arg "GIT_SHA=$version"
 }
 
 build() {
-  # Which version this is, for the admins' page. Unknown without git, or outside a checkout.
-  local version
-  version=$(git rev-parse --short HEAD 2>/dev/null) || version=""
-  run_long $compose build ${version:+--build-arg "GIT_SHA=$version"} || die "Couldn't build the server. The reason is above. Nothing that was running has changed."
+  run_long $compose build $(version_for_build) || die "Couldn't build the server. The reason is above. Nothing that was running has changed."
 }
 
 # start [service]: everything, or only the database or storage.

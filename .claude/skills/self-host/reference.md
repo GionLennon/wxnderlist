@@ -90,6 +90,8 @@ Backups hold everyone's data and the server's passwords. Keep them private, and 
 
 **Every night.** `bin/self-host backup --nightly` makes a backup now. Then it adds a line to cron for 3:00 every night, in the machine's time zone, and shows it. Other lines in cron stay. It keeps 14, or as many as `--keep` says. Run it again to change that. To stop, remove the line with `sudo crontab -e` (`crontab -e` when Docker doesn't need `sudo`).
 
+Where there's no `crontab` command (a Synology), it makes the backup, exits with 1 and prints the command for the machine's own scheduler. Show that to the person. They add it themselves.
+
 `backup.log` has the last night's output. `bin/self-host status` warns when the last backup is more than a week old. The backups belong to whoever owns `.env`.
 
 **On another machine.** Run this there, so nothing on the server can delete the copies. It needs an SSH key that works without a password. In that machine's crontab it copies every night at 4:00:
@@ -131,7 +133,7 @@ The old machine stays stopped, also after a restart. Don't delete it until the p
 
 ## Updating
 
-`bin/self-host update` makes a backup, runs `git pull`, builds, starts and prints the status. If the new version doesn't build or start, it prints the commands to go back to the version from before. The data stays. If `git pull` fails because files were changed here, show the person `git status` and ask. Old builds take disk space: `docker image prune` deletes them.
+`bin/self-host update` makes a backup, gets the newest version (`git pull`, or a download when the folder has no `.git`), builds, starts and prints the status. If the new version doesn't build or start, it prints the commands to go back to the version from before. The data stays. If `git pull` fails because files were changed here, show the person `git status` and ask. Without git, a version that doesn't build is put back by itself, and `bin/self-host update --undo` goes back from one that doesn't start. Changes someone made to Wxnderlist's own files are replaced then: they're in `.before-update` until the next update. Old builds take disk space: `docker image prune` deletes them.
 
 ## Email
 

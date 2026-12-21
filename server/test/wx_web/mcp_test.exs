@@ -301,8 +301,9 @@ defmodule WxWeb.MCPTest do
   defp shape(name), do: Enum.sort(@fixture["shapes"][name] ++ Map.get(@fork_keys, name, []))
   defp keys(map), do: map |> Map.keys() |> Enum.sort()
 
+  # Except open, which is only its view: wx mcp draws none.
   test "the tools are wx mcp's (fixtures/mcp_tools.json)" do
-    mine = Wx.MCP.tools() |> Enum.map(&Map.delete(&1, :_meta)) |> Jason.encode!() |> Jason.decode!()
+    mine = Wx.MCP.tools() |> Enum.reject(&(&1.name == "open")) |> Enum.map(&Map.delete(&1, :_meta)) |> Jason.encode!() |> Jason.decode!()
     theirs = Map.new(@fixture["tools"], &{&1["name"], &1})
     assert Enum.map(mine, & &1["name"]) -- @fork_tools == Enum.map(@fixture["tools"], & &1["name"])
     for m <- mine, m["name"] not in @fork_tools ++ @fork_changed, do: assert(m == theirs[m["name"]], m["name"])
@@ -444,6 +445,18 @@ defmodule WxWeb.MCPTest do
     {false, %{"created" => created}} = tool(conn, token, "create_list", %{title: "Groceries"})
     assert %{"title" => "Groceries", "open" => 0, "my_role" => "owner", "created_by" => "ann"} = created
     utc!(created["created_at"])
+  end
+
+  test "a list's link names it, as its id does; nobody else's", %{conn: conn, token: token} do
+    {false, %{"created" => list}} = tool(conn, token, "create_list", %{title: "Trip"})
+
+    for ref <- [list["id"], "wx://list/" <> list["id"], "https://wx.example.com/app/lists/" <> list["id"]] do
+      assert {false, %{"id" => id}} = tool(conn, token, "list", %{list: ref})
+      assert id == list["id"]
+    end
+
+    cat = user!("cat")
+    assert {true, _} = tool(conn, token, "list", %{list: "wx://list/" <> inbox!(cat).id})
   end
 
   test "a list in a shared folder is shared with the folder's members, not with only my own agent", %{conn: conn, ann: ann, token: token} do

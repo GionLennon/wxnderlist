@@ -48,6 +48,27 @@ defmodule WxWeb.SettingsPageTest do
     assert has_element?(view, "#nav-general[aria-current=page]") and has_element?(view, "#set-new_todo_position")
   end
 
+  test "deleting an account with no email asks once; one with an email gets a code" do
+    {:ok, %{user: guest}} = Wx.Guests.create({10, 1, 2, 3}, device: "Web")
+    {:ok, view, _} = live(sign_in(guest), "/app/settings/account")
+    view |> element("#ask-delete") |> render_click()
+    refute has_element?(view, "#send-delete-code")
+    refute render(view) =~ "We email you a code"
+    view |> element("#delete-guest") |> render_click()
+    assert_redirect(view, "/sign_in")
+    refute Wx.Repo.get!(Wx.User, guest.id).email == guest.email
+
+    ann = user!("ann")
+    {:ok, view, _} = live(sign_in(ann), "/app/settings/account")
+    view |> element("#ask-delete") |> render_click()
+    refute has_element?(view, "#delete-guest")
+    # Asked for anyway, it deletes nobody with an email.
+    render_click(element(view, "#send-delete-code"))
+    assert has_element?(view, "#delete-account")
+    view |> with_target("#settings-pane") |> render_click("delete_guest", %{})
+    assert Wx.Repo.get!(Wx.User, ann.id).email == ann.email
+  end
+
   test "a dialog over the list that was open, which is there as it was when it closes" do
     ann = user!("ann")
     list = list!(ann, "Trip planning")

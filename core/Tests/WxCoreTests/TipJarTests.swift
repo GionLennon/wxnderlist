@@ -17,4 +17,12 @@ struct TipJarTests {
         let suffix = try #require(fixture["product_suffix"]?.stringValue)
         #expect(TipJar.productID(bundleID: "app.example", tier: "coffee") == "app.example\(suffix)coffee")
     }
+
+    @Test func saysHowItWent() {
+        #expect(TipJar.message(.thanked) == "Thank you! That means a lot.")
+        #expect(TipJar.message(.pending) == "Waiting for approval. Thank you!")
+        #expect(TipJar.message(.failed) == "That didn't work. Please try again later.")
+        // Changing your mind needs no words.
+        #expect(TipJar.message(.cancelled) == nil)
+    }
 }

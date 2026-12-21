@@ -1,0 +1,2266 @@
+{
+ "description": "The presence capsule on a to-do's row (WxCore PresenceTimeline and PresenceCapsule, Wx.PresenceTimeline, assets/js/presence_capsule.js). timeline: what the app keeps as people open and close to-dos, step by step (times in seconds; joined 0 is \"already there\": people found within a second of opening a list appear without arriving); each step is an update with the people on the list, or a prune, and what's kept after it. frames: the capsule drawn at time t (points, y down, from its top-left): its width, its scale and opacity about its centre, the eyes (white and pupil: centre, size) and each avatar (left edge, scale and opacity about its centre); reduced is Reduce Motion, max how many avatars there's room for. settles: when nothing in it moves any more. fit: how many of n avatars fit in room points (-1: not even the eyes). Geometry from the design: 22 high; eyes 7 × 10.5 whites, 3.85 × 6 pupils, centred at x 7.5 and 15.25; avatars 16 at x 22, 13 apart (3 overlapping), a 1-point ring in the capsule's colour; 3 to the right edge. Colours are the theme's variables (PresenceCapsule.colors).",
+ "geometry": {
+  "height": 22,
+  "eyes_only": 23,
+  "avatar_x": 22,
+  "avatar_side": 16,
+  "step": 13,
+  "first_avatar": 18,
+  "separator": 1
+ },
+ "timeline": [
+  {
+   "name": "opening a list: who's there already appears as it is; later arrivals arrive",
+   "steps": [
+    {
+     "t": 1000,
+     "list": "list-1",
+     "people": [
+      {
+       "user": "nora",
+       "open": "task-a"
+      },
+      {
+       "user": "mia",
+       "open": null
+      }
+     ],
+     "capsules": {
+      "task-a": {
+       "viewers": [
+        {
+         "user": "nora",
+         "joined": 0,
+         "left": null
+        }
+       ],
+       "appeared": 0,
+       "vanished": null
+      }
+     },
+     "next_prune": null
+    },
+    {
+     "t": 1000.5,
+     "list": "list-1",
+     "people": [
+      {
+       "user": "nora",
+       "open": "task-a"
+      },
+      {
+       "user": "mia",
+       "open": "task-a"
+      }
+     ],
+     "capsules": {
+      "task-a": {
+       "viewers": [
+        {
+         "user": "nora",
+         "joined": 0,
+         "left": null
+        },
+        {
+         "user": "mia",
+         "joined": 0,
+         "left": null
+        }
+       ],
+       "appeared": 0,
+       "vanished": null
+      }
+     },
+     "next_prune": null
+    },
+    {
+     "t": 1003,
+     "list": "list-1",
+     "people": [
+      {
+       "user": "nora",
+       "open": "task-a"
+      },
+      {
+       "user": "mia",
+       "open": "task-a"
+      },
+      {
+       "user": "sam",
+       "open": "task-a"
+      }
+     ],
+     "capsules": {
+      "task-a": {
+       "viewers": [
+        {
+         "user": "nora",
+         "joined": 0,
+         "left": null
+        },
+        {
+         "user": "mia",
+         "joined": 0,
+         "left": null
+        },
+        {
+         "user": "sam",
+         "joined": 1003,
+         "left": null
+        }
+       ],
+       "appeared": 0,
+       "vanished": null
+      }
+     },
+     "next_prune": null
+    }
+   ]
+  },
+  {
+   "name": "a second viewer joins, one leaves, the last leaves, prune",
+   "steps": [
+    {
+     "t": 1000,
+     "list": "list-1",
+     "people": [],
+     "capsules": {},
+     "next_prune": null
+    },
+    {
+     "t": 1002,
+     "list": "list-1",
+     "people": [
+      {
+       "user": "nora",
+       "open": "task-a"
+      }
+     ],
+     "capsules": {
+      "task-a": {
+       "viewers": [
+        {
+         "user": "nora",
+         "joined": 1002,
+         "left": null
+        }
+       ],
+       "appeared": 1002,
+       "vanished": null
+      }
+     },
+     "next_prune": null
+    },
+    {
+     "t": 1004,
+     "list": "list-1",
+     "people": [
+      {
+       "user": "nora",
+       "open": "task-a"
+      },
+      {
+       "user": "mia",
+       "open": "task-a"
+      }
+     ],
+     "capsules": {
+      "task-a": {
+       "viewers": [
+        {
+         "user": "nora",
+         "joined": 1002,
+         "left": null
+        },
+        {
+         "user": "mia",
+         "joined": 1004,
+         "left": null
+        }
+       ],
+       "appeared": 1002,
+       "vanished": null
+      }
+     },
+     "next_prune": null
+    },
+    {
+     "t": 1006,
+     "list": "list-1",
+     "people": [
+      {
+       "user": "mia",
+       "open": "task-a"
+      }
+     ],
+     "capsules": {
+      "task-a": {
+       "viewers": [
+        {
+         "user": "nora",
+         "joined": 1002,
+         "left": 1006
+        },
+        {
+         "user": "mia",
+         "joined": 1004,
+         "left": null
+        }
+       ],
+       "appeared": 1002,
+       "vanished": null
+      }
+     },
+     "next_prune": 1006.24
+    },
+    {
+     "t": 1006.1,
+     "prune": true,
+     "capsules": {
+      "task-a": {
+       "viewers": [
+        {
+         "user": "nora",
+         "joined": 1002,
+         "left": 1006
+        },
+        {
+         "user": "mia",
+         "joined": 1004,
+         "left": null
+        }
+       ],
+       "appeared": 1002,
+       "vanished": null
+      }
+     },
+     "next_prune": 1006.24
+    },
+    {
+     "t": 1006.3,
+     "prune": true,
+     "capsules": {
+      "task-a": {
+       "viewers": [
+        {
+         "user": "mia",
+         "joined": 1004,
+         "left": null
+        }
+       ],
+       "appeared": 1002,
+       "vanished": null
+      }
+     },
+     "next_prune": null
+    },
+    {
+     "t": 1008,
+     "list": "list-1",
+     "people": [
+      {
+       "user": "mia",
+       "open": "task-b"
+      }
+     ],
+     "capsules": {
+      "task-a": {
+       "viewers": [
+        {
+         "user": "mia",
+         "joined": 1004,
+         "left": 1008
+        }
+       ],
+       "appeared": 1002,
+       "vanished": 1008
+      },
+      "task-b": {
+       "viewers": [
+        {
+         "user": "mia",
+         "joined": 1008,
+         "left": null
+        }
+       ],
+       "appeared": 1008,
+       "vanished": null
+      }
+     },
+     "next_prune": 1008.22
+    },
+    {
+     "t": 1008.3,
+     "prune": true,
+     "capsules": {
+      "task-b": {
+       "viewers": [
+        {
+         "user": "mia",
+         "joined": 1008,
+         "left": null
+        }
+       ],
+       "appeared": 1008,
+       "vanished": null
+      }
+     },
+     "next_prune": null
+    }
+   ]
+  },
+  {
+   "name": "someone back before they've finished leaving comes in again, on the right",
+   "steps": [
+    {
+     "t": 1000,
+     "list": "list-1",
+     "people": [],
+     "capsules": {},
+     "next_prune": null
+    },
+    {
+     "t": 1002,
+     "list": "list-1",
+     "people": [
+      {
+       "user": "nora",
+       "open": "task-a"
+      },
+      {
+       "user": "mia",
+       "open": "task-a"
+      }
+     ],
+     "capsules": {
+      "task-a": {
+       "viewers": [
+        {
+         "user": "nora",
+         "joined": 1002,
+         "left": null
+        },
+        {
+         "user": "mia",
+         "joined": 1002,
+         "left": null
+        }
+       ],
+       "appeared": 1002,
+       "vanished": null
+      }
+     },
+     "next_prune": null
+    },
+    {
+     "t": 1004,
+     "list": "list-1",
+     "people": [
+      {
+       "user": "mia",
+       "open": "task-a"
+      }
+     ],
+     "capsules": {
+      "task-a": {
+       "viewers": [
+        {
+         "user": "nora",
+         "joined": 1002,
+         "left": 1004
+        },
+        {
+         "user": "mia",
+         "joined": 1002,
+         "left": null
+        }
+       ],
+       "appeared": 1002,
+       "vanished": null
+      }
+     },
+     "next_prune": 1004.24
+    },
+    {
+     "t": 1004.1,
+     "list": "list-1",
+     "people": [
+      {
+       "user": "nora",
+       "open": "task-a"
+      },
+      {
+       "user": "mia",
+       "open": "task-a"
+      }
+     ],
+     "capsules": {
+      "task-a": {
+       "viewers": [
+        {
+         "user": "mia",
+         "joined": 1002,
+         "left": null
+        },
+        {
+         "user": "nora",
+         "joined": 1004.1,
+         "left": null
+        }
+       ],
+       "appeared": 1002,
+       "vanished": null
+      }
+     },
+     "next_prune": null
+    }
+   ]
+  },
+  {
+   "name": "another list starts again",
+   "steps": [
+    {
+     "t": 1000,
+     "list": "list-1",
+     "people": [],
+     "capsules": {},
+     "next_prune": null
+    },
+    {
+     "t": 1002,
+     "list": "list-1",
+     "people": [
+      {
+       "user": "nora",
+       "open": "task-a"
+      }
+     ],
+     "capsules": {
+      "task-a": {
+       "viewers": [
+        {
+         "user": "nora",
+         "joined": 1002,
+         "left": null
+        }
+       ],
+       "appeared": 1002,
+       "vanished": null
+      }
+     },
+     "next_prune": null
+    },
+    {
+     "t": 1004,
+     "list": "list-2",
+     "people": [
+      {
+       "user": "sam",
+       "open": "task-b"
+      }
+     ],
+     "capsules": {
+      "task-b": {
+       "viewers": [
+        {
+         "user": "sam",
+         "joined": 0,
+         "left": null
+        }
+       ],
+       "appeared": 0,
+       "vanished": null
+      }
+     },
+     "next_prune": null
+    }
+   ]
+  }
+ ],
+ "capsules": {
+  "arriving": {
+   "viewers": [
+    {
+     "user": "nora",
+     "joined": 100,
+     "left": null
+    }
+   ],
+   "appeared": 100,
+   "vanished": null
+  },
+  "already": {
+   "viewers": [
+    {
+     "user": "nora",
+     "joined": 0,
+     "left": null
+    },
+    {
+     "user": "mia",
+     "joined": 0,
+     "left": null
+    }
+   ],
+   "appeared": 0,
+   "vanished": null
+  },
+  "second": {
+   "viewers": [
+    {
+     "user": "nora",
+     "joined": 100,
+     "left": null
+    },
+    {
+     "user": "mia",
+     "joined": 105,
+     "left": null
+    }
+   ],
+   "appeared": 100,
+   "vanished": null
+  },
+  "leaving": {
+   "viewers": [
+    {
+     "user": "nora",
+     "joined": 100,
+     "left": 110
+    },
+    {
+     "user": "mia",
+     "joined": 105,
+     "left": null
+    }
+   ],
+   "appeared": 100,
+   "vanished": null
+  },
+  "vanishing": {
+   "viewers": [
+    {
+     "user": "nora",
+     "joined": 100,
+     "left": 110
+    }
+   ],
+   "appeared": 100,
+   "vanished": 110
+  },
+  "three": {
+   "viewers": [
+    {
+     "user": "nora",
+     "joined": 0,
+     "left": null
+    },
+    {
+     "user": "mia",
+     "joined": 0,
+     "left": null
+    },
+    {
+     "user": "sam",
+     "joined": 0,
+     "left": null
+    }
+   ],
+   "appeared": 0,
+   "vanished": null
+  }
+ },
+ "frames": [
+  {
+   "capsule": "arriving",
+   "t": 100,
+   "reduced": false,
+   "max": null,
+   "frame": {
+    "width": 41,
+    "scale": 0.6,
+    "opacity": 0,
+    "eyes": [
+     {
+      "cx": 7.5,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 1.5,
+      "whiteOpacity": 0,
+      "pupilX": 7.5,
+      "pupilWidth": 6,
+      "pupilHeight": 1.5
+     },
+     {
+      "cx": 15.25,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 1.5,
+      "whiteOpacity": 0,
+      "pupilX": 15.25,
+      "pupilWidth": 6,
+      "pupilHeight": 1.5
+     }
+    ],
+    "avatars": [
+     {
+      "user": "nora",
+      "x": 22,
+      "scale": 1,
+      "opacity": 1
+     }
+    ]
+   }
+  },
+  {
+   "capsule": "arriving",
+   "t": 100.05,
+   "reduced": false,
+   "max": null,
+   "frame": {
+    "width": 41,
+    "scale": 0.836133,
+    "opacity": 0.3125,
+    "eyes": [
+     {
+      "cx": 7.5,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 1.5,
+      "whiteOpacity": 0,
+      "pupilX": 7.5,
+      "pupilWidth": 6,
+      "pupilHeight": 1.5
+     },
+     {
+      "cx": 15.25,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 1.5,
+      "whiteOpacity": 0,
+      "pupilX": 15.25,
+      "pupilWidth": 6,
+      "pupilHeight": 1.5
+     }
+    ],
+    "avatars": [
+     {
+      "user": "nora",
+      "x": 22,
+      "scale": 1,
+      "opacity": 1
+     }
+    ]
+   }
+  },
+  {
+   "capsule": "arriving",
+   "t": 100.1,
+   "reduced": false,
+   "max": null,
+   "frame": {
+    "width": 41,
+    "scale": 0.964577,
+    "opacity": 0.625,
+    "eyes": [
+     {
+      "cx": 7.5,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 4.470703,
+      "whiteOpacity": 1,
+      "pupilX": 7.310205,
+      "pupilWidth": 5.290332,
+      "pupilHeight": 2.985352
+     },
+     {
+      "cx": 15.25,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 4.470703,
+      "whiteOpacity": 1,
+      "pupilX": 15.060205,
+      "pupilWidth": 5.290332,
+      "pupilHeight": 2.985352
+     }
+    ],
+    "avatars": [
+     {
+      "user": "nora",
+      "x": 22,
+      "scale": 1,
+      "opacity": 1
+     }
+    ]
+   }
+  },
+  {
+   "capsule": "arriving",
+   "t": 100.16,
+   "reduced": false,
+   "max": null,
+   "frame": {
+    "width": 41,
+    "scale": 1.018892,
+    "opacity": 1,
+    "eyes": [
+     {
+      "cx": 7.5,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 9.375,
+      "whiteOpacity": 1,
+      "pupilX": 6.996875,
+      "pupilWidth": 4.11875,
+      "pupilHeight": 5.4375
+     },
+     {
+      "cx": 15.25,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 9.375,
+      "whiteOpacity": 1,
+      "pupilX": 14.746875,
+      "pupilWidth": 4.11875,
+      "pupilHeight": 5.4375
+     }
+    ],
+    "avatars": [
+     {
+      "user": "nora",
+      "x": 22,
+      "scale": 1,
+      "opacity": 1
+     }
+    ]
+   }
+  },
+  {
+   "capsule": "arriving",
+   "t": 100.2,
+   "reduced": false,
+   "max": null,
+   "frame": {
+    "width": 41,
+    "scale": 1.018659,
+    "opacity": 1,
+    "eyes": [
+     {
+      "cx": 7.5,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 10.359375,
+      "whiteOpacity": 1,
+      "pupilX": 6.933984,
+      "pupilWidth": 3.883594,
+      "pupilHeight": 5.929688
+     },
+     {
+      "cx": 15.25,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 10.359375,
+      "whiteOpacity": 1,
+      "pupilX": 14.683984,
+      "pupilWidth": 3.883594,
+      "pupilHeight": 5.929688
+     }
+    ],
+    "avatars": [
+     {
+      "user": "nora",
+      "x": 22,
+      "scale": 1,
+      "opacity": 1
+     }
+    ]
+   }
+  },
+  {
+   "capsule": "arriving",
+   "t": 100.28,
+   "reduced": false,
+   "max": null,
+   "frame": {
+    "width": 41,
+    "scale": 1,
+    "opacity": 1,
+    "eyes": [
+     {
+      "cx": 7.5,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 10.5,
+      "whiteOpacity": 1,
+      "pupilX": 6.925,
+      "pupilWidth": 3.85,
+      "pupilHeight": 6
+     },
+     {
+      "cx": 15.25,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 10.5,
+      "whiteOpacity": 1,
+      "pupilX": 14.675,
+      "pupilWidth": 3.85,
+      "pupilHeight": 6
+     }
+    ],
+    "avatars": [
+     {
+      "user": "nora",
+      "x": 22,
+      "scale": 1,
+      "opacity": 1
+     }
+    ]
+   }
+  },
+  {
+   "capsule": "arriving",
+   "t": 101,
+   "reduced": false,
+   "max": null,
+   "frame": {
+    "width": 41,
+    "scale": 1,
+    "opacity": 1,
+    "eyes": [
+     {
+      "cx": 7.5,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 10.5,
+      "whiteOpacity": 1,
+      "pupilX": 6.925,
+      "pupilWidth": 3.85,
+      "pupilHeight": 6
+     },
+     {
+      "cx": 15.25,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 10.5,
+      "whiteOpacity": 1,
+      "pupilX": 14.675,
+      "pupilWidth": 3.85,
+      "pupilHeight": 6
+     }
+    ],
+    "avatars": [
+     {
+      "user": "nora",
+      "x": 22,
+      "scale": 1,
+      "opacity": 1
+     }
+    ]
+   }
+  },
+  {
+   "capsule": "already",
+   "t": 50,
+   "reduced": false,
+   "max": null,
+   "frame": {
+    "width": 54,
+    "scale": 1,
+    "opacity": 1,
+    "eyes": [
+     {
+      "cx": 7.5,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 10.5,
+      "whiteOpacity": 1,
+      "pupilX": 6.925,
+      "pupilWidth": 3.85,
+      "pupilHeight": 6
+     },
+     {
+      "cx": 15.25,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 10.5,
+      "whiteOpacity": 1,
+      "pupilX": 14.675,
+      "pupilWidth": 3.85,
+      "pupilHeight": 6
+     }
+    ],
+    "avatars": [
+     {
+      "user": "nora",
+      "x": 22,
+      "scale": 1,
+      "opacity": 1
+     },
+     {
+      "user": "mia",
+      "x": 35,
+      "scale": 1,
+      "opacity": 1
+     }
+    ]
+   }
+  },
+  {
+   "capsule": "second",
+   "t": 105,
+   "reduced": false,
+   "max": null,
+   "frame": {
+    "width": 41,
+    "scale": 1,
+    "opacity": 1,
+    "eyes": [
+     {
+      "cx": 7.5,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 10.5,
+      "whiteOpacity": 1,
+      "pupilX": 6.925,
+      "pupilWidth": 3.85,
+      "pupilHeight": 6
+     },
+     {
+      "cx": 15.25,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 10.5,
+      "whiteOpacity": 1,
+      "pupilX": 14.675,
+      "pupilWidth": 3.85,
+      "pupilHeight": 6
+     }
+    ],
+    "avatars": [
+     {
+      "user": "nora",
+      "x": 22,
+      "scale": 1,
+      "opacity": 1
+     },
+     {
+      "user": "mia",
+      "x": 35,
+      "scale": 0.4,
+      "opacity": 0
+     }
+    ]
+   }
+  },
+  {
+   "capsule": "second",
+   "t": 105.06,
+   "reduced": false,
+   "max": null,
+   "frame": {
+    "width": 48.08284,
+    "scale": 1,
+    "opacity": 1,
+    "eyes": [
+     {
+      "cx": 7.5,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 10.5,
+      "whiteOpacity": 1,
+      "pupilX": 7.184259,
+      "pupilWidth": 3.85,
+      "pupilHeight": 6
+     },
+     {
+      "cx": 15.25,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 10.5,
+      "whiteOpacity": 1,
+      "pupilX": 14.934259,
+      "pupilWidth": 3.85,
+      "pupilHeight": 6
+     }
+    ],
+    "avatars": [
+     {
+      "user": "nora",
+      "x": 22,
+      "scale": 1,
+      "opacity": 1
+     },
+     {
+      "user": "mia",
+      "x": 35,
+      "scale": 0.78496,
+      "opacity": 0.5
+     }
+    ]
+   }
+  },
+  {
+   "capsule": "second",
+   "t": 105.09,
+   "reduced": false,
+   "max": null,
+   "frame": {
+    "width": 50.366124,
+    "scale": 1,
+    "opacity": 1,
+    "eyes": [
+     {
+      "cx": 7.5,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 10.5,
+      "whiteOpacity": 1,
+      "pupilX": 7.8,
+      "pupilWidth": 3.85,
+      "pupilHeight": 6
+     },
+     {
+      "cx": 15.25,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 10.5,
+      "whiteOpacity": 1,
+      "pupilX": 15.55,
+      "pupilWidth": 3.85,
+      "pupilHeight": 6
+     }
+    ],
+    "avatars": [
+     {
+      "user": "nora",
+      "x": 22,
+      "scale": 1,
+      "opacity": 1
+     },
+     {
+      "user": "mia",
+      "x": 35,
+      "scale": 0.90004,
+      "opacity": 0.75
+     }
+    ]
+   }
+  },
+  {
+   "capsule": "second",
+   "t": 105.18,
+   "reduced": false,
+   "max": null,
+   "frame": {
+    "width": 53.621302,
+    "scale": 1,
+    "opacity": 1,
+    "eyes": [
+     {
+      "cx": 7.5,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 10.5,
+      "whiteOpacity": 1,
+      "pupilX": 8.675,
+      "pupilWidth": 3.85,
+      "pupilHeight": 6
+     },
+     {
+      "cx": 15.25,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 10.5,
+      "whiteOpacity": 1,
+      "pupilX": 16.425,
+      "pupilWidth": 3.85,
+      "pupilHeight": 6
+     }
+    ],
+    "avatars": [
+     {
+      "user": "nora",
+      "x": 22,
+      "scale": 1,
+      "opacity": 1
+     },
+     {
+      "user": "mia",
+      "x": 35,
+      "scale": 1.03072,
+      "opacity": 1
+     }
+    ]
+   }
+  },
+  {
+   "capsule": "second",
+   "t": 105.26,
+   "reduced": false,
+   "max": null,
+   "frame": {
+    "width": 54,
+    "scale": 1,
+    "opacity": 1,
+    "eyes": [
+     {
+      "cx": 7.5,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 10.5,
+      "whiteOpacity": 1,
+      "pupilX": 8.675,
+      "pupilWidth": 3.85,
+      "pupilHeight": 6
+     },
+     {
+      "cx": 15.25,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 10.5,
+      "whiteOpacity": 1,
+      "pupilX": 16.425,
+      "pupilWidth": 3.85,
+      "pupilHeight": 6
+     }
+    ],
+    "avatars": [
+     {
+      "user": "nora",
+      "x": 22,
+      "scale": 1,
+      "opacity": 1
+     },
+     {
+      "user": "mia",
+      "x": 35,
+      "scale": 1.009671,
+      "opacity": 1
+     }
+    ]
+   }
+  },
+  {
+   "capsule": "second",
+   "t": 105.3,
+   "reduced": false,
+   "max": null,
+   "frame": {
+    "width": 54,
+    "scale": 1,
+    "opacity": 1,
+    "eyes": [
+     {
+      "cx": 7.5,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 10.5,
+      "whiteOpacity": 1,
+      "pupilX": 8.675,
+      "pupilWidth": 3.85,
+      "pupilHeight": 6
+     },
+     {
+      "cx": 15.25,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 10.5,
+      "whiteOpacity": 1,
+      "pupilX": 16.425,
+      "pupilWidth": 3.85,
+      "pupilHeight": 6
+     }
+    ],
+    "avatars": [
+     {
+      "user": "nora",
+      "x": 22,
+      "scale": 1,
+      "opacity": 1
+     },
+     {
+      "user": "mia",
+      "x": 35,
+      "scale": 1,
+      "opacity": 1
+     }
+    ]
+   }
+  },
+  {
+   "capsule": "second",
+   "t": 105.37,
+   "reduced": false,
+   "max": null,
+   "frame": {
+    "width": 54,
+    "scale": 1,
+    "opacity": 1,
+    "eyes": [
+     {
+      "cx": 7.5,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 9.375,
+      "whiteOpacity": 1,
+      "pupilX": 8.528125,
+      "pupilWidth": 4.11875,
+      "pupilHeight": 5.4375
+     },
+     {
+      "cx": 15.25,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 9.375,
+      "whiteOpacity": 1,
+      "pupilX": 16.278125,
+      "pupilWidth": 4.11875,
+      "pupilHeight": 5.4375
+     }
+    ],
+    "avatars": [
+     {
+      "user": "nora",
+      "x": 22,
+      "scale": 1,
+      "opacity": 1
+     },
+     {
+      "user": "mia",
+      "x": 35,
+      "scale": 1,
+      "opacity": 1
+     }
+    ]
+   }
+  },
+  {
+   "capsule": "second",
+   "t": 105.4,
+   "reduced": false,
+   "max": null,
+   "frame": {
+    "width": 54,
+    "scale": 1,
+    "opacity": 1,
+    "eyes": [
+     {
+      "cx": 7.5,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 1.5,
+      "whiteOpacity": 0,
+      "pupilX": 7.5,
+      "pupilWidth": 6,
+      "pupilHeight": 1.5
+     },
+     {
+      "cx": 15.25,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 1.5,
+      "whiteOpacity": 0,
+      "pupilX": 15.25,
+      "pupilWidth": 6,
+      "pupilHeight": 1.5
+     }
+    ],
+    "avatars": [
+     {
+      "user": "nora",
+      "x": 22,
+      "scale": 1,
+      "opacity": 1
+     },
+     {
+      "user": "mia",
+      "x": 35,
+      "scale": 1,
+      "opacity": 1
+     }
+    ]
+   }
+  },
+  {
+   "capsule": "second",
+   "t": 105.42,
+   "reduced": false,
+   "max": null,
+   "frame": {
+    "width": 54,
+    "scale": 1,
+    "opacity": 1,
+    "eyes": [
+     {
+      "cx": 7.5,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 1.5,
+      "whiteOpacity": 0,
+      "pupilX": 7.5,
+      "pupilWidth": 6,
+      "pupilHeight": 1.5
+     },
+     {
+      "cx": 15.25,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 1.5,
+      "whiteOpacity": 0,
+      "pupilX": 15.25,
+      "pupilWidth": 6,
+      "pupilHeight": 1.5
+     }
+    ],
+    "avatars": [
+     {
+      "user": "nora",
+      "x": 22,
+      "scale": 1,
+      "opacity": 1
+     },
+     {
+      "user": "mia",
+      "x": 35,
+      "scale": 1,
+      "opacity": 1
+     }
+    ]
+   }
+  },
+  {
+   "capsule": "second",
+   "t": 105.5,
+   "reduced": false,
+   "max": null,
+   "frame": {
+    "width": 54,
+    "scale": 1,
+    "opacity": 1,
+    "eyes": [
+     {
+      "cx": 7.5,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 10.00243,
+      "whiteOpacity": 1,
+      "pupilX": 7.322393,
+      "pupilWidth": 3.968864,
+      "pupilHeight": 5.751215
+     },
+     {
+      "cx": 15.25,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 10.00243,
+      "whiteOpacity": 1,
+      "pupilX": 15.072393,
+      "pupilWidth": 3.968864,
+      "pupilHeight": 5.751215
+     }
+    ],
+    "avatars": [
+     {
+      "user": "nora",
+      "x": 22,
+      "scale": 1,
+      "opacity": 1
+     },
+     {
+      "user": "mia",
+      "x": 35,
+      "scale": 1,
+      "opacity": 1
+     }
+    ]
+   }
+  },
+  {
+   "capsule": "second",
+   "t": 105.54,
+   "reduced": false,
+   "max": null,
+   "frame": {
+    "width": 54,
+    "scale": 1,
+    "opacity": 1,
+    "eyes": [
+     {
+      "cx": 7.5,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 10.5,
+      "whiteOpacity": 1,
+      "pupilX": 6.925,
+      "pupilWidth": 3.85,
+      "pupilHeight": 6
+     },
+     {
+      "cx": 15.25,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 10.5,
+      "whiteOpacity": 1,
+      "pupilX": 14.675,
+      "pupilWidth": 3.85,
+      "pupilHeight": 6
+     }
+    ],
+    "avatars": [
+     {
+      "user": "nora",
+      "x": 22,
+      "scale": 1,
+      "opacity": 1
+     },
+     {
+      "user": "mia",
+      "x": 35,
+      "scale": 1,
+      "opacity": 1
+     }
+    ]
+   }
+  },
+  {
+   "capsule": "second",
+   "t": 106,
+   "reduced": false,
+   "max": null,
+   "frame": {
+    "width": 54,
+    "scale": 1,
+    "opacity": 1,
+    "eyes": [
+     {
+      "cx": 7.5,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 10.5,
+      "whiteOpacity": 1,
+      "pupilX": 6.925,
+      "pupilWidth": 3.85,
+      "pupilHeight": 6
+     },
+     {
+      "cx": 15.25,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 10.5,
+      "whiteOpacity": 1,
+      "pupilX": 14.675,
+      "pupilWidth": 3.85,
+      "pupilHeight": 6
+     }
+    ],
+    "avatars": [
+     {
+      "user": "nora",
+      "x": 22,
+      "scale": 1,
+      "opacity": 1
+     },
+     {
+      "user": "mia",
+      "x": 35,
+      "scale": 1,
+      "opacity": 1
+     }
+    ]
+   }
+  },
+  {
+   "capsule": "leaving",
+   "t": 110,
+   "reduced": false,
+   "max": null,
+   "frame": {
+    "width": 54,
+    "scale": 1,
+    "opacity": 1,
+    "eyes": [
+     {
+      "cx": 7.5,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 10.5,
+      "whiteOpacity": 1,
+      "pupilX": 6.925,
+      "pupilWidth": 3.85,
+      "pupilHeight": 6
+     },
+     {
+      "cx": 15.25,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 10.5,
+      "whiteOpacity": 1,
+      "pupilX": 14.675,
+      "pupilWidth": 3.85,
+      "pupilHeight": 6
+     }
+    ],
+    "avatars": [
+     {
+      "user": "nora",
+      "x": 22,
+      "scale": 1,
+      "opacity": 1
+     },
+     {
+      "user": "mia",
+      "x": 35,
+      "scale": 1,
+      "opacity": 1
+     }
+    ]
+   }
+  },
+  {
+   "capsule": "leaving",
+   "t": 110.06,
+   "reduced": false,
+   "max": null,
+   "frame": {
+    "width": 53.1875,
+    "scale": 1,
+    "opacity": 1,
+    "eyes": [
+     {
+      "cx": 7.5,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 10.5,
+      "whiteOpacity": 1,
+      "pupilX": 6.925,
+      "pupilWidth": 3.85,
+      "pupilHeight": 6
+     },
+     {
+      "cx": 15.25,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 10.5,
+      "whiteOpacity": 1,
+      "pupilX": 14.675,
+      "pupilWidth": 3.85,
+      "pupilHeight": 6
+     }
+    ],
+    "avatars": [
+     {
+      "user": "nora",
+      "x": 22,
+      "scale": 0.981481,
+      "opacity": 0.666667
+     },
+     {
+      "user": "mia",
+      "x": 34.1875,
+      "scale": 1,
+      "opacity": 1
+     }
+    ]
+   }
+  },
+  {
+   "capsule": "leaving",
+   "t": 110.12,
+   "reduced": false,
+   "max": null,
+   "frame": {
+    "width": 47.5,
+    "scale": 1,
+    "opacity": 1,
+    "eyes": [
+     {
+      "cx": 7.5,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 10.5,
+      "whiteOpacity": 1,
+      "pupilX": 6.925,
+      "pupilWidth": 3.85,
+      "pupilHeight": 6
+     },
+     {
+      "cx": 15.25,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 10.5,
+      "whiteOpacity": 1,
+      "pupilX": 14.675,
+      "pupilWidth": 3.85,
+      "pupilHeight": 6
+     }
+    ],
+    "avatars": [
+     {
+      "user": "nora",
+      "x": 22,
+      "scale": 0.851852,
+      "opacity": 0.333333
+     },
+     {
+      "user": "mia",
+      "x": 28.5,
+      "scale": 1,
+      "opacity": 1
+     }
+    ]
+   }
+  },
+  {
+   "capsule": "leaving",
+   "t": 110.18,
+   "reduced": false,
+   "max": null,
+   "frame": {
+    "width": 41.8125,
+    "scale": 1,
+    "opacity": 1,
+    "eyes": [
+     {
+      "cx": 7.5,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 10.5,
+      "whiteOpacity": 1,
+      "pupilX": 6.925,
+      "pupilWidth": 3.85,
+      "pupilHeight": 6
+     },
+     {
+      "cx": 15.25,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 10.5,
+      "whiteOpacity": 1,
+      "pupilX": 14.675,
+      "pupilWidth": 3.85,
+      "pupilHeight": 6
+     }
+    ],
+    "avatars": [
+     {
+      "user": "nora",
+      "x": 22,
+      "scale": 0.5,
+      "opacity": 0
+     },
+     {
+      "user": "mia",
+      "x": 22.8125,
+      "scale": 1,
+      "opacity": 1
+     }
+    ]
+   }
+  },
+  {
+   "capsule": "leaving",
+   "t": 110.24,
+   "reduced": false,
+   "max": null,
+   "frame": {
+    "width": 41,
+    "scale": 1,
+    "opacity": 1,
+    "eyes": [
+     {
+      "cx": 7.5,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 10.5,
+      "whiteOpacity": 1,
+      "pupilX": 6.925,
+      "pupilWidth": 3.85,
+      "pupilHeight": 6
+     },
+     {
+      "cx": 15.25,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 10.5,
+      "whiteOpacity": 1,
+      "pupilX": 14.675,
+      "pupilWidth": 3.85,
+      "pupilHeight": 6
+     }
+    ],
+    "avatars": [
+     {
+      "user": "nora",
+      "x": 22,
+      "scale": 0.5,
+      "opacity": 0
+     },
+     {
+      "user": "mia",
+      "x": 22,
+      "scale": 1,
+      "opacity": 1
+     }
+    ]
+   }
+  },
+  {
+   "capsule": "vanishing",
+   "t": 110,
+   "reduced": false,
+   "max": null,
+   "frame": {
+    "width": 41,
+    "scale": 1,
+    "opacity": 1,
+    "eyes": [
+     {
+      "cx": 7.5,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 10.5,
+      "whiteOpacity": 1,
+      "pupilX": 6.925,
+      "pupilWidth": 3.85,
+      "pupilHeight": 6
+     },
+     {
+      "cx": 15.25,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 10.5,
+      "whiteOpacity": 1,
+      "pupilX": 14.675,
+      "pupilWidth": 3.85,
+      "pupilHeight": 6
+     }
+    ],
+    "avatars": [
+     {
+      "user": "nora",
+      "x": 22,
+      "scale": 1,
+      "opacity": 1
+     }
+    ]
+   }
+  },
+  {
+   "capsule": "vanishing",
+   "t": 110.1,
+   "reduced": false,
+   "max": null,
+   "frame": {
+    "width": 41,
+    "scale": 0.962434,
+    "opacity": 0.545455,
+    "eyes": [
+     {
+      "cx": 7.5,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 10.5,
+      "whiteOpacity": 1,
+      "pupilX": 6.925,
+      "pupilWidth": 3.85,
+      "pupilHeight": 6
+     },
+     {
+      "cx": 15.25,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 10.5,
+      "whiteOpacity": 1,
+      "pupilX": 14.675,
+      "pupilWidth": 3.85,
+      "pupilHeight": 6
+     }
+    ],
+    "avatars": [
+     {
+      "user": "nora",
+      "x": 22,
+      "scale": 1,
+      "opacity": 1
+     }
+    ]
+   }
+  },
+  {
+   "capsule": "vanishing",
+   "t": 110.22,
+   "reduced": false,
+   "max": null,
+   "frame": {
+    "width": 41,
+    "scale": 0.6,
+    "opacity": 0,
+    "eyes": [
+     {
+      "cx": 7.5,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 10.5,
+      "whiteOpacity": 1,
+      "pupilX": 6.925,
+      "pupilWidth": 3.85,
+      "pupilHeight": 6
+     },
+     {
+      "cx": 15.25,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 10.5,
+      "whiteOpacity": 1,
+      "pupilX": 14.675,
+      "pupilWidth": 3.85,
+      "pupilHeight": 6
+     }
+    ],
+    "avatars": [
+     {
+      "user": "nora",
+      "x": 22,
+      "scale": 1,
+      "opacity": 1
+     }
+    ]
+   }
+  },
+  {
+   "capsule": "second",
+   "t": 105.1,
+   "reduced": true,
+   "max": null,
+   "frame": {
+    "width": 54,
+    "scale": 1,
+    "opacity": 1,
+    "eyes": [
+     {
+      "cx": 7.5,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 10.5,
+      "whiteOpacity": 1,
+      "pupilX": 6.925,
+      "pupilWidth": 3.85,
+      "pupilHeight": 6
+     },
+     {
+      "cx": 15.25,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 10.5,
+      "whiteOpacity": 1,
+      "pupilX": 14.675,
+      "pupilWidth": 3.85,
+      "pupilHeight": 6
+     }
+    ],
+    "avatars": [
+     {
+      "user": "nora",
+      "x": 22,
+      "scale": 1,
+      "opacity": 1
+     },
+     {
+      "user": "mia",
+      "x": 35,
+      "scale": 1,
+      "opacity": 0.666667
+     }
+    ]
+   }
+  },
+  {
+   "capsule": "arriving",
+   "t": 100.05,
+   "reduced": true,
+   "max": null,
+   "frame": {
+    "width": 41,
+    "scale": 1,
+    "opacity": 0.333333,
+    "eyes": [
+     {
+      "cx": 7.5,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 10.5,
+      "whiteOpacity": 1,
+      "pupilX": 6.925,
+      "pupilWidth": 3.85,
+      "pupilHeight": 6
+     },
+     {
+      "cx": 15.25,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 10.5,
+      "whiteOpacity": 1,
+      "pupilX": 14.675,
+      "pupilWidth": 3.85,
+      "pupilHeight": 6
+     }
+    ],
+    "avatars": [
+     {
+      "user": "nora",
+      "x": 22,
+      "scale": 1,
+      "opacity": 1
+     }
+    ]
+   }
+  },
+  {
+   "capsule": "leaving",
+   "t": 110.05,
+   "reduced": true,
+   "max": null,
+   "frame": {
+    "width": 41,
+    "scale": 1,
+    "opacity": 1,
+    "eyes": [
+     {
+      "cx": 7.5,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 10.5,
+      "whiteOpacity": 1,
+      "pupilX": 6.925,
+      "pupilWidth": 3.85,
+      "pupilHeight": 6
+     },
+     {
+      "cx": 15.25,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 10.5,
+      "whiteOpacity": 1,
+      "pupilX": 14.675,
+      "pupilWidth": 3.85,
+      "pupilHeight": 6
+     }
+    ],
+    "avatars": [
+     {
+      "user": "nora",
+      "x": 22,
+      "scale": 1,
+      "opacity": 0.666667
+     },
+     {
+      "user": "mia",
+      "x": 22,
+      "scale": 1,
+      "opacity": 1
+     }
+    ]
+   }
+  },
+  {
+   "capsule": "vanishing",
+   "t": 110.05,
+   "reduced": true,
+   "max": null,
+   "frame": {
+    "width": 41,
+    "scale": 1,
+    "opacity": 0.666667,
+    "eyes": [
+     {
+      "cx": 7.5,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 10.5,
+      "whiteOpacity": 1,
+      "pupilX": 6.925,
+      "pupilWidth": 3.85,
+      "pupilHeight": 6
+     },
+     {
+      "cx": 15.25,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 10.5,
+      "whiteOpacity": 1,
+      "pupilX": 14.675,
+      "pupilWidth": 3.85,
+      "pupilHeight": 6
+     }
+    ],
+    "avatars": [
+     {
+      "user": "nora",
+      "x": 22,
+      "scale": 1,
+      "opacity": 1
+     }
+    ]
+   }
+  },
+  {
+   "capsule": "three",
+   "t": 50,
+   "reduced": false,
+   "max": 2,
+   "frame": {
+    "width": 54,
+    "scale": 1,
+    "opacity": 1,
+    "eyes": [
+     {
+      "cx": 7.5,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 10.5,
+      "whiteOpacity": 1,
+      "pupilX": 6.925,
+      "pupilWidth": 3.85,
+      "pupilHeight": 6
+     },
+     {
+      "cx": 15.25,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 10.5,
+      "whiteOpacity": 1,
+      "pupilX": 14.675,
+      "pupilWidth": 3.85,
+      "pupilHeight": 6
+     }
+    ],
+    "avatars": [
+     {
+      "user": "nora",
+      "x": 22,
+      "scale": 1,
+      "opacity": 1
+     },
+     {
+      "user": "mia",
+      "x": 35,
+      "scale": 1,
+      "opacity": 1
+     }
+    ]
+   }
+  },
+  {
+   "capsule": "three",
+   "t": 50,
+   "reduced": false,
+   "max": 1,
+   "frame": {
+    "width": 41,
+    "scale": 1,
+    "opacity": 1,
+    "eyes": [
+     {
+      "cx": 7.5,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 10.5,
+      "whiteOpacity": 1,
+      "pupilX": 6.925,
+      "pupilWidth": 3.85,
+      "pupilHeight": 6
+     },
+     {
+      "cx": 15.25,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 10.5,
+      "whiteOpacity": 1,
+      "pupilX": 14.675,
+      "pupilWidth": 3.85,
+      "pupilHeight": 6
+     }
+    ],
+    "avatars": [
+     {
+      "user": "nora",
+      "x": 22,
+      "scale": 1,
+      "opacity": 1
+     }
+    ]
+   }
+  },
+  {
+   "capsule": "three",
+   "t": 50,
+   "reduced": false,
+   "max": 0,
+   "frame": {
+    "width": 23,
+    "scale": 1,
+    "opacity": 1,
+    "eyes": [
+     {
+      "cx": 7.5,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 10.5,
+      "whiteOpacity": 1,
+      "pupilX": 6.925,
+      "pupilWidth": 3.85,
+      "pupilHeight": 6
+     },
+     {
+      "cx": 15.25,
+      "cy": 11,
+      "whiteWidth": 7,
+      "whiteHeight": 10.5,
+      "whiteOpacity": 1,
+      "pupilX": 14.675,
+      "pupilWidth": 3.85,
+      "pupilHeight": 6
+     }
+    ],
+    "avatars": []
+   }
+  }
+ ],
+ "settles": [
+  {
+   "capsule": "arriving",
+   "reduced": false,
+   "at": 100.28
+  },
+  {
+   "capsule": "arriving",
+   "reduced": true,
+   "at": 100.15
+  },
+  {
+   "capsule": "already",
+   "reduced": false,
+   "at": 0.28
+  },
+  {
+   "capsule": "already",
+   "reduced": true,
+   "at": 0.15
+  },
+  {
+   "capsule": "second",
+   "reduced": false,
+   "at": 105.54
+  },
+  {
+   "capsule": "second",
+   "reduced": true,
+   "at": 105.15
+  },
+  {
+   "capsule": "leaving",
+   "reduced": false,
+   "at": 110.24
+  },
+  {
+   "capsule": "leaving",
+   "reduced": true,
+   "at": 110.15
+  },
+  {
+   "capsule": "vanishing",
+   "reduced": false,
+   "at": 110.22
+  },
+  {
+   "capsule": "vanishing",
+   "reduced": true,
+   "at": 110.15
+  },
+  {
+   "capsule": "three",
+   "reduced": false,
+   "at": 0.28
+  },
+  {
+   "capsule": "three",
+   "reduced": true,
+   "at": 0.15
+  }
+ ],
+ "fit": [
+  {
+   "n": 2,
+   "room": 60,
+   "avatars": 2
+  },
+  {
+   "n": 2,
+   "room": 54,
+   "avatars": 2
+  },
+  {
+   "n": 2,
+   "room": 53,
+   "avatars": 1
+  },
+  {
+   "n": 2,
+   "room": 41,
+   "avatars": 1
+  },
+  {
+   "n": 2,
+   "room": 40,
+   "avatars": 0
+  },
+  {
+   "n": 2,
+   "room": 23,
+   "avatars": 0
+  },
+  {
+   "n": 2,
+   "room": 22,
+   "avatars": -1
+  },
+  {
+   "n": 0,
+   "room": 30,
+   "avatars": 0
+  },
+  {
+   "n": 5,
+   "room": 80,
+   "avatars": 4
+  }
+ ],
+ "labels": [
+  {
+   "names": [
+    "Nora"
+   ],
+   "label": "Nora has it open"
+  },
+  {
+   "names": [
+    "Nora",
+    "Mia"
+   ],
+   "label": "Nora and Mia have it open"
+  },
+  {
+   "names": [
+    "Nora",
+    "Mia",
+    "Sam"
+   ],
+   "label": "Nora, Mia and Sam have it open"
+  },
+  {
+   "names": [],
+   "label": ""
+  }
+ ]
+}

@@ -1,4 +1,5 @@
 import Network
+import StoreKitTest
 import XCTest
 
 /// Real touches in the simulator, for what launch-time automation (Automation.swift)
@@ -48,6 +49,9 @@ final class TouchTests: XCTestCase {
         XCTAssert(app.searchFields.firstMatch.waitForNonExistence(timeout: 10), "the list didn't finish opening:\n\(app.debugDescription)")
     }
 
+    /// Signed out, and the app's own server is one where nothing answers (not whatever runs on this Mac's port 4000).
+    static let signedOut = ["WX_SIGNED_OUT": "1", "WX_THIS_MAC_URL": "http://localhost:1"]
+
     /// Opens a new account's "Errands" list with two to-dos in it. `animations: false` for
     /// rows held with their menu open: UIKit's lift keeps animating, and XCUITest waits out
     /// its idle timeout (a minute) at each step.
@@ -90,6 +94,70 @@ final class TouchTests: XCTestCase {
         back.tap()
         XCTAssert(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Errands'")).firstMatch.waitForExistence(timeout: 5),
                   "Back didn't show the lists:\n\(app.debugDescription)")
+    }
+
+    /// An iPhone that folds (iPhone Duo): open, the list is in the left half and the to-do in the
+    /// right one, the same width; folded with a to-do open, that to-do shows, with Back to its list.
+    @MainActor func testAnOpenFoldingPhoneShowsTheListBesideTheToDo() throws {
+        guard #available(iOS 27.1, *), let hinge = XCUIDevice.shared.hinge else { throw XCTSkip("this simulator doesn't fold") }
+        hinge.angle = 0
+        let app = launch()
+        defer { hinge.angle = 0 }
+        hinge.angle = .pi
+        let row = app.buttons["stamps"].firstMatch
+        XCTAssert(app.staticTexts["No to-do selected"].firstMatch.waitForExistence(timeout: 10), "no right half:\n\(app.debugDescription)")
+        let middle = app.frame.midX
+        XCTAssertLessThanOrEqual(row.frame.maxX, middle)
+        XCTAssertGreaterThanOrEqual(element(app, "listTitleField").frame.minY, 16, "the title is at the screen's edge")
+        keep(app, "open")
+
+        row.tap()
+        let back = app.buttons["Back to Errands"].firstMatch
+        XCTAssert(back.waitForExistence(timeout: 5), "the to-do didn't open:\n\(app.debugDescription)")
+        XCTAssert(row.isHittable, "the list went away")
+        XCTAssertGreaterThanOrEqual(back.frame.minX, middle)
+        keep(app, "open-todo")
+
+        // The other to-do takes its place.
+        app.buttons["batteries"].firstMatch.tap()
+        XCTAssert(app.textViews.matching(NSPredicate(format: "value == 'batteries'")).firstMatch.waitForExistence(timeout: 5)
+                  || app.textFields.matching(NSPredicate(format: "value == 'batteries'")).firstMatch.exists, "batteries didn't open:\n\(app.debugDescription)")
+
+        // Half folded, the halves stay equal.
+        hinge.angle = .pi / 2
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertGreaterThanOrEqual(back.frame.minX, app.frame.midX)
+        XCTAssertLessThanOrEqual(row.frame.maxX, app.frame.midX)
+        keep(app, "half-folded")
+
+        hinge.angle = 0
+        XCTAssert(row.waitForNonExistence(timeout: 5), "folded, the list is still beside it:\n\(app.debugDescription)")
+        XCTAssert(back.waitForExistence(timeout: 5), "folded, the to-do closed:\n\(app.debugDescription)")
+        keep(app, "folded")
+        back.tap()
+        XCTAssert(row.waitForExistence(timeout: 5), "Back didn't show the list")
+
+        // Open again: Back on the right closes the to-do, and the list stays.
+        hinge.angle = .pi
+        XCTAssert(app.staticTexts["No to-do selected"].firstMatch.waitForExistence(timeout: 10), "opened again, no right half:\n\(app.debugDescription)")
+        row.tap()
+        XCTAssert(back.waitForExistence(timeout: 5), "opened again, the to-do didn't open:\n\(app.debugDescription)")
+        back.tap()
+        XCTAssert(app.staticTexts["No to-do selected"].firstMatch.waitForExistence(timeout: 5), "Back didn't close the to-do:\n\(app.debugDescription)")
+        XCTAssert(row.isHittable)
+        // Turned so it's taller than wide: one screen at a time.
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        XCTAssert(app.staticTexts["No to-do selected"].firstMatch.waitForNonExistence(timeout: 5), "halves on a tall screen")
+        keep(app, "open-tall")
+    }
+
+    /// The screen, kept with the test's results.
+    @MainActor func keep(_ app: XCUIApplication, _ name: String) {
+        let picture = XCTAttachment(screenshot: app.screenshot())
+        picture.name = name
+        picture.lifetime = .keepAlways
+        add(picture)
     }
 
     @MainActor func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
@@ -241,10 +309,9 @@ final class TouchTests: XCTestCase {
         back.tap()
         let errands = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Errands'")).firstMatch
         XCTAssert(errands.waitForExistence(timeout: 5), "no Errands row:\n\(app.debugDescription)")
-        // Errands is its group's only row: 6 more above it and below it (a group's first and
-        // last rows have them, so its room above and below matches its sides: 04f1e29).
-        let height = errands.frame.height - 12
-        XCTAssert(height <= 44.5 && height >= 36, "the Home screen's rows are \(height) tall (without the group's 12)")
+        // Errands is its group's only row: 3 more above it and below it (`cardEdges`), on a row of 52.
+        let height = errands.frame.height - 6
+        XCTAssertEqual(height, 52, accuracy: 0.5, "the Home screen's rows are \(height) tall (without the group's 6)")
     }
 
     /// The list's … is in the bottom bar, at its right (as a to-do's is), with no bar above; the
@@ -350,6 +417,98 @@ final class TouchTests: XCTestCase {
         XCTAssert(element(app, "listTitleField").exists, "the menu opened the to-do:\n\(app.debugDescription)")
     }
 
+    /// Long-press ▸ Due Date… opens When over the list; a day picked there is the to-do's, and the list stays.
+    @MainActor func testLongPressSetsAnyDueDate() {
+        let app = launch(animations: false)
+        app.buttons["stamps"].firstMatch.press(forDuration: 1.2)
+        let item = app.buttons["Due Date…"].firstMatch
+        XCTAssert(item.waitForExistence(timeout: 5), "no Due Date… in the menu:\n\(app.debugDescription)")
+        item.tap()
+        // The 15th of next month: no shortcut sets it.
+        let calendar = Calendar.current
+        let next = calendar.date(byAdding: .month, value: 1, to: Date())!
+        let parts = calendar.dateComponents([.year, .month], from: next)
+        let next15 = app.buttons["day-" + String(format: "%04d-%02d-15", parts.year!, parts.month!)].firstMatch
+        let forward = app.buttons["Next month"].firstMatch
+        XCTAssert(forward.waitForExistence(timeout: 5), "When didn't open:\n\(app.debugDescription)")
+        forward.tap()
+        XCTAssert(next15.waitForExistence(timeout: 5), "no 15th:\n\(app.debugDescription)")
+        next15.tap()
+        let picked = NSPredicate(format: "isSelected == true")
+        wait(for: [expectation(for: picked, evaluatedWith: next15)], timeout: 5)
+        app.buttons["Done"].firstMatch.tap()
+        XCTAssert(forward.waitForNonExistence(timeout: 5), "When stayed open")
+        XCTAssert(element(app, "listTitleField").exists, "the menu opened the to-do:\n\(app.debugDescription)")
+    }
+
+    /// A date picked in an open to-do's When, and Settings: both stay as they are when the app is left
+    /// and opened again, and on a phone that folds, when it's opened and closed meanwhile.
+    @MainActor func testSheetsStayThroughLeavingAndFolding() {
+        let app = launch(animations: false)
+        let elsewhere = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+        defer { elsewhere.terminate() }
+        func away(_ shown: XCUIElement, _ what: String) {
+            func stays(_ after: String) { XCTAssert(shown.waitForExistence(timeout: 10), "\(what) was gone after \(after):\n\(app.debugDescription)") }
+            /// In the background, running or suspended; not stopped.
+            func left(_ how: String) {
+                let gone = NSPredicate { _, _ in app.state == .runningBackground || app.state == .runningBackgroundSuspended || app.state == .notRunning }
+                wait(for: [expectation(for: gone, evaluatedWith: nil)], timeout: 10)
+                XCTAssertNotEqual(app.state, .notRunning, "the app stopped when it was left\(how)")
+            }
+            elsewhere.activate()
+            left("")
+            app.activate()
+            stays("leaving the app")
+            if #available(iOS 27.1, *), let hinge = XCUIDevice.shared.hinge {
+                defer { hinge.angle = 0 }
+                hinge.angle = .pi
+                stays("opening the phone")
+                elsewhere.activate()
+                left(", open")
+                hinge.angle = 0
+                app.activate()
+                stays("closing the phone")
+            }
+        }
+        app.buttons["stamps"].firstMatch.tap()
+        let when = app.buttons["When"].firstMatch
+        XCTAssert(when.waitForExistence(timeout: 5), "no When:\n\(app.debugDescription)")
+        when.tap()
+        let forward = app.buttons["Next month"].firstMatch
+        XCTAssert(forward.waitForExistence(timeout: 5), "When didn't open:\n\(app.debugDescription)")
+        let today = app.buttons["day-" + String(format: "%04d-%02d-%02d", Calendar.current.component(.year, from: Date()), Calendar.current.component(.month, from: Date()), Calendar.current.component(.day, from: Date()))].firstMatch
+        today.tap()
+        wait(for: [expectation(for: NSPredicate(format: "isSelected == true"), evaluatedWith: today)], timeout: 5)
+        away(forward, "When")
+        XCTAssert(today.isSelected, "the date was gone")
+        app.buttons["Done"].firstMatch.tap()
+        XCTAssert(forward.waitForNonExistence(timeout: 5), "When stayed open")
+        app.buttons["Back to Errands"].firstMatch.tap()
+        let back = app.buttons["Back"].firstMatch
+        XCTAssert(back.waitForExistence(timeout: 5), "no Back:\n\(app.debugDescription)")
+        back.tap()
+        let settings = app.buttons["Settings"].firstMatch
+        XCTAssert(settings.waitForExistence(timeout: 5), "no Settings:\n\(app.debugDescription)")
+        settings.tap()
+        let account = element(app, "settings-account")
+        XCTAssert(account.waitForExistence(timeout: 10), "Settings didn't open:\n\(app.debugDescription)")
+        away(account, "Settings")
+    }
+
+    /// A to-do with two files: Download All in its ⋯ fetches them both and asks where they go.
+    @MainActor func testDownloadAllAsksWhereTheFilesGo() {
+        let app = launch(animations: false, then: "attach:stamps=one.txt; attach:stamps=two.txt; wait:1000")
+        app.buttons["stamps"].firstMatch.tap()
+        let more = app.buttons["To-do options"].firstMatch
+        XCTAssert(more.waitForExistence(timeout: 5), "no ⋯:\n\(app.debugDescription)")
+        more.tap()
+        let all = app.buttons["Download All"].firstMatch
+        XCTAssert(all.waitForExistence(timeout: 5), "no Download All:\n\(app.debugDescription)")
+        all.tap()
+        XCTAssert(app.otherElements["ActivityListView"].firstMatch.waitForExistence(timeout: 15), "nothing asked where they go:\n\(app.debugDescription)")
+        XCTAssert(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '2 '")).firstMatch.waitForExistence(timeout: 5), "not both files:\n\(app.debugDescription)")
+    }
+
     /// Long-press ▸ Turn Into Page makes the to-do a page without opening it; its menu then offers
     /// Turn Into To-Do instead.
     @MainActor func testLongPressTurnsIntoAPage() {
@@ -379,6 +538,48 @@ final class TouchTests: XCTestCase {
         XCTAssert(copy.waitForNonExistence(timeout: 5), "the menu stayed open")
         XCTAssert(app.staticTexts["Copied a link to “stamps”"].firstMatch.waitForExistence(timeout: 5), "no toast:\n\(app.debugDescription)")
         XCTAssert(element(app, "listTitleField").exists, "Copy Link opened the to-do:\n\(app.debugDescription)")
+    }
+
+    /// Settings ▸ Tip Jar, with a pretend App Store that sells the three tips (the test server has the
+    /// tip jar on): the store's prices, and a thank-you once one is bought. With no tips to buy
+    /// (every other build outside the App Store), it isn't there.
+    @MainActor func testTippingSaysThankYou() throws {
+        let bundleID = try XCTUnwrap(Bundle(for: Self.self).bundleIdentifier).replacingOccurrences(of: ".uitests", with: "")
+        let tips = [("cookie", "A cookie", "0.99"), ("coffee", "A coffee", "2.99"), ("lunch", "A lunch", "7.99"), ("thanks", "A big thank-you", "19.99")]
+        let config: [String: Any] = [
+            "identifier": "7C0FFEE1", "nonRenewingSubscriptions": [], "settings": [:] as [String: Any], "subscriptionGroups": [], "version": ["major": 4, "minor": 0],
+            "products": tips.map { id, name, price in
+                ["displayPrice": price, "familyShareable": false, "internalID": "tip-\(id)", "productID": "\(bundleID).tip.\(id)", "referenceName": name, "type": "Consumable",
+                 "localizations": [["description": "A tip. It unlocks nothing.", "displayName": name, "locale": "en_US"]]] as [String: Any]
+            },
+        ]
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("tips.storekit")
+        try JSONSerialization.data(withJSONObject: config).write(to: file)
+        let store = try SKTestSession(contentsOf: file)
+        store.resetToDefaultState()
+        store.clearTransactions()
+        store.disableDialogs = true
+
+        func settings() -> XCUIApplication {
+            let app = XCUIApplication()
+            app.launchEnvironment = ["WX_SERVER_URL": Self.server, "WX_SIGN_IN_EMAIL": "touch-\(UUID().uuidString.prefix(8).lowercased())@example.com", "WX_ROUTE": "app-settings"]
+            app.launch()
+            return app
+        }
+        let app = settings()
+        let row = element(app, "settings-tip-jar")
+        XCTAssert(row.waitForExistence(timeout: 30), "no Tip Jar in Settings:\n\(app.debugDescription)")
+        row.tap()
+        let coffee = element(app, "tip-coffee")
+        XCTAssert(coffee.waitForExistence(timeout: 10), "no tips:\n\(app.debugDescription)")
+        XCTAssert(element(app, "tip-cookie").label.contains("0.99") && coffee.label.contains("2.99") && element(app, "tip-lunch").label.contains("7.99") && element(app, "tip-thanks").label.contains("19.99"), "not the store's prices:\n\(app.debugDescription)")
+        keep(app, "tip-jar")
+        keepPicture(app, "tip-jar")
+        coffee.tap()
+        let thanks = element(app, "tip-message")
+        XCTAssert(thanks.waitForExistence(timeout: 15), "nothing said after a tip:\n\(app.debugDescription)")
+        XCTAssertEqual(thanks.label, "Thank you! That means a lot.")
+        XCTAssertEqual(store.allTransactions().map(\.productIdentifier), ["\(bundleID).tip.coffee"])
     }
 
     /// A wx://task/… link opened from elsewhere reaches the app (iOS asks "Open in Wxnderlist?"
@@ -707,14 +908,15 @@ final class TouchTests: XCTestCase {
         XCTAssert(app.buttons["batteries"].firstMatch.waitForExistence(timeout: 5) && !back.exists, "Back didn't go to the list:\n\(app.debugDescription)")
     }
 
-    /// A completed to-do opens on a tap, as an open one does (Show completed, then its title).
+    /// A completed to-do opens on a tap, as an open one does (the Completed heading, then its title).
     @MainActor func testTappingACompletedToDoOpensIt() {
         let app = launch(then: "complete:batteries")
-        let show = app.buttons["Show completed"].firstMatch
-        XCTAssert(show.waitForExistence(timeout: 10), "no Show completed:\n\(app.debugDescription)")
+        let toggle = app.buttons["completed-toggle"].firstMatch
+        XCTAssert(toggle.waitForExistence(timeout: 10), "no Completed heading:\n\(app.debugDescription)")
+        XCTAssertEqual(toggle.value as? String, "Hidden")
         // Past its words: the whole row is the button.
-        show.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5)).tap()
-        XCTAssert(app.buttons["Hide completed"].firstMatch.waitForExistence(timeout: 5), "Show completed didn't show them:\n\(app.debugDescription)")
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5)).tap()
+        XCTAssert(toggle.waitForValue("Shown"), "the Completed heading didn't show them:\n\(app.debugDescription)")
         let row = app.buttons["batteries"].firstMatch
         XCTAssert(row.waitForExistence(timeout: 5), "the completed to-do isn't showing:\n\(app.debugDescription)")
         // Its title, left of centre: where people tap a row.
@@ -727,8 +929,8 @@ final class TouchTests: XCTestCase {
         }
     }
 
-    /// Show completed lists the completed to-dos under it (it reads Hide completed then),
-    /// and Hide completed hides them again. A screenshot after each tap.
+    /// A tap on the Completed heading lists the completed to-dos under it (its chevron
+    /// points down then), and another hides them again. A screenshot after each tap.
     @MainActor func testShowAndHideCompleted() {
         let app = launch(then: "add-to:Errands=light bulbs; add-to:Errands=postcards; add-to:Errands=milk; complete:batteries; complete:light bulbs; complete:milk", timeout: 120)
         let completed = ["batteries", "light bulbs", "milk"]
@@ -736,20 +938,20 @@ final class TouchTests: XCTestCase {
             let s = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
             s.name = name; s.lifetime = .keepAlways; add(s)
         }
-        let show = app.buttons["Show completed"].firstMatch
-        XCTAssert(show.waitForExistence(timeout: 10), "no Show completed:\n\(app.debugDescription)")
+        let toggle = app.buttons["completed-toggle"].firstMatch
+        XCTAssert(toggle.waitForExistence(timeout: 10), "no Completed heading:\n\(app.debugDescription)")
+        XCTAssertEqual(toggle.value as? String, "Hidden")
         XCTAssert(app.buttons["postcards"].firstMatch.exists, "the open to-dos aren't listed")
-        for title in completed { XCTAssertFalse(app.buttons[title].firstMatch.exists, "\(title) shows before Show completed") }
-        show.tap()
-        let hide = app.buttons["Hide completed"].firstMatch
-        _ = hide.waitForExistence(timeout: 5)
+        for title in completed { XCTAssertFalse(app.buttons[title].firstMatch.exists, "\(title) shows before the heading is tapped") }
+        toggle.tap()
+        _ = toggle.waitForValue("Shown")
         Thread.sleep(forTimeInterval: 1)
         shot("after-show")
-        XCTAssert(hide.exists, "Show completed didn't show them:\n\(app.debugDescription)")
+        XCTAssertEqual(toggle.value as? String, "Shown", "the Completed heading didn't show them:\n\(app.debugDescription)")
         for title in completed { XCTAssert(app.buttons[title].firstMatch.waitForExistence(timeout: 5), "\(title) isn't showing:\n\(app.debugDescription)") }
-        hide.tap()
-        XCTAssert(show.waitForExistence(timeout: 5), "Hide completed didn't go back to Show completed:\n\(app.debugDescription)")
-        for title in completed { XCTAssert(app.buttons[title].firstMatch.waitForNonExistence(timeout: 5), "\(title) still shows after Hide completed") }
+        toggle.tap()
+        XCTAssert(toggle.waitForValue("Hidden"), "a second tap didn't hide them:\n\(app.debugDescription)")
+        for title in completed { XCTAssert(app.buttons[title].firstMatch.waitForNonExistence(timeout: 5), "\(title) still shows after the second tap") }
         Thread.sleep(forTimeInterval: 1)
         shot("after-hide")
         XCTAssert(app.buttons["postcards"].firstMatch.exists && app.buttons["stamps"].firstMatch.exists, "the open to-dos went too")
@@ -798,6 +1000,40 @@ final class TouchTests: XCTestCase {
         swipeBack(app, y: 0.5)
         XCTAssert(app.buttons["batteries"].firstMatch.waitForExistence(timeout: 5) && back.waitForNonExistence(timeout: 5),
                   "the swipe didn't go back to the list:\n\(app.debugDescription)")
+    }
+
+    /// Swiping back while writing on a to-do's page: the list's add field is at the bottom all
+    /// along (the page's keyboard doesn't lift it).
+    @MainActor func testSwipingBackWhileWritingKeepsTheAddFieldAtTheBottom() {
+        let app = XCUIApplication()
+        app.launchEnvironment = [
+            "WX_SERVER_URL": Self.server,
+            "WX_SIGN_IN_EMAIL": "touch-\(UUID().uuidString.prefix(8).lowercased())@example.com",
+            "WX_ROUTE": "list:Groceries",
+            "WX_ACTIONS": "new-list:Groceries; add-to:Groceries=Milk; add-to:Groceries=Eggs; add-to:Groceries=Bread",
+        ]
+        app.launch()
+        waitForAutomation(app)
+        let row = app.buttons["Milk"].firstMatch
+        XCTAssert(row.waitForExistence(timeout: 10), "no list:\n\(app.debugDescription)")
+        row.tap()
+        let end = element(app, "page-end")
+        XCTAssert(end.waitForExistence(timeout: 10), "the to-do didn't open:\n\(app.debugDescription)")
+        end.tap()
+        XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 5), "no keyboard")
+        Thread.sleep(forTimeInterval: 1)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.3)).withOffset(CGVector(dx: 2, dy: 0))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.3)),
+                   withVelocity: XCUIGestureVelocity(rawValue: 150), thenHoldForDuration: 1)
+        XCTAssert(end.waitForNonExistence(timeout: 5), "the swipe didn't go back:\n\(app.debugDescription)")
+        XCTAssertEqual(element(app, "add-bar-highest").value as? String, "bottom", "the keyboard lifted the list's add field (its bottom, of \(app.frame.height))")
+        // The list's own keyboard still does.
+        let field = element(app, "addField"), keyboard = app.keyboards.firstMatch
+        XCTAssert(keyboard.waitForNonExistence(timeout: 5), "the page's keyboard stayed")
+        field.tap()
+        XCTAssert(keyboard.waitForExistence(timeout: 5), "no keyboard for the add field")
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertLessThan(field.frame.maxY, keyboard.frame.minY, "the add field is under its keyboard")
     }
 
     /// A swipe in from the left edge across a tile on the page (a picture or a web link,
@@ -1904,7 +2140,7 @@ final class TouchTests: XCTestCase {
     @MainActor func testASignInLinkSignedOut() async throws {
         let (email, link) = try await personWithLink("ann")
         let app = XCUIApplication()
-        app.launchEnvironment = ["WX_SIGNED_OUT": "1"]
+        app.launchEnvironment = Self.signedOut
         app.launch()
         XCTAssert(app.buttons["Email Me a Code"].firstMatch.waitForExistence(timeout: 30), "not the sign-in screen:\n\(app.debugDescription)")
 
@@ -1987,7 +2223,7 @@ final class TouchTests: XCTestCase {
         let stub = try OptionsServer(#"{"apple":false,"apple_web":false,"email_codes":false,"new_accounts":false,"try_without_account":false}"#)
         defer { stub.stop(); XCUIDevice.shared.appearance = .light }
         let app = XCUIApplication()
-        app.launchEnvironment = ["WX_SIGNED_OUT": "1"]
+        app.launchEnvironment = Self.signedOut
         app.launch()
         let more = app.buttons["use-another-server"].firstMatch
         XCTAssert(more.waitForExistence(timeout: 30), "\(app.debugDescription)")
@@ -2042,7 +2278,7 @@ final class TouchTests: XCTestCase {
         let email = "touch-\(UUID().uuidString.prefix(8).lowercased())@example.com"
         _ = try await ask("dev/session", ["email": email, "name": "Ann"])
         let app = XCUIApplication()
-        app.launchEnvironment = ["WX_SIGNED_OUT": "1"]
+        app.launchEnvironment = Self.signedOut
         app.launch()
         let more = app.buttons["use-another-server"].firstMatch
         XCTAssert(more.waitForExistence(timeout: 30), "\(app.debugDescription)")
@@ -2073,6 +2309,66 @@ final class TouchTests: XCTestCase {
         keepPicture(app, "server/ios-after-last-server")
         last.tap()
         XCTAssertEqual(address.value as? String, "http://" + serverName)
+    }
+
+    /// What the App Store's reviewer is told to do: Try It Without an Account, the Welcome list's to-dos,
+    /// one of their own, then Settings ▸ Account ▸ Delete Account, which asks once (there's no email to send a code to).
+    /// `WX_CONFIGURATION=Release bin/ios-touch TouchTests/testTheReviewersPath` does it with a release
+    /// build, freshly installed, on the hosted server.
+    @MainActor func testTheReviewersPath() {
+        let app = XCUIApplication()
+        let released = Self.server == "hosted"
+        if !released { app.launchEnvironment = Self.signedOut }
+        app.launch()
+        if !released {
+            let another = app.buttons["use-another-server"].firstMatch
+            XCTAssert(another.waitForExistence(timeout: 30), "not the sign-in screen:\n\(app.debugDescription)")
+            another.tap()
+            let address = app.textFields["server-address"].firstMatch
+            XCTAssert(address.waitForExistence(timeout: 5))
+            address.typeText(serverName + "\n")
+        }
+        let tryIt = app.buttons["Try It Without an Account"].firstMatch
+        XCTAssert(tryIt.waitForExistence(timeout: 30), "it doesn't offer trying it without an account:\n\(app.debugDescription)")
+        if released { XCTAssert(tryIt.isHittable, "trying it without an account is off the screen:\n\(app.debugDescription)") }
+        keepPicture(app, "review-1-sign-in")
+        for _ in 0..<4 { guard !tryIt.isHittable else { break }; app.swipeUp() }
+        tryIt.tap()
+
+        // In, with the Welcome list in the lists.
+        XCTAssert(app.buttons["Settings"].firstMatch.waitForExistence(timeout: 30), "not signed in:\n\(app.debugDescription)")
+        let welcome = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Welcome to Wxnderlist'")).firstMatch
+        XCTAssert(welcome.waitForExistence(timeout: 30), "no Welcome list:\n\(app.debugDescription)")
+        keepPicture(app, "review-2-lists")
+        welcome.tap()
+        let first = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Complete a to-do by ticking its box'")).firstMatch
+        XCTAssert(first.waitForExistence(timeout: 15), "the Welcome list has no to-dos:\n\(app.debugDescription)")
+        let add = element(app, "addField")
+        add.tap()
+        add.typeText("Buy milk\n")
+        let milk = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Buy milk'")).firstMatch
+        XCTAssert(milk.waitForExistence(timeout: 10), "the new to-do isn't in the list:\n\(app.debugDescription)")
+        keepPicture(app, "review-3-welcome")
+
+        // A fresh start: still in, and the account can go.
+        app.terminate()
+        app.launchEnvironment = [:]
+        app.launch()
+        let settings = app.buttons["Settings"].firstMatch
+        XCTAssert(settings.waitForExistence(timeout: 30), "not signed in, or not at the lists, after a fresh start:\n\(app.debugDescription)")
+        openAccount(app)
+        XCTAssert(app.staticTexts["Keep your lists"].firstMatch.waitForExistence(timeout: 10), "Account doesn't offer keeping the lists:\n\(app.debugDescription)")
+        keepPicture(app, "review-4-account")
+        let delete = app.buttons["Delete Account"].firstMatch
+        for _ in 0..<12 { guard !(delete.exists && delete.isHittable) else { break }; app.swipeUp() }
+        delete.tap()
+        XCTAssert(app.staticTexts["Delete your account?"].firstMatch.waitForExistence(timeout: 5), "it didn't ask:\n\(app.debugDescription)")
+        keepPicture(app, "review-5-delete")
+        // The question's button; the page's is the other with these words.
+        app.buttons.matching(identifier: "Delete Account").allElementsBoundByIndex.last?.tap()
+        XCTAssert(app.textFields["Email"].firstMatch.waitForExistence(timeout: 30) && settings.waitForNonExistence(timeout: 5),
+                  "not back at the sign-in screen:\n\(app.debugDescription)")
+        keepPicture(app, "review-6-gone")
     }
 
     /// The home screen, once launch-time automation is done.
@@ -2106,4 +2402,12 @@ final class OptionsServer: @unchecked Sendable {
     }
 
     func stop() { listener.cancel() }
+}
+
+extension XCUIElement {
+    /// Waits until the element's accessibility value is `value`.
+    func waitForValue(_ value: String, timeout: TimeInterval = 5) -> Bool {
+        let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", value), object: self)
+        return XCTWaiter.wait(for: [expectation], timeout: timeout) == .completed
+    }
 }

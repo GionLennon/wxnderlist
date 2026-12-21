@@ -136,6 +136,9 @@ defmodule Wx.Theme do
   def set(name, "dark"), do: get(name).dark
   def set(name, _), do: get(name).light
 
+  @doc "The CSS font family for a `font` setting: the chosen one, or the theme's own."
+  def font(name, choice), do: @fonts[choice] || @fonts[get(name).font]
+
   @doc """
   The declarations for one of a theme's sets: every resolved variable as a CSS
   custom property (`bg.raised` as `--bg-raised`, `navSelected` as
@@ -145,7 +148,7 @@ defmodule Wx.Theme do
   """
   def css(name, font_choice \\ "theme", mode \\ "light") do
     theme = get(name)
-    font = Map.get(@fonts, if(Map.has_key?(@fonts, font_choice), do: font_choice, else: theme.font))
+    font = font(name, font_choice)
     {vars, rest} = Map.fetch!(@colours, {theme.id, if(mode == "dark", do: "dark", else: "light")})
     agents = if(mode == "dark", do: Wx.AgentColors.dark(), else: Wx.AgentColors.light())
     "#{vars}; --font: #{font}; #{rest}; " <> Enum.map_join(agents, "; ", fn {k, v} -> "--agent-#{k}: #{v}" end)

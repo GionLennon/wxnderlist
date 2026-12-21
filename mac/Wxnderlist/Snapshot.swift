@@ -6,7 +6,7 @@ import WxCore
 // What bin/mac-check drives the app with. Development builds only: none of it is in a release.
 
 /// What `wait:N` waits for in a check: the app settled, at most N ms. Settled
-/// is sync idle with nothing left to send, nothing changed (the store, sync)
+/// is no edit being written, sync idle with nothing left to send, nothing changed (the store, sync)
 /// for `quiet`, and at least `quiet` since the wait began (for the animation a
 /// click starts); after a `run:` (another device's write), its change has
 /// arrived too. Most waits end in a few hundred ms instead of their cap.
@@ -48,7 +48,7 @@ import WxCore
             let sent = Self.noServer || !((try? model.store.hasPending()) ?? true)
             let reached = root.map { root in ((try? model.store.revision(of: .root, id: root.id)) ?? nil).map { $0 >= root.revision } ?? false } ?? true
             let arrived = (mark.map { changes > $0 } ?? true) && reached
-            let ready = idle && sent && arrived && Deferred.count == 0
+            let ready = idle && sent && arrived && Deferred.count == 0 && model.writing == 0
             let calmAt = max(lastChange, start).addingTimeInterval(quiet)
             if ready, Date() >= calmAt { return }
             // Woken by the next change, or when it would be calm (if the rest already holds).
@@ -197,7 +197,9 @@ enum Snapshot {
             for step in (env["WX_SNAPSHOT_ACTIONS"] ?? "").split(separator: ";").map({ $0.trimmingCharacters(in: .whitespaces) }) where !step.isEmpty {
                 let (verb, arg) = step.firstIndex(of: ":").map { (String(step[..<$0]), String(step[step.index(after: $0)...])) } ?? (step, "")
                 // No real events here, so each page step is one undo step by hand (as a key press is for a person).
-                let pageUndo = verb.hasPrefix("page") && !["pageUndo", "pageRedo"].contains(verb) ? controller.detail.pageEditor?.textView.undoManager : nil
+                // Steps that only select or look make none: an empty one would take a ⌘Z of its own.
+                let noUndoStep = ["pageUndo", "pageRedo", "pageSelect", "pageSelectWords", "pageLineStart", "pageLineEnd", "pageNow", "pageLeave"]
+                let pageUndo = verb.hasPrefix("page") && !noUndoStep.contains(verb) ? controller.detail.pageEditor?.textView.undoManager : nil
                 pageUndo?.groupsByEvent = false
                 pageUndo?.beginUndoGrouping()
                 defer {
@@ -535,6 +537,14 @@ enum Snapshot {
                     // How many rows the activity list draws now (reported in order as activity_rows_seen).
                     let shown = (Snapshot.activityWindow?.contentViewController ?? controller.activityPopover.contentViewController) as? ActivityViewController
                     Snapshot.activityRows.append(shown?.table.numberOfRows ?? -1)
+                case "activityClick":
+                    // A click on the activity about this to-do, in its window when it's torn off, else in the popover.
+                    let shown = (Snapshot.activityWindow?.contentViewController ?? controller.activityPopover.contentViewController) as? ActivityViewController
+                    let event = shown?.rows.lazy.compactMap { row -> ActivityFeed.Event? in
+                        guard case .event(let e, _) = row, let id = e.taskID, model.task(id)?.title == arg else { return nil }
+                        return e
+                    }.first
+                    if let shown, let event { shown.openAndClose(list: event.listID, task: event.taskID) } else { Snapshot.unhandled.append(step) }
                 case "diagnosticReport":
                     // Help ▸ Send Diagnostic Report…, chosen from the menu (answer:Send|Done presses its buttons).
                     if let help = NSApp.helpMenu, let i = help.items.firstIndex(where: { $0.title == DiagnosticReport.menuTitle }) {
@@ -771,9 +781,10 @@ enum Snapshot {
                     undo?.endUndoGrouping()
                 case "openURL":
                     // Hands a URL to the app as macOS does when a link is clicked elsewhere (application(_:open:)).
-                    // "{Milk}" is replaced by the id of the to-do titled Milk.
+                    // "{Milk}" is replaced by the id of the to-do titled Milk, "{list:Trip}" by a list's.
                     var text = arg
                     for t in (try? model.store.fetchAll(TaskRecord.self)) ?? [] { text = text.replacingOccurrences(of: "{\(t.title)}", with: t.id) }
+                    for l in (try? model.store.lists()) ?? [] { text = text.replacingOccurrences(of: "{list:\(l.title)}", with: l.id) }
                     guard let url = URL(string: text), let delegate = NSApp.delegate as? AppDelegate else { Snapshot.unhandled.append(step); break }
                     delegate.application(NSApp, open: [url])
                 case "typeComment":
@@ -1100,7 +1111,8 @@ enum Snapshot {
                     let parts = arg.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
                     if parts.count == 2 { controller.detail.pageEditor?.moveBlock(titled: parts[0], before: parts[1]) }
                 case "pageUndo":
-                    controller.detail.pageEditor?.textView.undoManager?.undo()
+                    // As Edit ▸ Undo does it: whoever answers from the page up.
+                    if !(controller.detail.pageEditor?.textView.tryToPerform(Selector(("undo:")), with: nil) ?? false) { Snapshot.unhandled.append(step) }
                 case "pageTap":
                     // Clicks a subtask's box on the page (or after it), by its title.
                     if let page = controller.detail.pageEditor, let key = page.childKey(titled: arg) {
@@ -1108,10 +1120,11 @@ enum Snapshot {
                     }
                 case "pagePointer":
                     // Moves the pointer over a subtask's box or its title on the page ("Taxi|box",
-                    // "Taxi|title"), as the mouse does, and reports the cursor shown ("pointers").
+                    // "Taxi|title"), or a tile's picture ("Grout|picture"), as the mouse does, and
+                    // reports the cursor shown ("pointers").
                     let parts = arg.split(separator: "|").map(String.init)
                     if parts.count == 2, let page = controller.detail.pageEditor, let window = controller.window,
-                       let point = parts[1] == "box" ? page.subtaskBoxPoint(of: parts[0]) : page.titlePoint(of: parts[0]),
+                       let point = parts[1] == "box" ? page.subtaskBoxPoint(of: parts[0]) : parts[1] == "picture" ? page.picturePoint(of: parts[0]) : page.titlePoint(of: parts[0]),
                        let moved = NSEvent.mouseEvent(with: .mouseMoved, location: page.textView.convert(point, to: nil), modifierFlags: [],
                                                       timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
                                                       context: nil, eventNumber: 0, clickCount: 0, pressure: 0) {
@@ -1183,6 +1196,37 @@ enum Snapshot {
                 case "format":
                     // Presses B, I or U on the format bar (bold, italic, underline).
                     if let name = PageMark.Name(rawValue: arg) { controller.detail.pageEditor?.formatBar.press(name) }
+                case "formatHover":
+                    // Points at an option on the format bar ("style", "bold"…): its tip shows above it.
+                    controller.detail.pageEditor?.formatBar.hover(named: arg)
+                case "fullScreen":
+                    // The window in full screen, as View ▸ Enter Full Screen, once macOS has finished its slide.
+                    if let window = controller.window, !window.styleMask.contains(.fullScreen) {
+                        NSApp.activate(ignoringOtherApps: true)
+                        window.makeKeyAndOrderFront(nil)
+                        let entered = Task { for await _ in NotificationCenter.default.notifications(named: NSWindow.didEnterFullScreenNotification, object: window).map({ _ in true }) { return } }
+                        let limit = Task { try? await Task.sleep(for: .seconds(10)); entered.cancel() }
+                        window.toggleFullScreen(nil)
+                        await entered.value
+                        limit.cancel()
+                    }
+                case "screen", "screenWithStyleMenu":
+                    // A picture of the window as it is on screen, panels and glass too (the pull
+                    // requests' pictures): `screencapture` of the window's frame, at the screen's scale.
+                    // With the style menu: it opens, the picture is taken, then it closes.
+                    if let window = controller.window, let top = NSScreen.screens.first?.frame.maxY {
+                        // In front, so nothing else on the screen is in the picture.
+                        NSApp.activate(ignoringOtherApps: true)
+                        window.orderFrontRegardless()
+                        try? await Task.sleep(for: .milliseconds(500))
+                        let f = window.frame
+                        let process = Process()
+                        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+                        let region = "\(Int(f.minX)),\(Int(top - f.maxY)),\(Int(f.width)),\(Int(f.height))"
+                        process.arguments = ["-c", (verb == "screen" ? "" : "sleep 0.8; ") + "screencapture -x -o -R\(region) \"$0\"", arg]
+                        try? process.run()
+                        if verb == "screen" { process.waitUntilExit() } else { controller.detail.pageEditor?.formatBar.openStyleMenu(closingAfter: 1.6) }
+                    }
                 case "formatStyle":
                     // Picks a style under the format bar's ¶ by its title.
                     controller.detail.pageEditor?.formatBar.chooseStyle(arg)
@@ -1500,7 +1544,7 @@ enum Snapshot {
         let axis = one ? controller.detail.iconAxis() : [:]
         // View ▸ Sort List as it shows now: the visible items, the checked one marked "✓".
         let sortMenu = NSMenu()
-        for value in ["shared", "alpha", "recent", "manual"] {
+        for value in ListSort.values {
             let item = sortMenu.addItem(withTitle: value, action: #selector(TaskListViewController.setSort(_:)), keyEquivalent: "")
             item.representedObject = value
         }
@@ -1696,7 +1740,7 @@ extension Snapshot {
         let title = vc.titleLabel.convert(vc.titleLabel.bounds, to: nil)
         let firstRow = vc.table.numberOfRows > 0 ? vc.table.convert(vc.table.rect(ofRow: 0), to: nil) : .zero
         return ["title_bar_bottom": Double(window.contentLayoutRect.maxY), "close": box(close), "first_line": box(title),
-                "first_row": box(firstRow), "first_line_text": vc.titleLabel.stringValue]
+                "first_row": box(firstRow), "first_line_text": vc.titleLabel.stringValue, "visible": window.isVisible]
     }
 
     /// The ⌘K bar: whether it's showing, its rows and its measures.
@@ -1797,6 +1841,8 @@ extension Snapshot {
             "can_reorder": controller.tasks.canReorder,
             // The list's header in the window's top row: whether a click there reaches it (not the
             // toolbar), and whether it's level with the toolbar's controls.
+            "full_screen": controller.window?.styleMask.contains(.fullScreen) == true,
+            "below_toolbar": Double(controller.tasks.view.safeAreaInsets.top),
             "header_clicks": headerClicks(controller),
             "detail_width": Double(controller.detail.view.frame.width),
             // The list's header row and the detail's checkbox: each one's centre, down from the window's top.
@@ -2123,7 +2169,9 @@ extension Snapshot {
                 "quick_look": quickLook(),
                 // Files and web pages drawn as tiles (as on the iPhone): whether each one's picture is in.
                 "tiles": page.tileReport,
-                "format_bar": ["shown": page.formatBar.isShown, "on": page.formatBar.marksOn],
+                "tile_layout": page.tileLayout,
+                "hovered": page.hoveredTitle,
+                "format_bar": ["shown": page.formatBar.isShown, "on": page.formatBar.marksOn, "options": page.formatBar.options, "tip": page.formatBar.tipShown],
                 // A file item's own file, above the page ("": none shown).
                 "own_file": controller.detail.itemPreview.isHidden || controller.detail.task?.kind == .link ? "" : controller.detail.itemPreview.toolTip ?? "",
                 // Each stored mark with the words it covers: "bold:Grout".

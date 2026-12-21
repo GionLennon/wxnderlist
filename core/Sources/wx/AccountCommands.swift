@@ -82,6 +82,9 @@ struct AccountCommand: AsyncParsableCommand {
                 try await withSession(common) { s in
                     let sent = try await s.engine.requestAccountDeletion()
                     print("This deletes your account for good (consider `wx export --to backup.json` first).")
+                    if let code = sent.devCode, try s.store.me()?.isGuest == true {
+                        return print("To delete the account, run: wx account delete --code \(code)")
+                    }
                     print("We emailed a code to \(sent.email). To delete the account, run: wx account delete --code <code>")
                     if let dev = sent.devCode { print("Development server: the code is \(dev).") }
                 }

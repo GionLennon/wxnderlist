@@ -20,7 +20,7 @@ extension AppModel {
 }
 
 /// The middle pane: the quick-add field and the selected list's to-dos, with
-/// completed ones behind a "Show completed" row.
+/// completed ones behind a "Completed" heading with a chevron.
 final class TaskListViewController: NSViewController, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate {
     /// Each row carries everything it draws, so comparing rows is comparing
     /// what's on screen: a row redraws exactly when its value changes.
@@ -134,6 +134,7 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
     var drawnDark: Bool?
     /// Who was here when the rows were drawn (the pills).
     var drawnPresence: [ListPresence.Person] = []
+    var drawnHere = PresenceTimeline()
     /// What the row menu's commands act on (RowMenuTarget): set when it opens, kept until it
     /// opens again (NSMenu sends the chosen action after menuDidClose). nil: the selection.
     var menuTargetIDs: [String]?
@@ -166,13 +167,30 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
     static let headerStack = AvatarStack.header
     static let headerAvatar = CGFloat(headerStack.size)
 
+    /// The sidebar's narrowest: shown, it's never narrower, so the list starts at least this far in.
+    static let sidebarMinimum: CGFloat = 248
+
+    /// Where the header's top goes, from how far the list starts from the window's left edge.
+    /// With the sidebar shown (the list at least `sidebarMinimum` in) it's in the window's top row;
+    /// with it hidden (the list at the edge) it's under the toolbar. While the sidebar slides, it
+    /// goes between the two with the list's edge, so it moves with the sidebar's own animation
+    /// instead of jumping at its end. In full screen macOS draws the toolbar in a strip of its own,
+    /// over the window's whole top row, so the header is under it there with the sidebar shown too.
+    static func titleTop(listX: CGFloat, belowToolbar: CGFloat, fullScreen: Bool = false) -> CGFloat {
+        if fullScreen { return belowToolbar }
+        let hidden = min(1, max(0, 1 - listX / sidebarMinimum))
+        // On whole pixels (2x), so the title stays sharp while it moves.
+        return ((titleInRow + (belowToolbar - titleInRow) * hidden) * 2).rounded() / 2
+    }
+
     override func viewDidLayout() {
         super.viewDidLayout()
-        // Nothing to its left in the window: the sidebar is hidden.
-        let alone = view.window != nil && view.convert(NSPoint.zero, to: nil).x < 1
-        let top = alone ? view.safeAreaInsets.top + 6 : Self.titleInRow
+        guard let window = view.window else { return }
+        let x = view.convert(NSPoint.zero, to: nil).x
+        let top = Self.titleTop(listX: x, belowToolbar: view.safeAreaInsets.top + 6, fullScreen: window.styleMask.contains(.fullScreen))
         if let titleTop, titleTop.constant != top { titleTop.constant = top }
-        if view.window != nil { onSidebarShown?(!alone) }
+        // Nothing to its left in the window: the sidebar is hidden.
+        onSidebarShown?(x >= 1)
     }
 
     override func loadView() {
@@ -233,7 +251,7 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
         addField.action = #selector(addTask)
         addField.cell?.usesSingleLineMode = true
         addField.cell?.isScrollable = true
-        addIcon.image = NSImage(systemSymbolName: "plus", accessibilityDescription: String(localized: "Add"))
+        addIcon.image = NSImage.icon("plus", String(localized: "Add"))
         addIcon.isBordered = false
         addIcon.imagePosition = .imageOnly
         addIcon.target = self
@@ -241,7 +259,7 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
         addIcon.toolTip = String(localized: "Add a page, photo, scan or file")
 
         shareButton.title = String(localized: "Share")
-        shareButton.image = NSImage(systemSymbolName: "person.badge.plus", accessibilityDescription: nil)
+        shareButton.image = NSImage.icon("person.badge.plus", pointSize: 14)
         shareButton.imagePosition = .imageLeading
         shareButton.imageHugsTitle = true
         // Share and ⋯ are one height, like a Mac toolbar's buttons; the icon and words balance (14 points, regular).
@@ -253,7 +271,7 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
         shareButton.target = self
         shareButton.action = #selector(shareCurrentList)
         shareButton.toolTip = String(localized: "Share this list")
-        menuButton.image = NSImage(systemSymbolName: "ellipsis", accessibilityDescription: String(localized: "List options"))
+        menuButton.image = NSImage.icon("ellipsis", String(localized: "List options"), pointSize: 14)
         menuButton.imagePosition = .imageOnly
         menuButton.target = self
         menuButton.action = #selector(showListMenu(_:))
@@ -269,7 +287,7 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
         filterBar.spacing = 6
         filterBar.isHidden = true
         for (button, symbol, label, action) in [(micButton, "mic", String(localized: "Dictate"), #selector(dictateIntoAddField))] {
-            button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)
+            button.image = NSImage.icon(symbol, label)
             button.isBordered = false
             button.imagePosition = .imageOnly
             button.toolTip = label
@@ -697,13 +715,14 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
         case .duplicate: #selector(duplicateCurrentList)
         case .showHistory: #selector(showCurrentListHistory)
         case .share: #selector(shareCurrentList)
+        case .copyLink: #selector(copyListLink(_:))
         case .copyAsText: #selector(copyListAsText(_:))
         case .shareAsText: #selector(shareListAsText(_:))
         case .leave: #selector(deleteOrLeaveList(_:))
         }
         let menuItem = NSMenuItem(title: String(localized: String.LocalizationValue(item.title)), action: action, keyEquivalent: "")
         menuItem.target = self
-        menuItem.image = NSImage(systemSymbolName: item.symbol, accessibilityDescription: nil)
+        menuItem.image = NSImage.icon(item.symbol, side: 16)
         func pick(_ title: String, _ action: Selector, _ value: String, on: Bool) -> NSMenuItem {
             let pick = NSMenuItem(title: title, action: action, keyEquivalent: "")
             pick.target = self
@@ -771,12 +790,14 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
         if groupPill.identifier?.rawValue != signature {
             groupPill.identifier = .init(signature)
             groupPill.fill = pill.on ? palette.filterOn : palette.bgSunken
-            // The words, then the system's chevron.down (a menu) at the words' size, small scale, as the iPhone's pill has.
+            // The words, then a chevron down (a menu), 16, as the iPhone's pill has.
             let title = NSMutableAttributedString(string: String(localized: String.LocalizationValue(pill.title)) + " ", attributes: [
                 .foregroundColor: ink, .font: palette.font(PillButton.fontSize, .semibold)])
             let chevron = NSTextAttachment()
-            chevron.image = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)?
-                .withSymbolConfiguration(.init(pointSize: PillButton.fontSize, weight: .semibold, scale: .small).applying(.init(paletteColors: [ink])))
+            chevron.image = NSImage.icon("chevron.down", color: ink, side: 16)
+            // Centred on the words' cap height (an attachment sits on the baseline).
+            let words = palette.font(PillButton.fontSize, .semibold)
+            chevron.bounds = NSRect(x: 0, y: ((words.capHeight - 16) / 2).rounded(), width: 16, height: 16)
             title.append(NSAttributedString(attachment: chevron))
             groupPill.attributedTitle = title
             groupPill.setAccessibilityLabel(String(localized: String.LocalizationValue(pill.accessibilityLabel)))
@@ -973,10 +994,11 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
         if new.isEmpty, let text = emptyText { new = [.empty(text)] }
         holdStarredRow(&new)
         let appearance = model.palette.appearance, dark = model.palette.dark
-        if appearance != drawnAppearance || dark != drawnDark || model.present != drawnPresence {
+        if appearance != drawnAppearance || dark != drawnDark || model.present != drawnPresence || model.here != drawnHere {
             drawnAppearance = appearance
             drawnDark = dark
             drawnPresence = model.present
+            drawnHere = model.here
             if new == drawn { table.reloadData(); reselect() }
         }
         if new != drawn {
@@ -1015,7 +1037,7 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
 
     /// Room under the last row, so a scrolled list never ends flush on the window's edge. A list
     /// with completed to-dos ends on its
-    /// "Show completed" row; every other list (a smart list, a list showing its completed ones)
+    /// "Completed" heading; every other list (a smart list, a list showing its completed ones)
     /// ends with the same space empty.
     static func bottomSpace(after rows: [Row]) -> CGFloat {
         if case .completedToggle? = rows.last { 0 } else { completedToggleHeight }
@@ -1139,10 +1161,10 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
             item.target = self
             item.tag = i
             switch chip {
-            case .date(_, let set): item.image = NSImage(systemSymbolName: set ? "xmark.circle" : "calendar", accessibilityDescription: nil)
-            case .star(let on): item.image = NSImage(systemSymbolName: on ? "star.slash" : "star", accessibilityDescription: nil)
+            case .date(_, let set): item.image = NSImage.icon(set ? "xmark.circle" : "calendar", side: 16)
+            case .star(let on): item.image = NSImage.icon(on ? "star.slash" : "star", side: 16)
             case .assign:
-                item.image = NSImage(systemSymbolName: "person.crop.circle", accessibilityDescription: nil)
+                item.image = NSImage.icon("person.crop.circle", side: 16)
                 item.action = nil
                 item.submenu = assignMenu()
             }
@@ -1218,7 +1240,7 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
             button.layer?.backgroundColor = (look.set ? palette.buttons : .clear).cgColor
             button.dashed = look.set ? nil : palette.fgTertiary
             button.attributedTitle = NSAttributedString(string: " \(look.title) ", attributes: [.foregroundColor: ink, .font: NSFont.systemFont(ofSize: 12, weight: .medium)])
-            button.image = NSImage(systemSymbolName: look.symbol, accessibilityDescription: nil)
+            button.image = NSImage.icon(look.symbol)
             button.imagePosition = .imageLeading
             button.imageHugsTitle = true
             button.contentTintColor = ink
@@ -1232,7 +1254,7 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
             chipBar.addArrangedSubview(button)
         }
         if more {
-            let button = NSButton(image: NSImage(systemSymbolName: "ellipsis.circle", accessibilityDescription: String(localized: "More choices"))!,
+            let button = NSButton(image: NSImage.icon("ellipsis.circle", String(localized: "More choices"))!,
                                   target: self, action: #selector(showChoicesMenu(_:)))
             button.isBordered = false
             button.contentTintColor = palette.fgSecondary
@@ -1298,16 +1320,30 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
             let cell = tableView.makeView(withIdentifier: .init("TaskCell"), owner: self) as? TaskCell ?? TaskCell(model: model)
             cell.configure(content)
             return cell
-        case .completedToggle(let count, let shown):
+        case .completedToggle(_, let shown):
+            // A heading with a chevron: right while they're hidden, down while they show.
+            // The chevron has a slot of its own, so the word stays put as it turns.
             let palette = model.palette
-            let button = NSButton(title: shown ? String(localized: "Hide completed") : String(localized: "Show completed"), target: self, action: #selector(toggleShowCompleted))
+            let chevron = NSButton(image: NSImage.icon(shown ? "chevron.down" : "chevron.right", pointSize: 11, weight: .bold)!, target: self, action: #selector(toggleShowCompleted))
+            chevron.isBordered = false
+            chevron.imagePosition = .imageOnly
+            chevron.contentTintColor = palette.buttons
+            // The word is the one accessible button; the chevron (and its cell, which AppKit reports) are hidden.
+            chevron.setAccessibilityElement(false)
+            chevron.cell?.setAccessibilityElement(false)
+            let button = NSButton(title: String(localized: "Completed"), target: self, action: #selector(toggleShowCompleted))
             button.isBordered = false
-            button.attributedTitle = NSAttributedString(string: button.title, attributes: [.foregroundColor: palette.buttons, .font: palette.font(13, .medium)])
+            button.attributedTitle = NSAttributedString(string: button.title, attributes: [.foregroundColor: palette.buttons, .font: palette.font(13, .bold)])
+            button.setAccessibilityLabel(String(localized: "Completed"))
+            button.setAccessibilityValue(shown ? String(localized: "Shown") : String(localized: "Hidden"))
+            button.setAccessibilityIdentifier("completed-toggle")
             let container = NSView()
-            button.translatesAutoresizingMaskIntoConstraints = false
-            container.addSubview(button)
+            for v in [chevron, button] { v.translatesAutoresizingMaskIntoConstraints = false; container.addSubview(v) }
             NSLayoutConstraint.activate([
-                button.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 10),
+                chevron.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 10),
+                chevron.widthAnchor.constraint(equalToConstant: 14),
+                chevron.centerYAnchor.constraint(equalTo: container.centerYAnchor),
+                button.leadingAnchor.constraint(equalTo: chevron.trailingAnchor, constant: 4),
                 button.centerYAnchor.constraint(equalTo: container.centerYAnchor),
             ])
             return container
@@ -1724,7 +1760,8 @@ final class TaskCell: NSTableCellView, ThemeDrawn {
     /// Whoever it's assigned to: a person round, an agent a hexagon whose eyes show its
     /// status (queued glances, working swaps); whose agent and its status in the tooltip.
     let assignee: AvatarView
-    let herePill = ChipLabel()
+    /// Someone else has it open: their avatars beside a pair of eyes (PresenceCapsule).
+    lazy var hereCapsule = PresenceCapsuleView(model: model)
     /// The row's right side before the star, in WxCore's order (RowIndicator: presence and
     /// the counts, then the date, the assignee next to the star); hidden ones take no room.
     lazy var indicators = NSStackView(views: RowIndicator.allCases.map { indicatorView($0) })
@@ -1733,7 +1770,7 @@ final class TaskCell: NSTableCellView, ThemeDrawn {
         switch indicator {
         case .assignee: assignee
         case .date: date
-        case .here: herePill
+        case .here: hereCapsule
         case .subtasks: chip
         case .links: links
         case .comments: comments
@@ -1837,10 +1874,10 @@ final class TaskCell: NSTableCellView, ThemeDrawn {
         window?.invalidateCursorRects(for: self)
     }
 
-    /// What the meta can give way to (RowMeta.steps, set by `configure`), and the step drawn.
-    private var metaSteps: [[RowIndicator: RowMeta.Form]] = []
+    /// What the meta can give way to (RowMeta.steps, each with how many of the presence capsule's
+    /// avatars: PresenceCapsule.steps, set by `configure`), and the step drawn.
+    private var metaSteps: [(forms: [RowIndicator: RowMeta.Form], avatars: Int)] = []
     private var metaForms: [RowIndicator: RowMeta.Form] = [:]
-    private var hereFull = NSAttributedString(), hereIcon = NSAttributedString()
 
     /// The first of the content's steps that fits beside the title's share of the row
     /// (RowMeta.titleMinimum): drawn from the content and the row's width, nothing kept.
@@ -1848,17 +1885,19 @@ final class TaskCell: NSTableCellView, ThemeDrawn {
         guard let first = metaSteps.first, star.frame.width > 0 else { return }
         let titleMin = CGFloat(RowMeta.titleMinimum(rowWidth: Double(bounds.width), titleWidth: Double(title.intrinsicContentSize.width)))
         let room = star.frame.minX - 4 - title.frame.minX - titleMin - 8
-        apply(metaSteps.first { width(of: $0) <= room } ?? metaSteps.last ?? first)
+        let step = metaSteps.first { width(of: $0.forms, avatars: $0.avatars) <= room } ?? metaSteps.last ?? first
+        apply(step.forms)
+        hereCapsule.maxAvatars = step.avatars
     }
 
     /// The indicators' width drawn in these forms (measured, nothing changed).
-    private func width(of forms: [RowIndicator: RowMeta.Form]) -> CGFloat {
+    private func width(of forms: [RowIndicator: RowMeta.Form], avatars: Int) -> CGFloat {
         var widths: [CGFloat] = []
         if !date.isHidden { widths.append(date.intrinsicContentSize.width) }
         if !assignee.isHidden { widths.append(assignee.fittingSize.width) }
         for (indicator, form) in forms where form != .hidden {
             switch indicator {
-            case .here: widths.append((form == .icon ? hereIcon : hereFull).size().width.rounded(.up) + 18)  // ChipLabel: the text, 14, and the label's own 4
+            case .here: widths.append(CGFloat(PresenceCapsule.width(avatars: form == .icon ? 0 : avatars)))
             case .subtasks: widths.append(chip.width(showingText: form == .full))
             case .links: widths.append(links.width(showingText: form == .full))
             case .comments: widths.append(comments.width(showingText: form == .full))
@@ -1874,8 +1913,7 @@ final class TaskCell: NSTableCellView, ThemeDrawn {
         for (indicator, form) in forms {
             switch indicator {
             case .here:
-                herePill.isHidden = form == .hidden
-                herePill.attributedStringValue = form == .icon ? hereIcon : hereFull
+                hereCapsule.isHidden = form == .hidden
             case .subtasks: chip.isHidden = form == .hidden; chip.showsText = form == .full
             case .links: links.isHidden = form == .hidden; links.showsText = form == .full
             case .comments: comments.isHidden = form == .hidden; comments.showsText = form == .full
@@ -1932,14 +1970,17 @@ final class TaskCell: NSTableCellView, ThemeDrawn {
         chip.ink = palette.fgSecondary
         chip.setAccessibilityLabel("\(content.subtasksDone) of \(content.subtasksTotal) subtasks done")
         chip.fill = .clear  // no pills on row indicators: icon and count only
-        // Someone else has this item open: their initial and "···" (presence); short of room, "···" alone.
-        let here = model.present.filter { $0.open == task.id }.map { model.userName($0.userID) }
-        herePill.isHidden = here.isEmpty
-        let hereInk: [NSAttributedString.Key: Any] = [.foregroundColor: NSColor(srgbRed: 0.72, green: 0.38, blue: 0.16, alpha: 1), .font: palette.font(11, .bold)]
-        hereFull = NSAttributedString(string: here.map { String($0.prefix(1)) }.joined(separator: " ") + " ···", attributes: hereInk)
-        hereIcon = NSAttributedString(string: "···", attributes: hereInk)
-        herePill.attributedStringValue = hereFull
-        herePill.setAccessibilityLabel(here.map { "\($0) has it open" }.joined(separator: ", "))
+        // Someone else has this item open (or has just left it): the presence capsule, drawn from the
+        // model's timeline and the time; who, on hover and for VoiceOver.
+        let capsule = model.here.capsules[task.id]
+        let staying = capsule?.viewers.filter { $0.left == nil || $0.left == capsule?.vanished } ?? []
+        let hereLabel = PresenceCapsule.label(names: staying.map { model.userName($0.user) })
+        hereCapsule.isHidden = capsule == nil
+        hereCapsule.fill = palette.emptyCheckbox
+        hereCapsule.colors = PresenceCapsule.colors(palette.colors)
+        hereCapsule.capsule = capsule
+        hereCapsule.toolTip = hereLabel
+        hereCapsule.setAccessibilityLabel(hereLabel)
         links.isHidden = content.links == 0
         links.symbol = "link"
         links.text = "\(content.links)"
@@ -1955,7 +1996,7 @@ final class TaskCell: NSTableCellView, ThemeDrawn {
         comments.ink = content.unreadComments > 0 ? palette.link : palette.fgSecondary
         comments.fill = .clear
         comments.setAccessibilityLabel(content.unreadComments > 0 ? "\(content.comments) comments, \(content.unreadComments) new" : "\(content.comments) comments")
-        metaSteps = RowMeta.steps(content, here: !here.isEmpty)
+        metaSteps = PresenceCapsule.steps(RowMeta.steps(content, here: capsule != nil), viewers: staying.count)
         metaForms = [:]
         needsLayout = true
         assignee.isHidden = task.assigneeID == nil
@@ -1997,9 +2038,8 @@ final class TaskCell: NSTableCellView, ThemeDrawn {
     /// The date's place: the due label (if any), then each mark's icon: `RowMeta.markGap` after the label, `RowMeta.markIconGap` between icons.
     static func dateText(_ label: String?, marks: [DateMark], color: NSColor, font: NSFont) -> NSAttributedString {
         let text = NSMutableAttributedString(string: label ?? "", attributes: [.foregroundColor: color, .font: font])
-        let config = NSImage.SymbolConfiguration(pointSize: 11, weight: .regular).applying(.init(paletteColors: [color]))
         for mark in marks {
-            guard let image = NSImage(systemSymbolName: mark.symbol, accessibilityDescription: mark.rawValue)?.withSymbolConfiguration(config) else { continue }
+            guard let image = NSImage.icon(mark.symbol, mark.rawValue, pointSize: 11, color: color) else { continue }
             if text.length > 0 {
                 // The gap: an empty attachment markGap wide (kern on an attachment is ignored, which would
                 // leave the bell and the repeat icon touching).
@@ -2071,6 +2111,8 @@ enum LinkRowMark {
 final class KindTile: NSView {
     private let label = NSTextField(labelWithString: "")
     private let image = NSImageView()
+    /// Our icon in the tile's middle, where the item has no picture (a link's arrow).
+    private let symbol = NSImageView()
     private var glyph: Glyph = .none
     private var ink: NSColor = .labelColor
     /// A page's lines: the checkbox's colour (the theme's "checkbox", else fill.base).
@@ -2082,6 +2124,10 @@ final class KindTile: NSView {
     /// Its corner radius (the detail's header icon is rounded as its checkbox, 5.83).
     var radius: CGFloat = 5 { didSet { layer?.cornerRadius = radius } }
 
+    private func show(symbol name: String, palette: Palette) {
+        symbol.image = NSImage.icon(name, color: palette.buttons, side: 20)
+    }
+
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
@@ -2089,12 +2135,14 @@ final class KindTile: NSView {
         layer?.masksToBounds = true
         label.alignment = .center
         image.imageScaling = .scaleProportionallyUpOrDown
-        for v in [label, image] {
+        symbol.imageScaling = .scaleNone
+        for v in [label, image, symbol] {
             v.translatesAutoresizingMaskIntoConstraints = false
             addSubview(v)
         }
         NSLayoutConstraint.activate([
             label.centerXAnchor.constraint(equalTo: centerXAnchor), label.centerYAnchor.constraint(equalTo: centerYAnchor),
+            symbol.centerXAnchor.constraint(equalTo: centerXAnchor), symbol.centerYAnchor.constraint(equalTo: centerYAnchor),
             image.topAnchor.constraint(equalTo: topAnchor), image.bottomAnchor.constraint(equalTo: bottomAnchor),
             image.leadingAnchor.constraint(equalTo: leadingAnchor), image.trailingAnchor.constraint(equalTo: trailingAnchor),
         ])
@@ -2131,12 +2179,13 @@ final class KindTile: NSView {
         image.image = nil
         image.isHidden = true
         pictureEdge = false
+        symbol.image = nil
         label.stringValue = ""
         if task.kind != .link || task.url != loadingAddress { loading?.cancel(); loading = nil; loadingAddress = nil }
         let name: String
         switch task.kind {
         case .todo:
-            label.attributedStringValue = NSAttributedString(string: "☐", attributes: [.foregroundColor: palette.buttons, .font: NSFont.systemFont(ofSize: 12, weight: .bold)])
+            show(symbol: "square", palette: palette)
             name = String(localized: "To-do")
         case .page:
             glyph = .page
@@ -2169,7 +2218,7 @@ final class KindTile: NSView {
                 }
             }
             if image.isHidden {
-                label.attributedStringValue = NSAttributedString(string: "↗", attributes: [.foregroundColor: palette.buttons, .font: NSFont.systemFont(ofSize: 12, weight: .bold)])
+                show(symbol: "arrow.up.right", palette: palette)
             }
         case .file:
             name = fileType.map { String(localized: "\($0) file") } ?? String(localized: "File")
@@ -2615,7 +2664,7 @@ final class AddLinkCardView: NSView {
         layer?.backgroundColor = palette?.bgSunken.cgColor
         title.textColor = palette?.fgPrimary ?? .labelColor
         site.textColor = palette?.fgSecondary ?? .secondaryLabelColor
-        picture.image = shown?.image ?? NSImage(systemSymbolName: "link", accessibilityDescription: nil)
+        picture.image = shown?.image ?? NSImage.icon("link")
         picture.contentTintColor = palette?.fgSecondary
         let address = address ?? ""
         title.stringValue = shown?.preview.title ?? (shown == nil ? String(localized: "Reading the page…") : LinkRecord.shortAddress(address))

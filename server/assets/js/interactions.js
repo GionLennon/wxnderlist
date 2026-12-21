@@ -308,6 +308,19 @@ window.addEventListener("wx:copy", e => {
   }
 })
 
+// Download All (⋯ on an item with several files): each in a frame of its own. As links, each
+// would stop the one before it.
+window.addEventListener("wx:download-all", e => {
+  for (const address of e.target.dataset.files.split(" ")) {
+    const frame = document.createElement("iframe")
+    frame.hidden = true
+    frame.src = address
+    document.body.appendChild(frame)
+    setTimeout(() => frame.remove(), 60_000)
+  }
+  e.target.closest("details.wx-more[open]")?.removeAttribute("open")
+})
+
 // Keyboard shortcuts (see the ? panel); ignored while typing.
 export const Keys = {
   mounted() {

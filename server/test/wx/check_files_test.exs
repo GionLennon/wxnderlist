@@ -27,4 +27,17 @@ defmodule Wx.CheckFilesTest do
     file!(ann, list, "uploading", "pending", 3)
     assert said() == "files 3 missing 2\n"
   end
+
+  @tag :tmp_dir
+  test "copies files and profile pictures into a folder, only whole ones", %{tmp_dir: dir} do
+    ann = user!("ann")
+    list = list!(ann, "Trip")
+    for {name, bytes} <- [{"here", "abc"}, {"cut", "ab"}], do: file!(ann, list, name, "ready", 3) && Memory.put("check/#{name}", bytes)
+    file!(ann, list, "gone", "ready", 3)
+    Memory.put("avatars/ann/1", "picture")
+    ann |> Ecto.Changeset.change(avatar_key: "avatars/ann/1") |> Wx.Repo.update!()
+
+    assert ExUnit.CaptureIO.capture_io(fn -> Wx.Release.save_files(dir) end) == "files 4 missing 2\n"
+    assert {File.read!(Path.join(dir, "check/here")), File.read!(Path.join(dir, "avatars/ann/1")), File.ls!(Path.join(dir, "check"))} == {"abc", "picture", ["here"]}
+  end
 end

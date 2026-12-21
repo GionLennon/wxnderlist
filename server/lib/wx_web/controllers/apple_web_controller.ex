@@ -37,6 +37,12 @@ defmodule WxWeb.AppleWebController do
           do: to_apple(conn, %{"c" => challenge, "d" => device(params["device"])}),
           else: conn |> put_status(422) |> text("Bad challenge.")
 
+      # Apple returns to the server's own name, and the session cookie has to be there too: a
+      # browser on another name (the host's own address for the server) goes there first.
+      # `moved` so that a proxy that changes the name can't send it round forever.
+      elsewhere?(conn) and params["moved"] == nil ->
+        redirect(conn, external: WxWeb.Endpoint.url() <> "/auth/apple?moved=1")
+
       true ->
         verifier = random()
         conn |> put_session(:apple_verifier, verifier) |> to_apple(%{"c" => hash(verifier), "d" => WxWeb.Browser.name(conn), "w" => true})
@@ -123,6 +129,11 @@ defmodule WxWeb.AppleWebController do
     else
       WxWeb.Endpoint.url()
     end
+  end
+
+  defp elsewhere?(conn) do
+    hosts = Application.get_env(:wxnderlist, :hosts, [])
+    hosts != [] and conn.host not in hosts
   end
 
   defp to_apple(conn, state) do

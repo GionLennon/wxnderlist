@@ -10,7 +10,7 @@ import WxCore
 /// change from where editing began is written, and a rename that arrives
 /// (from another device) while the field is untouched replaces what's shown.
 struct ProfileNameField: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     @State private var name = ""
     @State private var base = ""
     @FocusState private var focused: Bool
@@ -61,13 +61,13 @@ struct ProfileNameField: View {
 /// Everything you can see, from the server, as a JSON file you save or send
 /// (the Mac's File ▸ Export).
 struct ExportRow: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     @State private var file: ExportFile?
     @State private var exporting = false
     @State private var saving = false
 
     var body: some View {
-        Button { Task { await export() } } label: { Label(exporting ? "Exporting…" : "Export", systemImage: "square.and.arrow.up") }
+        Button { Task { await export() } } label: { Label(exporting ? "Exporting…" : "Export", icon: "square.and.arrow.up") }
             .tint(.primary)
             .disabled(exporting)
         .fileExporter(isPresented: $saving, item: file, contentTypes: [.json], defaultFilename: "Wxnderlist Export.json") { result in
@@ -117,7 +117,7 @@ extension Session {
 
 /// Export what this device has, sign out, or keep going (WxCore's RestoredServer). Exporting asks again after.
 struct RestoredServerPrompt: ViewModifier {
-    @Environment(AppState.self) var app
+    var app: AppState { .instance }
     let session: Session
     /// The restore being asked about while its export is saved.
     @State private var exporting: String?

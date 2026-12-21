@@ -28,7 +28,7 @@ final class AvatarView: NSView {
         let badge = NSRect(x: bounds.maxX - size, y: bounds.minY, width: size, height: size)
         NSColor.controlAccentColor.setFill()
         NSBezierPath(ovalIn: badge).fill()
-        if let pencil = NSImage(systemSymbolName: "pencil", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: size * 0.55, weight: .bold)) {
+        if let pencil = NSImage.icon("pencil", pointSize: size * 0.55, weight: .bold) {
             let tinted = pencil.copy() as! NSImage
             tinted.lockFocus()
             NSColor.white.set()

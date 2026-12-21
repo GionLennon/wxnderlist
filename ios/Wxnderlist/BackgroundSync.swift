@@ -82,9 +82,12 @@ protocol RefreshTask: AnyObject {
 extension BGTask: RefreshTask {}
 
 final class AppDelegate: NSObject, UIApplicationDelegate {
+    private var lateTips: Task<Void, Never>?
+
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         BackgroundSync.register()
         Notifications.shared.listen()
+        lateTips = TipJarStore.finishLateTips()
         return true
     }
 

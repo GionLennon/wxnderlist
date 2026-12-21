@@ -6,14 +6,14 @@ import Foundation
 ///
 ///   1. Group By ▸ (where the view has choices: `Grouping.choices`), Sort By ▸ (lists only).
 ///   2. Show History, Share… (lists other than the Inbox).
-///   3. Copy as Text, Share as Text… (lists).
+///   3. Copy Link, Copy as Text, Share as Text… (lists).
 ///   4. Delete List…, Leave List… or Leave Folder… (`ListLeaving`; never the Inbox), asked first.
 ///
 /// Sections with nothing in them aren't there (so no separator beside them). No subtitles or
 /// values: the current choice shows only as the check inside its submenu.
 public enum ListMenu {
     public enum Item: Equatable, Sendable {
-        case groupBy, sortBy, showHistory, share, copyAsText, shareAsText
+        case groupBy, sortBy, showHistory, share, copyLink, copyAsText, shareAsText
         /// The Mac's alone.
         case openInNewWindow, rename, duplicate, moveToFolder, moveToSharedFolder
         case leave(ListLeaving)
@@ -25,6 +25,7 @@ public enum ListMenu {
             case .sortBy: String(localized: "Sort By")
             case .showHistory: String(localized: "Show History")
             case .share: String(localized: "Share…")
+            case .copyLink: "Copy Link"
             case .copyAsText: String(localized: "Copy as Text")
             case .shareAsText: String(localized: "Share as Text…")
             case .openInNewWindow: String(localized: "Open in New Window")
@@ -45,6 +46,7 @@ public enum ListMenu {
             case .sortBy: "arrow.up.arrow.down"
             case .showHistory: "clock.arrow.circlepath"
             case .share: "person.badge.plus"
+            case .copyLink: "link"
             case .copyAsText: "doc.on.doc"
             case .shareAsText: "square.and.arrow.up"
             case .openInNewWindow: "macwindow.badge.plus"
@@ -78,7 +80,7 @@ public enum ListMenu {
             if !choices.isEmpty { view.append(.groupBy) }
             view.append(.sortBy)
             if !inbox { people = [.showHistory, .share] }
-            text = [.copyAsText, .shareAsText]
+            text = [.copyLink, .copyAsText, .shareAsText]
             // The Inbox is never deleted or left (its owner's ListLeaving is .delete).
             if !inbox, let leaving { leave = [.leave(leaving)] }
         case .smart(let kind):
@@ -96,7 +98,7 @@ public enum ListMenu {
         sections[people] = [.rename, .duplicate, .showHistory, .share]
         sections.insert([.openInNewWindow], at: people)
         let moves: [Item] = (toFolder ? [.moveToFolder] : []) + (toSharedFolder ? [.moveToSharedFolder] : [])
-        if !moves.isEmpty, let text = sections.firstIndex(of: [.copyAsText, .shareAsText]) { sections.insert(moves, at: text + 1) }
+        if !moves.isEmpty, let text = sections.firstIndex(of: [.copyLink, .copyAsText, .shareAsText]) { sections.insert(moves, at: text + 1) }
         return sections
     }
 
@@ -110,8 +112,8 @@ public enum ListMenu {
     /// shared: its "shared" order is "Manual order", and it has no "My own order".
     public static func sortChoices(inbox: Bool) -> [(value: String, title: String)] {
         inbox
-            ? [("shared", String(localized: "Manual Order")), ("alpha", String(localized: "Alphabetically")), ("recent", String(localized: "Newest First"))]
-            : [("shared", String(localized: "Shared Order")), ("alpha", String(localized: "Alphabetically")), ("recent", String(localized: "Newest First")), ("manual", String(localized: "My Own Order"))]
+            ? [("shared", String(localized: "Manual Order")), ("alpha", String(localized: "Alphabetically")), ("recent", String(localized: "Newest First")), ("due", "Due Date")]
+            : [("shared", String(localized: "Shared Order")), ("alpha", String(localized: "Alphabetically")), ("recent", String(localized: "Newest First")), ("due", "Due Date"), ("manual", String(localized: "My Own Order"))]
     }
 
     /// The sort choice that's checked: the stored one (the Inbox's "manual" is its one manual order).

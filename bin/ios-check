@@ -12,7 +12,7 @@ side through the `wx` CLI. Needs the test server (`bin/test-server start`), `mak
     bin/ios-check notes      # scenarios whose name contains "notes"
     bin/ios-check quick_add reminders   # either, in the full run's order
 """
-import json, os, plistlib, select, struct, subprocess, sys, threading, time
+import json, os, plistlib, re, select, struct, subprocess, sys, threading, time
 sys.dont_write_bytecode = True  # no bin/__pycache__
 from simctl_limits import boot, settle_notifications, simctl
 
@@ -927,6 +927,10 @@ def page_paste_picture():
     expect(not any("file://" in p for p in r["pages"]), f"the address was typed: {r['pages']}")
     on_server = sql(f"select f.name || ' ' || f.content_type from files f join tasks t on t.id = f.task_id join users u on u.id = t.created_by_id where u.email = '{ANN}' and t.title = 'paste a picture'")
     expect(on_server == "Pasted Image.png image/png", f"file on the server: {on_server!r}")
+    # In the middle of writing it goes in where the caret is, not after everything (where nobody sees it).
+    r = launch("page-paste-picture-between", route="task:paste between", actions="add:paste between; wait:1200; write:paste between=above\\nbelow; route:task:paste between; wait:1500; paste-image:5; wait:3000")
+    expect(not r["automation_problems"], f"automation: {r['automation_problems']}")
+    expect("above\nPasted Image.png\nbelow" in r["pages"], f"the picture isn't between the lines: {r['pages']}")
 
 
 def day(offset):
@@ -945,8 +949,8 @@ def list_menu():
     # The ⋯ is one menu, the Mac's. The pill row shows only when there's something to filter. An account of its own (a clean Inbox).
     email = f"ioscheck-listmenu-{TAG}@example.com"
     r = launch("list-menu", route="list:Inbox", actions="add:Milk #shop; add:Fence #home; add:Call Sam; wait:1500; route:list:Inbox; wait:300", email=email)
-    expect(r["list_menu"] == group_items(LIST_CHOICES, "None") + ["Sort By", "Sort By>Manual order ✓", "Sort By>Alphabetically", "Sort By>Newest first",
-                                                                  "-", "Copy as Text", "Share as Text…"], f"the Inbox's ⋯ menu: {r['list_menu']}")
+    expect(r["list_menu"] == group_items(LIST_CHOICES, "None") + ["Sort By", "Sort By>Manual order ✓", "Sort By>Alphabetically", "Sort By>Newest first", "Sort By>Due date",
+                                                                  "-", "Copy Link", "Copy as Text", "Share as Text…"], f"the Inbox's ⋯ menu: {r['list_menu']}")
     expect(r["pill_row"] and r["row_lines"] == ["Call Sam", "Fence #home", "Milk #shop"], f"tags: a pill row, not grouped: {r['pill_row']} {r['row_lines']}")
     # With the row, the Group by pill at its end: quiet while nothing's grouped, its menu the ⋯'s Group By.
     expect(r["group_pill"] == {"title": "Group by", "label": "Group by", "on": False, "choices": ["None ✓"] + LIST_CHOICES[1:]}, f"the Group by pill: {r['group_pill']}")
@@ -970,8 +974,8 @@ def list_menu():
     me("add", "Trip", "Tent")
     r = launch("list-menu-trip", route="list:Trip", actions="wait:1500; route:list:Trip; wait:300", email=other_email)
     expect(not r["pill_row"] and r["group_pill"] == {}, f"a pill row in a list with nothing to filter: {r['group_pill']}")
-    expect(r["list_menu"] == group_items(LIST_CHOICES, "None") + ["Sort By", "Sort By>Shared order ✓", "Sort By>Alphabetically", "Sort By>Newest first", "Sort By>My own order",
-                                                                  "-", "Show History", "Share…", "-", "Copy as Text", "Share as Text…", "-", "Delete List…"], f"Trip's ⋯ menu: {r['list_menu']}")
+    expect(r["list_menu"] == group_items(LIST_CHOICES, "None") + ["Sort By", "Sort By>Shared order ✓", "Sort By>Alphabetically", "Sort By>Newest first", "Sort By>Due date", "Sort By>My own order",
+                                                                  "-", "Show History", "Share…", "-", "Copy Link", "Copy as Text", "Share as Text…", "-", "Delete List…"], f"Trip's ⋯ menu: {r['list_menu']}")
     r = launch("list-menu-delete-asks", route="leave:Trip", actions="wait:1500; route:leave:Trip; wait:1000", email=other_email)
     expect(r["leave_ask"] == "Delete “Trip”? | Its to-dos are deleted for everyone on the list. | Delete", f"the ask: {r['leave_ask']!r}")
     count = sql(f"select count(*) from lists l join users u on u.id = l.created_by_id where u.email = '{other_email}' and l.title = 'Trip' and l.deleted_at is null")
@@ -1407,6 +1411,15 @@ def task_links():
     # A to-do that isn't in this account says so, and opens nothing.
     r = launch("open-link-missing", route="home", actions=f"open-url:wx://task/{uuid7()}; wait:1500")
     expect(r["open_task"] == "" and r["toast"] == "That to-do isn't in this account", f"a missing to-do: open {r['open_task']!r}, toast {r['toast']!r}")
+    # A list's Copy Link, and opening it.
+    r = launch("copy-list-link", route="home", actions="new-list:Trip; wait:1500; copy-link:list:Trip; wait:300")
+    link = r["pasteboard"]
+    expect(re.fullmatch(r"wx://list/[0-9a-f-]{36}", link) and r["pasteboard_url"] == link, f"copied {link!r} / {r['pasteboard_url']!r}")
+    expect(r["toast"] == "Copied a link to “Trip”", f"toast: {r['toast']!r}")
+    r = launch("open-list-link", route="home", actions=f"open-url:{link}; wait:800")
+    expect(r["open_list"] == "Trip", f"{link} opened {r['open_list']!r}")
+    r = launch("open-list-link-missing", route="home", actions=f"open-url:wx://list/{uuid7()}; wait:1500")
+    expect(r["open_list"] != "Trip" and r["toast"] == "That list isn't in this account", f"a missing list: open {r['open_list']!r}, toast {r['toast']!r}")
 
 
 def try_without_an_account():

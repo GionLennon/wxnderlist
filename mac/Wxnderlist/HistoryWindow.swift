@@ -36,6 +36,7 @@ final class HistoryPanel: NSViewController {
             if wholeList { self?.restoreList(to: entry) } else { self?.restore(entry) }
         }))
         feed.paintsGround = onMaterial
+        feed.staysOpen = !onMaterial
         NotificationCenter.default.addObserver(self, selector: #selector(storeChanged), name: .storeDidChange, object: model)
     }
 

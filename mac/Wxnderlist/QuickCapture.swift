@@ -231,7 +231,7 @@ final class QuickCapturePanel: NSPanel, NSTextFieldDelegate {
         about.isHidden = about.stringValue.isEmpty
         let files = item?.link.map { LinkPreviews.shared.files($0) }
         let image = (files?.image ?? files?.icon).flatMap { NSImage(contentsOf: $0) }
-        picture.image = image ?? NSImage(systemSymbolName: preview?.site.hasPrefix("✉") == true ? "envelope" : "link", accessibilityDescription: nil)
+        picture.image = image ?? NSImage.icon(preview?.site.hasPrefix("✉") == true ? "envelope" : "link")
         picture.imageScaling = image == nil ? .scaleNone : (files?.image != nil ? .scaleProportionallyUpOrDown : .scaleProportionallyDown)
         picture.contentTintColor = model.palette.fgSecondary
         // The panel fits what it shows (the top stays put).

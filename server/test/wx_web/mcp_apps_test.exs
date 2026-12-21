@@ -7,6 +7,7 @@ defmodule WxWeb.MCPAppsTest do
   @ext "io.modelcontextprotocol/ui"
   @mime "text/html;profile=mcp-app"
   @uri "ui://wxnderlist/app.html"
+  @home "ui://wxnderlist/home.html"
   @apps %{"extensions" => %{@ext => %{"mimeTypes" => [@mime]}}}
 
   setup do
@@ -36,13 +37,14 @@ defmodule WxWeb.MCPAppsTest do
       assert "wxno." <> _ = session
 
       assert Enum.all?(Map.values(tools(token, session)), &(not Map.has_key?(&1, "_meta")))
+      refute Map.has_key?(tools(token, session), "open"), "open is nothing without its view"
       assert %{"result" => %{"resources" => []}} = rpc(token, "resources/list", %{}, session) |> json_response(200)
     end
   end
 
   test "a client that sends back no session id gets the views, as every client did before negotiation", %{token: token} do
     assert %{"ui" => %{"resourceUri" => @uri}} = tools(token, nil)["task"]["_meta"]
-    assert %{"result" => %{"resources" => [%{"uri" => @uri}]}} = rpc(token, "resources/list") |> json_response(200)
+    assert %{"result" => %{"resources" => [%{"uri" => @uri}, %{"uri" => @home}]}} = rpc(token, "resources/list") |> json_response(200)
   end
 
   test "a client that draws them gets a session id, the extension, and views linked to task, tasks and inbox", %{token: token} do
@@ -59,13 +61,55 @@ defmodule WxWeb.MCPAppsTest do
     refute Map.has_key?(tools["comment"], "_meta")
 
 
-    assert %{"result" => %{"resources" => [%{"uri" => @uri, "mimeType" => @mime, "name" => _}]}} = rpc(token, "resources/list", %{}, session) |> json_response(200)
+    assert %{"result" => %{"resources" => [%{"uri" => @uri, "mimeType" => @mime, "name" => _}, %{"uri" => @home, "mimeType" => @mime}]}} = rpc(token, "resources/list", %{}, session) |> json_response(200)
 
     assert %{"result" => %{"contents" => [%{"uri" => @uri, "mimeType" => @mime, "text" => html, "_meta" => %{"ui" => %{"prefersBorder" => true}}}]}} =
              rpc(token, "resources/read", %{uri: @uri}, session) |> json_response(200)
 
     assert html =~ "<!doctype html>"
     assert %{"error" => %{"code" => -32002}} = rpc(token, "resources/read", %{uri: "ui://wxnderlist/nope.html"}, session) |> json_response(200)
+  end
+
+  test "a person can open it beside a conversation, it isn't in the assistant's sidebar, and its page opens beside the chat", %{token: token} do
+    {_, session} = initialize(token, @apps)
+    open = tools(token, session)["open"]
+
+    assert %{"ui" => %{"resourceUri" => @home} = ui, "openai/ui" => %{"entrypoints" => [%{"type" => "thread"}]}} = open["_meta"]
+    refute Map.has_key?(ui, "visibility")
+    assert open["title"] == "Wxnderlist"
+    assert [%{"src" => src, "mimeType" => "image/png", "sizes" => ["192x192"]}] = open["icons"]
+    assert build_conn() |> get(URI.parse(src).path) |> response(200) =~ "PNG"
+    assert open["inputSchema"]["required"] == []
+    assert open["annotations"]["readOnlyHint"]
+
+    read = fn uri -> rpc(token, "resources/read", %{uri: uri}, session) |> json_response(200) |> get_in(["result", "contents"]) |> hd() end
+    assert %{"mimeType" => @mime, "text" => html, "_meta" => %{"ui" => %{"preferredDisplayMode" => "fullscreen"}, "openai/ui" => %{"availableDisplayModes" => ["inline", "fullscreen"], "preferredDisplayMode" => "fullscreen"}}} = read.(@home)
+    assert html =~ ~s(<html data-home="true">)
+    # A list shown in a chat stays in the chat.
+    assert read.(@uri)["_meta"] == %{"ui" => %{"prefersBorder" => true}}
+    assert Wx.MCP.Apps.page([read_only: true], true) =~ ~s(<html data-read-only="true" data-home="true">)
+  end
+
+  test "open: Today first, every list in the person's order, and any of them by its id", %{ann: ann, token: token} do
+    list = list!(ann, "Groceries")
+    task = task!(ann, list, "Oat milk")
+    done = task!(ann, list, "Bread")
+    {:ok, _} = Wx.Web.update(ann, Wx.Task, "tasks", done.id, %{"completed" => true})
+    secret = list!(user!("bob"), "Bob's own")
+    {_, session} = initialize(token, @apps)
+    call = fn args -> rpc(token, "tools/call", %{name: "open", arguments: args}, session) |> json_response(200) |> Map.fetch!("result") end
+
+    result = call.(%{})
+    assert %{"home" => %{"open" => "today", "smart_lists" => smart, "lists" => lists, "at" => at}, "results" => []} = result["structuredContent"]
+    assert Enum.map(smart, & &1["name"]) == ~w(today tomorrow starred assigned)
+    assert Enum.map(lists, &{&1["title"], &1["open"]}) == [{"Inbox", 0}, {"Groceries", 1}]
+    assert {:ok, _, 0} = DateTime.from_iso8601(at)
+    assert {:ok, _} = Date.from_iso8601(result["structuredContent"]["home"]["today"])
+    assert result["_meta"]["wxTheme"]["light"]["bg"]
+
+    assert %{"home" => %{"open" => id}, "results" => [%{"title" => "Oat milk", "id" => task_id}]} = call.(%{list: list.id})["structuredContent"]
+    assert {id, task_id} == {list.id, task.id}
+    assert %{"isError" => true} = call.(%{list: secret.id})
   end
 
   test "a client may name the extension without settings, and a batch with initialize gets the session id too", %{token: token} do
@@ -124,6 +168,40 @@ defmodule WxWeb.MCPAppsTest do
     assert id == task.id
     assert %{"isError" => false, "structuredContent" => %{"updated" => %{"completed" => true}}} = call.("update_task", %{task: task.id, completed: true})
     assert reload(task).completed
+  end
+
+  test "the view is in the person's own theme, and an agent's is in its person's", %{ann: ann, token: token} do
+    {_, session} = initialize(token, @apps)
+
+    theme = fn token, session ->
+      rpc(token, "tools/call", %{name: "tasks", arguments: %{list: "today"}}, session) |> json_response(200) |> get_in(["result", "_meta", "wxTheme"])
+    end
+
+    colours = fn name, mode -> name |> Wx.Theme.set(mode) |> Wx.ColorSystem.resolve() end
+
+    # Never chose one: Classic, following the chat.
+    assert %{"light" => %{"scheme" => "light", "bg" => light}, "dark" => %{"scheme" => "dark", "bg" => dark}} = theme.(token, session)
+    assert {light, dark} == {colours.("Classic", "light")["bg.base"], colours.("Classic", "dark")["bg.base"]}
+
+    set = fn key, value -> {:ok, _} = Wx.Api.Router.call("POST", "settings", %{"id" => Wx.UUIDv7.generate(), "key" => key, "value" => value}, ann) end
+    set.("theme", "Mint")
+    set.("font", "serif")
+    mint = colours.("Mint", "dark")
+    assert %{"light" => %{"scheme" => "light"}, "dark" => drawn} = theme.(token, session)
+
+    assert drawn == %{
+             "scheme" => "dark", "font" => Wx.Theme.fonts()["serif"], "bg" => mint["bg.base"], "bg2" => mint["bg.raised"], "ink" => mint["fg.primary"],
+             "ink2" => mint["fg.secondary"], "line" => mint["border.base"], "accent" => mint["solid.base"], "onAccent" => mint["on.solid"],
+             "link" => mint["link"], "star" => mint["ribbon"], "danger" => mint["fg.danger"]
+           }
+
+    # Always dark: in a light chat too.
+    set.("appearance", "dark")
+    assert %{"light" => ^drawn, "dark" => ^drawn} = theme.(token, session)
+
+    {:ok, %{token: agent}} = Wx.Agents.create(ann, "Helper")
+    {_, session} = initialize(agent, @apps)
+    assert %{"light" => ^drawn} = theme.(agent, session)
   end
 
   test "there's no session to end: DELETE is 405", %{token: token} do

@@ -86,7 +86,7 @@ enum ReportDialog {
     static func item(_ prompt: ReportPrompt?, model: AppModel, blocked: (() -> Void)? = nil) -> NSMenuItem? {
         guard let prompt else { return nil }
         let item = ClosureMenuItem(title: prompt.menuTitle) { run(prompt, model: model, blocked: blocked) }
-        item.image = NSImage(systemSymbolName: "exclamationmark.bubble", accessibilityDescription: nil)
+        item.image = NSImage.icon("exclamationmark.bubble", side: 16)
         return item
     }
 }

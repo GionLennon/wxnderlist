@@ -234,7 +234,7 @@ defmodule WxWeb.AgentsPane do
               <.app_icon name={c.name} />
               <span><bdi>{c.name}</bdi><small>{access(c)}</small></span>
             </.link>
-            <.link patch="/app/settings/agents/connect" id="nav-connect" class="wx-agents-item wx-agents-add"><.icon name="hero-plus" class="wx-nav-icon" /> Connect App</.link>
+            <.link patch="/app/settings/agents/connect" id="nav-connect" class="wx-agents-item wx-agents-add"><.icon name="icon-plus" class="wx-nav-icon" /> Connect App</.link>
           </section>
           <section>
             <SettingsPage.heading title="Agents" hint="Agents work on to-dos you assign to them." />
@@ -242,7 +242,7 @@ defmodule WxWeb.AgentsPane do
               <WxWeb.AppLive.avatar user={a} size={28} />
               <span><bdi>{a.name}</bdi><small>{agent_used(a, @agent_connections[a.id] || [])}</small></span>
             </.link>
-            <.link patch="/app/settings/agents/new" id="nav-add" class="wx-agents-item wx-agents-add"><.icon name="hero-plus" class="wx-nav-icon" /> Add Agent</.link>
+            <.link patch="/app/settings/agents/new" id="nav-add" class="wx-agents-item wx-agents-add"><.icon name="icon-plus" class="wx-nav-icon" /> Add Agent</.link>
           </section>
         <% :connect -> %>
           <section class="wx-agents-detail" id="agents-detail"><.connect app={ConnectApp.app(@connecting)} /></section>
@@ -267,7 +267,7 @@ defmodule WxWeb.AgentsPane do
 
   defp app_icon(assigns) do
     ~H"""
-    <span class={["wx-agent-icon wx-app-icon", @big && "wx-big"]} aria-hidden="true"><AppLogo.mark name={@name} /><.icon :if={!AppLogo.of(@name)} name="hero-cube" /></span>
+    <span class={["wx-agent-icon wx-app-icon", @big && "wx-big"]} aria-hidden="true"><AppLogo.mark name={@name} /><.icon :if={!AppLogo.of(@name)} name="icon-cube" /></span>
     """
   end
 
@@ -287,7 +287,7 @@ defmodule WxWeb.AgentsPane do
             <input readonly value={OAuth.resource()} id="mcp-url" aria-label="Connector address" class="wx-grow" onclick="this.select()" />
             <button type="button" phx-click={JS.dispatch("wx:copy", to: "#mcp-url")}>Copy</button>
           </div>
-          <a :if={i == 1 && @app.open} href={elem(@app.open, 1)} target="_blank" rel="noopener" id="open-app" class="wx-button"><AppLogo.mark name={@app.name} />{elem(@app.open, 0)} <.icon name="hero-arrow-up-right" /></a>
+          <a :if={i == 1 && @app.open} href={elem(@app.open, 1)} target="_blank" rel="noopener" id="open-app" class="wx-button"><AppLogo.mark name={@app.name} />{elem(@app.open, 0)} <.icon name="icon-arrow-up-right" /></a>
         </li>
       </ol>
     </div>
@@ -302,7 +302,7 @@ defmodule WxWeb.AgentsPane do
         <input name="name" maxlength="96" required autofocus placeholder="Name (like Claude)" aria-label="Name" class="wx-agent-new-name" />
         <SettingsPage.heading :if={@folders != []} title="Folder access" />
         <label :for={f <- @folders} class="wx-setting">
-          <.icon name="hero-folder" class="wx-nav-icon" /><span class="wx-setting-words"><bdi>{f.title}</bdi></span><input type="checkbox" class="wx-switch" name="folders[]" value={f.id} />
+          <.icon name="icon-folder" class="wx-nav-icon" /><span class="wx-setting-words"><bdi>{f.title}</bdi></span><input type="checkbox" class="wx-switch" name="folders[]" value={f.id} />
         </label>
         <p :if={@errors[:add]} class="wx-error" id="agent-add-error">{@errors[:add]}</p>
         <button class="wx-primary">Add Agent</button>
@@ -386,7 +386,7 @@ defmodule WxWeb.AgentsPane do
       <% lists = lists_only(@agent, @places) %>
       <p :if={@folders == [] and lists == []} class="wx-quiet" id={"agent-nowhere-" <> @agent.id}>No lists yet. Share a list with it, or add it to a shared folder.</p>
       <label :for={f <- @folders} class="wx-setting" id={"agent-folder-#{@agent.id}-#{f.id}"}>
-        <.icon name="hero-folder" class="wx-nav-icon" /><span class="wx-setting-words"><bdi>{f.title}</bdi></span>
+        <.icon name="icon-folder" class="wx-nav-icon" /><span class="wx-setting-words"><bdi>{f.title}</bdi></span>
         <input type="checkbox" class="wx-switch" checked={in_folder?(@agent, @places, f.id)} phx-click="agent_folder" phx-target="#settings-pane" phx-value-agent={@agent.id} phx-value-folder={f.id}
           phx-value-on={to_string(!in_folder?(@agent, @places, f.id))} />
       </label>
@@ -395,14 +395,14 @@ defmodule WxWeb.AgentsPane do
 
       <SettingsPage.heading title="Sign-in methods" />
       <p :if={@agent.sign_ins == [] and @connections == []} class="wx-quiet" id={"agent-no-sign-ins-" <> @agent.id}>Nothing yet.</p>
-      <.method :for={d <- @agent.sign_ins} id={"agent-sign-in-" <> d.id} icon="hero-key" method={d} title="Revoke" confirm={@confirm}
+      <.method :for={d <- @agent.sign_ins} id={"agent-sign-in-" <> d.id} icon="icon-key" method={d} title="Revoke" confirm={@confirm}
         ask={"Revoke “#{d.name}”? It's signed out right away."} event="agent_sign_out" phx-value-id={@agent.id} phx-value-sign-in={d.id} />
-      <.method :for={c <- @connections} id={"agent-connection-" <> c.id} icon="hero-link" method={c} title="Disconnect" confirm={@confirm}
+      <.method :for={c <- @connections} id={"agent-connection-" <> c.id} icon="icon-link" method={c} title="Disconnect" confirm={@confirm}
         ask={"Disconnect #{c.name}? It stops working until you connect it again."} event="agent_disconnect" phx-value-id={@agent.id} phx-value-connection={c.id} />
       <p :if={@errors[{@agent.id, :sign_in}]} class="wx-error">{@errors[{@agent.id, :sign_in}]}</p>
 
       <details open={@shown[:setup] == true or @shown[:token] != nil} id={"agent-setup-" <> @agent.id}>
-        <summary onclick="event.preventDefault()" phx-click="toggle" phx-target="#settings-pane" phx-value-id={@agent.id} phx-value-what="setup"><.icon name="hero-command-line" class="wx-nav-icon" /> Setup prompt</summary>
+        <summary onclick="event.preventDefault()" phx-click="toggle" phx-target="#settings-pane" phx-value-id={@agent.id} phx-value-what="setup"><.icon name="icon-terminal" class="wx-nav-icon" /> Setup prompt</summary>
         <p class="wx-quiet">Paste this into the agent (Claude Code, or any agent that can run commands). It sets itself up with wx, and asks you to allow it in your browser. A chat that can't run commands adds the MCP address instead.</p>
         <div class="wx-copy-card">
           <button type="button" phx-click={JS.dispatch("wx:copy", to: "#agent-watch-prompt-" <> @agent.id)}>Copy</button>
