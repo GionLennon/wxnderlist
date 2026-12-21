@@ -1043,9 +1043,10 @@ struct Row: View {
 }
 
 /// A menu made only when it opens. A context menu's items are made with its row (as the
-/// row scrolls into view), and a list's read the store (its folders, its people) every time.
+/// row scrolls into view), and a list's read the store (its folders, its people) every time;
+/// a page's blocks' read the page.
 struct LazyMenu<Content: View>: View {
-    let content: () -> Content
+    @ViewBuilder let content: () -> Content
     var body: some View { content() }
 }
 

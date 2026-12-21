@@ -357,12 +357,26 @@ final class PageEditor: NSView, NSTextViewDelegate, NSTextStorageDelegate {
             base = page.map { PageBase(pageID: $0.id, body: $0.body) }
             drawnIDs = Set(PageText.draw(blocks, children).compactMap { $0.placed ? $0.blockID : nil })
             drawnTitles = Dictionary(children.subtasks.map { ($0.id.lowercased(), $0.title) }, uniquingKeysWith: { a, _ in a })
+            drawnBody = .some(page?.body)
         }
         if looksChanged { relayout() }
         restyle()
         drawLeftovers()
         fit()
         if let page, page.revision > 0, session == nil { openSession(page.id) }
+    }
+
+    /// The stored page this view was last drawn from (nil: typed in since, or never drawn).
+    private var drawnBody: Data??
+
+    /// Pages' writing or sync's notes changed, and nothing else did: this page is drawn again only if
+    /// its writing is new here. While I type or save, the save draws it.
+    func pagesChanged() {
+        let page = (try? model.store.page(forTask: taskID)) ?? nil
+        if let page, page.revision > 0, session == nil { openSession(page.id) }
+        if busy { return }
+        if let drawnBody, drawnBody == page?.body { return }
+        refresh()
     }
 
     /// Typing hasn't been saved yet, or a save is on its way.
@@ -652,13 +666,20 @@ final class PageEditor: NSView, NSTextViewDelegate, NSTextStorageDelegate {
     /// and paragraph's identity.
     static func key(_ s: NSAttributedString) -> String {
         var out = ""
+        // Whose writing the last run was: a run that differs only in how it looks (a strike, a link, the
+        // font an emoji is drawn in) goes on from it. Restyling gives the page those; a drawing has none yet.
+        var last: String?
+        let text = s.string as NSString
         s.enumerateAttributes(in: NSRange(location: 0, length: s.length)) { attrs, range, _ in
             if let a = attrs[.attachment] as? PageAttachment {
                 out += "⟦\(a.kind.rawValue):\(a.ref ?? "")@\(a.blockID ?? "")⟧"
+                last = nil
             } else {
                 let marks = PageMark.Name.allCases.filter { attrs[.pageMark($0)] as? Bool == true }.map(\.rawValue).joined(separator: ",")
-                out += "⟨\(attrs[.pageBlock] as? String ?? "")|\(attrs[.pageKind] as? String ?? "")|\(attrs[.pageStyle] as? String ?? "")|\(attrs[.pageRef] as? String ?? "")|\(marks)⟩"
-                out += (s.string as NSString).substring(with: range)
+                let whose = "⟨\(attrs[.pageBlock] as? String ?? "")|\(attrs[.pageKind] as? String ?? "")|\(attrs[.pageStyle] as? String ?? "")|\(attrs[.pageRef] as? String ?? "")|\(marks)⟩"
+                if whose != last { out += whose }
+                last = whose
+                out += text.substring(with: range)
             }
         }
         return out
@@ -735,16 +756,23 @@ final class PageEditor: NSView, NSTextViewDelegate, NSTextStorageDelegate {
         let last = paragraphs().last
         let places = Self.writingPlaces(pageEmpty: storage.length == 0 && trailing == nil, endsWithBlock: last?.isBlock == true,
                                         leftovers: !keys.isEmpty, pageFocused: window?.firstResponder === textView)
-        let needsEnd = places.end
         endView.isHidden = !places.end
         textView.isHidden = !places.page
         leftoverGap.constant = Self.leftoverGap(none: keys.isEmpty, pageShown: !textView.isHidden, firstIsSubtask: rest.first?.kind == .subtask, pageTopExtra: textView.topExtra)
         placeholder.isHidden = !hintShows
-        placeholderTop.isActive = false
-        placeholderTop = placeholder.firstBaselineAnchor.constraint(equalTo: needsEnd ? endView.topAnchor : textView.topAnchor, constant: hintBaseline)
-        placeholderTop.isActive = true
+        if !placeholder.isHidden { placeHint() }
         placeholder.textColor = palette.fgTertiary
         placeholder.font = palette.font(14)
+    }
+
+    /// How far below its writing place's top the hint is (for the tests).
+    var hintTop: CGFloat { placeholderTop.constant }
+
+    /// Puts the hint on the last writing place's line. Only when it shows: finding the line lays out a copy of the page.
+    private func placeHint() {
+        placeholderTop.isActive = false
+        placeholderTop = placeholder.firstBaselineAnchor.constraint(equalTo: endView.isHidden ? textView.topAnchor : endView.topAnchor, constant: hintBaseline)
+        placeholderTop.isActive = true
     }
 
     /// Which writing places show: the page's text view, and the end (writing after everything,
@@ -912,10 +940,30 @@ final class PageEditor: NSView, NSTextViewDelegate, NSTextStorageDelegate {
 
     func textStorage(_ textStorage: NSTextStorage, didProcessEditing editedMask: NSTextStorageEditActions, range editedRange: NSRange, changeInLength delta: Int) {
         guard editedMask.contains(.editedCharacters) else { return }
+        drawnBody = nil
+        let queued = unstyled != nil
+        unstyled = Self.touched(unstyled, edited: editedRange, delta: delta)
+        guard !queued else { return }
         DispatchQueue.main.async { [weak self] in
-            self?.restyle()
-            self?.regrid()
+            guard let self, let range = unstyled else { return }
+            unstyled = nil
+            restyle(range)
+            regrid()
         }
+    }
+
+    /// Where characters changed since they were last styled (nil: nowhere).
+    private var unstyled: NSRange?
+
+    /// `before` (where characters had changed) after one more edit, with that edit's place.
+    /// `edited` is where the new characters are, `delta` how much longer the text got.
+    static func touched(_ before: NSRange?, edited: NSRange, delta: Int) -> NSRange {
+        guard let before else { return edited }
+        // The end of what the edit replaced, in the text as it was before it.
+        let oldEnd = NSMaxRange(edited) - delta
+        let start = min(before.location, edited.location)
+        let end = NSMaxRange(before) > oldEnd ? NSMaxRange(before) + delta : NSMaxRange(edited)
+        return NSRange(location: start, length: max(0, end - start))
     }
 
     /// An edit can join or part two tiles (writing typed or deleted between them, a tile added
@@ -932,62 +980,75 @@ final class PageEditor: NSView, NSTextViewDelegate, NSTextStorageDelegate {
     }
 
     /// The theme's fonts and colours, from each paragraph's block and style,
-    /// marks, and a done subtask's strike.
-    func restyle() {
+    /// marks, and a done subtask's strike. `edited`: only the paragraphs an edit touched there (and
+    /// the ones it borders on: it can join or part them); nil: all, as after a change of theme or rows.
+    func restyle(_ edited: NSRange? = nil) {
+        if edited == nil { styleViews() }
+        guard storage.length > 0 else { return updateTypingAttributes() }
+        storage.beginEditing()
+        for p in paragraphs() where p.enclosing.length > 0 && (edited.map { Self.borders(p.enclosing, on: $0) } ?? true) { restyle(p) }
+        storage.endEditing()
+        updateTypingAttributes()
+        textView.needsDisplay = true
+    }
+
+    /// Whether a paragraph holds any of `range`, or touches it.
+    static func borders(_ paragraph: NSRange, on range: NSRange) -> Bool {
+        paragraph.location <= NSMaxRange(range) && range.location <= NSMaxRange(paragraph)
+    }
+
+    /// The theme's colours for links, the caret and the selection.
+    private func styleViews() {
         for view in [textView, endView] {
             view.linkTextAttributes = [.foregroundColor: palette.link, .underlineStyle: NSUnderlineStyle.single.rawValue, .cursor: NSCursor.pointingHand]
             view.insertionPointColor = palette.link
             view.selectedTextAttributes = [.backgroundColor: palette.link.withAlphaComponent(0.18)]
         }
         endView.typingAttributes = attributes(.text())
-        guard storage.length > 0 else { return updateTypingAttributes() }
-        storage.beginEditing()
-        let all = paragraphs()
-        for (i, p) in all.enumerated() where p.enclosing.length > 0 {
-            if p.attachment != nil {
-                storage.addAttribute(.paragraphStyle, value: Self.embedStyle, range: p.enclosing)
-                continue
-            }
-            guard let info = p.info else { continue }
-            let done = info.kind == .subtask && isDone(ref: info.ref, draft: storage.attribute(.pageDone, at: p.enclosing.location, effectiveRange: nil) as? Bool)
-            let style = Self.paragraphStyle(info)
-            storage.addAttributes([.font: font(info), .paragraphStyle: style,
-                                   .baselineOffset: DetailLayout.baselineOffset(font(info), line: Self.lineHeight(info)),
-                                   .foregroundColor: done ? palette.fgSecondary : info.style == .quote ? palette.fgSecondary : palette.fgPrimary], range: p.enclosing)
-            if done { storage.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: p.range) } else { storage.removeAttribute(.strikethroughStyle, range: p.enclosing) }
-            // Marks.
-            let base = font(info)
-            // Worked out first, then set (an attributed string can't change while it's enumerated).
-            var marked: [(NSRange, NSFont, Bool)] = []
-            var underlined: [NSRange] = []
-            storage.enumerateAttributes(in: p.range) { attrs, range, _ in
-                if attrs[.pageUnderline] as? Bool == true { underlined.append(range) }
-                let bold = attrs[.pageBold] as? Bool == true, italic = attrs[.pageItalic] as? Bool == true, code = attrs[.pageCode] as? Bool == true
-                guard bold || italic || code else { return }
-                // Code 12.5 mono; bold 650 (between semibold and bold) in writing.
-                var f = code ? NSFont.monospacedSystemFont(ofSize: 12.5, weight: bold ? .bold : .regular) : base
-                if bold, !code { f = info.style == .heading || info.style == .subheading ? base : palette.font(base.pointSize, NSFont.Weight(0.35)) }
-                if italic { f = NSFontManager.shared.convert(f, toHaveTrait: .italicFontMask) }
-                marked.append((range, f, code))
-            }
-            storage.removeAttribute(.backgroundColor, range: p.enclosing)
-            storage.removeAttribute(.underlineStyle, range: p.enclosing)
-            for (range, f, code) in marked {
-                storage.addAttribute(.font, value: f, range: range)
-                if code { storage.addAttribute(.backgroundColor, value: palette.fillBase, range: range) }
-            }
-            for range in underlined { storage.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: range) }
-            // Addresses written in the text are links (drawn by linkTextAttributes; a click opens them).
-            storage.removeAttribute(.link, range: p.enclosing)
-            if info.kind != .subtask {
-                for link in TextLinks.find(in: (storage.string as NSString).substring(with: p.range)) {
-                    storage.addAttribute(.link, value: link.url, range: NSRange(location: p.range.location + link.range.location, length: link.range.length))
-                }
+    }
+
+    /// One paragraph's look.
+    private func restyle(_ p: Paragraph) {
+        if p.attachment != nil {
+            storage.addAttribute(.paragraphStyle, value: Self.embedStyle, range: p.enclosing)
+            return
+        }
+        guard let info = p.info else { return }
+        let done = info.kind == .subtask && isDone(ref: info.ref, draft: storage.attribute(.pageDone, at: p.enclosing.location, effectiveRange: nil) as? Bool)
+        let style = Self.paragraphStyle(info)
+        storage.addAttributes([.font: font(info), .paragraphStyle: style,
+                               .baselineOffset: DetailLayout.baselineOffset(font(info), line: Self.lineHeight(info)),
+                               .foregroundColor: done ? palette.fgSecondary : info.style == .quote ? palette.fgSecondary : palette.fgPrimary], range: p.enclosing)
+        if done { storage.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: p.range) } else { storage.removeAttribute(.strikethroughStyle, range: p.enclosing) }
+        // Marks.
+        let base = font(info)
+        // Worked out first, then set (an attributed string can't change while it's enumerated).
+        var marked: [(NSRange, NSFont, Bool)] = []
+        var underlined: [NSRange] = []
+        storage.enumerateAttributes(in: p.range) { attrs, range, _ in
+            if attrs[.pageUnderline] as? Bool == true { underlined.append(range) }
+            let bold = attrs[.pageBold] as? Bool == true, italic = attrs[.pageItalic] as? Bool == true, code = attrs[.pageCode] as? Bool == true
+            guard bold || italic || code else { return }
+            // Code 12.5 mono; bold 650 (between semibold and bold) in writing.
+            var f = code ? NSFont.monospacedSystemFont(ofSize: 12.5, weight: bold ? .bold : .regular) : base
+            if bold, !code { f = info.style == .heading || info.style == .subheading ? base : palette.font(base.pointSize, NSFont.Weight(0.35)) }
+            if italic { f = NSFontManager.shared.convert(f, toHaveTrait: .italicFontMask) }
+            marked.append((range, f, code))
+        }
+        storage.removeAttribute(.backgroundColor, range: p.enclosing)
+        storage.removeAttribute(.underlineStyle, range: p.enclosing)
+        for (range, f, code) in marked {
+            storage.addAttribute(.font, value: f, range: range)
+            if code { storage.addAttribute(.backgroundColor, value: palette.fillBase, range: range) }
+        }
+        for range in underlined { storage.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: range) }
+        // Addresses written in the text are links (drawn by linkTextAttributes; a click opens them).
+        storage.removeAttribute(.link, range: p.enclosing)
+        if info.kind != .subtask {
+            for link in TextLinks.find(in: (storage.string as NSString).substring(with: p.range)) {
+                storage.addAttribute(.link, value: link.url, range: NSRange(location: p.range.location + link.range.location, length: link.range.length))
             }
         }
-        storage.endEditing()
-        updateTypingAttributes()
-        textView.needsDisplay = true
     }
 
     /// What's typed takes the caret's paragraph's block and look (no marks: they don't grow).
@@ -1056,7 +1117,7 @@ final class PageEditor: NSView, NSTextViewDelegate, NSTextStorageDelegate {
     /// moves and as the page gains or loses focus.
     func updateHint() {
         let shows = hintShows
-        if placeholder.isHidden == shows { placeholder.isHidden = !shows; if shows { fit() } }
+        if placeholder.isHidden == shows { placeholder.isHidden = !shows; if shows { placeHint(); fit() } }
     }
 
     private var keepSelectedBlock = false

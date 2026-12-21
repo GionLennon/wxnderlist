@@ -159,6 +159,27 @@ struct GroupByTests {
         #expect(try store.sections([milk, sam], by: .ungrouped) == nil)
     }
 
+    /// The server's times are read as a formatter made for each one reads them.
+    @Test func serverTimesReadTheSame() {
+        func fresh(_ s: String) -> Date? {
+            let f = ISO8601DateFormatter()
+            f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            if let d = f.date(from: s) { return d }
+            f.formatOptions = [.withInternetDateTime]
+            return f.date(from: s)
+        }
+        let times = ["2026-12-21T09:30:00Z", "2026-12-21T09:30:00.123Z", "2026-12-21T23:59:59.999999Z", "2026-02-28T23:30:00+05:30",
+                     "2024-02-29T00:00:00.5-08:00", "1999-12-31T23:59:60Z", "2026-13-01T00:00:00Z", "2026-12-21", "2026-12-21 09:30:00", "", "soon"]
+        // Twice, mixed: one read leaves nothing behind for the next.
+        for s in times + times.reversed() { #expect(Store.parseServerTime(s) == fresh(s), "\(s)") }
+        for s in times where fresh(s) != nil {
+            let task = TaskRecord(id: UUIDv7.generate(), revision: 1, listID: "l", title: "x", position: "a0")
+            var made = task
+            made.createdAt = s
+            #expect(Store.addedDay(made) == fresh(s).map { Store.localDate($0) })
+        }
+    }
+
     /// By date added: the day the server made it, on this device's day; not synced yet, the
     /// time in its id (UUIDv7).
     @Test func dateAddedIsWhenItWasMade() async throws {

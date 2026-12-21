@@ -52,6 +52,7 @@ struct PageView: View, Equatable {
 
     var body: some View {
         let _ = session.version
+        let _ = session.pagesVersion
         #if DEBUG
         let _ = Draws.count("page")
         #endif
@@ -122,10 +123,10 @@ struct PageView: View, Equatable {
                     .contentShape(Rectangle())
             }
             .modifier(Ring(on: editing.selected == blockID, swatch: swatch))
-            .contextMenu {
+            .contextMenu { LazyMenu {
                 moveButtons(blockID)
                 Button(role: .destructive) { editing.deleteBlock(blockID) } label: { Label("Delete", icon: "trash") }
-            }
+            } }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("page-divider")
             .accessibilityValue(editing.selected == blockID ? "selected" : "")
@@ -255,7 +256,8 @@ struct PageView: View, Equatable {
 
     /// Write Above, Move Up and Move Down in a block's menu (or hold a block and drag it:
     /// the menu opens, and moving turns it into a drag). Not for a row no
-    /// block places yet, nor past the top or the bottom.
+    /// block places yet, nor past the top or the bottom. In a LazyMenu: whether a block can move
+    /// is worked out from the whole page, so not for each block each time the page draws.
     @ViewBuilder func moveButtons(_ blockID: String?, child: PageChild? = nil) -> some View {
         Button { editing.writeAbove(blockID, child: child) } label: { Label("Write Above", icon: "text.insert") }
         if let blockID {
@@ -292,7 +294,7 @@ struct PageView: View, Equatable {
                 PageSwipeRow(leading: complete, trailing: delete) {
                     subtaskRow(s, blockID: blockID, swatch: swatch, padding: group)
                 }
-                .contextMenu {
+                .contextMenu { LazyMenu {
                     Button { session.toggleSubtask(s.id, completed: !s.completed) } label: {
                         s.completed ? Label("Reopen", icon: "arrow.uturn.backward") : Label("Complete", icon: "checkmark")
                     }
@@ -302,15 +304,15 @@ struct PageView: View, Equatable {
                     Button { session.perform { _ = try await $0.promoteSubtask(s.id) } } label: { Label("Make a To-Do", icon: "arrow.up.left") }
                     moveButtons(blockID, child: child)
                     Button(role: .destructive) { self.delete(child, blockID: blockID) } label: { Label("Delete", icon: "trash") }
-                }
+                } }
             case .file(let f):
                 PageSwipeRow(trailing: delete) {
                     FileTile(file: f, height: tileHeight ?? D.tileWide)
                 }
-                .contextMenu {
+                .contextMenu { LazyMenu {
                     moveButtons(blockID, child: child)
                     Button(role: .destructive) { self.delete(child, blockID: blockID) } label: { Label("Delete", icon: "trash") }
-                }
+                } }
             case .link(let link):
                 PageSwipeRow(trailing: delete) {
                     if link.isWeb {
@@ -320,13 +322,13 @@ struct PageView: View, Equatable {
                         AddressRow(link: link, swatch: swatch)
                     }
                 }
-                .contextMenu {
+                .contextMenu { LazyMenu {
                     Button { if let url = URL(string: link.url) { openURL(url) } } label: { Label("Open", icon: "safari") }
                     Button { UIPasteboard.general.string = link.url } label: { Label("Copy Address", icon: "doc.on.doc") }
                     Button { newTitle = link.title ?? ""; renaming = link } label: { Label("Rename", icon: "pencil") }
                     moveButtons(blockID, child: child)
                     Button(role: .destructive) { self.delete(child, blockID: blockID) } label: { Label("Delete", icon: "trash") }
-                }
+                } }
             }
         }
         .modifier(Ring(on: selected, swatch: swatch))
@@ -942,7 +944,9 @@ final class PageEditing {
     /// Everything written and nothing new: the page draws from the store again.
     private func settle() {
         guard saves == 0, !dirty, pause == nil else { return }
-        draft = nil
+        // The store has what the draft shows: it's the same drawing (and the save's own change has it drawn).
+        let stored = (try? session?.store.page(forTask: taskID)) ?? nil
+        if blocks == stored?.blocks { blocks = nil } else { draft = nil }
         base = nil
     }
 

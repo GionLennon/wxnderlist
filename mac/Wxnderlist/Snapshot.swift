@@ -20,7 +20,7 @@ import WxCore
 
     init(model: AppModel) {
         self.model = model
-        for name in [Notification.Name.storeDidChange, .syncStatusDidChange] {
+        for name in [Notification.Name.storeDidChange, .pagesDidChange, .syncStatusDidChange] {
             observers.append(NotificationCenter.default.addObserver(forName: name, object: model, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
                     self?.changes += 1

@@ -622,6 +622,7 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
     override func viewDidLoad() {
         super.viewDidLoad()
         NotificationCenter.default.addObserver(self, selector: #selector(reload), name: .storeDidChange, object: model)
+        NotificationCenter.default.addObserver(self, selector: #selector(pagesChanged), name: .pagesDidChange, object: model)
         NotificationCenter.default.addObserver(self, selector: #selector(reload), name: .localPaletteChanged, object: model)
         NotificationCenter.default.addObserver(self, selector: #selector(reload), name: .pendingCompletionsDidChange, object: model)
         NotificationCenter.default.addObserver(self, selector: #selector(selectionChanged), name: .taskSelectionDidChange, object: model)
@@ -781,6 +782,9 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
         reloadPage(task)
         reloadComments(task)
     }
+
+    /// Only pages' writing changed: nothing else here shows it.
+    @objc func pagesChanged() { pageEditor?.pagesChanged() }
 
     /// The page for this to-do: kept while it's open (it holds what's being typed), drawn from the store.
     func reloadPage(_ task: TaskRecord) {
