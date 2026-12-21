@@ -8,6 +8,8 @@ defmodule Wx.History do
     the fields people see, from the rows the write returns (what it wrote:
     the same rows go out as live updates), skipping it if nothing visible
     changed.
+  - Each thing keeps its newest 500 entries (`max_entries/0`, docs/limits.md): an older
+    one is deleted when a new one is added.
   - Reading works out the differences between consecutive snapshots.
   - Restoring writes old values back through the API router, as the person
     restoring, so it's an ordinary edit: permissions apply, it syncs
@@ -83,10 +85,23 @@ defmodule Wx.History do
           via: Process.get(:wx_via),
           data: data
         })
+
+        trim(id)
       end
     end)
 
     :ok
+  end
+
+  @doc "How many entries each thing keeps (docs/limits.md). A test sets a smaller one for its own process."
+  def max_entries, do: Process.get(:wx_history_max_entries) || 500
+
+  # Deletes what's older than the newest `max_entries` of one thing's entries.
+  defp trim(entity_id) do
+    oldest_kept =
+      from(e in Entry, where: e.entity_id == ^entity_id, order_by: [desc: e.id], offset: ^(max_entries() - 1), limit: 1, select: e.id)
+
+    from(e in Entry, where: e.entity_id == ^entity_id and e.id < subquery(oldest_kept)) |> Repo.delete_all()
   end
 
   defp snapshot(entity, row) do
@@ -250,8 +265,11 @@ defmodule Wx.History do
   defp name("link", data), do: data["url"]
   defp name(_, _), do: nil
 
+  # The snapshot before `e`. None: `e` is the creation, unless the thing has as many entries as
+  # it keeps, when older ones were trimmed: `e` is then only what the next one is compared with.
   defp previous_data(%Entry{} = e) do
-    Repo.one(from p in Entry, where: p.entity_id == ^e.entity_id and p.id < ^e.id, order_by: [desc: p.id], limit: 1, select: p.data)
+    Repo.one(from p in Entry, where: p.entity_id == ^e.entity_id and p.id < ^e.id, order_by: [desc: p.id], limit: 1, select: p.data) ||
+      if Repo.aggregate(from(p in Entry, where: p.entity_id == ^e.entity_id), :count) >= max_entries(), do: e.data
   end
 
   defp action(nil, _), do: "created"
