@@ -788,7 +788,7 @@ defmodule Wx.Web do
 
   @doc "To-dos grouped by list, lists in a stable order: `[{list, tasks}]`."
   def grouped_by_list(%User{} = user, tasks) do
-    lists = user |> readable_lists() |> Enum.sort_by(&{not &1.is_inbox, String.downcase(&1.title)})
+    lists = user |> readable_lists() |> Enum.sort_by(&{not &1.is_inbox, Wx.ListSort.title_key(&1.title)})
     by_list = Enum.group_by(tasks, & &1.list_id)
     for l <- lists, ts = by_list[l.id], ts != nil, do: {l, ts}
   end

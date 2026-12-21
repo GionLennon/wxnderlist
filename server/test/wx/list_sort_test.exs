@@ -13,4 +13,9 @@ defmodule Wx.ListSortTest do
       assert Wx.ListSort.sort(tasks, c["sort"], c["manual_order"]) |> Enum.map(& &1.title) == c["titles"], inspect(c["sort"])
     end
   end
+
+  test "numbers in titles sort by their value (2 before 10)" do
+    tasks = for t <- @fixture["numbers"]["tasks"], do: %{id: t["id"], title: t["title"], due_date: nil}
+    assert Wx.ListSort.sort(tasks, "alpha", []) |> Enum.map(& &1.title) == @fixture["numbers"]["titles"]
+  end
 end

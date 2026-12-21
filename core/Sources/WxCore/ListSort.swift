@@ -12,7 +12,11 @@ public enum ListSort {
                                  id: (T) -> String, title: (T) -> String, due: (T) -> String?) -> [T] {
         switch sort {
         case "alpha":
-            return items.sorted { (title($0).lowercased(), id($0)) < (title($1).lowercased(), id($1)) }
+            let keys = Dictionary(items.map { (id($0), titleKey(title($0))) }, uniquingKeysWith: { a, _ in a })
+            return items.sorted { a, b in
+                let (x, y) = (keys[id(a)]!, keys[id(b)]!)
+                return x != y ? x.lexicographicallyPrecedes(y) : id(a) < id(b)
+            }
         case "recent":
             return items.sorted { id($0) > id($1) }
         case "due":
@@ -33,5 +37,36 @@ public enum ListSort {
         default:
             return items
         }
+    }
+
+    /// One run of a title as it sorts: digits by their value, then text (`Wx.ListSort.title_key`).
+    public enum TitleRun: Comparable, Sendable {
+        /// Digits: how many without leading zeros, those digits, how many with them.
+        case number(Int, String, Int)
+        case text(String)
+    }
+
+    /// A title as it sorts alphabetically: without case, each run of digits by its value
+    /// (2 before 10; 7 before 007), digits before letters.
+    public static func titleKey(_ title: String) -> [TitleRun] {
+        var runs: [TitleRun] = []
+        var run = "", digits = false
+        func end() {
+            guard !run.isEmpty else { return }
+            if digits {
+                let value = String(run.drop { $0 == "0" })
+                runs.append(.number(value.utf8.count, value, run.utf8.count))
+            } else {
+                runs.append(.text(run))
+            }
+            run = ""
+        }
+        for c in title.lowercased().unicodeScalars {
+            let digit = ("0"..."9").contains(c)
+            if digit != digits { end(); digits = digit }
+            run.unicodeScalars.append(c)
+        }
+        end()
+        return runs
     }
 }

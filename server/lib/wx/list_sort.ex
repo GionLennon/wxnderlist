@@ -9,7 +9,7 @@ defmodule Wx.ListSort do
   def values, do: @values
 
   @doc "`tasks` in the shared order, sorted by `sort` (`manual_order` for `manual`)."
-  def sort(tasks, "alpha", _), do: Enum.sort_by(tasks, &{String.downcase(&1.title), &1.id})
+  def sort(tasks, "alpha", _), do: Enum.sort_by(tasks, &{title_key(&1.title), &1.id})
   def sort(tasks, "recent", _), do: Enum.sort_by(tasks, & &1.id, :desc)
 
   # The earliest date first, no date last; Enum.sort_by is stable, so equal dates keep the shared order.
@@ -22,4 +22,20 @@ defmodule Wx.ListSort do
   end
 
   def sort(tasks, _, _), do: tasks
+
+  @doc """
+  A title as it sorts alphabetically (WxCore's `ListSort.titleKey`): without case, each run of
+  digits by its value (2 before 10; 7 before 007), digits before letters.
+  """
+  def title_key(title) do
+    for [run] <- Regex.scan(~r/[0-9]+|[^0-9]+/u, String.downcase(title || "")) do
+      if run =~ ~r/^[0-9]/ do
+        value = String.trim_leading(run, "0")
+        {0, byte_size(value), value, byte_size(run)}
+      else
+        # The same size as a number's (tuples compare by size first).
+        {1, 0, run, 0}
+      end
+    end
+  end
 end
