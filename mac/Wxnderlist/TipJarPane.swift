@@ -2,15 +2,23 @@ import AppKit
 import WxCore
 
 /// Settings ▸ Tip Jar (docs/tip-jar.md): a way to say thanks that buys
-/// nothing. The pane only appears when the server has the tip jar on and the App Store can sell the
-/// tips (`TipJarStore.open`): never in the app from the website, which can't use Apple's payments.
+/// nothing. The pane only appears in an app from the App Store, when the server has the tip jar on
+/// and the App Store sells the tips (`TipJarStore.open`). Never in the app from the website: it
+/// can't use Apple's payments, though the App Store still lists the iPhone app's tips to it.
 extension SettingsWindowController {
     func addTipJarPaneIfEnabled(to tabs: NSTabViewController) {
+        guard Self.fromAppStore() else { return }
         let engine = model.engine
         Task { @MainActor [weak self] in
             guard let store = await TipJarStore.open(engine), let self else { return }
             tabs.addTabViewItem(Self.tipJarPane(store: store, window: self.window))
         }
+    }
+
+    /// An app from the Mac App Store carries Apple's receipt; one from the website, or built here, doesn't.
+    static func fromAppStore(_ bundle: Bundle = .main) -> Bool {
+        guard let receipt = bundle.appStoreReceiptURL else { return false }
+        return FileManager.default.fileExists(atPath: receipt.path)
     }
 
     static func tipJarPane(store: TipJarStore, window: NSWindow?) -> NSTabViewItem {
