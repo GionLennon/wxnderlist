@@ -1049,11 +1049,11 @@ def state_presence_of_a_friend():
     finally:
         holder.kill()
     # Arriving and leaving are animated (design feedback, Dec 21): with the list on screen, the friend
-    # opens Milk for 3 seconds. The capsule's frames go through in-between values both ways.
+    # opens Sandwiches for 4 seconds. The capsule's frames go through in-between values both ways.
     me2 = other(f"maccheck-presence-animated-{TAG}@example.com", "presence-animated-me")
-    for c in [me2("list", "add", "Picnic"), me2("add", "Picnic", "Milk"), me2("share", "Picnic", friend_email), friend("accept", "Picnic")]:
+    for c in [me2("list", "add", "Picnic"), me2("add", "Picnic", "Sandwiches"), me2("share", "Picnic", friend_email), friend("accept", "Picnic")]:
         now(c)
-    arrives = subprocess.Popen("sleep 7; date +%s.%N; " + friend("presence", "Picnic", "--open", "Milk", "--seconds", "4")[len("run:"):] + "; date +%s.%N", shell=True,
+    arrives = subprocess.Popen("sleep 7; date +%s.%N; " + friend("presence", "Picnic", "--open", "Sandwiches", "--seconds", "4")[len("run:"):] + "; date +%s.%N", shell=True,
                                stdout=open(os.path.join(OUT, "presence-animated.friend.txt"), "w"), stderr=subprocess.STDOUT)
     try:
         r, _ = launch("presence-animated", "wait:1500; show:Picnic; sleep:12000")
