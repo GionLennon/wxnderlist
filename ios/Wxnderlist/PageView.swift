@@ -1817,8 +1817,9 @@ final class PageTextView: UITextView, UIGestureRecognizerDelegate {
         bar.addSubview(capsule)
         // The keyboard away: the last button inside the capsule, not a circle beside it.
         var x = UIButton.Configuration.plain()
-        x.image = UIImage.icon("xmark")
-        x.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 19, weight: .semibold)
+        x.image = UIImage(systemName: "keyboard.chevron.compact.down")
+        x.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 17, weight: .medium)
+        x.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8)
         let stop = UIButton(configuration: x, primaryAction: UIAction { [weak self] _ in _ = self?.resignFirstResponder() })
         stop.tintColor = tintColor
         stop.accessibilityLabel = String(localized: "Stop writing")
