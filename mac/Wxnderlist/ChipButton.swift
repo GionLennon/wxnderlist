@@ -74,8 +74,8 @@ final class ChipButton: NSButton {
         // Set, everything on the tinted fill is its ink; empty, the action colour.
         let color: NSColor = ink
         let words = NSMutableAttributedString(attributedString: member?.attributed(font: palette.font(13, .semibold), color: color, ownerColor: color, ownerFont: palette.font(13))
-            // The ↻ of a repeating one is our icon, smaller than the calendar.
-            ?? (isDate ? .keys(text, font: palette.font(13, isSet ? .semibold : .regular), color: color, side: 13)
+            // The ↻ of a repeating one is our icon.
+            ?? (isDate ? .keys(text, font: palette.font(13, isSet ? .semibold : .regular), color: color, side: 16)
                 : NSAttributedString(string: text, attributes: [.foregroundColor: color, .font: palette.font(13, isSet ? .semibold : .regular)])))
         // Styled words bring their own line breaking (by word): one line, cut short with "…".
         let line = NSMutableParagraphStyle()

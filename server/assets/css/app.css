@@ -906,7 +906,7 @@ html[data-platform=mac] .wx-mod-other, html:not([data-platform=mac]) .wx-mod-mac
 .wx-app .wx-chip summary::-webkit-details-marker { display: none; }
 .wx-app .wx-chip summary:hover, .wx-app .wx-chip[open] summary { filter: brightness(.97); }
 .wx-app .wx-chip-icon { width: 16px; height: 16px; flex: none; }
-.wx-app .wx-chip-repeat { display: flex; margin-left: -2px; } .wx-app .wx-chip-repeat > span { width: 13px; height: 13px; }
+.wx-app .wx-chip-repeat { font-weight: 400; margin-left: -2px; }
 .wx-app .wx-chip.wx-chip-set > summary { background: var(--set-fill); color: var(--set-text); }
 .wx-app .wx-chip-when.wx-chip-set.wx-chip-warn > summary { background: var(--late-fill); color: var(--late-text); }
 .wx-app .wx-chip-who.wx-chip-set summary { padding: 0 10px 0 5px; } .wx-app .wx-chip-set summary .wx-owner { color: inherit; opacity: 1; }
