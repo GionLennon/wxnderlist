@@ -363,7 +363,7 @@ struct FileTile: View {
                     Image(uiImage: thumbnail).resizable().scaledToFill()
                         .frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
                 } else {
-                    WxImage("doc.text", size: min(90, height * 0.56))
+                    WxImage("doc.text")
                         .foregroundStyle(swatch.fgTertiary)
                 }
             }
@@ -401,7 +401,7 @@ struct LinkTile: View {
                         .accessibilityLabel("Preview: \(name ?? address)")
                 } else {
                     VStack(spacing: 6) {
-                        WxImage("globe", size: 40)
+                        WxImage("globe")
                         Text(LinkRecord.shortAddress(address)).font(DetailFont.font(D.metaFont, .medium, .caption1)).lineLimit(1)
                     }
                     .foregroundStyle(swatch.fgTertiary)

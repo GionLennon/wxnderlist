@@ -870,7 +870,7 @@ final class SettingsWindowController: NSWindowController {
             controller.preferredContentSize = view.fittingSize
             let item = NSTabViewItem(viewController: controller)
             item.label = title
-            item.image = NSImage.icon(symbol, title)
+            item.image = NSImage.settingsTab(symbol, title)
             tabs.addTabViewItem(item)
         }
         add(generalPane(), String(localized: "General"), "slider.horizontal.3")
@@ -882,7 +882,7 @@ final class SettingsWindowController: NSWindowController {
         do {
             let item = NSTabViewItem(viewController: agentsPane)
             item.label = String(localized: "Agents")
-            item.image = NSImage.icon("link", item.label)
+            item.image = NSImage.settingsTab("link", item.label)
             tabs.addTabViewItem(item)
         }
         add(accountPane(), String(localized: "Account"), "person.crop.circle")

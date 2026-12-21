@@ -265,7 +265,7 @@ enum PageEmbedDrawing {
                          from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high.rawValue])
             NSGraphicsContext.restoreGraphicsState()
             if let video { VideoBadge.draw(in: box, length: video) }
-        } else if let image = NSImage.icon(look.kind == .link ? "globe" : look.symbol, pointSize: look.kind == .link ? 28 : 48, weight: .light) {
+        } else if let image = NSImage.icon(look.kind == .link ? "globe" : look.symbol, side: 24) {
             let tinted = tint(image, palette.fgTertiary)
             let address = look.kind == .link ? NSAttributedString(string: look.detail ?? look.title, attributes: [.font: palette.font(12, .medium), .foregroundColor: palette.fgTertiary]) : nil
             let gap: CGFloat = address == nil ? 0 : 6

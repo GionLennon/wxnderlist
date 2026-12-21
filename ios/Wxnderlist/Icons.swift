@@ -85,8 +85,8 @@ extension Menu where Label == SwiftUI.Label<Text, Image> {
 }
 
 extension ContentUnavailableView where Label == SwiftUI.Label<Text, WxImage>, Description == EmptyView, Actions == EmptyView {
-    /// As Apple's, with the drawing as big as its symbol there.
+    /// As Apple's, with the drawing at 32: larger, its lines get heavy.
     init(_ title: LocalizedStringKey, icon: String) {
-        self.init { SwiftUI.Label { Text(title) } icon: { WxImage(icon, size: 56) } }
+        self.init { SwiftUI.Label { Text(title) } icon: { WxImage(icon, size: 32) } }
     }
 }
