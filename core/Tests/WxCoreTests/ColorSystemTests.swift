@@ -122,7 +122,6 @@ struct ColorSystemTests {
     /// The contrast minimums of the spec hold, except the shortfalls it lists as designed.
     @Test func contrastMinimumsExceptTheKnownShortfalls() throws {
         let known: Set = [
-            "Classic dark fg.secondary", "Classic dark fg.tertiary",
             "Notes light solid.base", "Notes light solid.hover", "Notes light on.solid",
             "Rosé Pine light solid.base", "Rosé Pine light on.solid",
             "Ayu light solid.base", "Ayu light solid.hover", "Ayu light on.solid",
