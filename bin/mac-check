@@ -1048,6 +1048,25 @@ def state_presence_of_a_friend():
         expect('presence "Check has it open"' in live, "the presence capsule on Milk isn't shown")
     finally:
         holder.kill()
+    # Arriving and leaving are animated (design feedback, Dec 21): with the list on screen, the friend
+    # opens Milk for 3 seconds. The capsule's frames go through in-between values both ways.
+    me2 = other(f"maccheck-presence-animated-{TAG}@example.com", "presence-animated-me")
+    for c in [me2("list", "add", "Picnic"), me2("add", "Picnic", "Milk"), me2("share", "Picnic", friend_email), friend("accept", "Picnic")]:
+        now(c)
+    arrives = subprocess.Popen("sleep 7; " + friend("presence", "Picnic", "--open", "Milk", "--seconds", "3")[len("run:"):], shell=True,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        r, _ = launch("presence-animated", "wait:1500; show:Picnic; sleep:12000")
+    finally:
+        arrives.kill()
+    frames = [f for f in r["capsule_frames"] if f[3] > 0]
+    settled = [i for i, f in enumerate(frames) if f[3] >= 0.99 and f[2] >= 0.99]
+    expect(settled, f"the capsule never showed in full: {frames[:5]}")
+    between = lambda f: 0.02 < f[3] < 0.98 or 0.02 < f[2] < 0.98
+    growing = [f for f in frames[:settled[0]] if between(f)]
+    shrinking = [f for f in frames[settled[-1] + 1:] if between(f)]
+    expect(len(growing) >= 3, f"it appeared without animating: {len(growing)} frames in between")
+    expect(len(shrinking) >= 3, f"it went away without animating: {len(shrinking)} frames in between")
 
 
 def state_invite_link_here():

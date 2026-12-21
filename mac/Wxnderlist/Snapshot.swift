@@ -151,6 +151,9 @@ enum Snapshot {
     nonisolated(unsafe) static var pointers: [String] = []
     /// The last "show" step: how the list it left went (the fade's seconds, the rows moving by themselves).
     nonisolated(unsafe) static var listSwitch: [String: Any] = [:]
+    /// Under a check (WX_SNAPSHOT): every frame a presence capsule draws, as [time, width, scale, opacity],
+    /// so a check can see it grow in and shrink away rather than only where it settles.
+    nonisolated(unsafe) static var capsuleFrames: [[Double]]? = ProcessInfo.processInfo.environment["WX_SNAPSHOT"] == nil ? nil : []
     /// Each "dropInGroup" step: the row the drop lands under, or "refused".
     nonisolated(unsafe) static var groupDrops: [String] = []
     /// The rows ringed each time a "rowMenu" step opened the row menu.
@@ -1646,6 +1649,7 @@ enum Snapshot {
                                                                    "unsettled_steps": Snapshot.unsettled,
                                                                    "group_drops": Snapshot.groupDrops,
                                                                    "list_switch": Snapshot.listSwitch,
+                                                                   "capsule_frames": Snapshot.capsuleFrames ?? [],
                                                                    "alerts_or_sheets": SnapshotDialogs.visibleAlertsOrSheets(),
                                                                    "alerts_or_sheets_seen": SnapshotDialogs.alertsOrSheetsSeen,
                                                                    "agents_pane": Self.agentsPane(),

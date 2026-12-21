@@ -104,6 +104,9 @@ final class PresenceCapsuleView: NSView, DumpLeaf {
     private func redraw() {
         invalidateIntrinsicContentSize()
         let frame = frameNow
+        if Snapshot.capsuleFrames != nil, window != nil, let frame {
+            Snapshot.capsuleFrames?.append([Self.now, frame.width, frame.scale, frame.opacity])
+        }
         alphaValue = CGFloat(frame?.opacity ?? 0)
         let scale = CGFloat(frame?.scale ?? 1)
         let width = CGFloat(frame?.width ?? PresenceCapsule.eyesOnly)
