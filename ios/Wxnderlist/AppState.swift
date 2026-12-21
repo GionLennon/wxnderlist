@@ -150,6 +150,11 @@ final class Session {
     /// The socket (for push: how this copy is used, and its device).
     @ObservationIgnored let transport: SocketTransport
     var version = 0
+    /// Counts the changes to only the writing on to-dos' pages (`StoreChange.pages`): the open page reads
+    /// it beside `version`, so saving what's typed doesn't draw the screens behind it again.
+    private(set) var pagesVersion = 0
+    /// Counts every change to the store, sync's own notes too. For the checks' waiting: no screen reads it.
+    private(set) var changeCount = 0
     /// Whether the iPhone is in Dark Mode: the System appearance draws the theme's dark set then.
     /// Read from the window scenes, which the app's own Light or Dark (set on their windows) doesn't change.
     var systemDark = false
@@ -363,7 +368,8 @@ final class Session {
         return SyncIndicator.look(status, lastStarted: syncStarted, minimumShown: Automation.noAnimations ? 0 : SyncIndicator.minimumShown)
     }
     @ObservationIgnored private var observer: StoreObserver?
-    @ObservationIgnored private var tickQueued = false
+    /// What the next tick says changed (nil: none is on its way).
+    @ObservationIgnored private var changeToTick: StoreChange?
 
     init(account: Account, storePath: String? = Account.storePath) throws {
         self.account = account
@@ -375,8 +381,8 @@ final class Session {
         presence = ListPresence(transport: transport, me: account.userID) { [weak self] people in
             DispatchQueue.main.async { self?.present = people }
         }
-        observer = try store.observe { [weak self] in
-            DispatchQueue.main.async { self?.tick() }
+        observer = store.observeChanges { [weak self] change in
+            DispatchQueue.main.async { self?.tick(change) }
         }
         // A change the server refused is put back as the server has it: say why, as the Mac
         // does, instead of it just jumping back.
@@ -467,14 +473,22 @@ final class Session {
         clock = timer
     }
 
-    private func tick() {
-        guard !tickQueued else { return }
-        tickQueued = true
+    private func tick(_ change: StoreChange = .everything) {
+        let queued = changeToTick != nil
+        changeToTick = max(changeToTick ?? change, change)
+        guard !queued else { return }
         DispatchQueue.main.async { [weak self] in
-            self?.tickQueued = false
-            self?.version += 1
-            Notifications.shared.reconcile()
-            self?.publishSoon()
+            guard let self, let change = changeToTick else { return }
+            changeToTick = nil
+            changeCount += 1
+            // Search looks in pages' text, so its results can change with it.
+            if change == .everything || change == .pages && !searchQuery.isEmpty {
+                version += 1
+                Notifications.shared.reconcile()
+                publishSoon()
+            } else if change == .pages {
+                pagesVersion += 1
+            }
         }
     }
 

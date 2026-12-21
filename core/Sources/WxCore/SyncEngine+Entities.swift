@@ -51,7 +51,12 @@ extension SyncEngine {
         case .subtask: try save(SubtaskRecord.self)
         case .link: try save(LinkRecord.self)
         case .page:
-            try save(PageRecord.self)
+            // Only the columns that differ: the answer to my own save moves the revision, and nothing draws again for that (StoreChange).
+            if !keepRevision, let old = try PageRecord.fetchOne(db, key: object["id"]?.stringValue) {
+                try PageRecord.decode(object).updateChanges(db, from: old)
+            } else {
+                try save(PageRecord.self)
+            }
             try SyncEngine.foldLocalPages(db)
         case .itemLink: try save(ItemLinkRecord.self)
         case .file: try save(FileRecord.self)

@@ -600,11 +600,7 @@ struct HomeView: View {
                 }
                 .sharedBackgroundVisibility(.hidden)
                 // Syncing (the first sign-in too), Offline, or the server limiting: beside Settings, as the Mac's is beside your name.
-                if let sync = session.syncIndicator {
-                    // Just the icon: no glass behind it, as your picture beside it.
-                    ToolbarItem(placement: .topBarLeading) { SyncIndicatorView(indicator: sync, color: session.swatch.fgSecondary) }
-                        .sharedBackgroundVisibility(.hidden)
-                }
+                SyncToolbarItem(session: session)
                 ToolbarItem {
                     let unread = (try? session.store.unreadActivityCount()) ?? 0
                     Button { session.showActivity = true } label: {
@@ -1043,9 +1039,10 @@ struct Row: View {
 }
 
 /// A menu made only when it opens. A context menu's items are made with its row (as the
-/// row scrolls into view), and a list's read the store (its folders, its people) every time.
+/// row scrolls into view), and a list's read the store (its folders, its people) every time;
+/// a page's blocks' read the page.
 struct LazyMenu<Content: View>: View {
-    let content: () -> Content
+    @ViewBuilder let content: () -> Content
     var body: some View { content() }
 }
 
@@ -2797,6 +2794,20 @@ struct Draws: View {
     }
 }
 #endif
+
+/// The home bar's sync indicator. It reads the sync itself, so a sync (each save starts one) draws this again
+/// and not the whole home screen.
+struct SyncToolbarItem: ToolbarContent {
+    let session: Session
+
+    var body: some ToolbarContent {
+        if let sync = session.syncIndicator {
+            // Just the icon: no glass behind it, as your picture beside it.
+            ToolbarItem(placement: .topBarLeading) { SyncIndicatorView(indicator: sync, color: session.swatch.fgSecondary) }
+                .sharedBackgroundVisibility(.hidden)
+        }
+    }
+}
 
 /// The home bar's sync status: arrows turning while it syncs; Offline (only when the server
 /// can't be reached), Couldn't sync, or the server's limit, its reason on a tap.
