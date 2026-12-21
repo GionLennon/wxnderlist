@@ -7,7 +7,7 @@ import WxCore
 /// the report still there to copy. What it says is WxCore's `DiagnosticReport`; it draws from
 /// the session's `diagnostic…` state only.
 struct DiagnosticReportSheet: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
 
     var body: some View {
         NavigationStack {

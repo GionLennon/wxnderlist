@@ -36,7 +36,7 @@ extension SettingsWindowController {
 
     func listsPane() -> NSView {
         let rows = Store.SmartList.allCases.map { kind in
-            let icon = NSImageView(image: NSImage(systemSymbolName: kind.symbol, accessibilityDescription: nil) ?? NSImage())
+            let icon = NSImageView(image: NSImage.icon(kind.symbol, pointSize: 15, weight: .regular, smartList: true) ?? NSImage())
             icon.symbolConfiguration = .init(pointSize: 15, weight: .regular)
             icon.widthAnchor.constraint(equalToConstant: 20).isActive = true
             smartIcons.append(icon)
@@ -59,7 +59,7 @@ extension SettingsWindowController {
         top.row(String(localized: "Font:"), font)
 
         let bottom = SettingsForm()
-        let play = NSButton(image: NSImage(systemSymbolName: "play.circle", accessibilityDescription: String(localized: "Play the completion sound")) ?? NSImage(),
+        let play = NSButton(image: NSImage.icon("play.circle", String(localized: "Play the completion sound"), pointSize: 15) ?? NSImage(),
                             target: self, action: #selector(previewSound))
         play.isBordered = false
         play.contentTintColor = .controlAccentColor

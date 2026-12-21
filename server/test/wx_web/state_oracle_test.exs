@@ -430,7 +430,7 @@ defmodule WxWeb.StateOracleTest do
     ui = [{"cmd_run", %{"id" => "command:completed"}}]
     replay(view, ui)
     html = assert_fresh(view, conn, path, ui)
-    assert html =~ "Hide completed" and html =~ ~s(id="t-#{milk.id}")
+    assert html =~ ~r/class="wx-show-completed"[^>]*aria-expanded="true"/ and html =~ ~s(id="t-#{milk.id}")
 
     render_click(view, "cmd_run", %{"id" => "command:settings"})
     assert_patch(view, "/app/settings")
@@ -441,7 +441,8 @@ defmodule WxWeb.StateOracleTest do
     # No search field in the sidebar; + New List (a list or a folder), ⌘K (Ctrl+K elsewhere) and ? at its foot.
     refute html =~ ~s(class="wx-search")
     assert html =~ ~s(class="wx-side-foot") and html =~ ~s(id="new-list-form") and html =~ ~s(id="new-folder-form")
-    assert html =~ ~s(<span class="wx-mod-mac">⌘</span><span class="wx-mod-other">Ctrl+</span>K)
+    assert has_element?(view, ".wx-side-foot .wx-mod-mac .icon-command-16")
+    assert html =~ ~s(<span class="wx-mod-other">Ctrl+</span>K)
     # Every list: the + opens a menu (Photo, Take Photo, Choose File) over the hidden file input.
     assert html =~ ~s(class="wx-add-menu-button") and html =~ ~s(id="add-menu") and html =~ "data-page" and html =~ "wx-file-input"
     assert html =~ "Add a to-do, page, link, or file"
@@ -477,7 +478,7 @@ defmodule WxWeb.StateOracleTest do
     {:ok, _} = Wx.Presence.track(self(), topic, bob.id, %{open: nil, idle: false})
     html = assert_fresh(view, conn, path)
     assert html =~ ~s(class="wx-here wx-active") and html =~ "bob is here"
-    refute html =~ "wx-here-pill"
+    refute html =~ "wx-here-capsule"
 
     # Idle: a yellow ring instead.
     {:ok, _} = Wx.Presence.update(self(), topic, bob.id, %{open: nil, idle: true})
@@ -486,10 +487,13 @@ defmodule WxWeb.StateOracleTest do
 
     {:ok, _} = Wx.Presence.update(self(), topic, bob.id, %{open: milk.id, idle: false})
     html = assert_fresh(view, conn, path)
-    assert html =~ "wx-here-pill" and html =~ "bob has it open"
+    assert html =~ "wx-here-capsule" and html =~ "bob has it open"
 
+    # Leaving, the capsule fades away for a moment (Wx.PresenceTimeline); then it's gone, as on a fresh load.
     Wx.Presence.untrack(self(), topic, bob.id)
+    Process.sleep(300)
     html = assert_fresh(view, conn, path)
+    refute html =~ "wx-here-capsule"
     refute html =~ "bob is here"
     assert html =~ ~s(class="wx-here" title="bob")
   end

@@ -348,7 +348,9 @@ final class PageEditor: NSView, NSTextViewDelegate, NSTextStorageDelegate {
             // store doesn't have them at the save's refresh. They stay while you're on the page, as the caret does.
             let emptyLinesHere = rendered.length == 0 && Self.onlyEmptyLines(storage.string) && window?.firstResponder === textView
             if !styledEmptyLine && !emptyLinesHere {
-                if Self.key(rendered) != Self.key(storage) || trailing != info { apply(rendered) }
+                // Only when it draws something else: putting a drawing in forgets the undo steps, so
+                // after a save that changed nothing here, ⌘Z would have nothing to bring back.
+                if Self.key(rendered) != Self.key(storage) { apply(rendered) }
                 trailing = info
                 trailingAfter = paragraphs(resolveFinal: false).dropLast().last?.blockID
             }
@@ -490,6 +492,37 @@ final class PageEditor: NSView, NSTextViewDelegate, NSTextStorageDelegate {
         videoView = nil
         playingVideo = nil
         relayout()
+    }
+
+    /// Where the tile at `index` sits in the grid (AttachmentGrid.slots over the text's
+    /// paragraphs: a tile is a paragraph that's one file or web link drawn as a tile). nil: not a tile.
+    func tileSlot(_ text: NSAttributedString?, at index: Int) -> AttachmentGrid.Slot? {
+        guard let text, index < text.length else { return nil }
+        let string = text.string as NSString
+        var ranges: [NSRange] = []
+        var tiles: [Bool] = []
+        string.enumerateSubstrings(in: NSRange(location: 0, length: string.length), options: [.byParagraphs, .substringNotRequired]) { _, range, enclosing, _ in
+            ranges.append(enclosing)
+            guard range.length == 1, let a = text.attribute(.attachment, at: range.location, effectiveRange: nil) as? PageAttachment else { tiles.append(false); return }
+            tiles.append(self.look(a)?.tile == true)
+        }
+        guard let i = ranges.firstIndex(where: { NSLocationInRange(index, $0) }) else { return nil }
+        return AttachmentGrid.slots(tiles)[i]
+    }
+
+    /// Each tile on the page, in order: its picture's box and what a click finds in the middle
+    /// of the picture and on its × (the key of the tile there, "" for nothing). For the checks.
+    var tileLayout: [[String: Any]] {
+        var out: [[String: Any]] = []
+        storage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: storage.length)) { value, _, _ in
+            guard let a = value as? PageAttachment, let key = a.key, look(a)?.tile == true, let (view, box) = tileBox(key) else { return }
+            let frame = NSRect(x: box.minX, y: box.minY - 1, width: box.width, height: box.height)
+            let x = Self.removeRect(in: frame)
+            out.append(["key": key, "box": [box.minX, box.minY, box.width, box.height].map { Double($0.rounded()) },
+                        "middle": block(at: NSPoint(x: box.midX, y: box.midY), in: view)?.key ?? "",
+                        "x": block(at: NSPoint(x: x.midX, y: x.midY), in: view)?.key ?? ""])
+        }
+        return out
     }
 
     /// Where a row's tile is now: the text view drawing it and its picture's box there.
@@ -879,7 +912,23 @@ final class PageEditor: NSView, NSTextViewDelegate, NSTextStorageDelegate {
 
     func textStorage(_ textStorage: NSTextStorage, didProcessEditing editedMask: NSTextStorageEditActions, range editedRange: NSRange, changeInLength delta: Int) {
         guard editedMask.contains(.editedCharacters) else { return }
-        DispatchQueue.main.async { [weak self] in self?.restyle() }
+        DispatchQueue.main.async { [weak self] in
+            self?.restyle()
+            self?.regrid()
+        }
+    }
+
+    /// An edit can join or part two tiles (writing typed or deleted between them, a tile added
+    /// or removed), which changes the tiles on either side of it: lay out a page with tiles again.
+    func regrid() {
+        var tiles = 0
+        storage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: storage.length)) { value, _, _ in
+            if let a = value as? PageAttachment, look(a)?.tile == true { tiles += 1 }
+        }
+        guard tiles > 1, let layout = textView.layoutManager else { return }
+        layout.invalidateLayout(forCharacterRange: NSRange(location: 0, length: storage.length), actualCharacterRange: nil)
+        textView.needsDisplay = true
+        fit()
     }
 
     /// The theme's fonts and colours, from each paragraph's block and style,
@@ -1938,7 +1987,7 @@ final class PageEditor: NSView, NSTextViewDelegate, NSTextStorageDelegate {
             let m = menu.addItem(withTitle: item.title, action: #selector(slashChosen(_:)), keyEquivalent: "")
             m.target = self
             m.tag = i
-            m.image = NSImage(systemSymbolName: item.symbol, accessibilityDescription: nil)
+            m.image = NSImage.icon(item.symbol, side: 16)
             if !item.hint.isEmpty {
                 // The title, then its typed shortcut at the menu's end in the faint text colour.
                 let tabs = NSMutableParagraphStyle()
@@ -2117,7 +2166,10 @@ final class PageEditor: NSView, NSTextViewDelegate, NSTextStorageDelegate {
         (String(localized: "Quote"), "text.quote", .quote),
     ]
 
-    /// The bar over a selection of writing (B, I, U, ¶).
+    /// The keys that mark the selected writing with ⌘ (the format bar's tips show these).
+    static let markKeys: [String: PageMark.Name] = ["b": .bold, "i": .italic, "u": .underline]
+
+    /// The bar over a selection of writing (¶, B, I, U).
     private(set) lazy var formatBar = PageFormatBar(editor: self)
 
     // MARK: - Dragging blocks
@@ -2225,12 +2277,29 @@ final class PageEditor: NSView, NSTextViewDelegate, NSTextStorageDelegate {
 
     /// The block under a point in the page: an attachment, or a subtask's line.
     func block(at event: NSEvent, in view: PageTextView) -> (blockID: String?, key: String?, kind: PageBlock.Kind, x: CGFloat, rect: NSRect)? {
+        block(at: view.convert(event.locationInWindow, from: nil), in: view)
+    }
+
+    /// The same for a point in the text view's coordinates.
+    func block(at point: NSPoint, in view: PageTextView) -> (blockID: String?, key: String?, kind: PageBlock.Kind, x: CGFloat, rect: NSRect)? {
         guard let layout = view.layoutManager, let container = view.textContainer, let s = view.textStorage, s.length > 0 else { return nil }
-        let point = view.convert(event.locationInWindow, from: nil)
         let origin = view.textContainerOrigin
-        let glyph = layout.glyphIndex(for: NSPoint(x: point.x - origin.x, y: point.y - origin.y), in: container)
-        let index = layout.characterIndexForGlyph(at: glyph)
+        let hit = layout.glyphIndex(for: NSPoint(x: point.x - origin.x, y: point.y - origin.y), in: container)
+        var index = layout.characterIndexForGlyph(at: hit)
         guard index < s.length else { return nil }
+        // Two tiles share a row: the point may be on the other one of the pair (TextKit can
+        // answer either for a point at their height).
+        if let slot = tileSlot(s, at: index), slot.columns == 2 {
+            let string = s.string as NSString
+            let paragraph = string.paragraphRange(for: NSRange(location: index, length: 0))
+            let other = slot.column == 0 ? paragraph.upperBound : string.paragraphRange(for: NSRange(location: max(0, paragraph.location - 1), length: 0)).location
+            if other < s.length, other != index {
+                let otherGlyph = layout.glyphIndexForCharacter(at: other)
+                let otherRect = layout.boundingRect(forGlyphRange: NSRange(location: otherGlyph, length: 1), in: container).offsetBy(dx: origin.x, dy: origin.y)
+                if otherRect.contains(point) { index = other }
+            }
+        }
+        let glyph = layout.glyphIndexForCharacter(at: index)
         let lineRect = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).offsetBy(dx: origin.x, dy: origin.y)
         guard point.y >= lineRect.minY, point.y <= lineRect.maxY else { return nil }
         if let a = s.attribute(.attachment, at: index, effectiveRange: nil) as? PageAttachment {
@@ -2328,7 +2397,7 @@ final class PageEditor: NSView, NSTextViewDelegate, NSTextStorageDelegate {
     }
 
     /// A block's actions: subtask Complete or Reopen, Rename, Make a To-Do;
-    /// file Open, Quick Look; link Open, Copy Address, Rename; and Delete.
+    /// file Open, Quick Look, Download; link Open, Copy Address, Rename; and Delete.
     func menu(blockID: String?, key: String?, kind: PageBlock.Kind) -> NSMenu {
         let menu = NSMenu()
         let target = MenuTarget(blockID: blockID, key: key, kind: kind)
@@ -2350,6 +2419,7 @@ final class PageEditor: NSView, NSTextViewDelegate, NSTextStorageDelegate {
         case .file:
             add(String(localized: "Open"), #selector(openItem(_:)))
             add(String(localized: "Quick Look"), #selector(quickLookItem(_:)))
+            add(String(localized: "Download"), #selector(downloadItem(_:)))
         case .note, .divider, .text:
             break
         }
@@ -2380,6 +2450,10 @@ final class PageEditor: NSView, NSTextViewDelegate, NSTextStorageDelegate {
         } else {
             open(key)
         }
+    }
+    @objc func downloadItem(_ sender: NSMenuItem) {
+        guard let key = target(sender)?.key, let file = children.files.first(where: { "file:\($0.id.lowercased())" == key }) else { return }
+        Downloads.save([file], model: model)
     }
     @objc func quickLookItem(_ sender: NSMenuItem) { if let k = target(sender)?.key { quickLook(k) } }
     @objc func copyItem(_ sender: NSMenuItem) {
@@ -2495,6 +2569,18 @@ final class PageEditor: NSView, NSTextViewDelegate, NSTextStorageDelegate {
         guard let p = paragraphs().first(where: { $0.isBlock && self.title(of: $0) == title }) else { return leftoverTitlePoint(of: title) }
         let r = rect(of: p)
         return NSPoint(x: r.minX + PageEmbedDrawing.textStart + 8, y: r.midY)
+    }
+
+    /// The middle of a tile's picture on the page, by its title.
+    func picturePoint(of title: String) -> NSPoint? {
+        guard let p = paragraphs().first(where: { $0.isBlock && self.title(of: $0) == title }), let key = p.attachment?.key,
+              let (view, box) = tileBox(key), view === textView else { return nil }
+        return NSPoint(x: box.midX, y: box.midY)
+    }
+
+    /// The title of the attached thing the pointer is over ("" for none).
+    var hoveredTitle: String {
+        hoveredBlock.flatMap { id in paragraphs().first { $0.blockID == id } }.map(title(of:)) ?? ""
     }
 
     /// The same for a subtask drawn after the page (added elsewhere), in the page's text view's coordinates.
@@ -2689,7 +2775,7 @@ final class PageTextView: NSTextView, DumpDescribed {
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if let editor, !isLeftovers, !isEnd, window?.firstResponder === self,
            event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
-           let name = ["b": PageMark.Name.bold, "i": .italic, "u": .underline][event.charactersIgnoringModifiers?.lowercased() ?? ""] {
+           let name = PageEditor.markKeys[event.charactersIgnoringModifiers?.lowercased() ?? ""] {
             editor.toggleMark(name)
             return true
         }

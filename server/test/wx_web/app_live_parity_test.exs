@@ -44,6 +44,13 @@ defmodule WxWeb.AppLiveParityTest do
       view |> element("form[id^=list-sort]") |> render_change(%{"sort" => "recent"})
       assert titles(view) == ~w(bravo alpha charlie)
 
+      # By due date: the earliest first, no date last (Wx.ListSort).
+      for {title, due} <- [{"alpha", ~D[2027-01-05]}, {"bravo", ~D[2027-01-02]}],
+          do: Wx.Repo.get_by!(Wx.Task, title: title) |> Ecto.Changeset.change(due_date: due) |> Wx.Repo.update!()
+      view |> element("form[id^=list-sort]") |> render_change(%{"sort" => "due"})
+      assert titles(view) == ~w(bravo alpha charlie)
+      assert has_element?(view, "#list-sort option[value=due][selected]", "Due date")
+
       # Bob still sees the shared order.
       {:ok, bobs, _} = live(sign_in(build_conn(), bob), "/app/lists/#{list.id}")
       assert titles(bobs) == ~w(charlie alpha bravo)
@@ -206,6 +213,13 @@ defmodule WxWeb.AppLiveParityTest do
     end
   end
 
+  test "a list's ⋯ has Copy Link: this server's address for the list; smart lists have none", %{conn: conn, list: list} do
+    {:ok, view, _} = live(conn, "/app/lists/#{list.id}")
+    assert copied(view, "#copy-list-link") == "http://www.example.com/app/lists/#{list.id}"
+    {:ok, view, _} = live(conn, "/app/smart/all")
+    refute has_element?(view, "#copy-list-link")
+  end
+
   test "Copy List as Text carries the list as plain text, in my sort", %{conn: conn, ann: ann, list: list, tasks: [_c, a, _b]} do
     {:ok, _} = Wx.Tasks.update(ann, a.id, %{"revision" => a.revision, "starred" => true, "due_date" => "2026-12-24"})
     {:ok, view, _} = live(conn, "/app/lists/#{list.id}")
@@ -274,13 +288,14 @@ defmodule WxWeb.AppLiveParityTest do
     {:ok, view, _} = live(conn, "/app/lists/#{list.id}")
     assert has_element?(view, "#t-#{c.id} .wx-count[title=Comments]", "1")
     # A line icon, as the apps draw, not a colour emoji.
-    assert has_element?(view, "#t-#{c.id} .wx-count[title=Comments] .hero-chat-bubble-left")
+    assert has_element?(view, "#t-#{c.id} .wx-count[title=Comments] .icon-bubble-left-16")
     refute render(view) =~ "💬"
     refute has_element?(view, "#t-#{c.id} .wx-count.wx-unread")
 
     {:ok, _} = Wx.Api.Router.call("POST", "comments", %{"id" => Wx.UUIDv7.generate(), "task_id" => c.id, "text" => "from bob"}, bob)
     {:ok, view, _} = live(conn, "/app/lists/#{list.id}")
     assert has_element?(view, "#t-#{c.id} .wx-count.wx-unread[aria-label='2 comments, 1 new']")
+    assert has_element?(view, "#t-#{c.id} .wx-unread .icon-bubble-left-fill-16")
 
     # Opening it reads them.
     {:ok, _opened, _} = live(conn, "/app/lists/#{list.id}?task=#{c.id}")

@@ -10,7 +10,7 @@ defmodule WxWeb.RowIndicatorsTest do
     "assignee" => ~s(class="wx-row-assignee"),
     # No closing quote: Phoenix writes class="wx-date " when it isn't overdue.
     "date" => ~s(class="wx-date),
-    "here" => ~s(class="wx-here-pill"),
+    "here" => ~s(class="wx-here-capsule"),
     "subtasks" => ~s(class="wx-sub-chip"),
     "links" => ~s(title="Links"),
     "comments" => ~s(title="Comments")
@@ -32,7 +32,7 @@ defmodule WxWeb.RowIndicatorsTest do
       html =
         render_component(&WxWeb.AppLive.task_row/1,
           task: task, lists: %{}, view: {:list, "l1"}, today: @today, users: %{"u1" => ann, "u2" => sam},
-          here: if(has.("here"), do: [%{user_id: "u2"}], else: []), names: %{"u2" => "Sam Ray"},
+          here: if(has.("here"), do: %{viewers: [%{user: "u2", joined: 0, left: nil}], appeared: 0, vanished: nil}), names: %{"u2" => "Sam Ray"},
           meta: %{subtasks: if(has.("subtasks"), do: {1, 4}, else: {0, 0}), links: if(has.("links"), do: 2, else: 0),
                   comments: if(has.("comments"), do: 3, else: 0), reminder: has.("reminder")}
         )
@@ -58,20 +58,20 @@ defmodule WxWeb.RowIndicatorsTest do
     row = fn task, reminder ->
       render_component(&WxWeb.AppLive.task_row/1,
         task: struct(%Wx.Task{id: "t1", list_id: "l1", title: "Milk", kind: "todo", completed: false, starred: false}, task),
-        lists: %{}, view: {:list, "l1"}, today: @today, users: %{}, here: [], names: %{},
+        lists: %{}, view: {:list, "l1"}, today: @today, users: %{}, here: nil, names: %{},
         meta: %{subtasks: {0, 0}, links: 0, comments: 0, reminder: reminder})
     end
 
     html = row.(%{due_date: ~D[2027-01-11], recurrence_type: "week"}, true)
     {label, _} = :binary.match(html, "Tomorrow")
-    {bell, _} = :binary.match(html, "hero-bell")
-    {again, _} = :binary.match(html, "hero-arrow-path-rounded-square")
+    {bell, _} = :binary.match(html, "icon-bell")
+    {again, _} = :binary.match(html, "icon-arrow-clockwise-16")
     assert label < bell and bell < again
     assert html =~ ~s(aria-label="Tomorrow, reminder, repeats")
 
     undated = row.(%{}, true)
-    assert undated =~ "hero-bell" and undated =~ ~s(aria-label="reminder")
-    refute row.(%{due_date: ~D[2027-01-11]}, false) =~ "hero-bell"
+    assert undated =~ "icon-bell" and undated =~ ~s(aria-label="reminder")
+    refute row.(%{due_date: ~D[2027-01-11]}, false) =~ "icon-bell"
     refute row.(%{due_date: ~D[2027-01-11], recurrence_type: "week", completed: true}, true) =~ "wx-date"
   end
 end

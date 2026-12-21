@@ -27,7 +27,7 @@
         "properties": {
           "list": {
             "type": "string",
-            "description": "A list: its id or its exact title."
+            "description": "A list: its id, its link (wx://list/…, or its address on the web) or its exact title."
           }
         }
       }
@@ -185,7 +185,7 @@
         "properties": {
           "list": {
             "type": "string",
-            "description": "A list: its id or its exact title."
+            "description": "A list: its id, its link (wx://list/…, or its address on the web) or its exact title."
           },
           "limit": {
             "type": "integer",
@@ -224,7 +224,7 @@
         "properties": {
           "list": {
             "type": "string",
-            "description": "A list: its id or its exact title."
+            "description": "A list: its id, its link (wx://list/…, or its address on the web) or its exact title."
           },
           "title": {
             "type": "string",
@@ -429,7 +429,7 @@
         "properties": {
           "list": {
             "type": "string",
-            "description": "A list: its id or its exact title."
+            "description": "A list: its id, its link (wx://list/…, or its address on the web) or its exact title."
           },
           "title": {
             "type": "string",

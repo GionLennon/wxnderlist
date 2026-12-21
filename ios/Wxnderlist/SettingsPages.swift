@@ -72,10 +72,10 @@ enum SettingsPage: Hashable {
 
 /// The app's Settings: a page for each part, like the Mac's panes, then Support.
 struct SettingsView: View {
-    @Environment(AppState.self) var app
-    @Environment(Session.self) var session
+    var app: AppState { .instance }
+    @CurrentSession var session
     @Environment(\.dismiss) var dismiss
-    @State private var tipJar = false
+    @State private var tipJar: TipJarStore?
 
     var body: some View {
         let _ = session.version
@@ -88,14 +88,14 @@ struct SettingsView: View {
                     }
                 }
                 SettingsCard("Support") {
+                    if tipJar != nil { NavigationLink("Tip Jar", value: SettingsPage.tipJar).accessibilityIdentifier("settings-tip-jar") }
                     Button("Share Diagnostic Report") { Task { await session.openDiagnosticReport() } }
                         .accessibilityIdentifier("diagnostic-report")
-                    if tipJar { NavigationLink("Tip Jar", value: SettingsPage.tipJar) }
                     Link(SignInText.privacy, destination: URL(string: SignInText.privacyURL)!).accessibilityIdentifier("privacy-policy")
                     Link(SignInText.terms, destination: URL(string: SignInText.termsURL)!).accessibilityIdentifier("terms")
                 }
             }
-            .task { tipJar = await session.engine.tipJarEnabled() }
+            .task { tipJar = await TipJarStore.open(session.engine) }
             .navigationTitle("Settings")
             .toolbar { ToolbarItem { Button("Done") { dismiss() } } }
             .navigationDestination(for: SettingsPage.self) { page in
@@ -107,7 +107,7 @@ struct SettingsView: View {
                     case .notifications: NotificationSettings()
                     case .agents: AgentsView()
                     case .account: AccountSettings()
-                    case .tipJar: Form { TipJarSection() }
+                    case .tipJar: Form { if let tipJar { TipJarSection(store: tipJar) } }
                     case .connectApp: ConnectAppView()
                     case .addAgent: AddAgentView()
                     case .app(let id): AgentAppView(appID: id)
@@ -141,8 +141,7 @@ struct SettingsTile: View {
     let page: SettingsPage
 
     var body: some View {
-        Image(systemName: page.symbol)
-            .font(.system(size: 15, weight: .medium))
+        WxImage(page.symbol, size: .iconSmall)
             .foregroundStyle(.white)
             .frame(width: 30, height: 30)
             .background(page.tile, in: RoundedRectangle(cornerRadius: 7))
@@ -152,7 +151,7 @@ struct SettingsTile: View {
 // MARK: - A setting's control: drawn from the store, written as it's changed
 
 struct SettingPicker: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     let title: LocalizedStringKey
     let key: String
     let options: [SettingOptions.Option]
@@ -177,7 +176,7 @@ struct SettingPicker: View {
 }
 
 struct SettingToggle: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     let title: LocalizedStringKey
     let key: String
 
@@ -190,7 +189,7 @@ struct SettingToggle: View {
 // MARK: - The pages
 
 struct GeneralSettings: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
 
     var body: some View {
         let _ = session.version
@@ -229,15 +228,16 @@ struct GeneralSettings: View {
 }
 
 struct ListSettings: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
 
     var body: some View {
         let _ = session.version
         Form {
             SettingsCard {
                 ForEach(Store.SmartList.allCases, id: \.self) { kind in
-                    HStack {
-                        Image(systemName: kind.symbol).foregroundStyle(session.swatch.navIcon).frame(width: 32).accessibilityHidden(true)
+                    // As a Label's icon and words on the other pages (Account, Agents).
+                    HStack(spacing: 16) {
+                        WxImage(kind.symbol, smartList: true).foregroundStyle(session.swatch.navIcon).accessibilityHidden(true)
                         SettingPicker(title: LocalizedStringKey(kind.title), key: "smart_list.\(kind.rawValue)", options: SettingOptions.smartList)
                     }
                 }
@@ -266,7 +266,7 @@ private struct EvenEdges: ViewModifier {
 }
 
 struct AppearanceSettings: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
 
     var body: some View {
         let _ = session.version
@@ -297,7 +297,7 @@ struct AppearanceSettings: View {
 }
 
 struct NotificationSettings: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     @Environment(\.scenePhase) private var phase
     /// Push notifications on this iPhone (PushSetting): what it does now, and what's left to do.
     @State private var push: (status: PushSetting.Status, action: PushSetting.Action?) = (.connecting, nil)
@@ -309,7 +309,7 @@ struct NotificationSettings: View {
                     Button { Notifications.perform(action, transport: session.transport) } label: {
                         HStack {
                             LabeledContent("Push notifications", value: Notifications.words(push.status))
-                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                            WxImage("chevron.right").foregroundStyle(.tertiary)
                         }
                     }
                     .tint(.primary)
@@ -331,7 +331,7 @@ struct NotificationSettings: View {
                 SettingPicker(title: "App badge", key: "badge", options: SettingOptions.badge)
             }
             SettingsCard {
-                Button("Subscribe in Calendar", systemImage: "calendar") { Task { await subscribe() } }
+                Button("Subscribe in Calendar", icon: "calendar") { Task { await subscribe() } }
             } header: { Text("Calendar") } footer: { Text("Dated to-dos appear as all-day events. Subscribing again replaces the previous link.") }
         }
     }

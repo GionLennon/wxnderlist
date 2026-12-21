@@ -81,7 +81,7 @@ final class SidebarNode: Hashable {
         case .list(let l): l.symbol
         // Folders: a chevron in the icon column, no folder icon (the design).
         case .privateFolder, .sharedFolder: "chevron.right"
-        case .invitation(let i): i.isFolder ? "folder.badge.person.crop" : "list.bullet"
+        case .invitation(let i): i.isFolder ? "folder" : "list.bullet"
         case .search: "magnifyingglass"
         case .header: ""
         }
@@ -124,6 +124,7 @@ final class SidebarViewController: NSViewController, NSTextFieldDelegate, NSOutl
     let newListButton = NSButton(title: "", target: nil, action: nil)
     /// New List is built like a list's row: the + in the icon column, the words where list names start.
     let newListIcon = NSImageView()
+    lazy var newListBaseline = newListLabel.firstBaselineAnchor.constraint(equalTo: newListIcon.centerYAnchor)
     let newListLabel = NSTextField(labelWithString: String(localized: "New List"))
     /// The design's key buttons beside New List: ⌘K (commands and search) and ? (shortcuts).
     let commandKey = KeyCapButton("⌘K", action: Selector(("showCommandBar:")), label: String(localized: "Search and commands"))
@@ -200,7 +201,8 @@ final class SidebarViewController: NSViewController, NSTextFieldDelegate, NSOutl
         newListButton.isBordered = false
         newListButton.isTransparent = true
         newListButton.setAccessibilityLabel(String(localized: "New List"))
-        newListIcon.image = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)
+        newListIcon.image = SidebarCell.icon("plus")
+        newListIcon.imageScaling = .scaleNone
         let footer = NSView()
         for v in [newListIcon, newListLabel, newListButton, commandKey, helpKey] {
             v.translatesAutoresizingMaskIntoConstraints = false
@@ -208,11 +210,12 @@ final class SidebarViewController: NSViewController, NSTextFieldDelegate, NSOutl
         }
         NSLayoutConstraint.activate([
             footer.heightAnchor.constraint(equalToConstant: 52),
-            newListIcon.leadingAnchor.constraint(equalTo: footer.leadingAnchor, constant: 18),
-            newListIcon.widthAnchor.constraint(equalToConstant: 18),
+            newListIcon.leadingAnchor.constraint(equalTo: footer.leadingAnchor, constant: 17),
+            newListIcon.widthAnchor.constraint(equalToConstant: 20),
+            newListIcon.heightAnchor.constraint(equalToConstant: 20),
             newListIcon.centerYAnchor.constraint(equalTo: footer.centerYAnchor),
-            newListLabel.leadingAnchor.constraint(equalTo: newListIcon.trailingAnchor, constant: 8),
-            newListLabel.centerYAnchor.constraint(equalTo: footer.centerYAnchor),
+            newListLabel.leadingAnchor.constraint(equalTo: newListIcon.trailingAnchor, constant: 7),
+            newListBaseline,
             newListButton.leadingAnchor.constraint(equalTo: footer.leadingAnchor, constant: 10),
             newListButton.trailingAnchor.constraint(equalTo: newListLabel.trailingAnchor, constant: 8),
             newListButton.centerYAnchor.constraint(equalTo: footer.centerYAnchor),
@@ -261,6 +264,7 @@ final class SidebarViewController: NSViewController, NSTextFieldDelegate, NSOutl
         profileLabel.textColor = palette.fgPrimary
         profileLabel.font = palette.font(15, .semibold)
         newListIcon.contentTintColor = palette.fgSecondary
+        newListBaseline.constant = SidebarCell.baseline(palette.font(14, .medium))
         newListLabel.attributedStringValue = NSAttributedString(string: String(localized: "New List"), attributes: [.foregroundColor: palette.fgSecondary, .font: palette.font(14, .medium)])
         for key in [commandKey, helpKey] { key.draw(palette) }
         let new = buildNodes()
@@ -770,7 +774,13 @@ final class SidebarCell: NSTableCellView, ThemeDrawn {
     var canAdd = false
     /// The mark sits just before the count. A folder showing its + holds a hidden one-digit count,
     /// so its mark stands where a one-digit count's row has it, in one column with theirs.
-    lazy var countAfterMark = count.leadingAnchor.constraint(equalTo: sharedMark.trailingAnchor, constant: 12)
+    /// The title's capitals sit on the row's middle, as the icon does.
+    lazy var textBaseline = textField!.firstBaselineAnchor.constraint(equalTo: centerYAnchor)
+
+    /// How far below the middle a line's baseline goes for its capitals to be centred there, to the half point.
+    static func baseline(_ font: NSFont) -> CGFloat { font.capHeight.rounded() / 2 }
+
+    lazy var countAfterMark = count.leadingAnchor.constraint(equalTo: sharedMark.trailingAnchor, constant: 10)
     /// The folder's + centred on the counts' last digit, so it stands in the numbers' column.
     lazy var addOnDigits = addButton.centerXAnchor.constraint(equalTo: trailingAnchor, constant: -20 - 4)
 
@@ -785,6 +795,7 @@ final class SidebarCell: NSTableCellView, ThemeDrawn {
         self.init(frame: .zero)
         identifier = .init("SidebarCell")
         let image = NSImageView()
+        image.imageScaling = .scaleNone
         let text = NSTextField(labelWithString: "")
         text.lineBreakMode = .byTruncatingTail
         // One line, truncated: a long name never wraps under itself.
@@ -792,13 +803,13 @@ final class SidebarCell: NSTableCellView, ThemeDrawn {
         text.cell?.usesSingleLineMode = true
         text.cell?.wraps = false
         count.alignment = .right
-        sharedMark.image = NSImage(systemSymbolName: "person.2", accessibilityDescription: String(localized: "Share…"))
+        sharedMark.image = Self.icon("person.crop.circle.16", String(localized: "Share…"))
         sharedMark.isBordered = false
         sharedMark.imagePosition = .imageOnly
         sharedMark.toolTip = String(localized: "Share…")
         sharedMark.action = #selector(SidebarViewController.shareFromMark(_:))
-        addButton.image = NSImage(systemSymbolName: "plus", accessibilityDescription: String(localized: "New List in Folder"))?
-            .withSymbolConfiguration(.init(pointSize: 12, weight: .semibold))
+        addButton.image = Self.icon("plus", String(localized: "New List in Folder"))
+        addButton.imagePosition = .imageOnly
         addButton.isBordered = false
         addButton.toolTip = String(localized: "New List in Folder")
         addButton.action = #selector(SidebarViewController.newListInFolder(_:))
@@ -812,20 +823,22 @@ final class SidebarCell: NSTableCellView, ThemeDrawn {
         text.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         count.setContentHuggingPriority(.required, for: .horizontal)
         NSLayoutConstraint.activate([
-            image.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 0),
+            image.leadingAnchor.constraint(equalTo: leadingAnchor, constant: -1),
             image.centerYAnchor.constraint(equalTo: centerYAnchor),
-            image.widthAnchor.constraint(equalToConstant: 18),
-            text.leadingAnchor.constraint(equalTo: image.trailingAnchor, constant: 8),
-            text.centerYAnchor.constraint(equalTo: centerYAnchor),
-            sharedMark.leadingAnchor.constraint(greaterThanOrEqualTo: text.trailingAnchor, constant: 6),
+            image.widthAnchor.constraint(equalToConstant: 20),
+            image.heightAnchor.constraint(equalToConstant: 20),
+            text.leadingAnchor.constraint(equalTo: image.trailingAnchor, constant: 7),
+            textBaseline,
+            sharedMark.leadingAnchor.constraint(greaterThanOrEqualTo: text.trailingAnchor, constant: 4),
             sharedMark.centerYAnchor.constraint(equalTo: centerYAnchor),
-            sharedMark.widthAnchor.constraint(equalToConstant: 15),
+            sharedMark.widthAnchor.constraint(equalToConstant: 20),
+            sharedMark.heightAnchor.constraint(equalToConstant: 20),
             countAfterMark,
             count.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -20),
             count.centerYAnchor.constraint(equalTo: centerYAnchor),
             addOnDigits,
             addButton.centerYAnchor.constraint(equalTo: centerYAnchor),
-            addButton.widthAnchor.constraint(equalToConstant: 18),
+            addButton.widthAnchor.constraint(equalToConstant: 20),
             addButton.heightAnchor.constraint(equalToConstant: 22),
         ])
     }
@@ -836,6 +849,11 @@ final class SidebarCell: NSTableCellView, ThemeDrawn {
         style.lineBreakMode = .byTruncatingTail
         return style
     }()
+
+    /// One of our own icons at its own size, 20 by 20 (16 for the shared mark); Today and the other smart lists have their own.
+    static func icon(_ name: String, _ description: String? = nil) -> NSImage? {
+        NSImage.icon(name, description, side: name.hasSuffix(".16") ? 16 : nil, smartList: true)
+    }
 
     /// An emoji as an icon, the size of the symbols beside it.
     static func emojiImage(_ emoji: String) -> NSImage {
@@ -857,10 +875,16 @@ final class SidebarCell: NSTableCellView, ThemeDrawn {
         // The counts' last digit is centred half a digit in from their right edge (20 points in).
         addOnDigits.constant = -20 - ("0" as NSString).size(withAttributes: [.font: palette.font(13, .medium)]).width / 2
         showAdd()
+        let titleFont = node.isHeader ? palette.font(11, .bold) : palette.font(14, current ? .semibold : .medium)
+        // The field's own font too, not only the string's: a single-line field draws by its own
+        // font's line, and with another font there the text sits a point too high.
+        textField?.font = titleFont
+        // A section's title sits 2 lower, nearer the lists under it.
+        textBaseline.constant = Self.baseline(titleFont) + (node.isHeader ? 2 : 0)
         if node.isHeader {
             imageView?.image = nil
             textField?.attributedStringValue = NSAttributedString(string: node.title.uppercased(), attributes: [
-                .font: palette.font(11, .bold), .foregroundColor: palette.fgSecondary, .kern: 0.6,
+                .font: titleFont, .foregroundColor: palette.fgSecondary, .kern: 0.6,
             ])
             count.stringValue = ""
             sharedMark.isHidden = true
@@ -868,18 +892,17 @@ final class SidebarCell: NSTableCellView, ThemeDrawn {
         }
         if node.isFolder {
             // Open: the chevron points down. hideCount is true exactly when the folder is open.
-            let symbol = NSImage(systemSymbolName: hideCount ? "chevron.down" : "chevron.right", accessibilityDescription: hideCount ? String(localized: "Open folder") : String(localized: "Closed folder"))
-            imageView?.image = symbol?.withSymbolConfiguration(.init(pointSize: 11, weight: .semibold))
+            imageView?.image = Self.icon(hideCount ? "chevron.down" : "chevron.right", hideCount ? String(localized: "Open folder") : String(localized: "Closed folder"))
         } else if let emoji = node.emoji {
             imageView?.image = Self.emojiImage(emoji)
         } else {
-            imageView?.image = NSImage(systemSymbolName: node.symbol, accessibilityDescription: nil)
+            imageView?.image = Self.icon(node.symbol)
         }
         imageView?.contentTintColor = current ? palette.navActive : palette.navIcon
         // An attributed string's own paragraph style wins over the field's line break mode: without
         // one, a long name is clipped mid-letter with no ellipsis.
         textField?.attributedStringValue = NSAttributedString(string: node.title, attributes: [
-            .font: palette.font(14, current ? .semibold : .medium), .foregroundColor: current ? palette.navActive : palette.fgPrimary,
+            .font: titleFont, .foregroundColor: current ? palette.navActive : palette.fgPrimary,
             .paragraphStyle: Self.truncatingTail,
         ])
         if case .invitation = node.kind {
@@ -980,7 +1003,7 @@ final class KeyCapButton: NSButton {
 
     func draw(_ palette: Palette) {
         layer?.backgroundColor = palette.bgRaised.cgColor
-        attributedTitle = NSAttributedString(string: text, attributes: [.foregroundColor: palette.fgSecondary, .font: palette.font(11, .semibold)])
+        attributedTitle = .keys(text, font: palette.font(11, .semibold), color: palette.fgSecondary, tuck: 2)
     }
 
     override var intrinsicContentSize: NSSize {

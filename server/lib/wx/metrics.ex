@@ -12,6 +12,9 @@ defmodule Wx.Metrics do
     each database query's wait for a connection, its run and both.
   - `phoenix_router_dispatch_stop_duration`: HTTP requests by route.
   - `wx_repo_query_count`: queries by the API resource that made them and their table.
+  - `wx_health_duration`: answers to `/_health`, by status and who asked (`from`: `direct`, as Fly's
+    own checks every 30 seconds, or `proxy`, anyone from outside). A gap or a slow one is a likely
+    reason Fly started another machine.
   - `wx_errors_count`: errors (`Wx.Errors`).
   - `wx_status_sockets`, `vm_memory_total` (bytes), `vm_total_run_queue_lengths_total`,
     `vm_system_counts_process_count`.
@@ -65,6 +68,7 @@ defmodule Wx.Metrics do
         tags: [:method, :resource, :status],
         reporter_options: [buckets: @ms]
       ),
+      distribution("wx.health.duration", event_name: [:wx, :health], unit: {:native, :millisecond}, tags: [:from, :status], reporter_options: [buckets: @ms]),
       distribution("wx.repo.query.queue_time", unit: {:native, :millisecond}, reporter_options: [buckets: @ms]),
       distribution("wx.repo.query.query_time", unit: {:native, :millisecond}, reporter_options: [buckets: @ms]),
       distribution("wx.repo.query.total_time", unit: {:native, :millisecond}, reporter_options: [buckets: @ms]),

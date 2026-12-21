@@ -249,7 +249,7 @@ final class AgentsPaneController: NSViewController, NSTableViewDataSource, NSTab
         view.widthAnchor.constraint(equalToConstant: size).isActive = true
         view.heightAnchor.constraint(equalToConstant: size).isActive = true
         let logo = AgentsDirectory.logo(app: name)
-        let glyph = NSImageView(image: logo.map { logoImage($0, size: size * 0.6) } ?? NSImage(systemSymbolName: AppLogo.other, accessibilityDescription: nil) ?? NSImage())
+        let glyph = NSImageView(image: logo.map { logoImage($0, size: size * 0.6) } ?? NSImage.icon(AppLogo.other, pointSize: size * 0.5) ?? NSImage())
         glyph.symbolConfiguration = .init(pointSize: size * 0.5, weight: .regular)
         glyph.contentTintColor = .labelColor
         glyph.translatesAutoresizingMaskIntoConstraints = false
@@ -342,7 +342,7 @@ final class AgentsPaneController: NSViewController, NSTableViewDataSource, NSTab
             if i == 0 {
                 let address = copyable(work?.connections?.url ?? String(localized: "Needs a connection"), part: "address")
                 let copy = button(String(localized: "Copy"), #selector(copyAddress))
-                copy.image = NSImage(systemSymbolName: "doc.on.doc", accessibilityDescription: nil)
+                copy.image = NSImage.icon("doc.on.doc")
                 copy.imagePosition = .imageLeading
                 copy.isEnabled = work?.connections != nil
                 let box = SettingsGroup([SettingsGroup.row([address], [copy])])
@@ -354,7 +354,7 @@ final class AgentsPaneController: NSViewController, NSTableViewDataSource, NSTab
                 go.image = session.connecting.logo.map { Self.logoImage($0, size: 13, gap: 4) }
                 let words = NSMutableAttributedString(string: t(open.title) + " ")
                 let arrow = NSTextAttachment()
-                arrow.image = NSImage(systemSymbolName: "arrow.up.right", accessibilityDescription: nil)
+                arrow.image = NSImage.icon("arrow.up.right")
                 words.append(NSAttributedString(attachment: arrow))
                 words.addAttributes([.font: NSFont.systemFont(ofSize: NSFont.systemFontSize), .foregroundColor: NSColor.controlTextColor], range: NSRange(location: 0, length: words.length))
                 go.attributedTitle = words
@@ -515,7 +515,7 @@ final class AgentsPaneController: NSViewController, NSTableViewDataSource, NSTab
             if let prompt = agent.codePrompt {
                 let copied = session.shown(agent.id).copied != nil
                 let copy = button(copied ? String(localized: "Copied") : String(localized: "Copy"), #selector(copyPrompt))
-                copy.image = NSImage(systemSymbolName: copied ? "checkmark" : "doc.on.doc", accessibilityDescription: nil)
+                copy.image = NSImage.icon(copied ? "checkmark" : "doc.on.doc")
                 copy.imagePosition = .imageLeading
                 copy.controlSize = .small
                 parts["copyPrompt"] = copy
@@ -594,7 +594,7 @@ final class AgentsPaneController: NSViewController, NSTableViewDataSource, NSTab
             views = [Self.icon(item, name: name.stringValue, size: 28, color: color), text]
             cell.textField = name
         case .adding(_, let title)?:
-            let plus = NSImageView(image: NSImage(systemSymbolName: "plus", accessibilityDescription: nil) ?? NSImage())
+            let plus = NSImageView(image: NSImage.icon("plus") ?? NSImage())
             let text = label(title, .systemFont(ofSize: NSFont.systemFontSize), .controlAccentColor)
             views = [plus, text]
             cell.textField = text
@@ -909,7 +909,7 @@ private final class SetupRow: NSStackView {
     init(open: Bool, run: @escaping () -> Void) {
         self.run = run
         super.init(frame: .zero)
-        let chevron = NSImageView(image: NSImage(systemSymbolName: open ? "chevron.down" : "chevron.right", accessibilityDescription: nil) ?? NSImage())
+        let chevron = NSImageView(image: NSImage.icon(open ? "chevron.down" : "chevron.right") ?? NSImage())
         chevron.contentTintColor = .tertiaryLabelColor
         setViews([SettingsWindowController.icon("terminal"), NSTextField(labelWithString: String(localized: String.LocalizationValue(AgentSetup.title)))], in: .leading)
         setViews([chevron], in: .trailing)

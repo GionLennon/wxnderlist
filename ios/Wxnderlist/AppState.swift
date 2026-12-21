@@ -37,14 +37,23 @@ struct Account: Codable {
 /// on every store change so views re-read what they show.
 @Observable
 final class AppState {
-    var session: Session?
+    var session: Session? {
+        didSet { if let session { Self.latestSession = session } }
+    }
+    /// The session signed in last, while anything still uses it: for a view drawn before SwiftUI
+    /// gives it one (CurrentSession).
+    private(set) static weak var latestSession: Session?
     var signInError: String?
     /// Which server the sign-in screen is for (WxCore's rule): session state, so Settings ▸ Sign In
     /// to Another Server… can open it with the address field showing.
     var signInServer = AppState.freshSignInServer()
     static func freshSignInServer() -> SignInServer {
-        SignInServer(preset: Bundle.main.object(forInfoDictionaryKey: "WXServerURL") as? String, development: SignInView.isDevelopment,
-                     thisMac: SignInView.thisMacReachable, lastUsed: LastServer.saved(in: .standard))
+        var preset = Bundle.main.object(forInfoDictionaryKey: "WXServerURL") as? String
+        #if DEBUG
+        preset = Automation.env["WX_THIS_MAC_URL"] ?? preset
+        #endif
+        return SignInServer(preset: preset, development: SignInView.isDevelopment,
+                            thisMac: SignInView.thisMacReachable, lastUsed: LastServer.saved(in: .standard))
     }
     /// A sign-in link opened in the app (SignInLinks.swift): what's asked or said about it.
     var signInLink: SignInLinkStep? {
@@ -166,7 +175,31 @@ final class Session {
     /// What the last report or block ended with (its thanks, or why not), for the checks' report.
     var reportOutcome: String?
     /// Presence (ephemeral): who else has the open list open, and which item.
-    var present: [ListPresence.Person] = []
+    var present: [ListPresence.Person] = [] {
+        didSet {
+            guard present != oldValue else { return }
+            here = here.updated(people: present.map { ($0.userID, $0.open) }, listID: presenceListID, at: PresenceCapsuleView.now)
+        }
+    }
+    /// Who has each to-do open, and since when (PresenceTimeline): the rows' capsules are drawn
+    /// from it and the time. What has finished leaving is let go of when it has.
+    private(set) var here = PresenceTimeline() {
+        didSet { if here != oldValue { schedulePrune() } }
+    }
+    @ObservationIgnored private var pruning: Task<Void, Never>?
+    /// The list presence was last told this copy has open.
+    @ObservationIgnored private var presenceListID: String?
+
+    private func schedulePrune() {
+        pruning?.cancel()
+        guard let at = here.nextPrune else { return }
+        let wait = max(at - PresenceCapsuleView.now, 0) + 0.005
+        pruning = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(wait))
+            guard !Task.isCancelled, let self else { return }
+            self.here = self.here.pruned(at: PresenceCapsuleView.now)
+        }
+    }
     @ObservationIgnored var presence: ListPresence?
 
     /// Joins a list or shared folder with an invite link, then opens it.
@@ -196,6 +229,7 @@ final class Session {
             case .smart, .folderInvitation: break
             }
         }
+        presenceListID = listID
         let presence = presence
         Task { await presence?.open(listID: listID, taskID: taskID) }
     }
@@ -289,8 +323,12 @@ final class Session {
     }
     /// The open to-do's due plan sheet is showing.
     var showDuePlan = false
+    /// The to-do whose When shows over the list (its row's Due Date…).
+    var duePlanFor: String?
     /// Your own agents, as last fetched: the Who menus offer them (AssignMenuItems).
     var ownAgents: [Agent] = []
+    /// The files Download fetched, while the sheet asks where to put them.
+    var downloaded: [URL]?
     /// The to-do whose history sheet is showing.
     var showHistoryFor: String?
 
@@ -765,6 +803,20 @@ final class Session {
         toastHide = Task { [weak self] in
             try? await Task.sleep(for: .seconds(6))
             if !Task.isCancelled { self?.toast = nil }
+        }
+    }
+
+    /// Download in a to-do's ⋯: fetches the files (kept ones aren't fetched again), then asks where to put them.
+    func download(_ files: [FileRecord]) {
+        let engine = engine
+        Task { @MainActor in
+            do {
+                var urls: [URL] = []
+                for file in files { urls.append(try await FileCache.shared.file(file, engine: engine)) }
+                downloaded = urls
+            } catch {
+                showToast(Self.describe(error))
+            }
         }
     }
 

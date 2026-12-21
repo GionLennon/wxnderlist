@@ -165,7 +165,7 @@ The API paths themselves (`GET /tasks/revisions?list_id=…`, `PUT /tasks/:id`, 
 | `Wx.Push`, `Wx.Push.APNs`, `Wx.Push.JWT` | `lib/wx/push.ex`, `lib/wx/push/` | Push notifications ([push.md](../push.md)) |
 | `Wx.Reminders` | `lib/wx/reminders.ex` | Reminder delivery job (`Wx.Reminders.Job`) |
 | `Wx.Presence` | `lib/wx/presence.ex` | Who has a list open |
-| `Wx.Storage` | `lib/wx/storage.ex` | Signed URLs; adapters `Wx.Storage.S3` and `Wx.Storage.Memory` |
+| `Wx.Storage` | `lib/wx/storage.ex` | Signed URLs; adapters `Wx.Storage.S3`, `Wx.Storage.Folder` (`FILES_DIR`; its addresses are `WxWeb.StoredFiles`, `/stored/<token>`) and `Wx.Storage.Memory` |
 | `Wx.Storage.Deletions`, `Wx.UploadSweeper`, `Wx.DeletedAtSweeper` | `lib/wx/storage/deletions.ex`, `upload_sweeper.ex`, `deleted_at_sweeper.ex` | Deleting files' bytes, unfinished uploads and old deleted rows ([deleted-at-sweeping.md](../deleted-at-sweeping.md)) |
 | `Wx.Notes` | `lib/wx/notes.ex` | Server-side note writes (409 → Automerge merge → retry), for old note rows |
 | `Wx.Automerge` | `lib/wx/automerge.ex` | Rustler NIF around the automerge crate (`server/native/wx_automerge`) |

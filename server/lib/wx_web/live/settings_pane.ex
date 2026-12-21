@@ -267,6 +267,15 @@ defmodule WxWeb.SettingsPane do
     end
   end
 
+  # With no email there's nobody to send a code to: the question was enough (Wx.Guests).
+  def handle_event("delete_guest", _, %{assigns: %{user: user}} = socket) do
+    with true <- Wx.Guests.guest?(user), {:ok, %{code: code}} <- Wx.AccountDeletion.start(user), :ok <- Wx.AccountDeletion.finish(user, code) do
+      {:noreply, redirect(socket, to: "/sign_in")}
+    else
+      _ -> {:noreply, assign(socket, delete_problem: "Couldn't delete the account. Try again.")}
+    end
+  end
+
   def handle_event("delete_account", %{"code" => code}, socket) do
     case Wx.AccountDeletion.finish(socket.assigns.user, code) do
       :ok -> {:noreply, redirect(socket, to: "/sign_in")}
@@ -321,7 +330,7 @@ defmodule WxWeb.SettingsPane do
       <form phx-change="validate_picture" phx-target="#settings-pane" id="picture-form">
         <label class="wx-picture" phx-drop-target={@uploads.picture.ref} title="Click or drop an image to change your picture">
           <WxWeb.AppLive.avatar user={@user} size={72} />
-          <span class="wx-picture-badge"><.icon name="hero-camera-solid" /></span>
+          <span class="wx-picture-badge"><.icon name="icon-camera" /></span>
           <span class="wx-hidden-words">Change Picture</span>
           <.live_file_input upload={@uploads.picture} class="wx-hidden-input" />
         </label>
@@ -358,7 +367,7 @@ defmodule WxWeb.SettingsPane do
         <button :if={d.id != @device_id} type="button" phx-click="revoke_device" phx-target="#settings-pane" phx-value-id={d.id} aria-label={"Sign out #{d.name}"}
           data-confirm={gettext("Sign out %{name}? It stops syncing right away.", name: d.name)}>Sign Out…</button>
       </SettingsPage.setting>
-      <SettingsPage.setting :if={!@device} label="Add a device" hint="With a QR code or link" icon="hero-plus">
+      <SettingsPage.setting :if={!@device} label="Add a device" hint="With a QR code or link" icon="icon-plus">
         <button type="button" phx-click="add_device" phx-target="#settings-pane" id="add-device">Add a Device</button>
       </SettingsPage.setting>
       <p :if={@device_problem} class="wx-error" role="alert" id="add-device-problem">{@device_problem}</p>
@@ -427,8 +436,9 @@ defmodule WxWeb.SettingsPane do
     <section :if={@confirm_delete} id="delete">
       <SettingsPage.heading title="Delete account" />
       <p>Your lists, to-dos and files are deleted. A list you share goes to whoever has been on it longest. This can't be undone.</p>
-      <p class="wx-quiet">To keep a copy, download a backup first. We email you a code, so nobody else can do this.</p>
-      <div :if={@confirm_delete == :asked}><button type="button" phx-click="send_delete_code" phx-target="#settings-pane" class="wx-danger" id="send-delete-code">Email Me a Code</button></div>
+      <p class="wx-quiet">To keep a copy, download a backup first. <span :if={!Wx.Guests.guest?(@user)}>We email you a code, so nobody else can do this.</span></p>
+      <div :if={@confirm_delete == :asked and Wx.Guests.guest?(@user)}><button type="button" phx-click="delete_guest" phx-target="#settings-pane" class="wx-danger" id="delete-guest">Delete Account</button></div>
+      <div :if={@confirm_delete == :asked and not Wx.Guests.guest?(@user)}><button type="button" phx-click="send_delete_code" phx-target="#settings-pane" class="wx-danger" id="send-delete-code">Email Me a Code</button></div>
       <form :if={@confirm_delete == :sent} phx-submit="delete_account" phx-target="#settings-pane" class="wx-row" id="delete-account">
         <label for="delete-code">Code sent to {@user.email}</label>
         <input id="delete-code" name="code" inputmode="numeric" autocomplete="one-time-code" value={@delete_dev_code} required phx-mounted={JS.focus()} />
@@ -512,7 +522,7 @@ defmodule WxWeb.SettingsPane do
       </form>
       <.switch key="sounds" label="Completion sound" settings={@settings}>
         <button type="button" id="play-sound" class="wx-icon-button" aria-label="Play the completion sound"
-          phx-click={JS.dispatch("wx:play", detail: %{sound: Wx.Theme.get(@settings["theme"]).sound})}><.icon name="hero-play-circle" /></button>
+          phx-click={JS.dispatch("wx:play", detail: %{sound: Wx.Theme.get(@settings["theme"]).sound})}><.icon name="icon-play-fill" /></button>
       </.switch>
     </section>
     """
@@ -538,11 +548,11 @@ defmodule WxWeb.SettingsPane do
 
   defp device_icon(device) do
     case Wx.Security.kind(device.name) do
-      :phone -> "hero-device-phone-mobile"
-      :tablet -> "hero-device-tablet"
-      :computer -> "hero-computer-desktop"
-      :web -> "hero-globe-alt"
-      :terminal -> "hero-command-line"
+      :phone -> "icon-iphone"
+      :tablet -> "icon-ipad"
+      :computer -> "icon-hero-computer-desktop-micro"
+      :web -> "icon-globe"
+      :terminal -> "icon-terminal"
     end
   end
 

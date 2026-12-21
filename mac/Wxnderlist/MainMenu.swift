@@ -32,6 +32,7 @@ enum MainMenu {
         add(file, String(localized: "New Window"), "newWindow:", "n", [.command, .control])
         file.addItem(.separator())
         add(file, String(localized: "Share List…"), "shareList:", "s", [.command, .shift])
+        file.addItem(withTitle: String(localized: "Copy Link to List"), action: Selector(("copyListLink:")), keyEquivalent: "")
         file.addItem(withTitle: String(localized: "Copy List as Text"), action: Selector(("copyListAsText:")), keyEquivalent: "")
         file.addItem(withTitle: String(localized: "Download a Backup…"), action: Selector(("downloadBackup:")), keyEquivalent: "")
         file.addItem(withTitle: String(localized: "Export…"), action: Selector(("exportData:")), keyEquivalent: "")
@@ -82,7 +83,7 @@ enum MainMenu {
         add(view, String(localized: "Show Completed To-Dos"), "toggleShowCompleted:", "h", [.command, .shift])
         let sortItem = view.addItem(withTitle: String(localized: "Sort List"), action: nil, keyEquivalent: "")
         let sort = NSMenu(title: String(localized: "Sort List"))
-        for (title, value) in [("Shared Order", "shared"), ("Alphabetically", "alpha"), ("Newest First", "recent"), ("My Own Order", "manual")] {
+        for (title, value) in [("Shared Order", "shared"), ("Alphabetically", "alpha"), ("Newest First", "recent"), ("Due Date", "due"), ("My Own Order", "manual")] {
             let item = sort.addItem(withTitle: title, action: Selector(("setSort:")), keyEquivalent: "")
             item.representedObject = value
         }

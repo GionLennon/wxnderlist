@@ -4,7 +4,8 @@ defmodule Wx.Storage do
   URLs; the server only signs them and checks an upload arrived.
 
   Adapters: `Wx.Storage.S3` (Garage in development and when
-  self-hosting, Tigris or R2 in production) and `Wx.Storage.Memory` (tests).
+  self-hosting, Tigris or R2 in production), `Wx.Storage.Folder` (a folder on the server's
+  own disk, with `FILES_DIR`) and `Wx.Storage.Memory` (tests).
   """
 
   @callback upload_url(key :: String.t(), content_type :: String.t(), byte_size :: non_neg_integer) :: {:ok, String.t()} | {:error, term}
@@ -43,7 +44,11 @@ defmodule Wx.Storage do
 
   @doc "Whether storage answers and has our bucket."
   def working? do
-    adapter() != Wx.Storage.S3 or match?({:ok, _}, bucket() |> ExAws.S3.head_bucket() |> ExAws.request())
+    case adapter() do
+      Wx.Storage.S3 -> match?({:ok, _}, bucket() |> ExAws.S3.head_bucket() |> ExAws.request())
+      Wx.Storage.Folder -> Wx.Storage.Folder.working?()
+      _ -> true
+    end
   end
 
   @doc """

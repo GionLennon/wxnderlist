@@ -17,7 +17,8 @@ defmodule WxWeb do
   those modules here.
   """
 
-  def static_paths, do: ~w(assets fonts images favicon.ico favicon.svg favicon-32.png apple-touch-icon.png manifest.webmanifest robots.txt)
+  def static_paths, do: ~w(assets fonts images favicon.ico favicon.svg favicon-32.png apple-touch-icon.png robots.txt
+                         manifest.webmanifest icon-192.png icon-512.png icon-maskable-512.png)
 
   def router do
     quote do

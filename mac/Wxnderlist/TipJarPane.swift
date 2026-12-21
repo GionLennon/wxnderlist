@@ -2,45 +2,35 @@ import AppKit
 import WxCore
 
 /// Settings ▸ Tip Jar (docs/tip-jar.md): a way to say thanks that buys
-/// nothing. The pane only appears when the server says the tip jar is on, so
-/// self-hosted servers and development builds never show it.
+/// nothing. The pane only appears when the server has the tip jar on and the App Store can sell the
+/// tips (`TipJarStore.open`): never in the app from the website, which can't use Apple's payments.
 extension SettingsWindowController {
     func addTipJarPaneIfEnabled(to tabs: NSTabViewController) {
         let engine = model.engine
         Task { @MainActor [weak self] in
-            guard await engine.tipJarEnabled(), let self else { return }
-            let store = TipJarStore()
-            await store.load()
+            guard let store = await TipJarStore.open(engine), let self else { return }
             tabs.addTabViewItem(Self.tipJarPane(store: store, window: self.window))
         }
     }
 
     static func tipJarPane(store: TipJarStore, window: NSWindow?) -> NSTabViewItem {
         let title = String(localized: "Tip Jar")
-        let intro = NSTextField(wrappingLabelWithString: String(localized: "Wxnderlist is free, with no ads. If it helps you, you can leave a tip. It unlocks nothing: everything stays free for everyone."))
+        let intro = NSTextField(wrappingLabelWithString: TipJar.intro)
         intro.preferredMaxLayoutWidth = 380
         let thanks = NSTextField(labelWithString: "")
         thanks.textColor = .secondaryLabelColor
 
-        let buttons = TipJar.tiers.map { tier in
-            TipButton(title: "\(tier.symbol)  \(tier.label) · \(store.price(tier))") { button in
+        let buttons = store.tiers.map { tier, price in
+            TipButton(title: "\(tier.symbol)  \(tier.label) · \(price)") { button in
                 button.isEnabled = false
                 Task { @MainActor in
                     defer { button.isEnabled = true }
-                    switch try? await store.tip(tier) {
-                    case .thanked?: thanks.stringValue = String(localized: "Thank you! That means a lot.")
-                    case .pending?: thanks.stringValue = String(localized: "Waiting for approval. Thank you!")
-                    default: break
-                    }
+                    thanks.stringValue = TipJar.message(await store.tip(tier)) ?? ""
                 }
             }
         }
-        for button in buttons { button.isEnabled = store.isAvailable }
-        let unavailable = NSTextField(labelWithString: String(localized: "Tips aren't available in this build."))
-        unavailable.textColor = .secondaryLabelColor
-        unavailable.isHidden = store.isAvailable
 
-        let stack = NSStackView(views: [intro] + buttons + [unavailable, thanks])
+        let stack = NSStackView(views: [intro] + buttons + [thanks])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 10
@@ -52,7 +42,7 @@ extension SettingsWindowController {
         controller.preferredContentSize = stack.fittingSize
         let item = NSTabViewItem(viewController: controller)
         item.label = title
-        item.image = NSImage(systemSymbolName: "heart", accessibilityDescription: title)
+        item.image = NSImage.settingsTab("heart", title)
         return item
     }
 }

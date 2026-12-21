@@ -37,6 +37,7 @@ final class DueDatePopover: NSViewController, NSPopoverDelegate {
     // Header
     private let headerIcon = NSImageView()
     private let heading = NSTextField(labelWithString: "")
+    private lazy var headingBaseline = heading.firstBaselineAnchor.constraint(equalTo: headerIcon.centerYAnchor)
     private let clearAll = NSButton(title: String(localized: "Clear All"), target: nil, action: nil)
 
     // Card 1: the month.
@@ -57,7 +58,7 @@ final class DueDatePopover: NSViewController, NSPopoverDelegate {
     /// The day it fires, at the line's right (relative reminders).
     private let dayValue = NSTextField(labelWithString: "")
     /// Custom… and undated: the day as a button with a calendar; a click opens the month under it.
-    let dayButton = NSButton(title: "", target: nil, action: nil)
+    let dayButton = PaddedButton()
     private let timeLabel = NSTextField(labelWithString: String(localized: "Time"))
     let timePicker = NSDatePicker()
     private var dayLine: NSStackView!
@@ -131,23 +132,34 @@ final class DueDatePopover: NSViewController, NSPopoverDelegate {
     override func loadView() {
         let inner = Self.width - 2 * Self.inset
 
-        headerIcon.image = NSImage(systemSymbolName: "calendar", accessibilityDescription: nil)
-        headerIcon.symbolConfiguration = .init(pointSize: 13, weight: .medium)
+        headerIcon.image = NSImage.icon("calendar")
         heading.lineBreakMode = .byTruncatingTail
         heading.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         clearAll.isBordered = false
         clearAll.target = self
         clearAll.action = #selector(clearEverything)
-        let header = NSStackView(views: [headerIcon, heading, NSView(), clearAll])
-        header.spacing = 8
-        header.edgeInsets = NSEdgeInsets(top: 0, left: 6, bottom: 0, right: 4)
-        header.heightAnchor.constraint(equalToConstant: 38).isActive = true
-        headerIcon.widthAnchor.constraint(equalToConstant: 16).isActive = true
+        let header = NSView()
+        for v in [headerIcon, heading, clearAll] as [NSView] {
+            v.translatesAutoresizingMaskIntoConstraints = false
+            header.addSubview(v)
+        }
+        NSLayoutConstraint.activate([
+            header.heightAnchor.constraint(equalToConstant: 38),
+            headerIcon.widthAnchor.constraint(equalToConstant: 20), headerIcon.heightAnchor.constraint(equalToConstant: 20),
+            headerIcon.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: 4),
+            headerIcon.centerYAnchor.constraint(equalTo: header.centerYAnchor),
+            heading.leadingAnchor.constraint(equalTo: headerIcon.trailingAnchor, constant: 6),
+            // The capitals sit on the icon's middle, as in the sidebar.
+            headingBaseline,
+            clearAll.firstBaselineAnchor.constraint(equalTo: heading.firstBaselineAnchor),
+            clearAll.leadingAnchor.constraint(greaterThanOrEqualTo: heading.trailingAnchor, constant: 8),
+            clearAll.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -4),
+        ])
 
         // Card 1: 34 for the month's name, 22 for the weekdays, 27 a week.
         for (button, symbol, label, action) in [(previous, "chevron.left", String(localized: "Previous month"), #selector(showPrevious)),
                                                 (next, "chevron.right", String(localized: "Next month"), #selector(showNext))] {
-            button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)?.withSymbolConfiguration(.init(pointSize: 11, weight: .semibold))
+            button.image = NSImage.icon(symbol, label, pointSize: 11, weight: .semibold)
             button.isBordered = false
             button.target = self
             button.action = action
@@ -194,7 +206,7 @@ final class DueDatePopover: NSViewController, NSPopoverDelegate {
         timePicker.setAccessibilityLabel(String(localized: "Reminder time"))
         dayLine = line([dayMenu, dateLabel, NSView(), dayValue, dayButton], rule: dayRule)
         let timeLine = line([timeLabel, NSView(), timePicker], rule: timeRule)
-        zoneIcon.image = NSImage(systemSymbolName: "globe", accessibilityDescription: nil)
+        zoneIcon.image = NSImage.icon("globe", pointSize: 10, weight: .medium)
         zoneIcon.symbolConfiguration = .init(pointSize: 10, weight: .medium)
         zoneNote.font = .systemFont(ofSize: 11)
         zoneLine.setViews([zoneIcon, zoneNote], in: .leading)
@@ -225,7 +237,7 @@ final class DueDatePopover: NSViewController, NSPopoverDelegate {
         remindCard.embed(remindStack)
 
         // Card 3: Repeat.
-        repeatIcon.image = NSImage(systemSymbolName: "repeat", accessibilityDescription: nil)
+        repeatIcon.image = NSImage.icon("repeat", pointSize: 12, weight: .medium)
         repeatIcon.symbolConfiguration = .init(pointSize: 12, weight: .medium)
         repeatIcon.widthAnchor.constraint(equalToConstant: 17).isActive = true
         repeatMenu.isBordered = false
@@ -322,6 +334,7 @@ final class DueDatePopover: NSViewController, NSPopoverDelegate {
 
         // Header
         headerIcon.contentTintColor = palette.buttons
+        headingBaseline.constant = SidebarCell.baseline(palette.font(14, .semibold))
         heading.attributedStringValue = NSAttributedString(string: When.heading(due: due, today: today, reminder: reminder != nil), attributes: [
             .font: palette.font(14, .semibold), .foregroundColor: palette.fgPrimary, .kern: -0.21,
         ])
@@ -401,8 +414,7 @@ final class DueDatePopover: NSViewController, NSPopoverDelegate {
         let dayWords = When.shortDate(firesOn, today: today)
         dayValue.attributedStringValue = NSAttributedString(string: dayWords, attributes: [.font: body, .foregroundColor: palette.fgSecondary, .kern: -0.21])
         dayButton.attributedTitle = NSAttributedString(string: dayWords + " ", attributes: [.font: body, .foregroundColor: palette.fgPrimary, .kern: -0.21])
-        dayButton.image = NSImage(systemSymbolName: "calendar", accessibilityDescription: nil)?
-            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 12, weight: .medium).applying(.init(paletteColors: [palette.buttons])))
+        dayButton.image = NSImage.icon("calendar", pointSize: 12, weight: .medium, color: palette.buttons)
         // Custom… in the accent's tint, an undated to-do's Date on the surface colour.
         dayButton.layer?.backgroundColor = (due != nil ? palette.buttons.withAlphaComponent(0.28) : palette.bgBase).cgColor
         dayButton.setAccessibilityValue(Self.spoken(firesOn))
@@ -518,8 +530,7 @@ final class DueDatePopover: NSViewController, NSPopoverDelegate {
     /// A menu's title: its words, then ⌃⌄, in one colour.
     static func menuTitle(_ words: String, color: NSColor, font: NSFont) -> NSAttributedString {
         let title = NSMutableAttributedString(string: words + " ", attributes: [.font: font, .foregroundColor: color, .kern: -0.21])
-        let config = NSImage.SymbolConfiguration(pointSize: 10, weight: .semibold).applying(.init(paletteColors: [color]))
-        if let chevron = NSImage(systemSymbolName: "chevron.up.chevron.down", accessibilityDescription: nil)?.withSymbolConfiguration(config) {
+        if let chevron = NSImage.icon("chevron.up.chevron.down", pointSize: 10, weight: .semibold, color: color) {
             let attachment = NSTextAttachment()
             attachment.image = chevron
             // Centred on the words' cap height (the attachment sits on the baseline).
@@ -641,6 +652,24 @@ final class DueDatePopover: NSViewController, NSPopoverDelegate {
     }
 }
 
+/// A button with a fill of its own: about 9 clear at each side of its words and icon (AppKit and the drawing have some already).
+final class PaddedButton: NSButton {
+    static let left: CGFloat = 6, right: CGFloat = 8
+
+    final class Cell: NSButtonCell {
+        override func drawInterior(withFrame frame: NSRect, in view: NSView) {
+            super.drawInterior(withFrame: NSRect(x: frame.minX + PaddedButton.left, y: frame.minY,
+                                                 width: frame.width - PaddedButton.left - PaddedButton.right, height: frame.height), in: view)
+        }
+    }
+
+    override class var cellClass: AnyClass? { get { Cell.self } set {} }
+    override var intrinsicContentSize: NSSize {
+        let size = super.intrinsicContentSize
+        return NSSize(width: size.width + Self.left + Self.right, height: size.height)
+    }
+}
+
 /// Custom…'s calendar: the month's name with arrows over the same grid as the due date's; days
 /// already past can't be picked.
 final class ReminderDayPicker: NSViewController {
@@ -664,7 +693,7 @@ final class ReminderDayPicker: NSViewController {
     override func loadView() {
         let previous = NSButton(), next = NSButton()
         for (button, symbol, label, delta) in [(previous, "chevron.left", String(localized: "Previous month"), -1), (next, "chevron.right", String(localized: "Next month"), 1)] {
-            button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)?.withSymbolConfiguration(.init(pointSize: 11, weight: .semibold))
+            button.image = NSImage.icon(symbol, label, pointSize: 11, weight: .semibold)
             button.isBordered = false
             button.contentTintColor = palette.fgPrimary
             button.tag = delta
@@ -750,7 +779,7 @@ final class WhenRow: NSButton {
         self.title = ""
         isBordered = false
         setButtonType(.momentaryChange)
-        icon.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+        icon.image = NSImage.icon(symbol, pointSize: 12, weight: .medium)
         icon.symbolConfiguration = .init(pointSize: 12, weight: .medium)
         valueLabel.lineBreakMode = .byTruncatingTail
         valueLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)

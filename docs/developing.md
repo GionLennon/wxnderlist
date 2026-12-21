@@ -86,6 +86,12 @@ SwiftUI, in `ios/`, generated from `ios/project.yml` like the Mac app. `make ios
 
 `make ios-snapshot OUT=/tmp/ios.png ROUTE=list:Trip ACTIONS="add:milk tomorrow"` installs the build in a simulator, signs in (dev sign-in, `EMAIL=`), runs the actions, opens the route, and saves a screenshot, all through `simctl`. See `ios/Wxnderlist/Automation.swift` for the actions.
 
+## Icons
+
+The icons are our own SVGs, drawn 20 by 20, some again at 16 for beside counts, dates and letters (a name ending in `.16`). The Mac and iPhone apps draw them from `apple/Icons.xcassets`, the web from `server/assets/icons` (the same files, with dashes for dots: `icon-chevron-down-16`).
+
+The Swift code names SF Symbols. `WxIcon` (`core/Sources/WxCore/WxIcon.swift`) says which drawing stands for each; one without a drawing shows Apple's symbol. To add a drawing, put the SVG in both places and its name in `WxIcon.drawn` (`WxIconTests` checks they match). In Tailwind write the whole class name (`icon-trash`): a name put together at run time isn't in the CSS.
+
 ## Developing with your own iPhone
 
 Your iPhone can use the development server on your Mac, over Tailscale or your Wi-Fi:
@@ -175,7 +181,7 @@ Then build as usual: `make mac`, `make ios`, or `make ios-device DEVICE="<name>"
 - **Browser:** `extension/` is a Manifest V3 extension (load unpacked); see its README.
 - **From other apps:** `wx import todoist *.csv`, `wx import ticktick backup.csv`, `wx import things export.json`, `wx import-wunderlist backup.json`, the upload in web Settings, or File ▸ Import on the Mac. File ▸ Import from Reminders brings in Apple Reminders.
 - **Sign in with Apple** in the iPhone and Mac apps.
-- **iPad:** lists, to-dos and the open to-do side by side.
+- **iPad:** lists, to-dos and the open to-do side by side (`PadPanes` in WxCore has the widths). `WX_SIMULATOR="Wx Test iPad" bin/ios-touch PadTests/testThreePanes` checks them.
 - **Duplicate a list** from any list menu or `wx list duplicate`.
 
 ## Tests
@@ -202,3 +208,14 @@ Run them with `make mac-check`, `bin/ios-check state_` and `mix test test/wx_web
 **Rows are a function of state.** A to-do row draws from `TaskRowContent` in WxCore: the to-do, its comments, notes and list, the day, and `TaskRowState(task:pending:)`, which covers the to-dos ticked a moment ago and not yet written (`PendingCompletions`, held by the iPhone's `Session` and the Mac's `AppModel`). Rows keep no state of their own that affects how they look. SwiftUI keeps a row's `@State` when it moves between sections, so a row that kept its own tick could show the wrong one. `CompletionTests` pin down that function, `RowsKeepNoStateTests` fails if the iPhone's `TaskRow` gains such state, and both `complete_then_reopen` scenarios check it end to end. `server/test/wx_web/socket_test.exs` tests the sync socket over real WebSockets.
 
 The convergence harness needs the test server (`bin/test-server start`) running. It signs in fresh users with several devices each, performs seeded random edits (including going offline, moving to-dos between lists, and removing and re-inviting members), lets everyone sync, and checks that every device matches what the server says that user can see. A failure prints the seed to replay; `--trace u1d1` prints one device's sync log.
+
+### A second Mac
+
+A Mac that's always on can take the heavy work, so it isn't on the Mac you work on. It has to log in by itself, never sleep and not lock its screen: the app checks need a screen. `bin/setup-mac` sets it up.
+
+| What | Where | Notes |
+|---|---|---|
+| The full run | The second Mac | `bin/full-run install`: 05:00 and 17:00, about 40 minutes. Results in `~/.wxnderlist/full-runs/`. Run nothing else with a simulator or Xcode then. |
+| Long app checks | The second Mac | In a worktree of their own, with `bin/test-server start`. |
+| A self-hosted server | The second Mac | In a clone of its own, so pulling in the checkout doesn't touch it. `brew services start colima` starts Docker at login. See [self-hosting](self-hosting.md). |
+| Releases of the apps | The Mac with the signing certificates | `bin/ios-release`, `bin/mac-release`. |

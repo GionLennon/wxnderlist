@@ -56,6 +56,10 @@ final class HelpPanel: NSWindowController {
         let grid = NSGridView(views: rows.map { key, what in
             let k = NSTextField(labelWithString: key)
             k.font = kind == .shortcuts ? .monospacedSystemFont(ofSize: 12, weight: .medium) : .systemFont(ofSize: 12, weight: .semibold)
+            if kind == .shortcuts, let font = k.font {
+                k.attributedStringValue = .keys(key, font: font, color: .labelColor)
+                k.setAccessibilityLabel(key)
+            }
             let w = NSTextField(labelWithString: what)
             w.textColor = .secondaryLabelColor
             return [k, w]

@@ -273,6 +273,45 @@ defmodule Wx.Release do
     :ok
   end
 
+  @doc """
+  Copies every attached file and profile picture out of storage into this folder, as
+  `Wx.Storage.Folder` keeps them, and prints `files 34 missing 0`. For moving a server that
+  keeps files in S3-compatible storage to one that keeps them in a folder (`bin/self-host export`).
+  """
+  def save_files(folder) do
+    for app <- [:ssl, :ex_aws, :req], do: Application.ensure_all_started(app)
+    Application.load(@app)
+
+    {:ok, {files, pictures}, _} =
+      Ecto.Migrator.with_repo(Wx.Repo, fn repo ->
+        %{rows: files} = repo.query!("SELECT storage_key, byte_size FROM files WHERE state = 'ready' AND deleted_at IS NULL", [], timeout: :infinity)
+        %{rows: pictures} = repo.query!("SELECT avatar_key, NULL FROM users WHERE avatar_key IS NOT NULL AND deleted_at IS NULL", [], timeout: :infinity)
+        {files, pictures}
+      end)
+
+    File.mkdir_p!(folder)
+
+    missing =
+      (files ++ pictures)
+      |> Task.async_stream(fn [key, size] -> save_file(folder, key, size) end, max_concurrency: 8, timeout: :infinity)
+      |> Enum.count(&(&1 != {:ok, :ok}))
+
+    IO.puts("files #{length(files) + length(pictures)} missing #{missing}")
+    :ok
+  end
+
+  # Whole or not at all.
+  defp save_file(folder, key, size) do
+    to = Path.join(folder, key)
+    File.mkdir_p!(Path.dirname(to))
+
+    with :ok <- Wx.Storage.download_to(key, to), {:ok, %{size: there}} when size in [nil, there] <- File.stat(to) do
+      :ok
+    else
+      _ -> File.rm(to) && :missing
+    end
+  end
+
   defp files_missing(files) do
     files
     |> Task.async_stream(fn [key, size] -> Wx.Storage.size(key) == {:ok, size} end, max_concurrency: 16, timeout: 60_000, on_timeout: :kill_task)
@@ -300,8 +339,13 @@ defmodule Wx.Release do
     end
   end
 
-  @doc "Creates the storage bucket if it's missing (never touches other buckets)."
+  @doc "Makes the folder for files (FILES_DIR), or creates the storage bucket if it's missing (never touches other buckets)."
   def setup_storage do
+    Application.load(@app)
+    if Wx.Storage.adapter() == Wx.Storage.Folder, do: Wx.Storage.Folder.setup(), else: setup_bucket()
+  end
+
+  defp setup_bucket do
     Application.ensure_all_started(:ex_aws)
     Application.ensure_all_started(:req)
     Application.load(@app)

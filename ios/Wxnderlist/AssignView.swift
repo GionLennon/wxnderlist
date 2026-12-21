@@ -6,7 +6,7 @@ import WxCore
 /// a ✓ on who it's for. A tap assigns (one write). The detail's Who pill and a row's
 /// long-press Assign To both show these.
 struct AssignMenuItems: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     let task: TaskRecord
 
     var body: some View {

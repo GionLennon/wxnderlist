@@ -36,7 +36,7 @@ struct Reorder: AsyncParsableCommand {
             case "shared": try await s.engine.reorderTask(task.id, where_)
             case "manual": try await s.engine.reorderTaskPrivately(task.id, where_)
             case let other:
-                throw CLIError("This list is sorted \(other == "alpha" ? "alphabetically" : "newest first"). Use `wx sort` to switch to shared or manual first.")
+                throw CLIError("This list is sorted \(["alpha": "alphabetically", "recent": "newest first", "due": "by due date"][other] ?? other). Use `wx sort` to switch to shared or manual first.")
             }
             try await s.sync(common)
         }
@@ -45,13 +45,13 @@ struct Reorder: AsyncParsableCommand {
 
 struct Sort: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
-        abstract: "Choose how you see a list: shared (everyone's order), alpha, recent (newest first) or manual (your own order). Only you see it.")
+        abstract: "Choose how you see a list: shared (everyone's order), alpha, recent (newest first), due (by due date, no date last) or manual (your own order). Only you see it.")
     @OptionGroup var common: Common
     @Argument var list: String
-    @Argument(help: "shared, alpha, recent or manual") var sort: String
+    @Argument(help: "shared, alpha, recent, due or manual") var sort: String
 
     func run() async throws {
-        guard ["shared", "alpha", "recent", "manual"].contains(sort) else { throw CLIError("Sort must be shared, alpha, recent or manual") }
+        guard ListSort.values.contains(sort) else { throw CLIError("Sort must be shared, alpha, recent, due or manual") }
         try await withSession(common) { s in
             try await s.sync(common)
             try await s.engine.setSort(listID: try s.list(list).id, sort)

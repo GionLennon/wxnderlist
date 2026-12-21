@@ -27,6 +27,9 @@ defmodule WxWeb.Endpoint do
   plug :status
   # GET /_alerts: 200 "ok", or 503 and what's wrong (Wx.Alerts), for an uptime monitor. No secret.
   plug :alerts
+  # /stored/<token>: files, on a server that keeps them in a folder (Wx.Storage.Folder). Here, so
+  # the address isn't logged and the body isn't read by the parsers.
+  plug WxWeb.StoredFiles
 
   # Serve at "/" the static files from "priv/static" directory.
   #
@@ -38,8 +41,8 @@ defmodule WxWeb.Endpoint do
     from: :wxnderlist,
     gzip: not code_reloading?,
     only: WxWeb.static_paths(),
-    # The icons' digested names too (favicon-<hash>.svg: ~p links to them in production).
-    only_matching: ~w(favicon apple-touch-icon),
+    # The icons' and manifest's digested names too (favicon-<hash>.svg: ~p links to them in production).
+    only_matching: ~w(favicon apple-touch-icon manifest),
     raise_on_missing_only: code_reloading?
 
   # Code reloading can be explicitly enabled under the
@@ -109,7 +112,10 @@ defmodule WxWeb.Endpoint do
   def strict_transport(conn, false), do: conn
 
   # Healthy means the database answers too (within 2 seconds).
+  # Measured (`wx_health_duration`): Fly starts another machine when one doesn't answer its checks.
+  # Those come straight to the machine; everyone else's come through Fly's proxy.
   defp health(%Plug.Conn{method: "GET", path_info: ["_health"]} = conn, _opts) do
+    started = System.monotonic_time()
     {status, body} =
       try do
         case Ecto.Adapters.SQL.query(Wx.Repo, "SELECT 1", [], timeout: 2_000) do
@@ -119,6 +125,9 @@ defmodule WxWeb.Endpoint do
       rescue
         _ -> {503, "database unavailable"}
       end
+
+    from = if Plug.Conn.get_req_header(conn, "fly-client-ip") == [], do: "direct", else: "proxy"
+    :telemetry.execute([:wx, :health], %{duration: System.monotonic_time() - started}, %{from: from, status: status})
 
     conn |> Plug.Conn.put_resp_content_type("text/plain") |> Plug.Conn.send_resp(status, body) |> Plug.Conn.halt()
   end

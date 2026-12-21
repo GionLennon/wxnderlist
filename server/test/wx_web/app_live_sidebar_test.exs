@@ -91,7 +91,8 @@ defmodule WxWeb.AppLiveSidebarTest do
 
     assert view |> element("#nav-#{home.id} .wx-nav-emoji") |> render() =~ "🏡"
     assert view |> element("#nav-#{home.id} .wx-grow") |> render() =~ ~r/>Home</
-    refute has_element?(view, "#nav-#{home.id} svg.wx-nav-icon, #nav-#{home.id} span.hero-list-bullet")
+    refute has_element?(view, "#nav-#{home.id} svg.wx-nav-icon, #nav-#{home.id} span.icon-list-bullet")
+    assert has_element?(view, "#nav-#{plain.id} span.icon-list-bullet")
     refute has_element?(view, "#nav-#{plain.id} .wx-nav-emoji")
     assert view |> element("#nav-#{plain.id} .wx-grow") |> render() =~ "Groceries 🛒"
   end
@@ -100,7 +101,7 @@ defmodule WxWeb.AppLiveSidebarTest do
     {:ok, view, _} = live(conn, path)
     html = render(view)
     # Hidden while connected; LiveView's disconnect binding shows it (the words are its tooltip).
-    assert has_element?(view, "#wx-offline[hidden][aria-label=Offline] .hero-signal-slash")
+    assert has_element?(view, "#wx-offline[hidden][aria-label=Offline] .icon-cloud-slash")
     assert html =~ ~s(phx-disconnected=)
     refute html =~ "We can&#39;t find the internet"
     refute has_element?(view, "#client-error")
@@ -374,7 +375,7 @@ defmodule WxWeb.AppLiveSidebarTest do
     assert after_today =~ ~r/^[^>]*>.*?<\/a>\s*<a[^>]*id="smart-tomorrow"/s
     assert view |> element("#smart-tomorrow") |> render() =~ "Tomorrow"
     assert view |> element("#smart-tomorrow .wx-count") |> render() =~ "1"
-    assert has_element?(view, "#smart-tomorrow .hero-calendar-days")
+    assert has_element?(view, "#smart-tomorrow .icon-calendar-tomorrow")
 
     {:ok, tview, _} = live(conn, "/app/smart/tomorrow")
     assert has_element?(tview, "#t-#{soon.id}")

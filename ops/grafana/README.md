@@ -3,6 +3,7 @@
 `wx-at-a-glance.json`: a dashboard drawn from the metrics `Wx.Metrics` serves on port 9091 ([operations.md](../../docs/operations.md#how-its-doing)). It works in any Grafana with a Prometheus data source, Fly's included:
 
 - **Health**: sockets connected, errors per minute, memory per machine; writes per minute and p95 write time; the database's p95 queue time with `DB_QUEUE_TARGET_MS` (1000 in fly.production.toml) as a red line; API requests per minute by status, and p95 request time.
+- **Machines: why one starts or stops**: how many run, Fly's health checks (answered per minute, by status, and the slowest), connections and whether a machine was past its limit, load, Fly's proxy errors, machines out of memory.
 - **People**: sign-in emails ok and error, every email by kind and result, accounts (people, agents, guests) and new accounts per day.
 - **Sync, push and assistants**: 409 conflicts per minute by kind of row, pushes by result (ok, gone, error), MCP calls by tool.
 

@@ -135,7 +135,7 @@ extension Session {
 /// A link to sign in on another device, as a QR code and to copy or share, and a code for an
 /// app or `wx` without a camera. Made as it opens; one use ends them all.
 struct AddDeviceView: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     /// What was made (until you leave the page), or why there isn't one.
     @State private var made: NewDevice?
     @State private var problem: String?

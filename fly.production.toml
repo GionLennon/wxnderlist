@@ -12,6 +12,8 @@ primary_region = "ams"
   dockerfile = "Dockerfile"
 
 [env]
+  # The tip jar in the apps (docs/tip-jar.md).
+  TIP_JAR = "on"
   # deleted_at sweeping: permanently delete what was deleted 30 days ago (docs/deleted-at-sweeping.md). On from the start.
   SWEEP_DELETED_AT = "on"
   TRY_WITHOUT_ACCOUNT = "on"

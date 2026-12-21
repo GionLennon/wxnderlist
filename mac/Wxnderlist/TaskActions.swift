@@ -193,6 +193,12 @@ extension TaskListViewController: NSMenuItemValidation, NSMenuDelegate {
         }
     }
 
+    /// The open list's link (ListLink): the ⋯ menu, and File ▸ Copy Link to List.
+    @objc func copyListLink(_ sender: Any?) {
+        guard case .list(let id) = model.selection, let list = model.list(id) else { return }
+        TaskLinks.copy(list, model: model)
+    }
+
     @objc func copyListAsText(_ sender: Any?) {
         guard case .list(let id) = model.selection, let text = try? model.store.listAsText(id) else { return }
         TaskLinks.pasteboard.clearContents()
@@ -271,7 +277,7 @@ extension TaskListViewController: NSMenuItemValidation, NSMenuDelegate {
             }
             if case .list = model.selection { return true }
             return false
-        case #selector(copyListAsText(_:)):
+        case #selector(copyListAsText(_:)), #selector(copyListLink(_:)):
             if case .list = model.selection { return true }
             return false
         default:
@@ -683,7 +689,7 @@ extension TaskListViewController: NSMenuItemValidation, NSMenuDelegate {
     }
 
     /// Reordering works in a list sorted by the shared order or by hand, not grouped;
-    /// alphabetical and newest-first lists have no order to change.
+    /// alphabetical, newest-first and due-date lists have no order to change.
     var canReorder: Bool {
         // Grouped (Group by), rows sit in sections: a drag would mean moving it to another
         // section (another date, person…), which isn't what a drag in the list does.

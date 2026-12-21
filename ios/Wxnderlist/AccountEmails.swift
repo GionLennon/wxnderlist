@@ -7,7 +7,7 @@ import WxCore
 /// server has Sign in with Apple. Wx.UserEmails on the server. Asked for when the page
 /// opens; what it shows lives in Session, so the sheet and this section draw the same thing.
 struct AccountEmailsSection: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     @State private var removing: String?
     @State private var adding = false
 
@@ -21,7 +21,7 @@ struct AccountEmailsSection: View {
                     if email.main { Text("Primary").foregroundStyle(.secondary).fixedSize() }
                 }
                     .swipeActions { if emails?.canRemove == true { Button("Remove", role: .destructive) { removing = email.email } } }
-                    .contextMenu { if emails?.canRemove == true { Button("Remove…", systemImage: "trash", role: .destructive) { removing = email.email } } }
+                    .contextMenu { if emails?.canRemove == true { Button("Remove…", icon: "trash", role: .destructive) { removing = email.email } } }
             }
             if emails?.canAdd == true { Button("Add Email") { adding = true } }
             if let message = session.emailsMessage { Text(message).font(.footnote).foregroundStyle(.secondary) }
@@ -50,7 +50,7 @@ struct AccountEmailsSection: View {
 /// Add Email: the email, "Email Me a Link", and what the
 /// server said (a development server shows the link itself).
 struct AddEmailView: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     @Environment(\.dismiss) var dismiss
 
     var body: some View {
@@ -86,7 +86,7 @@ struct AddEmailView: View {
 
 /// Settings ▸ Sign in with Apple: what linking an Apple ID does, and Apple's button.
 struct LinkAppleView: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     /// What the last tap on Apple's button asked for.
     @State private var appleAsk: AppleAsk?
     @Environment(\.colorScheme) var colorScheme
@@ -100,7 +100,7 @@ struct LinkAppleView: View {
             }
             SettingsCard {
                 if session.accountEmails?.apple == true {
-                    Label("Apple ID linked", systemImage: "checkmark.circle")
+                    Label("Apple ID linked", icon: "checkmark.circle")
                 } else {
                     SignInWithAppleButton(.signIn) { request in
                         let ask = AppleAsk(server: session.account.server)

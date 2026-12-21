@@ -8,7 +8,7 @@ import WxCore
 /// store; people push to their own page, the link goes through the share sheet.
 struct ShareSheetView: View {
     @Environment(\.dismiss) var dismiss
-    @Environment(Session.self) var session
+    @CurrentSession var session
     let target: InviteTarget
 
     var body: some View {
@@ -26,7 +26,7 @@ struct ShareSheetView: View {
 
 /// The sheet's two groups: the people (and Invite People), then the link; Stop Sharing or Leave last.
 struct ShareForm: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     @Environment(\.dismiss) var dismiss
     let target: InviteTarget
     /// The invite link: nil while unknown, `.some(nil)` when there's none (server data, not synced).
@@ -371,8 +371,7 @@ struct ShareAddLabel: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: "plus")
-                .font(.system(size: 13, weight: .semibold))
+            WxImage("plus", size: .iconSmall)
                 .foregroundStyle(.tint)
                 .frame(width: 30, height: 30)
                 .background(Circle().fill(Color(.tertiarySystemFill)))
@@ -385,7 +384,7 @@ struct ShareAddLabel: View {
 
 /// A person's page: their role as an inline picker, Remove at the end. Drawn from the store.
 struct PersonSharingView: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     @Environment(\.dismiss) var dismiss
     let target: InviteTarget
     let membershipID: String
@@ -459,7 +458,7 @@ struct PersonSharingView: View {
 
 /// A pushed form: To: with tokens and suggestions, what they can do, Invite in the top bar.
 struct InvitePeopleForm: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     @Environment(\.dismiss) var dismiss
     let target: InviteTarget
     let agents: [Agent]
@@ -500,7 +499,7 @@ struct InvitePeopleForm: View {
                             Button { tokens.removeAll { $0 == token } } label: {
                                 HStack(spacing: 4) {
                                     Text(token.title).lineLimit(1)
-                                    Image(systemName: "xmark").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
+                                    WxImage("xmark", size: .iconMeta).foregroundStyle(.secondary)
                                 }
                                 .padding(.horizontal, 10)
                                 .frame(height: line)
@@ -545,8 +544,7 @@ struct InvitePeopleForm: View {
                                     Text(s.context).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
                                 }
                                 Spacer()
-                                Image(systemName: added.contains(token) ? "checkmark.circle.fill" : "plus.circle.fill")
-                                    .font(.title3).foregroundStyle(.tint)
+                                WxImage(added.contains(token) ? "checkmark.circle.fill" : "plus.circle.fill").foregroundStyle(.tint)
                             }
                         }
                         .accessibilityLabel(added.contains(token) ? "Remove \(s.name)" : "Add \(s.name)")

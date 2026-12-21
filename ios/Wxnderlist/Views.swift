@@ -7,7 +7,7 @@ import WxCore
 // MARK: - Root and sign-in
 
 struct RootView: View {
-    @Environment(AppState.self) var app
+    var app: AppState { .instance }
     @Environment(\.scenePhase) var scenePhase
 
     var body: some View {
@@ -64,12 +64,17 @@ struct RootView: View {
                     // For touch tests: how many times the keyboard went away (a drop and return is too quick to see).
                     .overlay(alignment: .topTrailing) { KeyboardHides() }
                     .overlay(alignment: .leading) { Draws() }
+                    .overlay(alignment: .trailing) { AddBarPlace.Reader() }
                     #endif
                     // Deleting the account (Settings) ends with signing out here.
                     .onChange(of: session.accountDeleted) { _, gone in if gone { Task { await app.signOut() } } }
                     // A new account: what should we call you? Asked once; an existing account never sees it.
                     .sheet(isPresented: Binding(get: { session.askName != nil }, set: { if !$0 { session.askName = nil } })) {
                         NameStepView().environment(session)
+                    }
+                    // A row's Due Date…: here and not on the row, which can leave the list as the date changes.
+                    .sheet(isPresented: Binding(get: { session.duePlanFor.flatMap(session.task) != nil }, set: { if !$0 { session.duePlanFor = nil } })) {
+                        if let id = session.duePlanFor { DuePlanView(taskID: id).environment(session) }
                     }
                     // Report or Block (an invitation, a person, someone else's comment).
                     .reportSheet(session, host: .root)
@@ -92,7 +97,7 @@ struct RootView: View {
 /// A new account's one question after signing in, prefilled only with a plausible name
 /// (SignInName.guess), else empty with a placeholder. Continue saves a change (the usual rename); Skip keeps the guess.
 struct NameStepView: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     @State private var name = ""
     @FocusState private var focused: Bool
 
@@ -136,7 +141,7 @@ struct NameStepView: View {
 }
 
 struct SignInView: View {
-    @Environment(AppState.self) var app
+    var app: AppState { .instance }
     @State private var email = ""
     @State private var code = ""
     /// Debug builds offer staging; "This Mac" only in the simulator (on a phone, localhost is the phone).
@@ -414,10 +419,12 @@ enum Destination: Hashable {
     case task(String)
     /// A shared folder you're invited to (its folder membership): Accept or Decline.
     case folderInvitation(String)
+
+    var isTodo: Bool { if case .task = self { true } else { false } }
 }
 
 struct HomeView: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     /// The home screen's big title has scrolled away (the bar shows the name then).
     var homeTitle: String { ((try? session.store.fetch(UserRecord.self, id: session.me)) ?? nil)?.name ?? String(localized: "Lists") }
     @State private var renaming: (kind: String, id: String, title: String)?
@@ -469,6 +476,10 @@ struct HomeView: View {
     @State private var sharedMove: SharedFolderMove?
 
     @Environment(\.horizontalSizeClass) var sizeClass
+    @Environment(\.verticalSizeClass) var heightClass
+
+    /// The iPad's lists are a pane beside the list, drawn as the Mac's sidebar: no cards, the open one tinted.
+    var pane: Bool { sizeClass == .regular && UIDevice.current.userInterfaceIdiom == .pad }
 
     var body: some View {
         let _ = session.version
@@ -478,49 +489,112 @@ struct HomeView: View {
         @Bindable var session = session
         // Only on an iPad: a large iPhone turned sideways is regular too, and its split view showed only
         // the empty to-do column.
-        if sizeClass == .regular && UIDevice.current.userInterfaceIdiom == .pad {
-            // iPad: lists, to-dos and the open to-do side by side, driven by the
+        if pane {
+            // iPad: lists, to-dos and the open to-do side by side (PadPanes), driven by the
             // same path as the phone (so Spotlight, widgets and links work alike).
-            NavigationSplitView {
-                sidebar(selection: Binding(
-                    get: { session.path.first },
-                    set: { new in
-                        // The list writes nil when it's hidden or rebuilt; that isn't a choice.
-                        guard let new, new != session.path.first else { return }
-                        session.path = [new]
-                    }))
-            } content: {
-                SwiftUI.Group {
-                switch session.path.first {
-                case .list(let id)?: TasksView(selection: .list(id)).id(id).environment(\.splitNavigation, true)
-                case .smart(let kind)?: TasksView(selection: .smart(kind)).id(kind.rawValue).environment(\.splitNavigation, true)
-                case .folderInvitation(let id)?: FolderInvitationView(membershipID: id).id(id)
-                default: ContentUnavailableView("Choose a list", systemImage: "list.bullet")
+            GeometryReader { window in
+                let todos = SideBySide.split(session.path, isTodo: \.isTodo).right
+                HStack(spacing: 0) {
+                    NavigationSplitView {
+                        sidebar(selection: Binding(
+                            get: { session.path.first },
+                            set: { new in
+                                // The list writes nil when it's hidden or rebuilt; that isn't a choice.
+                                guard let new, new != session.path.first else { return }
+                                session.path = [new]
+                            }))
+                            .navigationSplitViewColumnWidth(min: PadPanes.lists.least, ideal: PadPanes.lists.usual, max: PadPanes.lists.most)
+                    } detail: {
+                        SwiftUI.Group {
+                            switch session.path.first {
+                            case .list(let id)?: TasksView(selection: .list(id)).id(id).environment(\.splitNavigation, true)
+                            case .smart(let kind)?: TasksView(selection: .smart(kind)).id(kind.rawValue).environment(\.splitNavigation, true)
+                            case .folderInvitation(let id)?: FolderInvitationView(membershipID: id).id(id)
+                            default: ContentUnavailableView("Choose a list", icon: "list.bullet")
+                            }
+                        }
+                    }
+                    // The open to-do; none, and the list has its room (as on the Mac).
+                    if case .task(let id)? = todos.last {
+                        // A card on the list's ground, as on the Mac: no border, no shadow.
+                        NavigationStack { TaskDetailView(taskID: id) }.id(id)
+                            .clipShape(RoundedRectangle(cornerRadius: DetailDesign.cardRadius, style: .continuous))
+                            .padding(.top, PadPanes.cardMargin.top)
+                            .padding([.trailing, .bottom], PadPanes.cardMargin.side)
+                            .ignoresSafeArea(.container, edges: .bottom)
+                            .frame(width: PadPanes.todo(window: window.size.width))
+                            .background(session.swatch.bgBase.ignoresSafeArea())
+                            // Back only to the to-do it was opened from; its row in the list, tapped again, closes it.
+                            .environment(\.closeDetail, CloseDetail(goesBack: todos.count > 1) { session.path.removeLast() })
+                    }
                 }
+            }
+            .background {
+                // Hardware keyboard, whatever is open: ⌘K commands.
+                Button("Commands") { session.showCommandBar = true }.keyboardShortcut("k").opacity(0).accessibilityHidden(true)
+            }
+        } else if sizeClass == .regular && heightClass == .regular {
+            // An iPhone that folds, open: halves when it's wider than tall.
+            GeometryReader { window in
+                let beside = SideBySide.shows(width: window.size.width, tall: true)
+                let insets = window.safeAreaInsets
+                // Open, the status bar is in the right half's corner, with nothing above a list's title: room
+                // from the edge, given inside each stack (a NavigationStack takes only the window's safe area).
+                let room = max(0, 20 - insets.top)
+                let halves = SideBySide.halves(width: window.size.width, leading: insets.leading, trailing: insets.trailing)
+                HStack(spacing: 0) {
+                    NavigationStack(path: beside ? leftPath : $session.path) {
+                        sidebar(selection: nil).safeAreaPadding(.top, room)
+                            .navigationDestination(for: Destination.self) { screen($0).safeAreaPadding(.top, room) }
+                    }
+                    .frame(width: beside ? halves.left : nil)
+                    .environment(\.opensBeside, beside)
+                    if beside {
+                        rightHalf(room).frame(width: halves.right)
+                            .overlay(alignment: .leading) { Rectangle().fill(session.swatch.borderBase).frame(width: 1).ignoresSafeArea() }
+                    }
                 }
-                // Room for a row's title, its counts and date beside each other (the system's
-                // default leaves titles a few letters long next to an open to-do), in portrait and landscape.
-                .navigationSplitViewColumnWidth(min: 380, ideal: 420, max: 480)
-            } detail: {
-                if case .task(let id)? = session.path.last {
-                    NavigationStack { TaskDetailView(taskID: id) }.id(id)
-                } else {
-                    ContentUnavailableView("No to-do selected", systemImage: "checkmark.square")
-                }
+                // Each half is a phone's width, and looks like one.
+                .environment(\.horizontalSizeClass, .compact)
             }
         } else {
             NavigationStack(path: $session.path) {
                 sidebar(selection: nil)
-                    .navigationDestination(for: Destination.self) { destination in
-                        switch destination {
-                        case .list(let id): TasksView(selection: .list(id))
-                        case .smart(let kind): TasksView(selection: .smart(kind))
-                        // Keyed by the to-do: replacing one detail with another starts fresh.
-                        case .task(let id): TaskDetailView(taskID: id).id(id)
-                        case .folderInvitation(let id): FolderInvitationView(membershipID: id).id(id)
-                        }
-                    }
+                    .navigationDestination(for: Destination.self) { screen($0) }
             }
+        }
+    }
+
+    /// A folding iPhone's right half (SideBySide): the open to-do, and those opened from it over it.
+    @ViewBuilder func rightHalf(_ room: CGFloat) -> some View {
+        if case .task(let id)? = SideBySide.split(session.path, isTodo: \.isTodo).right.first {
+            NavigationStack(path: Binding(
+                get: { Array(SideBySide.split(session.path, isTodo: \.isTodo).right.dropFirst()) },
+                set: { session.path = SideBySide.rightWent(to: $0, from: session.path, isTodo: \.isTodo) })) {
+                TaskDetailView(taskID: id).safeAreaPadding(.top, room)
+                    .environment(\.closeDetail, CloseDetail { session.path = SideBySide.split(session.path, isTodo: \.isTodo).left })
+                    .navigationDestination(for: Destination.self) { screen($0).safeAreaPadding(.top, room).environment(\.closeDetail, nil) }
+            }
+            .id(id)
+        } else {
+            ContentUnavailableView("No to-do selected", icon: "checkmark.square")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(session.swatch.bgBase)
+        }
+    }
+
+    private var leftPath: Binding<[Destination]> {
+        Binding(get: { SideBySide.split(session.path, isTodo: \.isTodo).left },
+                set: { session.path = SideBySide.leftWent(to: $0, from: session.path, isTodo: \.isTodo) })
+    }
+
+    @ViewBuilder func screen(_ destination: Destination) -> some View {
+        switch destination {
+        case .list(let id): TasksView(selection: .list(id))
+        case .smart(let kind): TasksView(selection: .smart(kind))
+        // Keyed by the to-do: replacing one detail with another starts fresh.
+        case .task(let id): TaskDetailView(taskID: id).id(id)
+        case .folderInvitation(let id): FolderInvitationView(membershipID: id).id(id)
         }
     }
 
@@ -534,11 +608,12 @@ struct HomeView: View {
                 List { sidebarRows }
             }
         }
+            .modifier(HomeListStyle(pane: pane))
             .scrollContentBackground(.hidden)
             // The title close under the bar's controls (the system leaves a group's top margin too).
             .contentMargins(.top, 0, for: .scrollContent)
-            // Every row as tall as a folder row with its +, 52. Nothing in a row is taller.
-            .environment(\.defaultMinListRowHeight, 52)
+            // Every row as tall as a folder row with its +, 52 (a pane's 40). Nothing in a row is taller.
+            .environment(\.defaultMinListRowHeight, pane ? 40 : 52)
             .background(session.swatch.bgBase)
             .searchable(text: $session.searchQuery, prompt: "Search or type a command")
             .background(SearchFieldFont(design: session.swatch.appearance.font.design))
@@ -562,17 +637,20 @@ struct HomeView: View {
                 ToolbarItem {
                     let unread = (try? session.store.unreadActivityCount()) ?? 0
                     Button { session.showActivity = true } label: {
-                        Image(systemName: unread > 0 ? "bell.badge.fill" : "bell")
-                            .foregroundStyle(unread > 0 ? session.swatch.solidBase : session.swatch.control)
+                        Image(icon: unread > 0 ? "bell.badge.fill" : "bell")
+                            .foregroundStyle(unread > 0 ? session.swatch.solidBase : session.swatch.buttons)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(unread > 0 ? "Activity, \(unread) new" : "Activity")
                 }
-                ToolbarItem { FolderActions().foregroundStyle(session.swatch.control).buttonStyle(.plain) }
+                // Plain in the iPad's pane, as the Mac's.
+                .sharedBackgroundVisibility(pane ? .hidden : .automatic)
+                ToolbarItem { FolderActions().foregroundStyle(session.swatch.buttons).buttonStyle(.plain) }
+                    .sharedBackgroundVisibility(pane ? .hidden : .automatic)
             }
             .refreshable { await session.syncNow() }
             // Settings and every page pushed in it (an agent's page too) share what Settings ▸ Agents showed once.
-            .sheet(isPresented: Bindable(session).showSettings) { SettingsView().environment(session.agentsPane) }
+            .sheet(isPresented: Bindable(session).showSettings) { SettingsView() }
             // Sharing a list or shared folder: one sheet, from the list's people, its settings or a folder's menu.
             .sheet(isPresented: Binding(get: { session.sharing != nil }, set: { if !$0 { session.sharing = nil } })) {
                 if let target = session.sharing { ShareSheetView(target: target) }
@@ -677,13 +755,13 @@ struct HomeView: View {
             Section {
                 let smart = (try? session.store.visibleSmartLists()) ?? []
                 if let inbox = session.inbox {
-                    NavigationLink(value: Destination.list(inbox.id)) { Row(symbol: "tray", title: String(localized: "Inbox"), count: session.openCount(inbox.id)) }.listRowBackground(session.swatch.bgRaised)
-                        .cardEdges(first: true, last: smart.isEmpty)
+                    NavigationLink(value: Destination.list(inbox.id)) { Row(symbol: "tray", title: String(localized: "Inbox"), count: session.openCount(inbox.id)) }
+                        .modifier(HomeRowBack(pane: pane, open: session.path.first == .list(inbox.id), lifts: false, first: true, last: smart.isEmpty))
                 }
                 ForEach(Array(smart.enumerated()), id: \.element.0) { i, entry in
                     let (kind, count) = entry
-                    NavigationLink(value: Destination.smart(kind)) { Row(symbol: kind.symbol, title: kind.title, count: kind == .completed ? 0 : count) }.listRowBackground(session.swatch.bgRaised)
-                        .cardEdges(first: i == 0 && session.inbox == nil, last: i == smart.count - 1)
+                    NavigationLink(value: Destination.smart(kind)) { Row(symbol: kind.symbol, title: kind.title, count: kind == .completed ? 0 : count) }
+                        .modifier(HomeRowBack(pane: pane, open: session.path.first == .smart(kind), lifts: false, first: i == 0 && session.inbox == nil, last: i == smart.count - 1))
                 }
             } header: {
                 // Your name, as this group's header: a header isn't clipped to a row's rounded
@@ -707,26 +785,24 @@ struct HomeView: View {
                     NavigationLink(value: Destination.list(m.listID)) {
                         Row(symbol: "list.bullet", title: session.list(m.listID)?.title ?? String(localized: "A shared list"), count: 0, isNew: true)
                     }
-                    .homeRowCard(session.swatch.bgRaised, first: i == 0, last: i == total - 1)
+                    .modifier(HomeRowBack(pane: pane, open: session.path.first == .list(m.listID), first: i == 0, last: i == total - 1))
                     .contextMenu {
                         if let prompt = session.invitationPrompt(listMembership: m) {
-                            Button(prompt.menuTitle, systemImage: "exclamationmark.bubble") { session.report(prompt) }
+                            Button(prompt.menuTitle, icon: "exclamationmark.bubble") { session.report(prompt) }
                         }
                     }
-                    .cardEdges(first: i == 0, last: i == total - 1)
                 }
                 // Shared folders too: opening one shows who asked, with Accept and Decline.
                 ForEach(Array(folderInvites.enumerated()), id: \.element.id) { i, m in
                     NavigationLink(value: Destination.folderInvitation(m.id)) {
-                        Row(symbol: "folder.badge.person.crop", title: ((try? session.store.fetch(SharedFolderRecord.self, id: m.sharedFolderID)) ?? nil)?.title ?? String(localized: "A shared folder"), count: 0, isNew: true)
+                        Row(symbol: "folder", title: ((try? session.store.fetch(SharedFolderRecord.self, id: m.sharedFolderID)) ?? nil)?.title ?? String(localized: "A shared folder"), count: 0, isNew: true)
                     }
-                    .homeRowCard(session.swatch.bgRaised, first: invites.count + i == 0, last: invites.count + i == total - 1)
+                    .modifier(HomeRowBack(pane: pane, open: session.path.first == .folderInvitation(m.id), first: invites.count + i == 0, last: invites.count + i == total - 1))
                     .contextMenu {
                         if let prompt = session.invitationPrompt(folderMembership: m) {
-                            Button(prompt.menuTitle, systemImage: "exclamationmark.bubble") { session.report(prompt) }
+                            Button(prompt.menuTitle, icon: "exclamationmark.bubble") { session.report(prompt) }
                         }
                     }
-                    .cardEdges(first: invites.count + i == 0, last: invites.count + i == total - 1)
                 }
                 // A folder is a row of its own, and its lists are rows after it while it's open
                 // (the design: a chevron in the icon column, no folder icon, nothing on the right).
@@ -738,7 +814,7 @@ struct HomeView: View {
                         case .item(let item): sidebarItem(item, first: first, last: last)
                         case .child(let l, let folder, _):
                             NavigationLink(value: Destination.list(l.id)) { Row(symbol: l.symbol, title: l.sidebarName, count: session.openCount(l.id), shared: session.isShared(l.id), emoji: l.emoji, icon: l.icon, color: l.color, share: { session.sharing = .list(l.id) }).padding(.leading, FolderRow.childIndent) }
-                                .homeRowCard(session.swatch.bgRaised, first: first, last: last)
+                                .modifier(HomeRowBack(pane: pane, open: session.path.first == .list(l.id), first: first, last: last))
                                 .contextMenu { LazyMenu { listMenu(l, inFolder: folder) } }
                         case .sub(let f, let count, let depth):
                             FolderRow(title: f.title, icon: f.icon, color: f.color, count: count, open: openFolders.contains("folder:" + f.id), shared: false, toggle: { toggleFolder("folder:" + f.id) },
@@ -760,7 +836,6 @@ struct HomeView: View {
                                 .contextMenu { LazyMenu { listMenu(l, inFolder: l.sharedFolderID == nil ? folder : nil) } }
                         }
                     }
-                    .cardEdges(first: first, last: last)
                 }
                 // Drag a list or folder to put it where you want (the same order as the Mac's sidebar).
                 // A list dropped among an open folder's lists goes into that folder.
@@ -955,12 +1030,12 @@ struct HomeView: View {
         switch item {
         case .list(let l, let m) where !l.isInbox:
             NavigationLink(value: Destination.list(l.id)) { Row(symbol: l.symbol, title: l.sidebarName, count: session.openCount(l.id), shared: session.isShared(l.id), emoji: l.emoji, icon: l.icon, color: l.color, share: { session.sharing = .list(l.id) }) }
-                .homeRowCard(session.swatch.bgRaised, first: first, last: last)
+                .modifier(HomeRowBack(pane: pane, open: session.path.first == .list(l.id), first: first, last: last))
                 .contextMenu { LazyMenu { listMenu(l, inFolder: m.privateFolderID) } }
         case .privateFolder(let f, let lists):
             FolderRow(title: f.title, icon: f.icon, color: f.color, count: lists.count, open: openFolders.contains(item.id), shared: false, toggle: { toggleFolder(item.id) },
                       add: { newListIn = ("private", f.id, item.id) })
-                    .homeRowCard(session.swatch.bgRaised, first: first, last: last)
+                    .modifier(HomeRowBack(pane: pane, open: false, first: first, last: last))
                     .contextMenu { privateFolderMenu(f, item: item.id) }
         case .sharedFolder(let f, let fm, let lists):
             // Adding a list to a shared folder takes write access to it (the server's rule).
@@ -968,11 +1043,11 @@ struct HomeView: View {
             FolderRow(title: f.title, icon: f.icon, color: f.color, count: lists.count, open: openFolders.contains(item.id), shared: true, toggle: { toggleFolder(item.id) },
                       share: { session.sharing = .folder(f.id) },
                       add: canAdd ? { newListIn = ("shared", f.id, item.id) } : nil)
-                    .homeRowCard(session.swatch.bgRaised, first: first, last: last)
+                    .modifier(HomeRowBack(pane: pane, open: false, first: first, last: last))
                     .contextMenu {
                         if canAdd {
-                            Button("New List in Folder", systemImage: "plus") { newListIn = ("shared", f.id, item.id) }
-                            Button("New Folder in Folder", systemImage: "folder.badge.plus") { newFolderIn = ("shared", f.id, item.id) }
+                            Button("New List in Folder", icon: "plus") { newListIn = ("shared", f.id, item.id) }
+                            Button("New Folder in Folder", icon: "folder.badge.plus") { newFolderIn = ("shared", f.id, item.id) }
                             Divider()
                         }
                         Button("Share…") { session.sharing = .folder(f.id) }
@@ -1062,20 +1137,21 @@ struct HomeView: View {
         }
         MoveToSubfolderMenu(list: l)
         MoveToSharedFolderMenu(list: l) { folderID in SharedFolderMove.ask(session, listID: l.id, folderID: folderID) { sharedMove = $0 } }
+        Button("Copy Link", icon: "link") { session.copyLink(l) }
         ListTextButtons(list: l)
         Divider()
         let leaving = ListLeaving.choice(me: session.me, list: l, listMemberships: (try? session.store.memberships(ofList: l.id)) ?? [],
                                          folderMemberships: l.sharedFolderID.flatMap { try? session.store.memberships(ofFolder: $0) } ?? [])
         switch leaving {
         case .delete?:
-            Button("Delete List", systemImage: "trash", role: .destructive) {
+            Button("Delete List", icon: "trash", role: .destructive) {
                 confirming = .init(title: String(localized: "Delete “\(l.displayName)”?"), message: String(localized: "Its to-dos are deleted for everyone on the list."), button: String(localized: "Delete")) {
                     leaveIfOpen(l.id)
                     session.perform { try await $0.deleteList(l.id) }
                 }
             }
         case .leaveList(let id)?:
-            Button("Leave List", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
+            Button("Leave List", icon: "rectangle.portrait.and.arrow.right", role: .destructive) {
                 confirming = .init(title: String(localized: "Leave “\(l.displayName)”?"), message: String(localized: "You can only come back if someone invites you again."), button: String(localized: "Leave")) {
                     leaveIfOpen(l.id)
                     session.perform { try await $0.removeMembership(id) }
@@ -1083,7 +1159,7 @@ struct HomeView: View {
             }
         case .leaveFolder(let id, _)?:
             // In someone's shared folder: the list comes through the folder, so leaving it leaves the folder.
-            Button("Leave Folder", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
+            Button("Leave Folder", icon: "rectangle.portrait.and.arrow.right", role: .destructive) {
                 confirming = .init(title: String(localized: "Leave the folder?"), message: String(localized: "“\(l.displayName)” is yours through the shared folder, so you leave the folder and lose access to every list in it."), button: String(localized: "Leave")) {
                     leaveIfOpen(l.id)
                     session.perform { try await $0.removeFolderMembership(id) }
@@ -1100,8 +1176,17 @@ struct HomeView: View {
     }
 }
 
+/// One of our own sidebar icons (apple/Icons.xcassets), in the text colour around it. They're drawn
+/// 20 by 20 for the Mac's 14 point rows; beside the iPhone's 17 point words they're 24.
+/// The shared mark has a small drawing of its own, 16.
+struct HomeIcon: View {
+    let symbol: String
+    var size: CGFloat = .icon
+    var body: some View { WxImage(symbol, size: size, smartList: true) }
+}
+
 struct Row: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     let symbol: String
     let title: String
     let count: Int
@@ -1127,7 +1212,7 @@ struct Row: View {
                 Text(title).foregroundStyle(swatch.fgPrimary).fontWeight(.medium)
             } icon: {
                 if let icon, ListIcons.icon(named: icon) != nil { ListIconView(name: icon, color: Color.listColor(color) ?? swatch.navIcon, size: 22) }
-                else if let emoji { Text(emoji) } else { Image(systemName: symbol).foregroundStyle(Color.listColor(color) ?? swatch.navIcon) }
+                else if let emoji { Text(emoji) } else { HomeIcon(symbol: symbol).foregroundStyle(Color.listColor(color) ?? swatch.navIcon) }
             }
             Spacer()
             if shared { SharedMark(share: share) }
@@ -1162,15 +1247,21 @@ extension View {
 extension View {
     /// A group's first row a little taller at its top and its last at its bottom, so the room
     /// above and below a group's rows matches the room at its sides.
+    ///
+    /// The words first get the height that makes a 52 row (the list's minimum, less the cell's
+    /// own 15 above and below), so the edge adds to the row instead of being taken from that
+    /// minimum. A row shorter than the minimum is centred in it, so a 6 taken from it moved the
+    /// words 3, and back when the row stopped being last (opening the last folder, Dec 19 2026).
+    /// 3 added keeps the words where that 6 put them, as far from the card's edges.
     func cardEdges(first: Bool, last: Bool) -> some View {
-        padding(.top, first ? 6 : 0).padding(.bottom, last ? 6 : 0)
+        frame(minHeight: 52 - 2 * 15).padding(.top, first ? 3 : 0).padding(.bottom, last ? 3 : 0)
     }
 }
 
 /// A folder in the sidebar: the chevron sits in the icon column, in the list
 /// icons' colour, and turns down while the folder is open. No folder icon.
 struct FolderRow: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     let title: String
     /// The icon and colour it was given (`ListIcons`), drawn before its name.
     var icon: String? = nil
@@ -1206,8 +1297,7 @@ struct FolderRow: View {
                         Text(title).foregroundStyle(swatch.fgPrimary).fontWeight(.medium)
                     }
                 } icon: {
-                    Image(systemName: "chevron.right")
-                        .font(.footnote.weight(.semibold))
+                    HomeIcon(symbol: "chevron.right")
                         .foregroundStyle(swatch.navIcon)
                         .rotationEffect(.degrees(open ? 90 : 0))
                 }
@@ -1215,7 +1305,7 @@ struct FolderRow: View {
                 if shared { SharedMark(share: share) }
                 if open, let add {
                     Button(action: add) {
-                        Image(systemName: "plus").font(.body.weight(.medium)).foregroundStyle(swatch.control)
+                        HomeIcon(symbol: "plus").foregroundStyle(swatch.fgSecondary)
                             .frame(width: 32, height: Self.plusHeight).contentShape(Rectangle())
                     }
                     .buttonStyle(.borderless)
@@ -1255,7 +1345,7 @@ enum TaskSelection: Hashable {
 
 struct TasksView: View {
     @Environment(\.accessibilityReduceMotion) var reduceMotion
-    @Environment(Session.self) var session
+    @CurrentSession var session
     let selection: TaskSelection
     @State private var newTask = ""
     @State private var showCompleted = false
@@ -1273,10 +1363,11 @@ struct TasksView: View {
     @State private var dictation = Dictation()
     /// Typing in the add field (AddTextField follows it).
     @State private var adding = false
-    /// On the iPad the list is the split view's detail column; on the iPhone it's always pushed
+    /// On the iPad the list is the middle pane; on the iPhone it's always pushed
     /// from the sidebar (Back at the bottom goes there). Not `isPresented`: an edge swipe begun
     /// and cancelled turns that false and it never comes back.
     @Environment(\.splitNavigation) private var splitNavigation
+    @Environment(\.opensBeside) private var opensBeside
     private var pushed: Bool { !splitNavigation }
     @Environment(\.dismiss) private var dismiss
     /// The list's name as typed in its big title, while editing it (nil: not editing).
@@ -1369,62 +1460,13 @@ struct TasksView: View {
         let (open, done) = tasks
         let swatch = session.swatch
         List {
-            // The title, and beside it on the right (as on the Mac) the list's people and its …;
-            // a title too long for one line beside them goes under them instead.
-            let people = mixedList.flatMap { ListPeople.of($0, session) }.flatMap { $0.count > 1 ? $0 : nil }
-            let ink = swatch.title
-            TitleRowLayout(titleWidth: TitleRowLayout.width(of: titleDraft ?? title) + (renamable != nil ? 54 : 0)) {
-            SwiftUI.Group {
-                if renamable != nil {
-                    // Tap the name to edit it in place; Return or tapping away saves it. The icon before it opens
-                    // the icon and colour picker.
-                    HStack(alignment: .center, spacing: 6) {
-                    if let l = mixedList {
-                        Button { lookTarget = LookTarget(kind: "list", id: l.id, title: l.sidebarName, icon: l.icon, color: l.color) } label: {
-                            if let icon = l.icon, ListIcons.icon(named: icon) != nil {
-                                ListIconView(name: icon, color: Color.listColor(l.color) ?? swatch.navIcon, size: 30)
-                            } else {
-                                Image(systemName: "paintpalette").font(.title3.weight(.regular)).foregroundStyle(Color.listColor(l.color) ?? swatch.fgSecondary)
-                            }
-                        }
-                        .buttonStyle(.plain)
-                        .frame(minWidth: 44, minHeight: 44)
-                        .accessibilityLabel("Icon and Color")
-                        .accessibilityIdentifier("listLookButton")
-                    }
-                    TextField("List name", text: Binding(get: { titleDraft ?? title }, set: { titleDraft = $0 }), axis: .vertical)
-                        .lineLimit(1...3)
-                        .focused($editingTitle)
-                        .submitLabel(.done)
-                        .onChange(of: titleDraft) { _, text in
-                            if text?.contains("\n") == true {
-                                titleDraft = text?.replacingOccurrences(of: "\n", with: "")
-                                editingTitle = false
-                            }
-                        }
-                        .onChange(of: editingTitle) { _, editing in if !editing { commitTitle() } }
-                        .accessibilityIdentifier("listTitleField")
-                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { titleFrame.frame = $0 }
-                    }
-                } else {
-                    Text(title)
-                }
-            }
-            .font(.largeTitle.bold())
-                .foregroundStyle(ink)
-            // The list's options are in the bottom bar, at its right.
-            if let people {
-                // Who's on it; a tap opens the sharing sheet.
-                Button { if let id = mixedList?.id { session.sharing = .list(id) } } label: {
-                    ListPeopleRow(people: people, swatch: swatch, most: 4).fixedSize()
-                }
-                .buttonStyle(.plain)
-                .accessibilityHint("Shows who it's shared with")
-            }
-            }
+            // The iPad's is above the list, with the add field (header).
+            if !splitNavigation {
+            titleRow
             // 12 under the title before the first row, so the room above it doesn't look larger.
             .listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 12, trailing: 16))
             .listRowSeparator(.hidden)
+            }
             if let m = invitation {
                 VStack(spacing: 10) {
                     Text("\(session.userName(m.invitedByID)) invited you to this list.")
@@ -1466,13 +1508,26 @@ struct TasksView: View {
             if !done.isEmpty, selection != .smart(.completed) {
                 // Plain, across the whole row: a list's own button is the cell's selection,
                 // which the list's tap below the rows (RuledLinesBehind) cancels, so it never toggled.
+                // A heading with a chevron: right while they're hidden, down while they show.
                 Button { showCompleted.toggle() } label: {
-                    Text(showCompleted ? "Hide completed" : "Show completed")
+                    HStack(spacing: 6) {
+                        // One symbol that turns, not two swapped (a swap only cross-fades
+                        // between right and down), with the list's animation as the rows come and go.
+                        WxImage("chevron.right")
+                            .rotationEffect(.degrees(showCompleted ? 90 : 0))
+                            .frame(width: 14)
+                            .accessibilityHidden(true)
+                        Text("Completed")
+                    }
                         .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                         .contentShape(Rectangle())
                 }
                     .buttonStyle(.plain)
-                    .font(.footnote.weight(.semibold))
+                    .font(.footnote.weight(.bold))
+                    // On the button itself (a wrapping element would hide it from VoiceOver and the touch tests as a button).
+                    .accessibilityLabel("Completed")
+                    .accessibilityValue(showCompleted ? "Shown" : "Hidden")
+                    .accessibilityIdentifier("completed-toggle")
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 16))
                     .listRowSeparator(.hidden)
@@ -1522,137 +1577,19 @@ struct TasksView: View {
         .navigationBarBackButtonHidden(true)
         .safeAreaInset(edge: .bottom) {
             if invitation == nil {
-            // Writing (the add field or the list's name): Back steps aside, an × puts the keyboard away.
-            let writing = adding || editingTitle
-            // Something written (or said): Send appears beside the field, and the field's end holds a ×.
-            let written = !newTask.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            VStack(alignment: .leading, spacing: 8) {
-            // Chips to tap, as Reminders' quick bar (AddChoices): only what applies (a date typed;
-            // the date, star and who it's for once chosen), then a … menu with every choice (Today,
-            // Tomorrow, Star, Assign To). Tapped, each is set (filled) until the to-do is added.
-            let chips = addChips
-            let more = addMenu
-            // "/" typed first: the choices, narrowing as you type (AddSlash); a tap or Return picks one.
-            if let choices = slashChoices {
-                slashList(choices)
-                    .padding(.leading, pushed && !writing ? D.navControl + D.navGap : 0)
-                    .transition(.opacity)
+            if !splitNavigation {
+                addBar
+                    #if DEBUG
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { AddBarPlace.shared.moved(to: $0) }
+                    #endif
             }
-            // A link typed or pasted: its page as a card, before it's added.
-            if let address = MixedAdd.previewAddress(newTask) {
-                AddLinkCard(address: address, swatch: session.swatch)
-                    .padding(.leading, pushed && !writing ? D.navControl + D.navGap : 0)
-                    .transition(.opacity)
             }
-            if !chips.isEmpty || !more.isEmpty || addChoices.place != nil {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(chips, id: \.id) { chip in chipView(chip) }
-                        if let place = addChoices.place { placeChip(place) }
-                        if !more.isEmpty { moreMenu(more) }
-                    }
-                    .padding(.vertical, 2)
-                }
-                .scrollClipDisabled()
-                .padding(.leading, pushed && !writing ? D.navControl + D.navGap : 0)
-                .transition(.opacity)
-            }
-            // One glass group, as on a to-do: glass on its own draws a softer, thicker rim.
-            GlassEffectContainer(spacing: D.navGap) { HStack(alignment: .bottom, spacing: D.navGap) {
-            if pushed, !writing {
-                Button { dismiss() } label: { DetailControl(symbol: "chevron.left", swatch: swatch) }
-                    .buttonStyle(PressScale())
-                    .accessibilityLabel("Back")
-                    .transition(.scale(scale: 0.01, anchor: .center).combined(with: .opacity))
-            }
-            HStack(spacing: 10) {
-                // Listening: no + (the field is the words being heard).
-                if dictation.listening {
-                } else if mixedList != nil {
-                    Menu { addMenuItems } label: { Image(systemName: "plus").foregroundStyle(swatch.control) }
-                        .accessibilityLabel("Add a photo, scan or file")
-                } else {
-                    Image(systemName: "plus").foregroundStyle(swatch.control)
-                }
-                // Grows to a few lines, so Return types a line break instead of closing the keyboard
-                // (a one-line field closes it, and opening it again is slow when adding several).
-                // A line break at the end adds what's there; pasted lines stay, to add as one page item.
-                // A pasted image (a screenshot) is added as a photo item in a list.
-                AddTextField(text: $newTask, focused: $adding,
-                             placeholder: dictation.listening ? String(localized: "Listening…") : mixedList != nil ? String(localized: "Add a to-do, page, link, or file") : String(localized: "Add a to-do…"), swatch: swatch,
-                             pasteImages: mixedList.map { list in { images in
-                                 for data in images {
-                                     AddedFile.add(session, data: data, name: AddedFile.name("Photo", ext: "jpg"), type: "image/jpeg", to: list.id)
-                                 }
-                             } },
-                             onReturn: { returnInAdd() })
-                    .onChange(of: newTask) { old, text in
-                        Drafts.save(draftKey, text)
-                        // Emptied: a tapped date goes with it.
-                        if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { addChoices = AddChoices() }
-                        guard text.hasSuffix("\n") else { return }
-                        newTask = String(text.dropLast())
-                        returnInAdd()
-                    }
-                // The text's end holds one thing: the mic while nothing is written (or while listening), a ×
-                // that clears it all once something is (the keyboard stays), as a search field's. Send is
-                // beside the field, where the × once was.
-                if written, !dictation.listening {
-                    Button { newTask = "" } label: {
-                        Image(systemName: "xmark.circle.fill").font(.system(size: 18)).foregroundStyle(swatch.fgSecondary)
-                            .frame(width: 30, height: 30)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Clear")
-                    .accessibilityIdentifier("add-clear")
-                } else if Dictation.available {
-                    Button { toggleDictation() } label: {
-                        // Listening: a filled mic in the accent colour, pulsing; tap it to stop.
-                        Image(systemName: dictation.listening ? "waveform.circle.fill" : "mic")
-                            .font(dictation.listening ? .title2 : .body)
-                            .foregroundStyle(dictation.listening ? swatch.buttons : swatch.fgSecondary)
-                            .symbolEffect(.variableColor.iterative, isActive: dictation.listening)
-                    }
-                    .accessibilityLabel(dictation.listening ? "Stop listening" : "Type by voice")
-                }
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
-            .frame(minHeight: D.navControl)
-            // Glass as on a to-do, never `.interactive()`: that takes taps through the ⋯ menu where it lies over the field.
-            .navGlass(RoundedRectangle(cornerRadius: D.navControl / 2, style: .continuous), swatch: swatch)
-            // The capsule, for touch tests that measure it: an element its glass's size behind it (a
-            // container's frame is its children's, the field's 22, not the capsule's 48).
-            .background { Color.clear.accessibilityElement().accessibilityIdentifier("addCapsule").accessibilityHidden(false) }
-            if written {
-                // Send, beside the field (a 48 circle in the accent colour, as the bar's other controls): the one
-                // prominent button of the bar. It stands where ⋯ does, so the list's options wait until it's added or cleared.
-                Button { add() } label: {
-                    Image(systemName: "arrow.up").font(.system(size: 19, weight: .bold))
-                        .foregroundStyle(swatch.onSolid)
-                        .frame(width: D.navControl, height: D.navControl)
-                        .background(Circle().fill(swatch.solidBase))
-                }
-                .buttonStyle(PressScale())
-                .accessibilityLabel("Add")
-                .accessibilityIdentifier("add-submit")
-                .transition(.scale(scale: 0.01, anchor: .center).combined(with: .opacity))
-            } else if hasListMenu, !writing, !dictation.listening {
-                // The list's options, as a to-do's ⋯ is: a 48 glass circle at the bar's right, its menu
-                // the Mac's (WxCore ListMenu). Every list, and every smart list with something to group by.
-                ListOptionsMenu(selection: selection, swatch: swatch)
-                    .transition(.scale(scale: 0.01, anchor: .center).combined(with: .opacity))
-            }
-            } }
-            }
-            // As on a to-do: 16 from the screen's sides (at least as wide as the rows), 28 from its
-            // bottom (the system search field's); on the keyboard while writing, 9 from the sides.
-            .padding(.horizontal, D.navSide(writing: writing))
-            .padding(.bottom, writing ? D.navAboveKeyboard : D.navBottom(homeIndicator: HomeIndicator.height))
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: writing)
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: written)
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.15), value: addChips)
-            }
+        }
+        // A to-do's page over this list has its own keyboard: it doesn't lift the bar here, which a
+        // swipe back would show sliding down into place. (Side by side, the list keeps room for it.)
+        .modifier(IgnoresKeyboardOver(on: !splitNavigation && !opensBeside))
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if splitNavigation { header }
         }
         .refreshable { await session.syncNow() }
         .fileImporter(isPresented: $importingFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
@@ -1714,7 +1651,8 @@ struct TasksView: View {
             SwiftUI.Group {
                 Button("New To-Do") { adding = true }.keyboardShortcut("n")
                 Button("Sync") { Task { await session.syncNow() } }.keyboardShortcut("r")
-                Button("Commands") { session.showCommandBar = true }.keyboardShortcut("k")
+                // The iPad's is for the whole window (HomeView).
+                if !splitNavigation { Button("Commands") { session.showCommandBar = true }.keyboardShortcut("k") }
             }
             .opacity(0)
             .accessibilityHidden(true)
@@ -1733,6 +1671,240 @@ struct TasksView: View {
         }
         // ⋯ ▸ Delete List… / Leave List… / Leave Folder…: always asked first, in the Mac's words.
         .modifier(LeaveListPrompt(selection: selection))
+    }
+
+    /// The list's name, its people, and on an iPad its options.
+    @ViewBuilder var titleRow: some View {
+            // The title, and beside it on the right (as on the Mac) the list's people and its …;
+            // a title too long for one line beside them goes under them instead.
+            let swatch = session.swatch
+            let people = mixedList.flatMap { ListPeople.of($0, session) }.flatMap { $0.count > 1 ? $0 : nil }
+            let ink = swatch.title
+            TitleRowLayout(titleWidth: TitleRowLayout.width(of: titleDraft ?? title) + (renamable != nil ? 54 : 0)) {
+            SwiftUI.Group {
+                if renamable != nil {
+                    // Tap the name to edit it in place; Return or tapping away saves it. The icon before it opens
+                    // the icon and colour picker.
+                    HStack(alignment: .center, spacing: 6) {
+                    if let l = mixedList {
+                        Button { lookTarget = LookTarget(kind: "list", id: l.id, title: l.sidebarName, icon: l.icon, color: l.color) } label: {
+                            if let icon = l.icon, ListIcons.icon(named: icon) != nil {
+                                ListIconView(name: icon, color: Color.listColor(l.color) ?? swatch.navIcon, size: 30)
+                            } else {
+                                Image(systemName: "paintpalette").font(.title3.weight(.regular)).foregroundStyle(Color.listColor(l.color) ?? swatch.fgSecondary)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .accessibilityLabel("Icon and Color")
+                        .accessibilityIdentifier("listLookButton")
+                    }
+                    TextField("List name", text: Binding(get: { titleDraft ?? title }, set: { titleDraft = $0 }), axis: .vertical)
+                        .lineLimit(1...3)
+                        .focused($editingTitle)
+                        .submitLabel(.done)
+                        .onChange(of: titleDraft) { _, text in
+                            if text?.contains("\n") == true {
+                                titleDraft = text?.replacingOccurrences(of: "\n", with: "")
+                                editingTitle = false
+                            }
+                        }
+                        .onChange(of: editingTitle) { _, editing in if !editing { commitTitle() } }
+                        .accessibilityIdentifier("listTitleField")
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { titleFrame.frame = $0 }
+                    }
+                } else {
+                    Text(title)
+                }
+            }
+            .font(.largeTitle.bold())
+                .foregroundStyle(ink)
+            // The list's options are in the bottom bar, at its right (on an iPad here, as on the Mac).
+            HStack(spacing: 10) {
+            if let people {
+                // Who's on it; a tap opens the sharing sheet.
+                Button { if let id = mixedList?.id { session.sharing = .list(id) } } label: {
+                    ListPeopleRow(people: people, swatch: swatch, most: 4).fixedSize()
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Shows who it's shared with")
+            }
+            if splitNavigation, hasListMenu { ListOptionsMenu(selection: selection, swatch: swatch) }
+            }
+            }
+    }
+
+    /// The iPad's, as the Mac's: the title and under it the add field, staying put over the rows.
+    var header: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            titleRow.padding(.leading, 4)
+            if invitation == nil { addBar }
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 12)
+        .background(session.swatch.bgBase)
+    }
+
+    /// Adding: the field, what's typed offers (chips, "/" choices, a link's card), and what's beside it.
+    @ViewBuilder var addBar: some View {
+        let swatch = session.swatch
+            // Writing (the add field or the list's name): Back steps aside, an × puts the keyboard away.
+            let writing = adding || editingTitle
+            VStack(alignment: .leading, spacing: 8) {
+            // Chips to tap, as Reminders' quick bar (AddChoices): only what applies (a date typed;
+            // the date, star and who it's for once chosen), then a … menu with every choice (Today,
+            // Tomorrow, Star, Assign To). Tapped, each is set (filled) until the to-do is added.
+            let chips = addChips
+            let more = addMenu
+            if splitNavigation {
+                addFieldRow(writing: writing, swatch: swatch)
+                addExtras(chips, more, writing: writing)
+            } else {
+                addExtras(chips, more, writing: writing)
+                addFieldRow(writing: writing, swatch: swatch)
+            }
+            }
+            // As on a to-do: 16 from the screen's sides (at least as wide as the rows), 28 from its
+            // bottom (the system search field's); on the keyboard while writing, 9 from the sides.
+            .padding(.horizontal, splitNavigation ? 0 : D.navSide(writing: writing))
+            .padding(.bottom, splitNavigation ? 0 : writing ? D.navAboveKeyboard : D.navBottom(homeIndicator: HomeIndicator.height))
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: writing)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.15), value: addChips)
+    }
+
+    @ViewBuilder func addExtras(_ chips: [AddChoices.Chip], _ more: [AddChoices.Chip], writing: Bool) -> some View {
+            // "/" typed first: the choices, narrowing as you type (AddSlash); a tap or Return picks one.
+            if let choices = slashChoices {
+                slashList(choices)
+                    .padding(.leading, pushed && !writing ? D.navControl + D.navGap : 0)
+                    .transition(.opacity)
+            }
+            // A link typed or pasted: its page as a card, before it's added.
+            if let address = MixedAdd.previewAddress(newTask) {
+                AddLinkCard(address: address, swatch: session.swatch)
+                    .padding(.leading, pushed && !writing ? D.navControl + D.navGap : 0)
+                    .transition(.opacity)
+            }
+            if !chips.isEmpty || !more.isEmpty || addChoices.place != nil {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(chips, id: \.id) { chip in chipView(chip) }
+                        if let place = addChoices.place { placeChip(place) }
+                        if !more.isEmpty { moreMenu(more) }
+                    }
+                    .padding(.vertical, 2)
+                }
+                .scrollClipDisabled()
+                .padding(.leading, pushed && !writing ? D.navControl + D.navGap : 0)
+                .transition(.opacity)
+            }
+    }
+
+    func addFieldRow(writing: Bool, swatch: Swatch) -> some View {
+            let written = !newTask.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            return
+            // One glass group, as on a to-do: glass on its own draws a softer, thicker rim.
+            GlassEffectContainer(spacing: D.navGap) { HStack(alignment: .bottom, spacing: D.navGap) {
+            if pushed, !writing {
+                Button { dismiss() } label: { DetailControl(symbol: "chevron.backward", swatch: swatch) }
+                    .buttonStyle(PressScale())
+                    .accessibilityLabel("Back")
+                    .transition(.scale(scale: 0.01, anchor: .center).combined(with: .opacity))
+            }
+            HStack(spacing: 10) {
+                // Listening: no + (the field is the words being heard).
+                if dictation.listening {
+                } else if mixedList != nil {
+                    Menu { addMenuItems } label: { Image(icon: "plus").foregroundStyle(swatch.fgSecondary) }
+                        .accessibilityLabel("Add a photo, scan or file")
+                } else {
+                    Image(icon: "plus").foregroundStyle(swatch.fgSecondary)
+                }
+                // Grows to a few lines, so Return types a line break instead of closing the keyboard
+                // (a one-line field closes it, and opening it again is slow when adding several).
+                // A line break at the end adds what's there; pasted lines stay, to add as one page item.
+                // A pasted image (a screenshot) is added as a photo item in a list.
+                AddTextField(text: $newTask, focused: $adding,
+                             placeholder: dictation.listening ? String(localized: "Listening…") : mixedList != nil ? String(localized: "Add a to-do, page, link, or file") : String(localized: "Add a to-do…"), swatch: swatch,
+                             pasteImages: mixedList.map { list in { images in
+                                 for data in images {
+                                     AddedFile.add(session, data: data, name: AddedFile.name("Photo", ext: "jpg"), type: "image/jpeg", to: list.id)
+                                 }
+                             } },
+                             onReturn: { returnInAdd() })
+                    .onChange(of: newTask) { old, text in
+                        Drafts.save(draftKey, text)
+                        // Emptied: a tapped date goes with it.
+                        if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { addChoices = AddChoices() }
+                        guard text.hasSuffix("\n") else { return }
+                        newTask = String(text.dropLast())
+                        returnInAdd()
+                    }
+                // The text's end holds one thing: the mic while nothing is written (or while listening), a ×
+                // that clears it all once something is (the keyboard stays). Send is beside the field.
+                if written, !dictation.listening {
+                    Button { newTask = "" } label: {
+                        WxImage("xmark.circle.fill", size: .iconSmall).foregroundStyle(swatch.fgSecondary)
+                            .frame(width: 30, height: 30)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Clear")
+                    .accessibilityIdentifier("add-clear")
+                } else if Dictation.available {
+                    Button { toggleDictation() } label: {
+                        // Listening: a waveform in the accent colour, pulsing; tap it to stop.
+                        if dictation.listening {
+                            WxImage("waveform", size: .icon)
+                                .foregroundStyle(swatch.buttons)
+                                .phaseAnimator([1, 0.4]) { $0.opacity($1) } animation: { _ in .easeInOut(duration: 0.7) }
+                        } else {
+                            WxImage("mic", size: .icon).foregroundStyle(swatch.fgSecondary)
+                        }
+                    }
+                    .accessibilityLabel(dictation.listening ? "Stop listening" : "Type by voice")
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .frame(minHeight: D.navControl)
+            // Glass as on a to-do, never `.interactive()`: that takes taps through the ⋯ menu where it lies over the field.
+            // On an iPad a well, as the Mac's.
+            .modifier(AddFieldGround(well: splitNavigation, writing: adding, swatch: swatch))
+            // The capsule, for touch tests that measure it: an element its glass's size behind it (a
+            // container's frame is its children's, the field's 22, not the capsule's 48).
+            .background { Color.clear.accessibilityElement().accessibilityIdentifier("addCapsule").accessibilityHidden(false) }
+            if dictation.listening {
+                // Listening: X stops and drops what was heard; writing: X puts the keyboard away.
+                Button {
+                    if dictation.listening {
+                        dictation.cancel()
+                        newTask = ""
+                    }
+                    adding = false
+                    editingTitle = false
+                } label: { DetailControl(symbol: "xmark", swatch: swatch) }
+                    .buttonStyle(PressScale())
+                    .accessibilityLabel(dictation.listening ? "Stop listening" : "Stop writing")
+                    .accessibilityIdentifier("add-x")
+                    .transition(.scale(scale: 0.01, anchor: .center).combined(with: .opacity))
+            } else if written {
+                // Send, beside the field: the one prominent button of the bar; the list's options wait meanwhile.
+                Button { add() } label: {
+                    WxImage("arrow.up").foregroundStyle(swatch.onSolid)
+                        .frame(width: D.navControl, height: D.navControl)
+                        .background(Circle().fill(swatch.solidBase))
+                }
+                .buttonStyle(PressScale())
+                .accessibilityLabel("Add")
+                .accessibilityIdentifier("add-submit")
+                .transition(.scale(scale: 0.01, anchor: .center).combined(with: .opacity))
+            } else if hasListMenu, !splitNavigation, !writing, !dictation.listening {
+                // The list's options, as a to-do's ⋯ is: a 48 glass circle at the bar's right, its menu
+                // the Mac's (WxCore ListMenu). Every list, and every smart list with something to group by.
+                ListOptionsMenu(selection: selection, swatch: swatch)
+                    .transition(.scale(scale: 0.01, anchor: .center).combined(with: .opacity))
+            }
+            } }
     }
 
     /// Starred, All and Assigned group by list; lists can be reordered.
@@ -1910,7 +2082,7 @@ struct TasksView: View {
         } label: {
             HStack(spacing: 5) {
                 Text(pill.title).font(.footnote.weight(.semibold))
-                Image(systemName: "chevron.down").font(.footnote.weight(.semibold)).imageScale(.small)
+                WxImage("chevron.down", size: .iconMeta)
             }
             .padding(.horizontal, 12).frame(height: 30)
             .foregroundStyle(pill.on ? swatch.onFilterOn : swatch.fgSecondary)
@@ -1947,7 +2119,7 @@ struct TasksView: View {
                                     Text("All types").tag(ItemFilter.allTypes)
                                 }
                             } label: {
-                                Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold))
+                                WxImage("chevron.down", size: .iconMeta)
                                     .frame(width: 28, height: 30).padding(.trailing, 2)
                                     .contentShape(Rectangle())
                             }
@@ -2014,7 +2186,7 @@ struct TasksView: View {
             }
             ForEach(choices, id: \.self) { choice in
                 Button { chooseSlash(choice) } label: {
-                    Label(choice.title, systemImage: slashSymbol(choice))
+                    Label(choice.title, icon: slashSymbol(choice))
                         .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
                         .padding(.horizontal, 12)
                         .contentShape(Rectangle())
@@ -2059,16 +2231,16 @@ struct TasksView: View {
         Button {
             newTask = "/page " + newTask.replacingOccurrences(of: #"^/page\s*"#, with: "", options: [.regularExpression, .caseInsensitive])
             adding = true
-        } label: { Label("Page", systemImage: "doc.text") }
-        Button { pickingPlace = true } label: { Label("Place…", systemImage: "mappin.and.ellipse") }
-        Button { pickingPhoto = true } label: { Label("Photo Library", systemImage: "photo.on.rectangle") }
+        } label: { Label("Page", icon: "doc.text") }
+        Button { pickingPlace = true } label: { Label("Place…", icon: "mappin.and.ellipse") }
+        Button { pickingPhoto = true } label: { Label("Photo Library", icon: "photo.on.rectangle") }
         if UIImagePickerController.isSourceTypeAvailable(.camera) {
-            Button { takingPhoto = true } label: { Label("Take Photo", systemImage: "camera") }
+            Button { takingPhoto = true } label: { Label("Take Photo", icon: "camera") }
         }
         if DocumentScanner.available {
-            Button { scanning = true } label: { Label("Scan Document", systemImage: "doc.viewfinder") }
+            Button { scanning = true } label: { Label("Scan Document", icon: "doc.viewfinder") }
         }
-        Button { importingFiles = true } label: { Label("Choose File", systemImage: "folder") }
+        Button { importingFiles = true } label: { Label("Choose File", icon: "folder") }
     }
 
     /// The mic: what's heard goes after what's already typed. Tap again to stop.
@@ -2136,20 +2308,19 @@ struct TasksView: View {
                 switch chip {
                 case .date(let s, let set):
                     Button { tapChoice(chip) } label: {
-                        Label(set ? String(localized: "Remove Date (\(s.label))") : s.label, systemImage: set ? "xmark.circle" : "calendar")
+                        Label(set ? String(localized: "Remove Date (\(s.label))") : s.label, icon: set ? "xmark.circle" : "calendar")
                     }
                 case .star(let on):
                     Divider()
                     Button { tapChoice(chip) } label: {
-                        Label(on ? String(localized: "Unstar") : String(localized: "Star"), systemImage: on ? "star.slash" : "star")
+                        Label(on ? String(localized: "Unstar") : String(localized: "Star"), icon: on ? "star.slash" : "star")
                     }
                 case .assign(let who):
-                    Menu { assignItems(who) } label: { Label("Assign To", systemImage: "person.crop.circle") }
+                    Menu { assignItems(who) } label: { Label("Assign To", icon: "person.crop.circle") }
                 }
             }
         } label: {
-            Image(systemName: "ellipsis")
-                .font(.subheadline.weight(.semibold))
+            WxImage("ellipsis", size: .iconSmall)
                 .foregroundStyle(session.swatch.fgPrimary)
                 .frame(width: 32, height: 32)
                 .navGlass(Circle(), swatch: session.swatch)
@@ -2186,7 +2357,7 @@ struct TasksView: View {
     @ViewBuilder func assignItems(_ who: String?) -> some View {
         ForEach(assignPeople, id: \.self) { id in
             Button { addChoices.assigneeID = id } label: {
-                if who == id { Label(personName(id), systemImage: "checkmark") } else { Text(personName(id)) }
+                if who == id { Label(personName(id), icon: "checkmark") } else { Text(personName(id)) }
             }
         }
         if who != nil { Button("No One", role: .destructive) { addChoices.assigneeID = nil } }
@@ -2208,20 +2379,15 @@ struct TasksView: View {
         case .star(let on): (on ? String(localized: "Starred") : String(localized: "Star"), on ? "star.fill" : "plus", on, on ? "Don't star it" : "Star it")
         case .assign(let who): (who.map(personName) ?? String(localized: "Assign"), who != nil ? "person.crop.circle.fill" : "plus", who != nil, who.map { "Assigned to \(personName($0))" } ?? "Assign it")
         }
-        // A date in the words is taken by Return (as in the web), so it looks like a chosen one: filled,
-        // with a calendar (✓ once tapped, which also takes its words out of the field). A clear
-        // outline would let the rows scrolling under the bar show through.
-        let isDate: Bool = switch chip { case .date: true; default: false }
-        let filled = look.set || isDate
-        let label = Label { Text(look.title) } icon: { Image(systemName: look.symbol) }
+        let label = Label { Text(look.title) } icon: { WxImage(look.symbol, size: .iconSmall) }
             .font(.subheadline.weight(.medium))
-            // Chosen or taken (it will happen): filled, in the color's own ink. Offered (it won't
-            // unless tapped): a dashed outline, dimmer, +.
-            .foregroundStyle(filled ? swatch.onButtons : swatch.fgSecondary)
+            // Chosen (it will happen): filled, in the color's own ink, ✓. Offered (it won't unless
+            // tapped): a dashed outline, dimmer, +.
+            .foregroundStyle(look.set ? swatch.onButtons : swatch.fgSecondary)
             .padding(.horizontal, 16)
             .frame(height: 32)
-            .background(filled ? AnyShapeStyle(swatch.buttons) : AnyShapeStyle(.clear), in: Capsule())
-            .overlay { if !filled { Capsule().strokeBorder(swatch.fgTertiary, style: StrokeStyle(lineWidth: 1, dash: [3, 2])) } }
+            .background(look.set ? AnyShapeStyle(swatch.buttons) : AnyShapeStyle(.clear), in: Capsule())
+            .overlay { if !look.set { Capsule().strokeBorder(swatch.fgTertiary, style: StrokeStyle(lineWidth: 1, dash: [3, 2])) } }
         if case .assign(let who) = chip {
             Menu { assignItems(who) } label: { label }
             .accessibilityLabel(look.label)
@@ -2321,6 +2487,17 @@ struct TitleRowLayout: Layout {
 extension EnvironmentValues {
     /// True in the iPad split view: rows open the to-do in the detail column.
     @Entry var splitNavigation = false
+    /// True in a folding iPhone's left half: rows open the to-do in the right one.
+    @Entry var opensBeside = false
+    /// What Back does on a to-do with nothing under it (a folding iPhone's right half); nil: it goes back.
+    @Entry var closeDetail: CloseDetail?
+}
+
+struct CloseDetail {
+    /// There's a Back button for it.
+    let goesBack: Bool
+    let run: @MainActor () -> Void
+    init(goesBack: Bool = true, _ run: @escaping @MainActor () -> Void) { (self.goesBack, self.run) = (goesBack, run) }
 }
 
 /// A list row's size on iPhone and iPad: the Mac's (a 44-point card, 2 between cards).
@@ -2333,8 +2510,11 @@ enum PhoneRow {
 }
 
 struct TaskRow: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     @Environment(\.splitNavigation) var splitNavigation
+    @Environment(\.opensBeside) var opensBeside
+    /// The open to-do is on screen with the list.
+    var beside: Bool { splitNavigation || opensBeside }
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     /// Everything the row shows, computed by the list from state (the to-do, its
     /// comments and notes, its list, pending ticks, the day). A new value is a
@@ -2351,7 +2531,10 @@ struct TaskRow: View {
     }
 
     func open() {
-        if splitNavigation {
+        if splitNavigation, session.path.last == .task(task.id) {
+            // The iPad's open to-do, tapped again: its pane closes.
+            session.path = SideBySide.split(session.path, isTodo: \.isTodo).left
+        } else if beside {
             session.path = [session.path.first ?? .list(task.listID), .task(task.id)]
         } else {
             session.path.append(.task(task.id))
@@ -2363,7 +2546,7 @@ struct TaskRow: View {
     var body: some View {
         // The design's card: 44 points as on the Mac, radius 12, drawn here (the system clips a
         // list cell to its own, much rounder shape), no disclosure chevron.
-        let fill = splitNavigation && session.path.last == .task(task.id) ? session.swatch.bgSelected
+        let fill = beside && session.path.contains(.task(task.id)) ? session.swatch.bgSelected
             : (task.completed ? session.swatch.rowDone : session.swatch.bgRaised)
         // A tap opens the to-do. Not a Button: a Button would take taps meant for
         // the #tag links in the title (a tag searches for its to-dos).
@@ -2396,33 +2579,35 @@ struct TaskRow: View {
     @ViewBuilder var menuItems: some View {
         // Pages, links and files can't be completed or be due: only to-dos get those.
         if task.kind == .todo {
-            Button(state.actionTitle, systemImage: state.tap == .reopen ? "arrow.uturn.backward" : "checkmark.square", action: toggleComplete)
+            Button(state.actionTitle, icon: state.tap == .reopen ? "arrow.uturn.backward" : "checkmark.square", action: toggleComplete)
         } else {
             // A page, link or file can become a to-do (the detail's ⋯ has the same).
-            Button("Turn Into To-Do", systemImage: "checkmark.square") {
+            Button("Turn Into To-Do", icon: "checkmark.square") {
                 let id = task.id
                 session.perform { try await $0.setKind(id, .todo) }
             }
         }
-        Button(task.starred ? "Unstar" : "Star", systemImage: task.starred ? "star.slash" : "star", action: toggleStar)
+        Button(task.starred ? "Unstar" : "Star", icon: task.starred ? "star.slash" : "star", action: toggleStar)
         if state.canTurnIntoPage {
-            Button("Turn Into Page", systemImage: "doc.text") {
+            Button("Turn Into Page", icon: "doc.text") {
                 let id = task.id
                 session.perform { try await $0.setKind(id, .page) }
             }
         }
         if task.kind == .todo {
-            Menu("Assign To", systemImage: "person.crop.circle") { AssignMenuItems(task: task) }
-            Button("Due Today", systemImage: "calendar") {
+            Menu("Assign To", icon: "person.crop.circle") { AssignMenuItems(task: task) }
+            Button("Due Today", icon: "calendar") {
                 let id = task.id, today = Store.localDate()
                 session.perform { try await $0.updateTask(id) { $0.dueDate = today } }
             }
+            // Any date (and a reminder or repeat): the to-do's When, over the list.
+            Button("Due Date…", icon: "calendar.badge.clock") { session.duePlanFor = task.id }
         }
         MoveToListMenu(taskID: task.id, listID: task.listID)
-        Button("Copy Link", systemImage: "link") { session.copyLink(task) }
+        Button("Copy Link", icon: "link") { session.copyLink(task) }
         // A web link item: read its page again (its title, picture and description).
         if task.isWebLink {
-            Button("Refresh Link Details", systemImage: "arrow.clockwise") {
+            Button("Refresh Link Details", icon: "arrow.clockwise") {
                 let id = task.id, session = session
                 Task { @MainActor in
                     if await session.engine.refreshLinkItem(id) == false { session.showToast(String(localized: "Couldn't read that page")) }
@@ -2430,7 +2615,7 @@ struct TaskRow: View {
             }
         }
         Divider()
-        Button("Delete", systemImage: "trash", role: .destructive) { session.deleteWithUndo(task) }
+        Button("Delete", icon: "trash", role: .destructive) { session.deleteWithUndo(task) }
     }
 
     @ViewBuilder var rowContent: some View {
@@ -2492,12 +2677,16 @@ struct TaskRow: View {
                 .padding(.vertical, 6)
                 // The right side in WxCore's order: the rest, then the date, the assignee next to the star,
                 // 8 apart; the first of RowMeta's steps that fits (numbers go, then icons; new comments stay).
-                let here = session.present.filter { $0.open == task.id }.map { session.userName($0.userID) }
-                let shown = RowIndicator.shown(content, here: !here.isEmpty)
+                // Someone else has it open (or has just left): the presence capsule, its avatars giving way first.
+                let capsule = session.here.capsules[task.id]
+                let staying = capsule?.viewers.filter { $0.left == nil || $0.left == capsule?.vanished } ?? []
+                let shown = RowIndicator.shown(content, here: capsule != nil)
                 ViewThatFits(in: .horizontal) {
-                    ForEach(Array(RowMeta.steps(content, here: !here.isEmpty).enumerated()), id: \.offset) { _, forms in
+                    ForEach(Array(PresenceCapsule.steps(RowMeta.steps(content, here: capsule != nil), viewers: staying.count).enumerated()), id: \.offset) { _, step in
                         HStack(spacing: RowMeta.gap) {
-                            ForEach(shown.filter { forms[$0] != .hidden }, id: \.self) { indicator($0, here: here, form: forms[$0] ?? .full) }
+                            ForEach(shown.filter { step.forms[$0] != .hidden }, id: \.self) {
+                                indicator($0, here: capsule, avatars: step.forms[$0] == .icon ? 0 : step.avatars, form: step.forms[$0] ?? .full)
+                            }
                         }
                     }
                 }
@@ -2509,17 +2698,17 @@ struct TaskRow: View {
             }
         }
         .swipeActions(edge: .trailing) {
-            Button(role: .destructive) { session.deleteWithUndo(task) } label: { Label("Delete", systemImage: "trash") }
+            Button(role: .destructive) { session.deleteWithUndo(task) } label: { Label("Delete", icon: "trash") }
                 .tint(.red)  // the app's own tint would turn the action cream, with white text on it
         }
         .swipeActions(edge: .leading) {
-            Button { toggleStar() } label: { Label("Star", systemImage: "star") }
+            Button { toggleStar() } label: { Label("Star", icon: "star") }
                 .tint(.red)
         }
     }
 
     /// One of the row's right-side indicators (RowIndicator.shown picks which, in order).
-    @ViewBuilder func indicator(_ indicator: RowIndicator, here: [String], form: RowMeta.Form = .full) -> some View {
+    @ViewBuilder func indicator(_ indicator: RowIndicator, here: PresenceTimeline.Capsule?, avatars: Int, form: RowMeta.Form = .full) -> some View {
         let swatch = session.swatch
         switch indicator {
         case .assignee:
@@ -2541,7 +2730,7 @@ struct TaskRow: View {
                     if let text = content.dueText { Text(text).font(.footnote) }
                     HStack(spacing: RowMeta.markIconGap) {
                         ForEach(content.dateMarks, id: \.self) { mark in
-                            Image(systemName: mark.symbol).font(.caption2)
+                            WxImage(mark.symbol, size: .iconMeta)
                         }
                     }
                 }
@@ -2552,11 +2741,13 @@ struct TaskRow: View {
                 .accessibilityLabel(content.dateDescription ?? "")
             }
         case .here:
-            Text(form == .icon ? "···" : here.map { String($0.prefix(1)) }.joined(separator: " ") + " ···")
-                .font(.caption2.weight(.bold))
-                .foregroundStyle(Color(red: 0.72, green: 0.38, blue: 0.16))
-                .frame(height: 22)  // no pill: indicators are text and icons only
-                .accessibilityLabel(here.map { String(localized: "\($0) has it open") }.joined(separator: ", "))
+            if let here {
+                let label = PresenceCapsule.label(names: here.viewers.filter { $0.left == nil || $0.left == here.vanished }.map { session.userName($0.user) })
+                PresenceCapsuleView(capsule: here, maxAvatars: avatars)
+                    .accessibilityElement()
+                    .accessibilityLabel(label)
+                    .help(label)
+            }
         case .subtasks:
             CountChipView(symbol: "checkmark.square", text: form == .full ? "\(content.subtasksDone)/\(content.subtasksTotal)" : "", color: swatch.fgSecondary)
                 .fixedSize()  // whole: the title wraps first
@@ -2616,7 +2807,7 @@ enum Due {
 /// The design's mark for an item that isn't a to-do: a small tinted tile with
 /// a type badge (PDF), the image's thumbnail, the note glyph or ↗.
 struct KindTileView: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     let task: TaskRecord
     let fileType: String?
     /// Its side and corner radius (a row's 22 and 5; the detail's title draws it at the checkbox's 20 and 5.83).
@@ -2654,7 +2845,7 @@ struct KindTileView: View {
             } else {
                 switch task.kind {
                 case .page: PageLines(swatch: swatch, preview: pageMark ?? PagePreview.lines(task, store: session.store))
-                case .link: Text("↗").font(.caption.weight(.bold))
+                case .link: WxImage("arrow.up.right", size: .iconSmall)
                 default: Text((fileType ?? "FILE").prefix(4).uppercased()).font(.system(size: 7, weight: .heavy))
                 }
             }
@@ -2680,6 +2871,57 @@ extension View {
     /// (which shows as a box) nor a guess from the row's content.
     func homeRowCard(_ background: Color, first: Bool, last: Bool) -> some View {
         modifier(HomeRowCardLift(background: background, first: first, last: last))
+    }
+}
+
+/// Behind the add field: glass, or on an iPad the Mac's well (sunken; raised with a ring while typing).
+struct AddFieldGround: ViewModifier {
+    let well: Bool
+    let writing: Bool
+    let swatch: Swatch
+    func body(content: Content) -> some View {
+        if well {
+            let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+            content.background(shape.fill(writing ? swatch.bgRaised : swatch.bgSunken))
+                .overlay { if writing { shape.strokeBorder(swatch.borderSelected, lineWidth: 1) } }
+        } else {
+            content.navGlass(RoundedRectangle(cornerRadius: D.navControl / 2, style: .continuous), swatch: swatch)
+        }
+    }
+}
+
+/// The lists' style: cards on an iPhone, a plain pane on an iPad.
+struct HomeListStyle: ViewModifier {
+    let pane: Bool
+    func body(content: Content) -> some View {
+        // With a keyboard, the open row's tint says where you are, not a box around it.
+        if pane { content.listStyle(.sidebar).focusEffectDisabled() } else { content.listStyle(.insetGrouped) }
+    }
+}
+
+/// What's behind a Home screen row: its group's card, or in an iPad's pane nothing, and a rounded tint
+/// behind the open one (the Mac's: radius 8, 10 in from the pane's edges, 2 between rows).
+struct HomeRowBack: ViewModifier {
+    @CurrentSession var session
+    let pane: Bool
+    let open: Bool
+    var lifts = true
+    let first: Bool
+    let last: Bool
+    func body(content: Content) -> some View {
+        if pane {
+            content
+                .listRowBackground(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(open ? session.swatch.navSelected : .clear).padding(.horizontal, 10).padding(.vertical, 1))
+                .listRowSeparator(.hidden)
+                // One line each, as the Mac's.
+                .lineLimit(1)
+                .accessibilityAddTraits(open ? .isSelected : [])
+        } else if lifts {
+            content.homeRowCard(session.swatch.bgRaised, first: first, last: last).cardEdges(first: first, last: last)
+        } else {
+            content.listRowBackground(session.swatch.bgRaised).cardEdges(first: first, last: last)
+        }
     }
 }
 
@@ -2723,7 +2965,60 @@ extension HomeRowCard.Box {
     init(_ r: CGRect) { self.init(x: r.minX, y: r.minY, width: r.width, height: r.height) }
 }
 
+/// Whether a keyboard is on the screen, whichever screen opened it.
+@MainActor final class KeyboardUp {
+    static let shared = KeyboardUp()
+    private(set) var now = false
+    private init() {
+        for (name, up) in [(UIResponder.keyboardWillShowNotification, true), (UIResponder.keyboardDidHideNotification, false)] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { KeyboardUp.shared.now = up }
+            }
+        }
+    }
+}
+
+/// A screen under another one makes no room for that one's keyboard. It's still up while a
+/// swipe goes back, and would lift this screen's bottom bar for the length of the swipe.
+/// (Its own keyboard is never ignored, so the bar rides up and down with that.)
+struct IgnoresKeyboardOver: ViewModifier {
+    var on = true
+    /// Another screen is over this one, or was and its keyboard is still going away.
+    @State private var covered = false
+
+    func body(content: Content) -> some View {
+        let _ = KeyboardUp.shared
+        content
+            .ignoresSafeArea(on && covered ? .keyboard : [], edges: .bottom)
+            .onDisappear { covered = true }
+            .onAppear { if !KeyboardUp.shared.now { covered = false } }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in covered = false }
+    }
+}
+
 #if DEBUG
+/// The highest a list's add bar has been with a keyboard up: touch tests read it
+/// ("add-bar-highest": its bottom, in points from the top; "bottom" when no keyboard has moved it)
+/// to prove another screen's keyboard doesn't lift it, also during a swipe.
+@MainActor @Observable final class AddBarPlace {
+    static let shared = AddBarPlace()
+    var highest: Int?
+    func moved(to y: CGFloat) {
+        guard KeyboardUp.shared.now, Int(y) < highest ?? .max else { return }
+        highest = Int(y)
+    }
+
+    struct Reader: View {
+        var body: some View {
+            Color.clear.frame(width: 1, height: 1)
+                .accessibilityElement()
+                .accessibilityIdentifier("add-bar-highest")
+                .accessibilityValue(AddBarPlace.shared.highest.map { String($0) } ?? "bottom")
+                .allowsHitTesting(false)
+        }
+    }
+}
+
 /// How many times the keyboard has gone away since launch: touch tests read it
 /// ("keyboard-hides") to prove the keyboard stayed up, even for a moment.
 struct KeyboardHides: View {
@@ -2796,9 +3091,12 @@ struct SyncIndicatorView: View {
 
     var body: some View {
         Button { explaining = indicator != .syncing } label: {
-            Image(systemName: indicator.symbol)
-                .foregroundStyle(color)
-                .symbolEffect(.rotate, options: .repeating, isActive: indicator == .syncing && !reduceMotion)
+            // Our drawing isn't a symbol, so it's turned here: once in 1.2 seconds, by the clock.
+            let turning = indicator == .syncing && !reduceMotion
+            TimelineView(.animation(paused: !turning)) { time in
+                let turn = time.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.2) / 1.2
+                WxImage(indicator.symbol).foregroundStyle(color).rotationEffect(.degrees(turning ? turn * 360 : 0))
+            }
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("syncIndicator")
@@ -2838,7 +3136,7 @@ struct AddLinkCard: View {
                 if let image = shown?.image {
                     Image(uiImage: image).resizable().scaledToFill()
                 } else {
-                    Image(systemName: "link").foregroundStyle(swatch.fgSecondary)
+                    Image(icon: "link").foregroundStyle(swatch.fgSecondary)
                 }
             }
             .frame(width: 44, height: 44)
@@ -2869,11 +3167,11 @@ struct AddLinkCard: View {
 /// A shared list's or folder's people icon in the sidebar: tapping it opens the Share sheet
 /// (its own button, so the row around it still opens the list).
 struct SharedMark: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     let share: (() -> Void)?
 
     var body: some View {
-        let icon = Image(systemName: "person.2").font(.footnote).foregroundStyle(session.swatch.fgSecondary)
+        let icon = HomeIcon(symbol: "person.crop.circle.16", size: .iconMeta).foregroundStyle(session.swatch.fgSecondary)
         if let share {
             Button(action: share) { icon.frame(width: 32, height: 32).contentShape(Rectangle()) }
                 .buttonStyle(.borderless)

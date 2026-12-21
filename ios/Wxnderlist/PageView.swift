@@ -19,7 +19,7 @@ import WxCore
 /// long-press it for its actions. Backspace at the start of the writing right
 /// after a block selects it (a ring); Backspace again deletes it.
 struct PageView: View, Equatable {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     @Environment(\.openURL) var openURL
     let taskID: String
     /// Children drawn above the page instead (a file item's own file), by lowercase id.
@@ -124,7 +124,7 @@ struct PageView: View, Equatable {
             .modifier(Ring(on: editing.selected == blockID, swatch: swatch))
             .contextMenu {
                 moveButtons(blockID)
-                Button(role: .destructive) { editing.deleteBlock(blockID) } label: { Label("Delete", systemImage: "trash") }
+                Button(role: .destructive) { editing.deleteBlock(blockID) } label: { Label("Delete", icon: "trash") }
             }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("page-divider")
@@ -161,7 +161,7 @@ struct PageView: View, Equatable {
         events.begin = { editing.active = id }
         events.end = { editing.ended(id) }
         events.block = { item, caret in chose(editing.applyBlock(item, in: id, caret: caret)) }
-        events.paste = pasteFiles
+        events.paste = { pasteboard, text, caret in pasteFiles(pasteboard, in: id, text: text, caret: caret) }
         return PageField(id: id, attributed: PageStyle.attributed(block, swatch: swatch), format: PageStyle.formatKey(block, swatch: swatch),
                          style: block.style, placeholder: placeholder, swatch: swatch, editing: editing, events: events)
     }
@@ -186,7 +186,7 @@ struct PageView: View, Equatable {
         events.begin = { editing.active = PageEditing.endID }
         events.end = { editing.ended(PageEditing.endID) }
         events.block = { item, caret in chose(editing.applyBlock(item, in: PageEditing.endID, caret: caret)) }
-        events.paste = pasteFiles
+        events.paste = { pasteboard, text, caret in pasteFiles(pasteboard, in: editing.bornHere ?? PageEditing.endID, text: text, caret: caret) }
         return PageField(id: PageEditing.endID, attributed: NSAttributedString(string: "", attributes: PageStyle.base(nil, swatch: swatch)), format: "",
                          style: nil, placeholder: placeholder, swatch: swatch, editing: editing, events: events)
     }
@@ -202,7 +202,7 @@ struct PageView: View, Equatable {
                 Button {
                     choose(item)
                 } label: {
-                    Label(item.title, systemImage: item.symbol)
+                    Label(item.title, icon: item.symbol)
                         .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
                         .padding(.horizontal, 12)
                         .contentShape(Rectangle())
@@ -218,22 +218,24 @@ struct PageView: View, Equatable {
 
     func choose(_ item: PageSlash.Item) { chose(editing.chooseSlash(item)) }
 
-    /// A paste that's a picture or files (PagePaste): attached like a photo picked or a file
-    /// chosen; false for text, which is typed as usual.
-    func pasteFiles(_ pasteboard: UIPasteboard) -> Bool {
+    /// A paste that's a picture or files (PagePaste): put on the page at the caret; false for
+    /// text, which is typed as usual.
+    func pasteFiles(_ pasteboard: UIPasteboard, in id: String, text: String, caret: Int) -> Bool {
         switch PagePaste.decide(hasImage: pasteboard.hasImages, urls: pasteboard.urls ?? [], text: pasteboard.string) {
         case .picture:
-            guard let image = pasteboard.image, let data = image.pngData() else { return false }
-            AttachButtons.attach(session, taskID: taskID, data: data, name: "Pasted Image.png", type: "image/png")
+            guard let data = pasteboard.image?.uprightPNG, let url = AttachButtons.keep(data, name: "Pasted Image.png") else { return false }
+            editing.putFiles([url], in: id, text: text, caret: caret)
             return true
         case .files(let urls):
-            for url in urls {
+            let copies = urls.compactMap { url -> URL? in
                 let scoped = url.startAccessingSecurityScopedResource()
                 defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                AttachButtons.attach(session, taskID: taskID, copying: url,
-                                     type: UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream")
+                let copy = AttachButtons.uploadFolder().appendingPathComponent(url.lastPathComponent)
+                return (try? FileManager.default.copyItem(at: url, to: copy)) != nil ? copy : nil
             }
-            return !urls.isEmpty
+            guard !copies.isEmpty else { return false }
+            editing.putFiles(copies, in: id, text: text, caret: caret)
+            return true
         case .text, .nothing:
             return false
         }
@@ -255,13 +257,13 @@ struct PageView: View, Equatable {
     /// the menu opens, and moving turns it into a drag). Not for a row no
     /// block places yet, nor past the top or the bottom.
     @ViewBuilder func moveButtons(_ blockID: String?, child: PageChild? = nil) -> some View {
-        Button { editing.writeAbove(blockID, child: child) } label: { Label("Write Above", systemImage: "text.insert") }
+        Button { editing.writeAbove(blockID, child: child) } label: { Label("Write Above", icon: "text.insert") }
         if let blockID {
             if editing.canStep(blockID, up: true) {
-                Button { editing.stepBlock(blockID, up: true) } label: { Label("Move Up", systemImage: "arrow.up") }
+                Button { editing.stepBlock(blockID, up: true) } label: { Label("Move Up", icon: "arrow.up") }
             }
             if editing.canStep(blockID, up: false) {
-                Button { editing.stepBlock(blockID, up: false) } label: { Label("Move Down", systemImage: "arrow.down") }
+                Button { editing.stepBlock(blockID, up: false) } label: { Label("Move Down", icon: "arrow.down") }
             }
         }
     }
@@ -292,14 +294,14 @@ struct PageView: View, Equatable {
                 }
                 .contextMenu {
                     Button { session.toggleSubtask(s.id, completed: !s.completed) } label: {
-                        s.completed ? Label("Reopen", systemImage: "arrow.uturn.backward") : Label("Complete", systemImage: "checkmark")
+                        s.completed ? Label("Reopen", icon: "arrow.uturn.backward") : Label("Complete", icon: "checkmark")
                     }
                     Button { editing.focus = PageFocus(id: blockID ?? "child:" + child.key, caret: (editing.titles[s.id.lowercased()] ?? s.title).utf16.count) } label: {
-                        Label("Rename", systemImage: "pencil")
+                        Label("Rename", icon: "pencil")
                     }
-                    Button { session.perform { _ = try await $0.promoteSubtask(s.id) } } label: { Label("Make a To-Do", systemImage: "arrow.up.left") }
+                    Button { session.perform { _ = try await $0.promoteSubtask(s.id) } } label: { Label("Make a To-Do", icon: "arrow.up.left") }
                     moveButtons(blockID, child: child)
-                    Button(role: .destructive) { self.delete(child, blockID: blockID) } label: { Label("Delete", systemImage: "trash") }
+                    Button(role: .destructive) { self.delete(child, blockID: blockID) } label: { Label("Delete", icon: "trash") }
                 }
             case .file(let f):
                 PageSwipeRow(trailing: delete) {
@@ -307,7 +309,7 @@ struct PageView: View, Equatable {
                 }
                 .contextMenu {
                     moveButtons(blockID, child: child)
-                    Button(role: .destructive) { self.delete(child, blockID: blockID) } label: { Label("Delete", systemImage: "trash") }
+                    Button(role: .destructive) { self.delete(child, blockID: blockID) } label: { Label("Delete", icon: "trash") }
                 }
             case .link(let link):
                 PageSwipeRow(trailing: delete) {
@@ -319,11 +321,11 @@ struct PageView: View, Equatable {
                     }
                 }
                 .contextMenu {
-                    Button { if let url = URL(string: link.url) { openURL(url) } } label: { Label("Open", systemImage: "safari") }
-                    Button { UIPasteboard.general.string = link.url } label: { Label("Copy Address", systemImage: "doc.on.doc") }
-                    Button { newTitle = link.title ?? ""; renaming = link } label: { Label("Rename", systemImage: "pencil") }
+                    Button { if let url = URL(string: link.url) { openURL(url) } } label: { Label("Open", icon: "safari") }
+                    Button { UIPasteboard.general.string = link.url } label: { Label("Copy Address", icon: "doc.on.doc") }
+                    Button { newTitle = link.title ?? ""; renaming = link } label: { Label("Rename", icon: "pencil") }
                     moveButtons(blockID, child: child)
-                    Button(role: .destructive) { self.delete(child, blockID: blockID) } label: { Label("Delete", systemImage: "trash") }
+                    Button(role: .destructive) { self.delete(child, blockID: blockID) } label: { Label("Delete", icon: "trash") }
                 }
             }
         }
@@ -675,7 +677,7 @@ struct PageSwipeRow<Content: View>: View {
     /// The action in the room the row left (`width`), 8 from the row, its icon in the middle.
     func button(_ action: Action, width: CGFloat) -> some View {
         Button { run(action) } label: {
-            Label(action.title, systemImage: action.symbol)
+            Label(action.title, icon: action.symbol)
                 .labelStyle(.iconOnly)
                 .font(.title3)
                 .foregroundStyle(.white)
@@ -1148,6 +1150,21 @@ final class PageEditing {
         return true
     }
 
+    /// Files pasted in a field: attached (from copies of their own, which go once WxCore has
+    /// them), and put on the page at the caret.
+    func putFiles(_ urls: [URL], in id: String, text: String, caret: Int) {
+        let files = urls.map { (id: UUIDv7.generate(), url: $0) }
+        let taskID = taskID
+        for file in files {
+            let type = UTType(filenameExtension: file.url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+            enqueue { engine in
+                defer { try? FileManager.default.removeItem(at: file.url.deletingLastPathComponent()) }
+                _ = try await engine.attachFile(to: taskID, path: file.url.path, contentType: type, id: file.id)
+            }
+        }
+        _ = key(.files(files.map(\.id)), in: id, text: text, caret: caret)
+    }
+
     /// Blocks for the children no block places, in the order they're drawn.
     private func unplaced(in blocks: [PageBlock]) -> [PageBlock] {
         let placed = Set(blocks.compactMap { b in b.ref.map { "\(b.kind.rawValue):\($0.lowercased())" } })
@@ -1419,6 +1436,16 @@ final class PageEditing {
     }
 }
 
+extension UIImage {
+    /// As PNG, the right way up: PNG data drops which way a photo is turned, so it's drawn upright first.
+    var uprightPNG: Data? {
+        guard imageOrientation != .up else { return pngData() }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = scale
+        return UIGraphicsImageRenderer(size: size, format: format).pngData { _ in draw(in: CGRect(origin: .zero, size: size)) }
+    }
+}
+
 /// A line of a text block, in UTF-16 offsets (`end` before its newline).
 struct Line {
     let start: Int
@@ -1564,7 +1591,7 @@ struct PageFieldEvents {
     /// A block kind chosen from the keyboard's bar or the selection menu, with the caret (UTF-16).
     var block: (PageSlash.Item, Int) -> Void = { _, _ in }
     /// A picture or files pasted: true if the page took them (they go in as files).
-    var paste: (UIPasteboard) -> Bool = { _ in false }
+    var paste: (UIPasteboard, String, Int) -> Bool = { _, _, _ in false }
 }
 
 /// A field of the page: a text view that grows with its text (no scrolling of
@@ -1618,7 +1645,13 @@ struct PageField: UIViewRepresentable {
         view.placeholder = placeholder
         view.placeholderColor = UIColor(swatch.fgTertiary)
         view.onBackspace = { [weak coordinator] view in coordinator?.backspace(view) ?? false }
-        view.onPaste = { [weak coordinator] pasteboard in coordinator?.parent.events.paste(pasteboard) ?? false }
+        view.onPaste = { [weak coordinator, weak view] pasteboard in
+            guard let coordinator, let view else { return false }
+            let selection = view.selectedRange
+            guard coordinator.parent.events.paste(pasteboard, view.text, selection.location + selection.length) else { return false }
+            coordinator.showPage(view)
+            return true
+        }
         view.onBlock = { [weak coordinator, weak view] item, caret in
             coordinator?.parent.events.block(item, caret)
             if let view { coordinator?.showPage(view) }
@@ -1699,7 +1732,7 @@ struct PageField: UIViewRepresentable {
         /// The selection's menu: Cut, Copy and the rest, then what the line can become.
         func textView(_ view: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
             let blocks = PageSlash.barItems.filter { ![.link, .photo, .file].contains($0) }.map { item in
-                UIAction(title: item.title, image: UIImage(systemName: item.symbol)) { [weak self, weak view] _ in
+                UIAction(title: item.title, image: UIImage.icon(item.symbol)) { [weak self, weak view] _ in
                     self?.parent.events.block(item, range.location)
                     if let view { self?.showPage(view) }
                 }
@@ -1766,7 +1799,7 @@ final class PageTextView: UITextView, UIGestureRecognizerDelegate {
         stack.translatesAutoresizingMaskIntoConstraints = false
         for item in PageSlash.barItems {
             var config = UIButton.Configuration.plain()
-            config.image = UIImage(systemName: item.symbol)
+            config.image = UIImage.icon(item.symbol)
             config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 17, weight: .medium)
             config.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8)
             let button = UIButton(configuration: config, primaryAction: UIAction { [weak self] _ in
@@ -1784,9 +1817,8 @@ final class PageTextView: UITextView, UIGestureRecognizerDelegate {
         bar.addSubview(capsule)
         // The keyboard away: the last button inside the capsule, not a circle beside it.
         var x = UIButton.Configuration.plain()
-        x.image = UIImage(systemName: "keyboard.chevron.compact.down")
-        x.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 17, weight: .medium)
-        x.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8)
+        x.image = UIImage.icon("xmark")
+        x.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 19, weight: .semibold)
         let stop = UIButton(configuration: x, primaryAction: UIAction { [weak self] _ in _ = self?.resignFirstResponder() })
         stop.tintColor = tintColor
         stop.accessibilityLabel = String(localized: "Stop writing")

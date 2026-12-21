@@ -1,0 +1,14 @@
+/* Frame the homepage hero for a 1200 × 630 link preview. */
+html, body { width: 1200px; height: 630px; background: var(--bg-base); overflow: hidden; }
+#nav {
+  position: static;
+  justify-content: center;
+  padding: 28px 0 0;
+}
+#nav .brand { font-size: 30px; }
+#nav nav, main > :not(#top), footer { display: none; }
+#top { padding: 20px 0 0; }
+#top .opening { gap: 36px; }
+#top h1 { font-size: 92px; }
+#top .deck { font-size: 17px; }
+#top * { animation: none; transition: none; }

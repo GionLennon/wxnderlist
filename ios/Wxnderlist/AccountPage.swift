@@ -4,8 +4,8 @@ import WxCore
 
 /// Settings ▸ Account: you, your emails, where you're signed in, and your data.
 struct AccountSettings: View {
-    @Environment(AppState.self) var app
-    @Environment(Session.self) var session
+    var app: AppState { .instance }
+    @CurrentSession var session
     @State private var signingOut = false
 
     var body: some View {
@@ -38,7 +38,7 @@ struct AccountSettings: View {
 
 /// Your picture (tap to change it), name and email.
 struct AccountHeader: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     @State private var picture: PhotosPickerItem?
 
     var body: some View {
@@ -46,7 +46,7 @@ struct AccountHeader: View {
             PhotosPicker(selection: $picture, matching: .images) {
                 AvatarView(userID: session.me, size: 72)
                     .overlay(alignment: .bottomTrailing) {
-                        Image(systemName: "camera.fill").font(.system(size: 10)).foregroundStyle(Color(.label))
+                        WxImage("camera.fill", size: .iconMeta).foregroundStyle(Color(.label))
                             .frame(width: 22, height: 22)
                             .background(Color(.secondarySystemGroupedBackground), in: Circle())
                             .overlay(Circle().stroke(Color(.separator), lineWidth: 0.5))
@@ -106,31 +106,31 @@ enum ThisDevice {
 
 /// This device, the others (each opens a page with Sign Out), another one, and the account's log.
 struct SignedInOnSection: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
 
     var body: some View {
         SettingsCard {
             ForEach(Device.listed(session.devices ?? [])) { device in
                 if device.current {
                     let pad = UIDevice.current.userInterfaceIdiom == .pad
-                    LabeledContent { Text("This device") } label: { Label(pad ? "This iPad" : "This iPhone", systemImage: pad ? "ipad" : "iphone") }
+                    LabeledContent { Text("This device") } label: { Label(pad ? "This iPad" : "This iPhone", icon: pad ? "ipad" : "iphone") }
                 } else {
                     NavigationLink { DeviceView(device: device) } label: {
-                        LabeledContent { Text(device.lastUsed()) } label: { Label(device.name, systemImage: device.kind.symbol) }
+                        LabeledContent { Text(device.lastUsed()) } label: { Label(device.name, icon: device.kind.symbol) }
                     }
                 }
             }
             if let problem = session.devicesProblem { Text(problem).foregroundStyle(.secondary) }
-            NavigationLink { AddDeviceView() } label: { Label("Add a Device", systemImage: "plus") }
+            NavigationLink { AddDeviceView() } label: { Label("Add a Device", icon: "plus") }
                 .accessibilityIdentifier("add-device")
-            NavigationLink { RecentSignInsView() } label: { Label("Recent Sign-ins", systemImage: "clock") }
+            NavigationLink { RecentSignInsView() } label: { Label("Recent Sign-ins", icon: "clock") }
         } header: { Text("Signed in on") }
     }
 }
 
 /// One of your other devices.
 struct DeviceView: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     @Environment(\.dismiss) var dismiss
     let device: Device
     @State private var asking = false
@@ -163,7 +163,7 @@ struct DeviceView: View {
 
 /// What's happened to your account, newest first.
 struct RecentSignInsView: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     @State private var events: [SecurityEvent] = []
     @State private var problem: String?
 
@@ -196,22 +196,22 @@ struct RecentSignInsView: View {
 }
 
 struct YourDataSection: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
 
     var body: some View {
         let _ = session.version
         SettingsCard {
             NavigationLink { ServerView() } label: {
-                LabeledContent { Text(URL(string: session.account.server)?.host() ?? session.account.server) } label: { Label("Server", systemImage: "server.rack") }
+                LabeledContent { Text(URL(string: session.account.server)?.host() ?? session.account.server) } label: { Label("Server", icon: "server.rack") }
             }
             .accessibilityIdentifier("server")
             BackupRow()
             ExportRow()
             NavigationLink { Form { ImportSection() }.navigationTitle("Import").navigationBarTitleDisplayMode(.inline) } label: {
-                Label("Import", systemImage: "square.and.arrow.down")
+                Label("Import", icon: "square.and.arrow.down")
             }
             if !BlockedPeople.rows(session.store).isEmpty {
-                NavigationLink { BlockedPeopleView() } label: { Label(BlockedPeople.title, systemImage: "hand.raised") }
+                NavigationLink { BlockedPeopleView() } label: { Label(BlockedPeople.title, icon: "hand.raised") }
                     .accessibilityIdentifier("blocked-people")
             }
         } header: { Text("Your data") }
@@ -220,8 +220,8 @@ struct YourDataSection: View {
 
 /// The server you're signed in to, and changing to another.
 struct ServerView: View {
-    @Environment(AppState.self) var app
-    @Environment(Session.self) var session
+    var app: AppState { .instance }
+    @CurrentSession var session
     @State private var switching = false
 
     var body: some View {

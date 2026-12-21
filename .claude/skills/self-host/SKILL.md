@@ -42,6 +42,7 @@ Everything goes through one script, `bin/self-host`, run from the repository's f
 
 1. Check for Docker with `docker version` and `docker compose version`. On Linux, "permission denied" is normal: Docker is there and needs `sudo`. Check with `sudo docker version`. The script uses `sudo` itself, so never run it with `sudo`. If it's missing, ask, then install it.
    - Ubuntu: `sudo apt update && sudo apt install -y git docker.io docker-compose-v2 docker-buildx`
+   - It needs Docker Compose 2.20 or newer. The script says so when it's older, and changes nothing.
    - Mac: `brew install colima docker docker-compose`, then `colima start --cpu 4 --memory 4`
 2. Run setup. The first build takes about 10 minutes, so run it in the background or with a long time limit.
 
@@ -73,6 +74,7 @@ Setup takes the person's name from their address. They can change it in Settings
 | back up now and every night | `bin/self-host backup --nightly` |
 | restore on a machine without Wxnderlist | `bin/self-host restore <backup>` |
 | stop the server before moving it | `bin/self-host stop` |
+| save everything for a server in one container | `bin/self-host export <new folder>` |
 | start it again | `bin/self-host start` |
 | update | `bin/self-host update` |
 | test email | `bin/self-host test-email ann@example.com` |

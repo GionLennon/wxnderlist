@@ -18,8 +18,10 @@ import WxCore
 /// where the Mac has right-click; "Move to…" in ⋯ (no dragging between lists
 /// on a phone).
 struct TaskDetailView: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     @Environment(\.dismiss) var dismiss
+    @Environment(\.closeDetail) var closeDetail
+    func goBack() { if let closeDetail { closeDetail.run() } else { dismiss() } }
     let taskID: String
     /// The title being edited, and the stored title it started from: only a
     /// change from `titleBase` is written, and a rename that arrives while the
@@ -35,6 +37,8 @@ struct TaskDetailView: View {
     /// From the keyboard showing until it has gone, so nothing else rides it down.
     @State private var writingPage = false
     @State private var showPlace = false
+    /// On screen: not under a to-do opened from this one, whose keyboard isn't this page's.
+    @State private var showing = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var editingComment: CommentRecord?
     @State private var editedText = ""
@@ -108,7 +112,7 @@ struct TaskDetailView: View {
                     .toolbar(.hidden, for: .navigationBar)
                     .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
                         keyboardUp = true
-                        if !writingComment { writingPage = true }
+                        if showing, !writingComment { writingPage = true }
                     }
                     .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
                         writingPage = false
@@ -129,7 +133,10 @@ struct TaskDetailView: View {
                     // A comment not yet sent is kept per to-do: leaving the screen or the app doesn't lose it.
                     .onChange(of: comment) { _, text in Drafts.save("comment:" + taskID, text) }
                     .task { if let agents = try? await session.engine.agents(), agents != session.ownAgents { session.ownAgents = agents } }
+                    // A to-do opened from this one has its own keyboard.
+                    .modifier(IgnoresKeyboardOver())
                     .onAppear {
+                        showing = true
                         if comment.isEmpty { comment = Drafts.text("comment:" + taskID) }
                         title = task.title
                         titleBase = task.title
@@ -140,7 +147,10 @@ struct TaskDetailView: View {
                         if title == titleBase { title = stored }
                         titleBase = stored
                     }
-                    .onDisappear(perform: saveTitle)
+                    .onDisappear {
+                        showing = false
+                        saveTitle()
+                    }
                     .task {
                         // Automation (and links) can ask for a part, once.
                         if let target = session.scrollTarget {
@@ -200,8 +210,11 @@ struct TaskDetailView: View {
                 DuePlanView(taskID: task.id)
             }
             .sheet(isPresented: $showPlace) { PlaceEditor(taskID: task.id) }
+            .sheet(isPresented: Binding(get: { session.downloaded != nil }, set: { if !$0 { session.downloaded = nil } })) {
+                if let files = session.downloaded { SaveFilesSheet(files: files) }
+            }
         } else {
-            ContentUnavailableView("Deleted", systemImage: "trash")
+            ContentUnavailableView("Deleted", icon: "trash")
         }
     }
 
@@ -246,7 +259,9 @@ struct TaskDetailView: View {
                             Color.clear.frame(height: 0).id("files")
                         }
                         .padding(.horizontal, D.bodyInset)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { aboveHeight = $0 }
+                        // The header's height is where the body starts: measured on the (pinned) header itself,
+                        // it kept the height of a narrower first layout (an iPad's pane opening).
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.contentSpace)) } action: { (headerHeight, aboveHeight) = ($0.minY, $0.height) }
                         if !comments.isEmpty {
                             // Comments start below the fold (the screen's bottom: nothing of them shows behind the navigation).
                             writeHere(height: CommentsFold.spacer(visible: visibleHeight, above: headerHeight + aboveHeight))
@@ -264,7 +279,6 @@ struct TaskDetailView: View {
                     }
                 } header: {
                     header(task, swatch: swatch)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
                         .measured("pinned-header", global: true)
                 }
             }
@@ -397,7 +411,7 @@ struct TaskDetailView: View {
                 // Repeat with no date still says When (as on the web: "When ↻").
                 DetailPill(text: when ?? String(localized: "When"), repeats: repeats, textColor: whenColor,
                            fill: swatch.bgBase, leadingPadding: 10) {
-                    Image(systemName: "calendar").font(.system(size: 14, weight: .medium)).foregroundStyle(whenColor)
+                    WxImage("calendar", size: .iconSmall).foregroundStyle(whenColor)
                         .frame(width: D.pillIcon, height: D.pillIcon)
                 }
             }
@@ -414,7 +428,7 @@ struct TaskDetailView: View {
                     }
                 } else {
                     DetailPill(text: String(localized: "Who"), textColor: swatch.pills, fill: swatch.bgBase, leadingPadding: 10) {
-                        Image(systemName: "person").font(.system(size: 13, weight: .medium)).foregroundStyle(swatch.pills)
+                        WxImage("person", size: .iconSmall).foregroundStyle(swatch.pills)
                             .frame(width: D.pillIcon, height: D.pillIcon)
                     }
                 }
@@ -485,8 +499,8 @@ struct TaskDetailView: View {
                 // Writing the page, the keyboard-away button is the last one inside the bar above the
                 // keyboard (PageTextView's blockBar); writing the title, Return closes it. Nothing here.
             } else {
-            if !writingComment {
-                Button { saveTitle(); dismiss() } label: { DetailControl(symbol: "chevron.left", swatch: swatch) }
+            if !writingComment, closeDetail?.goesBack != false {
+                Button { saveTitle(); goBack() } label: { DetailControl(symbol: "chevron.backward", swatch: swatch) }
                     .buttonStyle(PressScale())
                     .measured("control-back", global: true)
                     .accessibilityLabel(listName.isEmpty ? "Back" : "Back to \(listName)")
@@ -600,23 +614,23 @@ struct TaskDetailView: View {
     func plusMenu(_ task: TaskRecord, swatch: Swatch) -> some View {
         let canLink = session.list(task.listID) != nil && !session.linkCandidates(for: task.id, matching: "", otherLists: true).items.isEmpty
         return Menu {
-            Button { subtaskRequest += 1 } label: { Label("Subtask", systemImage: "checkmark.square") }
-            Button { pickingPhoto = true } label: { Label("Photo", systemImage: "photo") }
+            Button { subtaskRequest += 1 } label: { Label("Subtask", icon: "checkmark.square") }
+            Button { pickingPhoto = true } label: { Label("Photo", icon: "photo") }
             if UIImagePickerController.isSourceTypeAvailable(.camera) {
-                Button { takingPhoto = true } label: { Label("Camera", systemImage: "camera") }
+                Button { takingPhoto = true } label: { Label("Camera", icon: "camera") }
             }
-            Button { importing = true } label: { Label("File", systemImage: "doc") }
+            Button { importing = true } label: { Label("File", icon: "doc") }
             Button {
                 // The clipboard's address, when it holds one.
                 newLink = UIPasteboard.general.string.flatMap { LinkRecord.isAddress($0) ? $0 : nil } ?? ""
                 addingLink = true
-            } label: { Label("Add Link", systemImage: "link") }
+            } label: { Label("Add Link", icon: "link") }
             if canLink {
-                Button { linkingItem = true } label: { Label("Link an Item", systemImage: "link") }
+                Button { linkingItem = true } label: { Label("Link an Item", icon: "link") }
             }
         } label: {
-            Image(systemName: "plus").font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(swatch.control)
+            WxImage("plus")
+                .foregroundStyle(swatch.buttons)
                 .frame(width: D.navPlus, height: D.navPlus)
                 .background(Circle().fill(swatch.bgBase))
                 .touchArea(width: D.navPlus, height: D.navPlus)
@@ -637,25 +651,30 @@ struct TaskDetailView: View {
             }
             Button {
                 session.toggleStar(task)
-            } label: { Label(task.starred ? "Remove Star" : "Star", systemImage: task.starred ? "star.slash" : "star") }
+            } label: { Label(task.starred ? "Remove Star" : "Star", icon: task.starred ? "star.slash" : "star") }
             if task.kind != .todo {
-                Button { session.perform { try await $0.setKind(task.id, .todo) } } label: { Label("Turn Into To-Do", systemImage: "checkmark.square") }
+                Button { session.perform { try await $0.setKind(task.id, .todo) } } label: { Label("Turn Into To-Do", icon: "checkmark.square") }
             } else if TaskRowState(task: task, pending: session.pendingCompletions).canTurnIntoPage {
-                Button { session.perform { try await $0.setKind(task.id, .page) } } label: { Label("Turn Into Page", systemImage: "doc.text") }
+                Button { session.perform { try await $0.setKind(task.id, .page) } } label: { Label("Turn Into Page", icon: "doc.text") }
             }
             Menu {
                 ForEach(((try? session.store.lists()) ?? []).filter { $0.id != task.listID }, id: \.id) { l in
                     Button(l.displayName) { session.perform { try await $0.moveTask(task.id, toList: l.id) } }
                 }
-            } label: { Label("Move to List…", systemImage: "arrow.right") }
-            ShareLink(item: task.url.map { "\(task.title)\n\($0)" } ?? task.title) { Label("Share…", systemImage: "square.and.arrow.up") }
-            Button { session.copyLink(task) } label: { Label("Copy Link", systemImage: "link") }
-            Button { session.showHistoryFor = task.id } label: { Label("History…", systemImage: "clock.arrow.circlepath") }
+            } label: { Label("Move to List…", icon: "arrow.right") }
+            ShareLink(item: task.url.map { "\(task.title)\n\($0)" } ?? task.title) { Label("Share…", icon: "square.and.arrow.up") }
+            Button { session.copyLink(task) } label: { Label("Copy Link", icon: "link") }
+            // Every attached file, then where to: Save to Files, Save Images, another app.
+            let files = (try? session.store.files(forTask: task.id)) ?? []
+            if let title = FileDownloads.menuTitle(files) {
+                Button { session.download(FileDownloads.ready(files)) } label: { Label(title, icon: "arrow.down.circle") }
+            }
+            Button { session.showHistoryFor = task.id } label: { Label("History…", icon: "clock.arrow.circlepath") }
             Divider()
             Button(role: .destructive) {
                 session.deleteWithUndo(task)
-                dismiss()
-            } label: { Label(task.kind == .todo ? "Delete To-Do" : "Delete", systemImage: "trash") }
+                goBack()
+            } label: { Label(task.kind == .todo ? "Delete To-Do" : "Delete", icon: "trash") }
         } label: { DetailControl(symbol: "ellipsis", swatch: swatch) }
         .measured("control-more", global: true)
         .accessibilityLabel("To-do options")
@@ -722,7 +741,7 @@ struct TaskDetailView: View {
 /// …" (that list's to undo: no button). One whose item you can't see says
 /// only that (never its title). Linking one is in the + menu (as on the Mac).
 struct RelatedSection: View {
-    @Environment(Session.self) var session
+    @CurrentSession var session
     let task: TaskRecord
 
     var body: some View {
@@ -782,7 +801,7 @@ struct RelatedSection: View {
             }
         } else {
             HStack(spacing: Self.markGap) {
-                Image(systemName: "link").font(.system(size: 12, weight: .medium)).foregroundStyle(swatch.fgSecondary)
+                WxImage("link", size: .iconSmall).foregroundStyle(swatch.fgSecondary)
                     .frame(width: D.relatedMark, height: D.relatedMark)
                 Text(entry.title).font(DetailFont.font(D.relatedLabel)).foregroundStyle(swatch.fgSecondary).lineLimit(1)
                 Spacer(minLength: 0)
@@ -798,8 +817,8 @@ struct RelatedSection: View {
 
     func unlinkButton(_ entry: RelatedItem, swatch: Swatch) -> some View {
         Button { unlink(entry) } label: {
-            Image(systemName: "link").font(.system(size: 13, weight: .medium))
-                .foregroundStyle(swatch.control)
+            WxImage("link", size: .iconSmall)
+                .foregroundStyle(swatch.buttons)
                 .frame(width: D.unlinkButton, height: D.unlinkButton)
                 .contentShape(Circle())
                 .touchArea(width: D.unlinkButton, height: D.unlinkButton)

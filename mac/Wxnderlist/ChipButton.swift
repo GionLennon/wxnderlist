@@ -21,12 +21,20 @@ final class ChipButton: NSButton {
         isBordered = false
         focusRingType = .none
         isDate = symbol == "calendar"
-        icon.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+        icon.image = NSImage.icon(symbol, side: 16)
         // A 16 icon (the design's stroke 1.5 is about SF Symbols' regular weight at this size).
         icon.symbolConfiguration = .init(pointSize: 13, weight: .regular)
         icon.widthAnchor.constraint(equalToConstant: 16).isActive = true
         icon.heightAnchor.constraint(equalToConstant: 16).isActive = true
         stack.setViews([icon, label], in: .leading)
+        // A long name is cut short ("…") rather than widening the pane: the split view holds the
+        // panes' widths at 260, so a pill holding out at 750 would move the divider.
+        label.lineBreakMode = .byTruncatingTail
+        label.cell?.truncatesLastVisibleLine = true
+        // In order: a name gives way first, then the date, before the row around it clips (200).
+        label.setContentCompressionResistancePriority(.init(100), for: .horizontal)
+        setContentCompressionResistancePriority(.init(isDate ? 180 : 150), for: .horizontal)
+        stack.setClippingResistancePriority(.init(160), for: .horizontal)
         stack.spacing = 6
         stack.edgeInsets = NSEdgeInsets(top: 0, left: 6, bottom: 0, right: 10)
         stack.translatesAutoresizingMaskIntoConstraints = false
@@ -66,7 +74,10 @@ final class ChipButton: NSButton {
         // A set Who reads as a name (the text colour); the rest are actions (the primary colour, or the date's own).
         let color: NSColor = warning ? palette.fgDanger : (who != nil ? palette.fgPrimary : ink)
         label.attributedStringValue = member?.attributed(font: palette.font(13, .semibold), color: color, ownerColor: palette.fgSecondary, ownerFont: palette.font(13))
-            ?? NSAttributedString(string: text, attributes: [.foregroundColor: color, .font: palette.font(13, isSet ? .semibold : .regular)])
+            // The ↻ of a repeating one is our icon.
+            ?? (isDate ? .keys(text, font: palette.font(13, isSet ? .semibold : .regular), color: color, side: 16)
+                : NSAttributedString(string: text, attributes: [.foregroundColor: color, .font: palette.font(13, isSet ? .semibold : .regular)]))
+        self.text = isDate ? text : label.stringValue
         icon.contentTintColor = warning ? palette.fgDanger : ink
         if let (model, id) = who {
             if avatar == nil {
@@ -88,7 +99,8 @@ final class ChipButton: NSButton {
         needsDisplay = true
     }
 
-    var text: String { label.stringValue }
+    /// Its words, as set (↻ too, which is drawn as an icon).
+    private(set) var text = ""
 
     override func draw(_ dirtyRect: NSRect) {
         let path = NSBezierPath(roundedRect: bounds, xRadius: DetailLayout.pillRadius, yRadius: DetailLayout.pillRadius)

@@ -10,7 +10,9 @@ import {Rows, Sidebar, Keys, Dialog, Idle} from "./interactions"
 import {Page, PageText, PageBlock} from "./page"
 import {WhenPopover, WhenGrid} from "./when"
 import "./phone"
+import "./theme_color"
 import {AgentAvatar} from "./agent_avatar"
+import {PresenceCapsule} from "./presence_capsule"
 
 const csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute("content")
 // ⌘K's field: ⌥↩ on the quick add row picks the list it goes to (instead of submitting).
@@ -29,7 +31,7 @@ const liveSocket = new LiveSocket("/live", Socket, {
   longPollFallbackMs: 2500,
   params: {_csrf_token: csrfToken, tz_offset: -new Date().getTimezoneOffset(), time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone},
   uploaders: Uploaders,
-  hooks: {...colocatedHooks, AddMenu, CommentBar, CommentForm, DetailCard, TitleField, ResetOnSubmit, Rows, Sidebar, Keys, Dialog, Idle, GrowingField, Page, PageText, PageBlock, WhenPopover, WhenGrid, AgentAvatar, CommandField},
+  hooks: {...colocatedHooks, AddMenu, CommentBar, CommentForm, DetailCard, TitleField, ResetOnSubmit, Rows, Sidebar, Keys, Dialog, Idle, GrowingField, Page, PageText, PageBlock, WhenPopover, WhenGrid, AgentAvatar, PresenceCapsule, CommandField},
 })
 
 // Show progress bar on live navigation and form submits

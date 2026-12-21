@@ -24,6 +24,8 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
     /// A window of its own (not the main window's pane): no card, the to-do fills the window.
     /// Set before the view loads.
     var fillsWindow = false
+    /// The card's top: up in the window's top row, or under the toolbar's own strip in full screen.
+    var cardTop: NSLayoutConstraint!
     let commentsStack = NSStackView()
     let commentField = NSTextField()
     let sendComment = NSButton(title: String(localized: "Send"), target: nil, action: nil)
@@ -127,6 +129,7 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
         whoChip.action = #selector(showAssignMenu(_:))
         chipsRow.setViews([whenChip, whoChip], in: .leading)
         chipsRow.spacing = L.pillsGap
+        chipsRow.setClippingResistancePriority(.init(200), for: .horizontal)
         pageHost.orientation = .vertical
         pageHost.alignment = .leading
         commentsStack.orientation = .vertical
@@ -153,12 +156,12 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
         sendComment.keyEquivalent = ""
         sendComment.isEnabled = false
         // The design's controls row: + (attach), the comment field, ⋯ (options).
-        plusButton.image = NSImage(systemSymbolName: "plus", accessibilityDescription: String(localized: "Add to this to-do"))
+        plusButton.image = NSImage.icon("plus", String(localized: "Add to this to-do"))
         plusButton.imagePosition = .imageOnly
         plusButton.target = self
         plusButton.action = #selector(showPlusMenu(_:))
         plusButton.toolTip = String(localized: "Add to this to-do")
-        optionsButton.image = NSImage(systemSymbolName: "ellipsis", accessibilityDescription: String(localized: "To-do options"))
+        optionsButton.image = NSImage.icon("ellipsis", String(localized: "To-do options"))
         optionsButton.imagePosition = .imageOnly
         optionsButton.target = self
         optionsButton.action = #selector(optionsOrClose(_:))
@@ -177,7 +180,7 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
         // The mic (dictation into the comment): shows while the pointer is over the field or you're writing in it.
         micButton.isBordered = false
         micButton.imagePosition = .imageOnly
-        micButton.image = NSImage(systemSymbolName: "mic", accessibilityDescription: String(localized: "Dictate"))
+        micButton.image = NSImage.icon("mic", String(localized: "Dictate"))
         micButton.toolTip = String(localized: "Dictate")
         micButton.target = self
         micButton.action = #selector(dictateComment)
@@ -294,20 +297,18 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
         card.addSubview(latestBubble)
         card.addSubview(commentRow)
         card.addSubview(star)
-        mentionBar.orientation = .horizontal
-        mentionBar.spacing = 6
-        mentionBar.isHidden = true
-        mentionBar.translatesAutoresizingMaskIntoConstraints = false
+        Self.setUpMentionBar(mentionBar)
         card.addSubview(mentionBar)
         NSLayoutConstraint.activate([
             mentionBar.leadingAnchor.constraint(equalTo: commentWell.leadingAnchor),
             mentionBar.trailingAnchor.constraint(lessThanOrEqualTo: commentRow.trailingAnchor),
             mentionBar.bottomAnchor.constraint(equalTo: commentRow.topAnchor, constant: -6),
         ])
+        cardTop = card.topAnchor.constraint(equalTo: root.topAnchor, constant: fillsWindow ? 0 : L.paneInset)
         let pad = L.cardPadding
         NSLayoutConstraint.activate([
             // 12 around the card (none on the left: it follows the list).
-            card.topAnchor.constraint(equalTo: root.topAnchor, constant: fillsWindow ? 0 : L.paneInset),
+            cardTop,
             card.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: fillsWindow ? 0 : -L.paneInset),
             card.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             card.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: fillsWindow ? 0 : -L.paneInset),
@@ -509,6 +510,11 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
         QuickLooker.shared.show((try? model.store.files(forTask: task.id)) ?? [], model: model)
     }
 
+    @objc func downloadFiles() {
+        guard let task else { return }
+        Downloads.save(FileDownloads.ready((try? model.store.files(forTask: task.id)) ?? []), model: model)
+    }
+
     @objc func showInFinder() {
         guard let task, let file = try? model.store.files(forTask: task.id).first else { return }
         let engine = model.engine
@@ -585,14 +591,17 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
             }
             if said { menu.addItem(.separator()) }
         }
-        // The design's order: Quick Look, Open, Show in Finder, Turn into to-do, then History and Delete.
-        let hasFiles = task.map { !((try? model.store.files(forTask: $0.id)) ?? []).isEmpty } ?? false
-        if hasFiles {
+        // The design's order: Quick Look, Open, Show in Finder (and Download), Turn into to-do, then History and Delete.
+        let files = task.flatMap { try? model.store.files(forTask: $0.id) } ?? []
+        if !files.isEmpty {
             let q = menu.addItem(withTitle: String(localized: "Quick Look"), action: #selector(quickLookFiles), keyEquivalent: " ")
             q.keyEquivalentModifierMask = []
             q.target = self
             menu.addItem(withTitle: String(localized: "Open"), action: #selector(openFirstFile), keyEquivalent: "").target = self
             menu.addItem(withTitle: String(localized: "Show in Finder"), action: #selector(showInFinder), keyEquivalent: "").target = self
+            if let title = FileDownloads.menuTitle(files) {
+                menu.addItem(withTitle: title, action: #selector(downloadFiles), keyEquivalent: "").target = self
+            }
         } else if task?.kind == .link {
             menu.addItem(withTitle: String(localized: "Open"), action: #selector(openLink), keyEquivalent: "").target = self
         }
@@ -638,7 +647,7 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
                 let image = known?.image.flatMap { NSImage(contentsOf: $0) }
                 image?.accessibilityDescription = "Preview: \(known?.preview.title ?? address)"
                 let meta = [host, known?.preview.description].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
-                self.itemPreview.draw(picture: image, document: nil, mark: image == nil ? "↗ " + host : nil, meta: meta, palette: palette)
+                self.itemPreview.draw(picture: image, document: nil, mark: image == nil ? host : nil, meta: meta, palette: palette)
                 if known == nil {
                     _ = await LinkPreviews.shared.preview(address)
                     if self.task?.id == id, let task = self.model.task(id) { self.drawPreview(task, own: nil) }
@@ -1097,7 +1106,7 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
                 title.append(NSAttributedString(string: " " + owner, attributes: [.font: font, .foregroundColor: NSColor.secondaryLabelColor]))
                 button.attributedTitle = title
             }
-            mentionBar.addArrangedSubview(button)
+            Self.addMention(button, to: mentionBar)
         }
         mentionBar.isHidden = names.isEmpty
     }
@@ -1415,7 +1424,7 @@ extension TaskDetailViewController {
     /// ⋯ as itself, or as × while a comment is being written.
     func drawOptionsButton(writing: Bool) {
         let label = writing ? String(localized: "Stop writing") : String(localized: "To-do options")
-        optionsButton.image = NSImage(systemSymbolName: writing ? "xmark" : "ellipsis", accessibilityDescription: label)
+        optionsButton.image = NSImage.icon(writing ? "xmark" : "ellipsis", label)
         optionsButton.toolTip = label
     }
 
@@ -1469,6 +1478,11 @@ extension TaskDetailViewController {
     /// The box's height depends on its width: fit again whenever the pane lays out.
     override func viewDidLayout() {
         super.viewDidLayout()
+        if !fillsWindow, let window = view.window {
+            let inset = DetailLayout.paneInset
+            let top = window.styleMask.contains(.fullScreen) ? max(inset, view.safeAreaInsets.top) : inset
+            if cardTop.constant != top { cardTop.constant = top }
+        }
         // The scroller runs below the header (the page scrolls under it, and would hide the scroller there).
         let top = header.frame.height
         if scroll.scrollerInsets.top != top { scroll.scrollerInsets = NSEdgeInsets(top: top, left: 0, bottom: 0, right: 0) }
@@ -1583,3 +1597,27 @@ extension TaskDetailViewController {
 }
 
 
+
+// MARK: - The @ suggestions above the comment field
+
+extension TaskDetailViewController {
+    /// The row of names offered while typing an @mention. It never widens the pane (the split view
+    /// holds the panes' widths at 260, so anything holding out more strongly moves the divider):
+    /// names that don't fit are left out, the last offered first.
+    static func setUpMentionBar(_ bar: NSStackView) {
+        bar.orientation = .horizontal
+        bar.spacing = 6
+        bar.isHidden = true
+        bar.detachesHiddenViews = true
+        bar.setClippingResistancePriority(.init(200), for: .horizontal)
+        bar.setHuggingPriority(.init(200), for: .horizontal)
+        bar.translatesAutoresizingMaskIntoConstraints = false
+    }
+
+    static func addMention(_ button: NSButton, to bar: NSStackView) {
+        let place = bar.arrangedSubviews.count
+        bar.addArrangedSubview(button)
+        // Whole names only: one that doesn't fit goes, rather than being squeezed.
+        bar.setVisibilityPriority(.init(Float(NSStackView.VisibilityPriority.detachOnlyIfNecessary.rawValue) - Float(place)), for: button)
+    }
+}

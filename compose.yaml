@@ -32,12 +32,10 @@ services:
   # start from the variables below, and keeps them after (changing them in .env later
   # doesn't change them). The server sets the bucket's CORS rules (STORAGE_CORS).
   storage:
-    image: dxflrs/garage:v2.6.0@sha256:4b5a318fc9fe2fbec5d3af590eeafe05d83492e6411266fa0b9e215c20264013
+    # garage/ has which version, and its settings.
+    build: ./garage
     restart: unless-stopped
     command: ["/garage", "server", "--single-node", "--default-bucket"]
-    configs:
-      - source: garage
-        target: /etc/garage.toml
     environment:
       GARAGE_DEFAULT_BUCKET: wxnderlist
       GARAGE_DEFAULT_ACCESS_KEY: ${STORAGE_ACCESS_KEY_ID:?set STORAGE_ACCESS_KEY_ID in .env (GK and openssl rand -hex 12)}
@@ -89,20 +87,6 @@ services:
       STORAGE_INTERNAL_URL: http://storage:3900
       STORAGE_REGION: garage
       STORAGE_CORS: "on"
-
-configs:
-  garage:
-    content: |
-      metadata_dir = "/var/lib/garage/meta"
-      data_dir = "/var/lib/garage/data"
-      db_engine = "sqlite"
-      replication_factor = 1
-      rpc_bind_addr = "[::]:3901"
-      rpc_public_addr = "127.0.0.1:3901"
-
-      [s3_api]
-      s3_region = "garage"
-      api_bind_addr = "[::]:3900"
 
 volumes:
   db:

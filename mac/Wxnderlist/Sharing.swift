@@ -60,6 +60,7 @@ extension SidebarViewController: NSMenuDelegate {
                     case .duplicate: #selector(duplicateItem(_:))
                     case .showHistory: #selector(showListHistory(_:))
                     case .share: #selector(shareItem(_:))
+                    case .copyLink: #selector(copyListLink(_:))
                     case .copyAsText: #selector(copyItemAsText(_:))
                     case .shareAsText: #selector(shareItemAsText(_:))
                     case .leave: #selector(deleteItem(_:))
@@ -68,7 +69,7 @@ extension SidebarViewController: NSMenuDelegate {
                     let menuItem = NSMenuItem(title: String(localized: String.LocalizationValue(item.title)), action: action, keyEquivalent: "")
                     menuItem.target = self
                     menuItem.representedObject = node
-                    menuItem.image = NSImage(systemSymbolName: item.symbol, accessibilityDescription: nil)
+                    menuItem.image = NSImage.icon(item.symbol, side: 16)
                     menuItem.submenu = moveMenu(item, list: list)
                     menu.addItem(menuItem)
                 }
@@ -205,6 +206,11 @@ extension SidebarViewController: NSMenuDelegate {
     func rowView(_ node: SidebarNode) -> NSView? {
         let row = outline.row(forItem: node)
         return row < 0 ? nil : outline.view(atColumn: 0, row: row, makeIfNecessary: true)
+    }
+
+    @objc func copyListLink(_ sender: NSMenuItem) {
+        guard let node = sender.representedObject as? SidebarNode, case .list(let l) = node.kind else { return }
+        TaskLinks.copy(l, model: model)
     }
 
     @objc func copyItemAsText(_ sender: NSMenuItem) {

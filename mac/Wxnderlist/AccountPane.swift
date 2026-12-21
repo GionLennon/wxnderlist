@@ -110,7 +110,7 @@ extension SettingsWindowController: NSTextFieldDelegate {
     }
 
     static func icon(_ symbol: String) -> NSImageView {
-        let icon = NSImageView(image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil) ?? NSImage())
+        let icon = NSImageView(image: NSImage.icon(symbol, pointSize: 14, weight: .regular) ?? NSImage())
         icon.symbolConfiguration = .init(pointSize: 14, weight: .regular)
         icon.contentTintColor = .controlAccentColor
         icon.widthAnchor.constraint(equalToConstant: 20).isActive = true
@@ -479,8 +479,7 @@ private final class CameraBadge: NSView {
         circle.fill()
         NSColor.separatorColor.setStroke()
         circle.stroke()
-        guard let camera = NSImage(systemSymbolName: "camera.fill", accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 10, weight: .regular).applying(.init(paletteColors: [.labelColor]))) else { return }
+        guard let camera = NSImage.icon("camera.fill", pointSize: 10, weight: .regular, color: .labelColor) else { return }
         camera.draw(in: NSRect(x: bounds.midX - camera.size.width / 2, y: bounds.midY - camera.size.height / 2, width: camera.size.width, height: camera.size.height))
     }
 }

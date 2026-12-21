@@ -49,6 +49,9 @@ final class ActivityViewController: NSViewController, NSTableViewDataSource, NST
     /// Puts the activity's material behind it: the activity, and a list's history popover
     /// (not a History window, which keeps the window's ground).
     var paintsGround: Bool
+    /// In a window of its own (the activity torn off, a History window), it stays when something in it
+    /// is clicked; a popover closes, as it covers what was opened.
+    var staysOpen = false
 
     init(model: AppModel, history: History? = nil) {
         self.model = model
@@ -86,8 +89,7 @@ final class ActivityViewController: NSViewController, NSTableViewDataSource, NST
         let head = FlippedView()
         titleLabel.font = L.font(13, .semibold)
         titleLabel.frame = NSRect(x: L.margin - L.inset, y: 12, width: 200, height: 17)
-        menuButton.image = NSImage(systemSymbolName: "ellipsis", accessibilityDescription: String(localized: "Activity options"))?
-            .withSymbolConfiguration(.init(pointSize: 17, weight: .regular))
+        menuButton.image = NSImage.icon("ellipsis", String(localized: "Activity options"), pointSize: 17, weight: .regular)
         menuButton.isBordered = false
         menuButton.imagePosition = .imageOnly
         menuButton.target = self
@@ -160,7 +162,7 @@ final class ActivityViewController: NSViewController, NSTableViewDataSource, NST
     }
 
     @objc func openSettings() {
-        view.window?.performClose(nil)
+        if !staysOpen { view.window?.performClose(nil) }
         SettingsWindowController.show(model: model)
     }
 
@@ -383,8 +385,7 @@ final class ActivityViewController: NSViewController, NSTableViewDataSource, NST
         guard let list, model.list(list) != nil else { return }
         model.selection = .list(list)
         if let task { model.selectedTaskIDs = [task] }
-        // A popover goes (the activity, a list's history); a History window stays.
-        if paintsGround { view.window?.performClose(nil) }
+        if !staysOpen { view.window?.performClose(nil) }
     }
 
     // MARK: Going back (a history)
@@ -726,8 +727,7 @@ final class ActivityLink: ActivityClickable {
         let colour = accent ? ActivityColors.accent(palette) : NSColor.secondaryLabelColor
         let iconSize: CGFloat = note ? 10 : 15, gap: CGFloat = note ? 4 : 6
         func icon(_ name: String) -> NSImageView {
-            let view = NSImageView(image: NSImage(systemSymbolName: name, accessibilityDescription: nil)?
-                .withSymbolConfiguration(.init(pointSize: note ? 9 : 12, weight: note ? .medium : .semibold)) ?? NSImage())
+            let view = NSImageView(image: NSImage.icon(name, pointSize: note ? 9 : 12, weight: note ? .medium : .semibold) ?? NSImage())
             view.contentTintColor = colour
             view.imageScaling = .scaleNone
             return view
@@ -870,7 +870,7 @@ final class SettingsWindowController: NSWindowController {
             controller.preferredContentSize = view.fittingSize
             let item = NSTabViewItem(viewController: controller)
             item.label = title
-            item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)
+            item.image = NSImage.settingsTab(symbol, title)
             tabs.addTabViewItem(item)
         }
         add(generalPane(), String(localized: "General"), "slider.horizontal.3")
@@ -882,7 +882,7 @@ final class SettingsWindowController: NSWindowController {
         do {
             let item = NSTabViewItem(viewController: agentsPane)
             item.label = String(localized: "Agents")
-            item.image = NSImage(systemSymbolName: "link", accessibilityDescription: item.label)
+            item.image = NSImage.settingsTab("link", item.label)
             tabs.addTabViewItem(item)
         }
         add(accountPane(), String(localized: "Account"), "person.crop.circle")
@@ -1063,12 +1063,19 @@ final class SettingsWindowController: NSWindowController {
     }
 
     @objc func deleteAccount() {
-        guard Prompt.confirm(String(localized: "Delete your account?"),
-                             message: "Lists you share go to the longest-standing member; everything else is deleted. Export first if you want a copy. This can't be undone.",
-                             button: "Continue") else { return }
+        let isGuest = ((try? model.store.me()) ?? nil)?.isGuest == true
+        guard Prompt.confirm(DeleteAccountQuestion.title,
+                             message: DeleteAccountQuestion.message(isGuest: isGuest) + " Export first if you want a copy.",
+                             button: isGuest ? "Delete Account" : "Continue") else { return }
         let model = model
         Task {
             do {
+                if isGuest {
+                    try await model.engine.deleteGuestAccount()
+                    window?.close()
+                    (NSApp.delegate as? AppDelegate)?.forgetAndSignIn()
+                    return
+                }
                 // A code from your email confirms it (a device left signed in can't delete you).
                 let sent = try await model.engine.requestAccountDeletion()
                 guard let code = await Dialog.run({ Prompt.text(String(localized: "Enter the code from your email"),

@@ -353,9 +353,9 @@ def check_links_on_a_todo():
 def check_inbox_has_one_manual_order():
     # The Inbox can't be shared: its Sort menu has one manual order, not "shared" and "my own".
     r, _ = launch("inbox-sort", "wait:800", select="Inbox")
-    expect(r["sort_menu"] == ["Manual Order ✓", "alpha", "recent"], f"the Inbox's sort menu: {r['sort_menu']}")
+    expect(r["sort_menu"] == ["Manual Order ✓", "alpha", "recent", "due"], f"the Inbox's sort menu: {r['sort_menu']}")
     r, _ = launch("list-sort2", lambda cli: f"{cli('list', 'add', 'Errands')}; wait:1500; show:Errands; wait:800")
-    expect(r["sort_menu"] == ["Shared Order ✓", "alpha", "recent", "manual"], f"a list's sort menu: {r['sort_menu']}")
+    expect(r["sort_menu"] == ["Shared Order ✓", "alpha", "recent", "due", "manual"], f"a list's sort menu: {r['sort_menu']}")
 
 
 def check_capture_email_and_page():
@@ -563,8 +563,8 @@ def check_list_menu():
     r, _ = launch("list-menu-inbox", tags)
     m, bar = r["list_menu"], r["filter_bar"]
     # The Inbox: no History or Share, one manual order, nothing to delete.
-    expect(m == group_items(LIST_CHOICES, "None") + ["Sort By", "Sort By>Manual Order ✓", "Sort By>Alphabetically", "Sort By>Newest First",
-                                                     "-", "Copy as Text", "Share as Text…"], f"the Inbox's ⋯ menu: {m}")
+    expect(m == group_items(LIST_CHOICES, "None") + ["Sort By", "Sort By>Manual Order ✓", "Sort By>Alphabetically", "Sort By>Newest First", "Sort By>Due Date",
+                                                     "-", "Copy Link", "Copy as Text", "Share as Text…"], f"the Inbox's ⋯ menu: {m}")
     # The tag pills, then Group by pinned at the field's end.
     expect(bar["pills"] == ["All  3", "#home  1", "#shop  1"] and bar["row_height"] == 26 and r["group_pill"]["pill"] == "Group by", f"the tag pills: {bar} {r['group_pill']}")
     expect(r["row_lines"] == ["Call Sam", "Fence #home", "Milk #shop"], f"not grouped: {r['row_lines']}")
@@ -593,8 +593,8 @@ def check_list_menu():
     # A list of my own: History and Share, the list as text, Delete List…; deleting asks first.
     trip = lambda cli: "; ".join([cli("list", "add", "Trip"), cli("add", "Trip", "Tent"), "wait:2500", "show:Trip", "wait:600"])
     r, _ = launch("list-menu-trip", trip)
-    expect(r["list_menu"] == group_items(LIST_CHOICES, "None") + ["Sort By", "Sort By>Shared Order ✓", "Sort By>Alphabetically", "Sort By>Newest First", "Sort By>My Own Order",
-                                                                  "-", "Open in New Window", "-", "Rename…", "Duplicate", "Show History", "Share…", "-", "Copy as Text", "Share as Text…",
+    expect(r["list_menu"] == group_items(LIST_CHOICES, "None") + ["Sort By", "Sort By>Shared Order ✓", "Sort By>Alphabetically", "Sort By>Newest First", "Sort By>Due Date", "Sort By>My Own Order",
+                                                                  "-", "Open in New Window", "-", "Rename…", "Duplicate", "Show History", "Share…", "-", "Copy Link", "Copy as Text", "Share as Text…",
                                                                   "-", "Delete List…"], f"Trip's ⋯ menu: {r['list_menu']}")
     # A right-click on it in the sidebar is the same menu, without Group By and Sort By; with a folder, both can move it there.
     r, email = launch("list-menu-sidebar", lambda cli: "; ".join([cli("folder", "add", "Someday"), trip(cli), "sidebarMenu:Trip"]))
@@ -1030,7 +1030,7 @@ def state_command_bar_here():
 
 
 def state_presence_of_a_friend():
-    # A friend has the shared list open, with Milk open: an online dot on their avatar, a pill on Milk.
+    # A friend has the shared list open, with Milk open: an online dot on their avatar, the presence capsule on Milk.
     email = f"maccheck-presence-{TAG}@example.com"
     friend_email = f"friend-presence-{TAG}@example.com"
     me, friend = other(email, "presence-me"), other(friend_email, "presence-friend")
@@ -1045,7 +1045,7 @@ def state_presence_of_a_friend():
         oracle("presence", "wait:1500", "show:Trip; wait:3000")
         live = open(os.path.join(OUT, "presence.live.txt")).read()
         expect("is here" in live, "the friend's presence ring isn't shown")
-        expect("C ···" in live, "the pill on Milk isn't shown")
+        expect('presence "Check has it open"' in live, "the presence capsule on Milk isn't shown")
     finally:
         holder.kill()
 
@@ -1220,6 +1220,17 @@ def check_add_field_text_stays_put():
     expect(rest > 0 and r["add_ink_left"] == rest, f"the add field's text moved when focused: from {rest} to {r['add_ink_left']}")
 
 
+def check_full_screen_keeps_the_header_in_view():
+    # In full screen macOS draws the toolbar in a strip of its own over the window's top row (TestFlight
+    # feedback, Dec 17): the list's header and the open to-do's checkbox go below it, and clicks reach them.
+    r, _ = launch("full-screen", "add:Milk; wait:1200; select:Milk; wait:300; fullScreen; wait:800")
+    expect(r["full_screen"], "the window didn't go full screen")
+    strip, centers = r["below_toolbar"], r["header_centers"]
+    expect(all(centers[k] > strip for k in ["title", "more", "checkbox"]), f"under the toolbar's strip ({strip} tall): {centers}")
+    clicks = r["header_clicks"]
+    expect(clicks["title"]["reaches"] and not clicks["title"]["in_top_row"], f"the header is in the window's top row: {clicks}")
+
+
 def check_back_and_forward():
     # Back returns to the list and the item you had open; Forward undoes it.
     r, _ = launch("back", "add:Milk; wait:1200; select:Milk; wait:300; show:starred; wait:400; back; wait:600")
@@ -1297,6 +1308,30 @@ def check_detail_page_drops_fit():
     expect(len(widths) == 7, f"measured {len(widths)} times: {widths}")
     for w in widths:
         expect(w["right"] <= w["card"] and w["document"] <= w["visible"] + 1, f"wider than the card: {w} (all: {widths})")
+
+
+def check_tiles_two_to_a_row():
+    # Web links next to each other on a page go two to a row, as on the iPhone; a third is alone
+    # and full width under them. A click or the pointer finds the tile it's on (the right one of a
+    # pair too); writing between two parts them.
+    adds = "; ".join(f"addLink:https://example.com/{name.lower()}|{name}; wait:1200" for name in ("Grout", "Paint", "Lamp"))
+    steps = f"{PAGE}; add:Tiles; wait:1500; select:Tiles; wait:800; {adds}; wait:1500; pageNow:three; " \
+            "pagePointer:Paint|picture; wait:300; pageNow:hover; pageSelect:Paint; pageReturn; pageType:Between; pageLeave; wait:2000; pageNow:parted"
+    r, _ = launch("tiles-grid", steps)
+    seen = {p["name"]: p for p in r["pages_seen"]}
+    tiles = seen["three"]["tile_layout"]
+    expect(len(tiles) == 3, f"tiles: {tiles} (page: {seen['three']['blocks']})")
+    if len(tiles) == 3:
+        (x1, y1, w1, h1), (x2, y2, w2, h2), (x3, y3, w3, _) = (t["box"] for t in tiles)
+        expect(y1 == y2 and h1 == h2 and w1 == w2 and x2 >= x1 + w1, f"the first two aren't side by side: {tiles}")
+        expect(w3 > w1 * 1.8 and y3 > y1 + h1, f"the third isn't alone under them: {tiles}")
+        for t in tiles:
+            expect(t["middle"] == t["key"] and t["x"] == t["key"], f"a click on a tile found another: {t}")
+    expect(seen["hover"]["hovered"] == "Paint", f"the pointer on the right tile: hovered {seen['hover']['hovered']!r}")
+    parted = seen["parted"]
+    expect(parted["blocks"][:4] == ["link:Grout", "text:Between", "link:Paint", "link:Lamp"], f"the page after writing between: {parted['blocks']}")
+    (a, b, c) = (t["box"] for t in parted["tile_layout"])
+    expect(a[2] > b[2] * 1.8 and a[1] < b[1] and b[1] == c[1] and c[0] >= b[0] + b[2], f"parted: Grout alone, Paint and Lamp a row: {parted['tile_layout']}")
 
 
 def check_today_groups_by_date_when_overdue():
@@ -1589,6 +1624,14 @@ def check_task_links():
     expect(r["selection"] == "Starred", f"wxnderlist://smart/starred opened {r['selection']!r}")
     r, _ = launch("open-link-missing", "add:Milk; wait:1500; openURL:wx://task/0193a5b2-7c1d-7e2f-8a3b-4c5d6e7f8091; wait:1500")
     expect(r["toast"] == "That to-do isn't in this account" and r["selected"] == [], f"a missing to-do: toast {r['toast']!r}, selected {r['selected']}")
+    # A list's Copy Link (its ⋯ menu), and opening it from the Inbox.
+    r, _ = launch("copy-list-link", lambda cli: f"{cli('list', 'add', 'Trip')}; wait:2000; openURL:wx://list/{{list:Trip}}; wait:500; listMenu:Copy Link; wait:400")
+    link = r["pasteboard"]["string"]
+    expect(r["selection"] == "Trip", f"a list's link opened {r['selection']!r}")
+    expect(re.fullmatch(r"wx://list/[0-9a-f-]{36}", link) and r["pasteboard"] == {"string": link, "url": link, "url_name": "Trip"}, f"copied: {r['pasteboard']}")
+    expect(r["toast"] == "Copied a link to “Trip”", f"toast: {r['toast']!r}")
+    r, _ = launch("open-list-link-missing", "wait:1000; openURL:wx://list/0193a5b2-7c1d-7e2f-8a3b-4c5d6e7f8091; wait:1500")
+    expect(r["toast"] == "That list isn't in this account" and r["selection"] == "Inbox", f"a missing list: toast {r['toast']!r}, showing {r['selection']!r}")
 
 
 def check_folders_named_in_place():
@@ -2316,9 +2359,12 @@ def check_detail_page_format_bar():
     # Selecting writing shows the bar; B and ⌘U mark it (the bar shows them on); ¶ styles the
     # selected lines as one list (lines after it in the same block stay as they were).
     r, _ = launch("format-bar-shown", f"{PAGE}; add:Tiles; wait:1500; select:Tiles; wait:800; pageType:Grout\\sby\\sFriday; "
-                                      f"pageSelectWords:Grout; format:bold; pageKey:u; wait:300")
+                                      f"pageSelectWords:Grout; format:bold; pageKey:u; formatHover:italic; wait:300")
     bar = page_of(r)["format_bar"]
     expect(bar["shown"] and sorted(bar["on"]) == ["bold", "underline"], f"the bar over a bold, underlined word: {bar}")
+    # ¶ comes first; pointing at an option shows its name and shortcut.
+    expect(bar["options"] == ["style", "bold", "italic", "underline"], f"the bar's options in order: {bar['options']}")
+    expect(bar["tip"] == "Italic · ⌘I", f"the tip over I: {bar['tip']!r}")
     r, _ = launch("format-bar", f"{PAGE}; {FORMATTED}; pageLeave; wait:1500")
     page = page_of(r)
     expect(page["marks"] == ["bold:Grout", "underline:Grout"], f"marks stored: {page['marks']}")
@@ -2647,6 +2693,35 @@ def check_detail_page_write_around_an_attachment():
     expect(page_of(r)["blocks"] == ["text:Plan", "file:map.png", "text:After"], f"written under it: {page_of(r)['blocks']}")
 
 
+def check_undo_after_the_save():
+    # Deleted, saved, then ⌘Z: it comes back, the last line too (the save's redraw used to forget the undo steps).
+    start = f"{PAGE}; add:Trip; add:Other; wait:1200; select:Trip; wait:800; "
+    for name, typed, word, gone, back in [
+        ("last-line", "One\\nTwo", "Two", ["text:One"], ["text:One", "text:Two"]),
+        ("last-bullet", "-\\sOne\\nTwo", "Two", ["bullet:One"], ["bullet:One", "bullet:Two"]),
+    ]:
+        r, _ = launch("undo-" + name, f"{start}pageType:{typed}; wait:1500; pageSelectWords:{word}; pageDelete; wait:1500; pageNow:gone; pageUndo; wait:1500; pageNow:back")
+        seen = {p["name"]: p.get("blocks") for p in r["pages_seen"]}
+        expect(seen == {"gone": gone, "back": back}, f"{name}: drew {seen}")
+    # Changed by someone else since: the steps are about other text, so ⌘Z changes nothing here (nor anything else).
+    r, _ = launch("undo-after-theirs", lambda cli: f"{start}pageType:One\\nTwo; wait:1500; pageSelectWords:Two; pageDelete; wait:1500; "
+                  f"{cli('page', 'replace', 'Trip', '--old', 'One', '--new', 'Uno')}; wait:2500; pageUndo; wait:1500")
+    expect(page_of(r)["blocks"] == ["text:Uno"], f"after someone else's change: {page_of(r)['blocks']}")
+
+
+def check_file_download():
+    # Right-click a file on the page ▸ Download: a copy in Downloads, beside one with the same name.
+    png = a_png(os.path.join(tempfile.mkdtemp(prefix="wx-download-"), "map.png"))
+    downloads = tempfile.mkdtemp(prefix="wx-downloads-")
+    with open(os.path.join(downloads, "map.png"), "w") as f: f.write("already here")
+    r, _ = launch("file-download", lambda cli: f"{PAGE}; add:Trip; wait:1200; {cli('attach', 'Trip', png)}; wait:2000; select:Trip; wait:800; pageMenu:map.png|Download; wait:1500",
+                  env={"WX_DOWNLOADS": downloads})
+    expect(sorted(os.listdir(downloads)) == ["map 2.png", "map.png"], f"in Downloads: {sorted(os.listdir(downloads))}")
+    expect(open(os.path.join(downloads, "map.png")).read() == "already here", "the file that was there was replaced")
+    expect(open(os.path.join(downloads, "map 2.png"), "rb").read() == open(png, "rb").read(), "the copy isn't the attached file")
+    expect(r["toast"] == "Saved map 2.png to Downloads", f"toast: {r['toast']!r}")
+
+
 # The editing rules (docs/architecture.md, "Writing on the page"; WxCore's PageKeys and
 # fixtures/pages.json `keys` prove each one): here, that the Mac's keys reach them. A "^" typed
 # last shows where the caret was left. Every case runs (one launch each); the failures are listed together.
@@ -2686,6 +2761,17 @@ EDITING_RULES = [
     ("return-in-a-heading", "pageType:#\\sTitle; pageReturn; pageType:^", ["heading:Title", "text:^"], ""),
     ("undo-a-subtask-delete", "pageType:[ ]\\sBuy milk\\n\\n; wait:600; pageSelect:Buy milk; pageDelete; wait:600; pageUndo; wait:600",
      ["subtask:[ ] Buy milk"], ""),
+    # ⌘Z after the save (a moment after the last key) still brings back what was deleted.
+    ("undo-words-after-the-save", "pageType:Buy green eggs; wait:800; pageSelectWords:green; pageDelete; wait:800; pageUndo; wait:800", ["text:Buy green eggs"], ""),
+    ("undo-everything-after-the-save", "pageType:Buy eggs; wait:800; pageSelectWords:Buy eggs; pageDelete; wait:800; pageUndo; wait:800", ["text:Buy eggs"], ""),
+    ("undo-a-line-after-the-save", "pageType:One\\nTwo\\nThree; wait:800; pageSelectWords:Two; pageDelete; wait:800; pageUndo; wait:800",
+     ["text:One", "text:Two", "text:Three"], ""),
+    ("undo-an-item-after-the-save", "pageType:-\\sOne\\nTwo\\nThree; wait:800; pageSelectWords:Two; pageDelete; wait:800; pageUndo; wait:800",
+     ["bullet:One", "bullet:Two", "bullet:Three"], ""),
+    ("undo-a-heading-after-the-save", "pageType:#\\sPlan\\nGo; wait:800; pageSelectWords:Plan; pageDelete; wait:800; pageUndo; wait:800", ["heading:Plan", "text:Go"], ""),
+    ("undo-across-a-subtask-after-the-save", "pageType:Buy eggs\\n[ ]\\sMilk\\n\\nOats later; wait:800; pageSelectWords:eggs…Oat; pageDelete; wait:800; pageUndo; wait:800",
+     ["text:Buy eggs", "subtask:[ ] Milk", "text:Oats later"], ""),
+    ("undo-twice-across-saves", "pageType:Milk; wait:800; pageType:\\sand eggs; wait:800; pageSelectWords:Milk; pageDelete; wait:800; pageUndo; wait:800; pageUndo; wait:800", ["text:Milk"], ""),
     # A selection with blocks in it: one Backspace deletes it all, the rows too.
     ("backspace-selection-across-subtask", "pageType:Buy eggs\\n[ ]\\sMilk\\n\\nOats later; pageSelectWords:eggs…Oat; pageDelete; pageType:^",
      ["text:Buy ^s later"], ""),
@@ -3111,6 +3197,12 @@ def check_activity_tears_off():
     expect(y + h <= g["title_bar_bottom"], f"the first line reaches into the title bar: {g}")
     expect(cw > 0 and y + h <= cy, f"the first line isn't below the close button: {g}")
     expect(g["first_row"][1] + g["first_row"][3] <= y, f"the first row isn't below the heading: {g}")
+    # A click in it opens the to-do, and the window stays; the popover closes.
+    r = run_app("activity-click-window", "activityInWindow; wait:800; activityClick:Tent; wait:800", home, email)
+    expect(r["selection"] == "Trip" and r["selected"] == ["Tent"], f"a click in the window opened {r['selection']!r} {r['selected']}")
+    expect(r["activity_window"].get("visible") is True, f"the window went away after a click: {r['activity_window']}")
+    r = run_app("activity-click-popover", "activity; wait:800; activityClick:Tent; wait:800", home, email)
+    expect(r["selected"] == ["Tent"] and not r["activity"]["shown"], f"after a click in the popover: selected {r['selected']}, {r['activity']}")
 
 
 def check_try_without_an_account():
@@ -3119,6 +3211,12 @@ def check_try_without_an_account():
     r = run_app("guest", f"wait:1500; add:Buy milk; wait:1500; answer:OK|OK; addEmail:{email}; wait:1500", tempfile.mkdtemp(prefix="wx-mac-check-guest-"), "guest", select="Inbox")
     expect([d["title"] for d in r["dialogs"]] == ["Add your email", "Enter the code from your email"], f"dialogs: {r['dialogs']}")
     expect(mine(email, "count(*) filter (where t.title = 'Buy milk')") == "1", "the to-do isn't in the kept account")
+    # Deleting one with no email asks once, with no code from an email it hasn't got.
+    guests = "select count(*) from users where email like '%@guests.wxnderlist.invalid' and deleted_at is null"
+    before = int(sql(guests))
+    r = run_app("guest-delete", "wait:1500; answer:Delete Account; deleteAccount", tempfile.mkdtemp(prefix="wx-mac-check-guest-delete-"), "guest", select="Inbox")
+    expect([d["title"] for d in r["dialogs"]] == ["Delete your account?"], f"dialogs: {r['dialogs']}")
+    expect(int(sql(guests)) == before, "the account is still there")
 
 
 def check_sign_in_window():
@@ -3301,13 +3399,13 @@ SCENARIOS = [check_today_groups_by_date_when_overdue, menu_bar_has_the_row_menu,
              state_presence_of_a_friend, state_invite_link_here,
              state_invite_link_from_another_device, state_people_you_work_with, state_link_preview,
              state_several_windows, check_offline_is_an_icon, check_edits_are_quick,
-             check_detail_icons_line_up, check_back_and_forward, check_add_field_text_stays_put, check_list_header_level_with_the_detail_checkbox, check_search_is_a_place,
+             check_detail_icons_line_up, check_back_and_forward, check_full_screen_keeps_the_header_in_view, check_add_field_text_stays_put, check_list_header_level_with_the_detail_checkbox, check_search_is_a_place,
              check_new_page_and_row_menu, check_add_offers_dates, check_page_links, check_today_drag_reorders, check_link_preview_lets_the_detail_narrow, check_writing_starts_in_view, check_right_click_keeps_the_detail_closed, check_right_click_menus_offer_delete, check_task_links, check_folders_named_in_place, check_naming_a_new_list_names_only_it, check_tags_are_links, check_title_stays_put_while_editing, check_title_stays_put_after_return,
              check_settings_fit_each_pane, check_choosing_a_theme_keeps_the_font, check_theme_cards_follow_the_font, check_a_refused_theme_says_why, check_settings_clicks_land_where_aimed, check_windows_follow_the_appearance_setting, check_agents_sidebar, check_agents_settings_inline, check_empty_is_ruled_lines, check_command_bar, check_due_month_grid, check_links_on_a_todo, check_capture_email_and_page, check_inbox_has_one_manual_order,
              check_click_to_deselect, check_comment_box_grows, check_comment_links,
-             check_detail_page_empty, check_file_item_page, check_drag_picture_shows, check_drag_look_follows_the_place, check_list_holds_still_while_dragging, state_group_titles_stay_after_a_drag, check_list_drag_only_reorders, check_detail_page_format_bar, state_format_bar_here, check_detail_page_file_quick_look, check_detail_page_drops_fit, check_detail_page_writes_in_order, check_detail_page_saves_once_while_typing, check_detail_page_delete_and_undo,
+             check_detail_page_empty, check_file_item_page, check_drag_picture_shows, check_drag_look_follows_the_place, check_list_holds_still_while_dragging, state_group_titles_stay_after_a_drag, check_list_drag_only_reorders, check_detail_page_format_bar, state_format_bar_here, check_detail_page_file_quick_look, check_detail_page_drops_fit, check_tiles_two_to_a_row, check_detail_page_writes_in_order, check_detail_page_saves_once_while_typing, check_detail_page_delete_and_undo,
              check_detail_page_backspace_selects_then_deletes, check_detail_page_right_click_delete, check_detail_page_typing_makes_blocks, check_detail_page_hint_on_the_caret_line, check_detail_page_empty_line_marks, check_detail_page_return_spacing, check_detail_page_subtask_at_once, check_detail_page_untitled_subtask_draws_at_once, check_detail_page_subtask_rows_drawn_whole, check_detail_page_subtasks_added_elsewhere, check_detail_page_subtask_box_pointer, check_detail_page_subtask_title_keeps_its_space, check_detail_page_slash_on_an_empty_page, check_detail_page_blank_line_before_a_list, check_detail_page_move_a_block, check_detail_page_end_places_what_is_above,
-             check_detail_page_leftovers, check_detail_page_write_around_an_attachment, check_page_editing_rules, state_detail_page_from_another_device, check_detail_matches_latest,
+             check_detail_page_leftovers, check_detail_page_write_around_an_attachment, check_file_download, check_undo_after_the_save, check_page_editing_rules, state_detail_page_from_another_device, check_detail_matches_latest,
              check_try_without_an_account, check_new_account_is_asked_its_name,
              check_report_an_invitation, check_block_from_the_sidebar_and_activity, check_report_a_comment_and_a_person, check_report_needs_a_connection, check_diagnostic_report, check_activity_tears_off, check_quick_capture_previews_the_link, check_sent_comment_scrolls_into_view]
 
