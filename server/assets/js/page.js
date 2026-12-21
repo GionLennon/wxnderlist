@@ -170,10 +170,32 @@ export const PageText = {
     })
 
     el.addEventListener("paste", e => {
-      const pasted = (e.clipboardData && e.clipboardData.getData("text/plain") || "").trim()
+      const raw = e.clipboardData && e.clipboardData.getData("text/plain") || ""
+      const pasted = raw.trim()
       const line = caretLine(el)
-      if (line.text.trim() !== "" || !address.test(pasted)) return
-      setTimeout(() => this.line("link", caretLine(el).index), 0)
+      if (line.text.trim() === "" && address.test(pasted)) return setTimeout(() => this.line("link", caretLine(el).index), 0)
+      if (!/[\r\n]/.test(pasted)) return
+      // Lines of Markdown: the server makes them blocks at the caret (Wx.PageBlocks.pasting),
+      // or says they're plain lines, which go in here as they are.
+      e.preventDefault()
+      const start = el.selectionStart, end = el.selectionEnd
+      clearTimeout(this.timer)
+      this.timer = null
+      this.closeMenu()
+      const payload = {block: el.dataset.block, end: el.dataset.end === "1", before: el.value.slice(0, start), after: el.value.slice(end), pasted: raw}
+      this.pushEvent("page_paste", payload, reply => {
+        if (!reply || reply.plain) {
+          el.setRangeText(raw, start, end, "end")
+          el.dispatchEvent(new Event("input", {bubbles: true}))
+          return
+        }
+        if (typeof reply.text === "string" && document.activeElement === el) {
+          el.value = this.sent = reply.text
+          this.grow()
+          this.gutter()
+        }
+        focusFromReply(reply)
+      })
     })
 
     el.addEventListener("keydown", e => this.keydown(e))

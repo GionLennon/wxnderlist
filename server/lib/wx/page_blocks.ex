@@ -695,6 +695,44 @@ defmodule Wx.PageBlocks do
     {if(new == [], do: ops, else: ops ++ [%{"op" => "append", "blocks" => new}]), Enum.reverse(rows)}
   end
 
+  @doc """
+  Lines of Markdown pasted on a page (what `markdown/2` gives, say), as blocks
+  and the rows to make for them (as `writing/4`'s): `{blocks, rows}`. Nil when
+  it's one line, or plain writing with no style, mark or anything else in it:
+  that's pasted as it is. The same rule as the apps' (WxCore's
+  `PageKeys.pastedMarkdown`).
+  """
+  def pasting(text, new_id \\ &Wx.UUIDv7.generate/0) when is_binary(text) do
+    text = text |> String.replace("\r\n", "\n") |> String.replace("\r", "\n")
+    pieces = if String.contains?(text, "\n"), do: written(text), else: []
+
+    structured =
+      length(pieces) > 1 or
+        Enum.any?(pieces, fn
+          %{"kind" => "text"} = p -> p["style"] != nil or (p["marks"] || []) != []
+          _ -> true
+        end)
+
+    if structured do
+      {blocks, rows} =
+        Enum.reduce(pieces, {[], []}, fn
+          %{"kind" => "text", "text" => words, "style" => style} = piece, {blocks, rows} ->
+            block = %{"id" => new_id.(), "kind" => "text", "text" => words}
+            block = if style, do: Map.put(block, "style", style), else: block
+            {[if(piece["marks"], do: Map.put(block, "marks", piece["marks"]), else: block) | blocks], rows}
+
+          %{"kind" => "divider"}, {blocks, rows} ->
+            {[%{"id" => new_id.(), "kind" => "divider"} | blocks], rows}
+
+          %{"kind" => kind} = piece, {blocks, rows} ->
+            id = new_id.()
+            {[%{"id" => new_id.(), "kind" => kind, "ref" => id} | blocks], [Map.put(piece, "id", id) | rows]}
+        end)
+
+      {Enum.reverse(blocks), Enum.reverse(rows)}
+    end
+  end
+
   defp merge_first(last, %{"text" => words, "style" => style} = first, rest, pieces) do
     old = last["text"] || ""
     marked = fn offset -> for m <- first["marks"] || [], do: %{"op" => "mark", "block" => last["id"], "name" => m["name"], "start" => m["start"] + offset, "end" => m["end"] + offset, "on" => true} end

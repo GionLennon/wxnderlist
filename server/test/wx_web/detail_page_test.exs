@@ -183,6 +183,76 @@ defmodule WxWeb.DetailPageTest do
     assert has_element?(view, "#page-text-#{after_id}[data-prev-dom='page-sub-#{new.id}']", "Socks")
   end
 
+  test "Markdown pasted at the end of an empty page is its blocks, with their rows; the caret after them", %{conn: conn, ann: ann, task: task, path: path} do
+    {:ok, view, _} = live(conn, path)
+    id = end_id(view)
+    pasted = "# Trip\n\nPack **light** now\n\n[ ] Book flights\n[x] Pack\nhttps://example.com/hotel\n\n- Socks\n- Shirts"
+    render_hook(view, "begin_page", %{"block" => id})
+    render_hook(view, "page_paste", %{"block" => id, "end" => true, "before" => "", "after" => "", "pasted" => pasted})
+
+    assert [
+             %{"kind" => "text", "style" => "heading", "text" => "Trip"},
+             %{"kind" => "text", "text" => "Pack light now", "marks" => [%{"name" => "bold", "start" => 5, "end" => 10}]} = para,
+             %{"kind" => "subtask", "ref" => flights},
+             %{"kind" => "subtask", "ref" => pack},
+             %{"kind" => "link", "ref" => link},
+             %{"kind" => "text", "style" => "bullet", "text" => "Socks\nShirts", "id" => bullets}
+           ] = blocks(ann, task)
+
+    refute para["style"]
+    assert %{title: "Book flights", completed: false} = flight = Repo.get!(Wx.Subtask, flights)
+    assert %{title: "Pack", completed: true} = packed = Repo.get!(Wx.Subtask, pack)
+    assert flight.position < packed.position
+    assert Repo.get!(Wx.Link, link).url == "https://example.com/hotel"
+    # Copied as Markdown, it's what was pasted.
+    assert Wx.PageBlocks.markdown(blocks(ann, task), Wx.Pages.children(task.id)) == pasted
+    assert_reply(view, reply)
+    assert reply == %{focus: "page-text-" <> bullets, caret: "end", text: ""}
+  end
+
+  test "Markdown pasted among a block's words: the words before stay, those after go below; subtasks where the page puts them",
+       %{conn: conn, ann: ann, task: task, path: path} do
+    last = subtask!(ann, task, "Taxi", "a5")
+    {:ok, _} = Pages.create(ann, task.id, [text("b1", "See here"), ref("subtask", last)])
+    {:ok, view, _} = live(conn, path)
+
+    render_hook(view, "begin_page", %{"block" => "b1"})
+    render_hook(view, "page_paste", %{"block" => "b1", "before" => "See ", "after" => "here", "pasted" => "[ ] One\n[ ] Two"})
+
+    assert [%{"id" => "b1", "text" => "See "}, %{"kind" => "subtask", "ref" => one}, %{"kind" => "subtask", "ref" => two}, %{"kind" => "text", "text" => "here"}, %{"ref" => taxi}] =
+             blocks(ann, task)
+
+    assert taxi == last.id
+    [a, b] = [Repo.get!(Wx.Subtask, one), Repo.get!(Wx.Subtask, two)]
+    assert {a.title, b.title} == {"One", "Two"}
+    assert a.position < b.position and b.position < last.position
+    assert_reply(view, reply)
+    assert reply == %{focus: "page-sub-title-" <> two, caret: "end", text: "See "}
+  end
+
+  test "Markdown pasted at a block's start goes above its words; a divider last leaves the caret on the line after it",
+       %{conn: conn, ann: ann, task: task, path: path} do
+    {:ok, _} = Pages.create(ann, task.id, [text("b0", "Intro"), text("b1", "")])
+    {:ok, view, _} = live(conn, path)
+
+    render_hook(view, "begin_page", %{"block" => "b1"})
+    render_hook(view, "page_paste", %{"block" => "b1", "before" => "", "after" => "", "pasted" => "Notes\n\n---"})
+
+    assert [%{"id" => "b0", "text" => "Intro"}, %{"kind" => "text", "text" => "Notes"}, %{"kind" => "divider"}, %{"id" => "b1", "text" => ""}] = blocks(ann, task)
+    assert_reply(view, reply)
+    assert reply == %{focus: "page-text-b1", caret: 0, text: ""}
+  end
+
+  test "plain lines pasted are left to the field", %{conn: conn, ann: ann, task: task, path: path} do
+    {:ok, _} = Pages.create(ann, task.id, [text("b1", "See ")])
+    {:ok, view, _} = live(conn, path)
+
+    render_hook(view, "begin_page", %{"block" => "b1"})
+    render_hook(view, "page_paste", %{"block" => "b1", "before" => "See ", "after" => "", "pasted" => "one\ntwo"})
+    assert_reply(view, %{plain: true})
+    assert [%{"id" => "b1", "text" => "See "}] = blocks(ann, task)
+  end
+
   # The detail card's epoch: a new one redraws the whole card (its id changes).
   defp epoch(view), do: Regex.run(~r/<aside class="wx-detail" id="detail-(\d+)"/, render(view)) |> List.last()
 

@@ -1161,6 +1161,60 @@ defmodule WxWeb.AppLive do
   # A line of a text block becomes something else: a subtask ("[] title"), a
   # style ("# ", "- "…), a divider ("---"), a link (an address on its own).
   # The block splits around it (fixtures/pages.json, split).
+  # Lines of Markdown pasted in a field (Wx.PageBlocks.pasting/2): its blocks at the caret, the
+  # words before it staying in the field's block, those after it below them. The reply says what
+  # the field holds now and where the caret goes; `plain` when it's pasted as it is.
+  def handle_event("page_paste", %{"block" => block, "before" => before, "after" => after_text, "pasted" => pasted} = params, socket)
+      when is_binary(block) and byte_size(block) in 1..64 and is_binary(before) and is_binary(after_text) and is_binary(pasted) and
+             byte_size(pasted) <= 200_000 do
+    edit = page_edit(socket)
+    existing = page_block(edit, block)
+    is_end = existing == nil and params["end"] in [true, "1"]
+    # What's drawn above the end field that no block places yet (before the new rows are made).
+    unplaced = if is_end, do: placing(socket, edit), else: []
+
+    with true <- is_end or match?(%{"kind" => "text"}, existing),
+         {made, rows} <- Wx.PageBlocks.pasting(pasted),
+         :ok <- paste_rows(socket, edit, block, rows) do
+      last = List.last(made)
+      object = last["kind"] in ["divider", "link", "file"]
+      rest_id = Web.new_id()
+
+      {ops, holds, rest} =
+        cond do
+          is_end ->
+            head = if before != "", do: [%{"id" => Web.new_id(), "kind" => "text", "text" => before}], else: []
+            tail = if after_text != "" or object, do: [%{"id" => block, "kind" => "text", "text" => after_text}], else: []
+            {[%{"op" => "append", "blocks" => unplaced ++ head ++ made ++ tail}], after_text, block}
+
+          before == "" ->
+            # The field's block keeps the words after the caret, below what was pasted.
+            prev = edit.blocks |> Enum.take_while(&(&1["id"] != block)) |> List.last()
+            {inserts(made, prev && prev["id"]) ++ [%{"op" => "set_text", "block" => block, "text" => after_text}], after_text, block}
+
+          true ->
+            tail = if after_text != "" or object, do: [%{"op" => "insert", "after" => last["id"], "block" => %{"id" => rest_id, "kind" => "text", "text" => after_text}}], else: []
+            {[%{"op" => "set_text", "block" => block, "text" => before} | inserts(made, block)] ++ tail, before, rest_id}
+        end
+
+      focus =
+        case last do
+          %{"kind" => "text", "id" => id} -> %{dom: "page-text-" <> id, caret: :end}
+          %{"kind" => "subtask", "ref" => ref} -> %{dom: "page-sub-title-" <> ref, caret: :end}
+          _ -> %{dom: "page-text-" <> rest, caret: 0}
+        end
+
+      case page_restructure(socket, edit, ops, focus) do
+        {:reply, reply, socket} -> {:reply, Map.put(reply, :text, holds), socket}
+        other -> other
+      end
+    else
+      nil -> {:reply, %{plain: true}, socket}
+      {:error, message} -> write(socket, {:error, message})
+      _ -> {:reply, %{plain: true}, socket}
+    end
+  end
+
   def handle_event("page_line", %{"block" => block, "text" => text, "line" => line, "to" => to} = params, socket)
       when is_binary(block) and is_binary(text) and is_integer(line) and line >= 0 do
     edit = page_edit(socket)
@@ -2014,6 +2068,41 @@ defmodule WxWeb.AppLive do
 
   defp page_line_block(_socket, _edit, _block, _raw, _to, _params), do: nil
 
+  # Blocks inserted one after another, the first after `after` (nil: at the page's start).
+  defp inserts(blocks, after_id) do
+    {ops, _} = Enum.map_reduce(blocks, after_id, fn b, prev -> {%{"op" => "insert", "after" => prev, "block" => b}, b["id"]} end)
+    ops
+  end
+
+  # The rows for pasted subtasks and links: subtasks where the page puts them (in order),
+  # links after the others.
+  defp paste_rows(socket, edit, block, rows) do
+    user = socket.assigns.current_user
+    task_id = socket.assigns.task_id
+    {lo, hi} = page_subtask_bounds(task_id, edit, block)
+
+    rows
+    |> Enum.reduce_while({:ok, lo}, fn
+      %{"kind" => "subtask", "id" => id, "title" => title, "completed" => completed}, {:ok, prev} ->
+        position = Wx.FractionalIndex.key_between!(prev, hi)
+        params = %{"id" => id, "task_id" => task_id, "title" => title, "completed" => completed, "position" => position}
+        step(Web.api(user, "POST", "subtasks", params), position)
+
+      %{"kind" => "link", "id" => id, "url" => url}, {:ok, prev} ->
+        last = Wx.Repo.one(from l in Wx.Link, where: l.task_id == ^task_id and is_nil(l.deleted_at), select: max(l.position))
+        made = Web.api(user, "POST", "links", %{"id" => id, "task_id" => task_id, "url" => url, "position" => Wx.FractionalIndex.key_between!(last, nil)})
+        if match?({:ok, _}, made) and String.starts_with?(url, ["http://", "https://"]), do: Wx.LinkPreview.fetch_async(url, self())
+        step(made, prev)
+    end)
+    |> case do
+      {:ok, _} -> :ok
+      error -> error
+    end
+  end
+
+  defp step({:ok, _}, position), do: {:cont, {:ok, position}}
+  defp step({:error, message}, _), do: {:halt, {:error, message}}
+
   defp page_line_subtask(socket, edit, block, raw, params) do
     with {title, completed} <- Wx.PageBlocks.subtask_line(raw) do
       id = client_id(params["row"]) || Web.new_id()
@@ -2156,6 +2245,12 @@ defmodule WxWeb.AppLive do
   # just after the last one drawn before its line, else just before the first
   # one drawn after it.
   defp page_subtask_position(task_id, edit, block) do
+    {lo, hi} = page_subtask_bounds(task_id, edit, block)
+    Wx.FractionalIndex.key_between!(lo, hi)
+  end
+
+  # The positions a subtask written at `block` goes between (nil: no end there).
+  defp page_subtask_bounds(task_id, edit, block) do
     drawn = Wx.PageBlocks.draw(edit.blocks, Wx.Pages.children(task_id))
     at = Enum.find_index(drawn, &(&1["kind"] == "text" and &1["block"] == block)) || length(drawn)
     {before, rest} = Enum.split(drawn, at)
@@ -2165,9 +2260,9 @@ defmodule WxWeb.AppLive do
     position = fn i -> if i && i >= 0, do: elem(Enum.at(order, i) || {nil, nil}, 1) end
 
     case {ids.(before) |> List.last() |> then(&(&1 && index.(&1))), ids.(rest) |> List.first() |> then(&(&1 && index.(&1)))} do
-      {i, _} when is_integer(i) -> Wx.FractionalIndex.key_between!(position.(i), position.(i + 1))
-      {nil, j} when is_integer(j) -> Wx.FractionalIndex.key_between!(position.(j - 1), position.(j))
-      _ -> Wx.FractionalIndex.key_between!(order |> List.last() |> then(&(&1 && elem(&1, 1))), nil)
+      {i, _} when is_integer(i) -> {position.(i), position.(i + 1)}
+      {nil, j} when is_integer(j) -> {position.(j - 1), position.(j)}
+      _ -> {order |> List.last() |> then(&(&1 && elem(&1, 1))), nil}
     end
   end
 
