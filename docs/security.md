@@ -30,7 +30,7 @@ How people's data is protected. The connection to the server is encrypted when i
 ## Tokens and links
 
 - Device tokens, secret URLs (calendar, mail, old connector URLs) and an assistant's codes and tokens are stored only as SHA-256 hashes. An invite link is stored as a hash and encrypted, so it can be copied again.
-- The server stores no other services' tokens. Mail-in is a webhook, so it never connects to a mailbox.
+- The server stores no other services' tokens, apart from Apple's for Sign in with Apple (below). Mail-in is a webhook, so it never connects to a mailbox.
 - Attachment links are signed and short-lived. Upload URLs take exactly the declared size (Content-Length is signed) and last 15 minutes; profile pictures too (10 MB at most). A server that keeps files in a folder answers those addresses itself: each works for one file, and only to upload or only to download. Files are always sent as downloads, never shown as a page, because they come from people and the address is the app's own (`WxWeb.StoredFiles`).
 - Files people attach are marked as downloaded on the Mac, so macOS checks them before they open.
 - Apple's own sign-in button only shows for our servers. The token it gives carries the name of the server it was asked for, so it doesn't work at another one. Tokens from older apps have no name in them and are still taken.

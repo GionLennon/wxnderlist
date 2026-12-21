@@ -6,10 +6,10 @@ A section in Settings for giving money to whoever runs the server. Tipping buys 
 
 | Place | How you pay | Notes |
 |---|---|---|
-| iPhone, Mac | Apple in-app purchase (consumable, "tip" products) | Apple requires its own payments for digital tips in App Store apps. |
+| iPhone, iPad | Apple in-app purchase (consumable, "tip" products) | Apple requires its own payments for digital tips in App Store apps. |
 | Web | Stripe Payment Links | Links to Stripe's own checkout page; the server never sees card details. |
 
-It shows when the server says it's on (`GET /tip_jar`). The apps also need the App Store to sell the products, so only App Store and TestFlight builds show it. The Mac app from the website can't use Apple's payments and doesn't show it. The web shows it when there's at least one Stripe link.
+It shows when the server says it's on (`GET /tip_jar`). The apps also need the App Store to sell the products, so only App Store and TestFlight builds show it. The Mac app from the website can't use Apple's payments and doesn't show it, though the App Store still lists the tips to it: it shows the tip jar only with the App Store's receipt in it (`_MASReceipt`), which only a Mac app from the App Store has. The web shows it when there's at least one Stripe link.
 
 ## Tiers
 

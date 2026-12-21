@@ -199,8 +199,34 @@ defmodule Wx.Task do
   def max_title, do: @max_title
 
   @doc "A title cut to fit, for imports and other places that make to-dos from outside text."
-  def fit_title(title) when is_binary(title), do: String.slice(title, 0, @max_title)
+  def fit_title(title) when is_binary(title), do: title |> split_title() |> elem(0)
   def fit_title(title), do: title
+
+  @doc """
+  A title that's too long ends at the last word that fits, and `rest` is what's left, for the top
+  of the to-do's page (`Wx.Pages.write_at_start/3`): nothing typed is lost. `{title, nil}` when it
+  fits. WxCore's `TaskRecord.split` is the same (fixtures/long_titles.json).
+  """
+  def split_title(title, max \\ @max_title)
+  def split_title(title, max) when is_binary(title) do
+    if String.length(title) <= max do
+      {title, nil}
+    else
+      chars = String.graphemes(title)
+      cut =
+        if Enum.at(chars, max) =~ ~r/^\s$/u do
+          max
+        else
+          chars |> Enum.take(max) |> Enum.with_index() |> Enum.filter(fn {c, i} -> i > 0 and c =~ ~r/^\s$/u end) |> List.last() |> then(&if(&1, do: elem(&1, 1), else: max))
+        end
+
+      {head, tail} = Enum.split(chars, cut)
+      rest = tail |> Enum.join() |> String.trim()
+      {head |> Enum.join() |> String.trim_trailing(), if(rest == "", do: nil, else: rest)}
+    end
+  end
+
+  def split_title(title, _), do: {title, nil}
 
   def changeset(task, attrs) do
     task

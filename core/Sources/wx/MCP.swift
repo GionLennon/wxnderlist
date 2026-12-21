@@ -420,7 +420,7 @@ final class MCPServer: @unchecked Sendable {
             let kind = try arg("kind") == "note" ? "page" : try arg("kind")
             guard kind == "page" || kind == "link" else { throw ToolError(message: "kind is page or link; a to-do is add_task.") }
             if kind == "link", a["url"]?.stringValue == nil { throw ToolError(message: "A link needs its url.") }
-            let task = try await engine.createTask(listID: list.id, title: TaskRecord.fit(try arg("title")))
+            let task = try await engine.createTask(listID: list.id, title: try arg("title"))
             if kind == "page" {
                 try await engine.updateTask(task.id) { $0.kind = .page }
                 // A page item's text is its page, written as write_page writes it (Markdown).
@@ -508,8 +508,8 @@ final class MCPServer: @unchecked Sendable {
     func add(_ title: String, listID: String, literal: Bool, atTop: Bool?) async throws -> TaskRecord {
         let parsed = literal ? QuickAdd(title: title) : QuickAdd.parse(title)
         let task =
-            if let atTop { try await engine.createTask(listID: listID, title: TaskRecord.fit(parsed.title), starred: parsed.starred, dueDate: parsed.dueDate, atTop: atTop) }
-            else { try await engine.createTask(listID: listID, title: TaskRecord.fit(parsed.title), starred: parsed.starred, dueDate: parsed.dueDate) }
+            if let atTop { try await engine.createTask(listID: listID, title: parsed.title, starred: parsed.starred, dueDate: parsed.dueDate, atTop: atTop) }
+            else { try await engine.createTask(listID: listID, title: parsed.title, starred: parsed.starred, dueDate: parsed.dueDate) }
         if let type = parsed.recurrenceType {
             try await engine.updateTask(task.id) { r in
                 r.recurrenceType = type

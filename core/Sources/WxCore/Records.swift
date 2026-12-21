@@ -263,8 +263,21 @@ public struct TaskRecord: SyncRecord {
     /// The longest title a to-do takes: a row shows one line (the server's `Wx.Task.max_title`).
     public static let maxTitle = 255
 
-    /// A title cut to fit `maxTitle`.
-    public static func fit(_ title: String) -> String { title.count > maxTitle ? String(title.prefix(maxTitle)) : title }
+    /// A title cut to fit `maxTitle` (`split`'s title).
+    public static func fit(_ title: String) -> String { split(title).title }
+
+    /// A title that's too long ends at the last word that fits, and `rest` is what's left, for the
+    /// top of the to-do's page: nothing typed is lost. Nil `rest` when it fits. Counted in characters
+    /// as people see them. The server's `Wx.Task.split_title` is the same (fixtures/long_titles.json).
+    public static func split(_ title: String, max: Int = maxTitle) -> (title: String, rest: String?) {
+        guard title.count > max else { return (title, nil) }
+        let chars = Array(title)
+        let cut = chars[max].isWhitespace ? max : (chars[1..<max].lastIndex(where: \.isWhitespace) ?? max)
+        var head = String(chars[..<cut])
+        while head.last?.isWhitespace == true { head.removeLast() }
+        let rest = String(chars[cut...]).trimmingCharacters(in: .whitespacesAndNewlines)
+        return (head, rest.isEmpty ? nil : rest)
+    }
 
     public init(id: String, revision: Int = 0, listID: String, title: String, position: String,
                 starred: Bool = false, dueDate: String? = nil, recurrenceType: String? = nil,

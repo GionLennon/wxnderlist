@@ -58,16 +58,18 @@ defmodule Wx.Import.Common do
   end
 
   defp write_task(user, list_id, t, now, acc) do
-    title = t["title"] |> to_string() |> String.trim() |> String.slice(0, 255)
+    {title, rest} = t["title"] |> to_string() |> String.trim() |> Wx.Task.split_title()
     id = Wx.UUIDv7.generate()
 
     params =
-      %{"id" => id, "list_id" => list_id, "title" => Wx.Task.fit_title(title), "starred" => t["starred"] == true}
+      %{"id" => id, "list_id" => list_id, "title" => title, "starred" => t["starred"] == true}
       |> put_if("due_date", date(t["due_date"]))
       |> Map.merge(recurrence(t))
 
     with false <- title == "",
          {:ok, %{object: task}} <- Router.call("POST", "tasks", params, user) do
+      Wx.Pages.write_at_start(user, id, rest)
+
       acc
       |> count(:tasks)
       |> complete(user, task, t["completed"] == true)

@@ -196,6 +196,8 @@ public actor SyncEngine {
 
     @discardableResult
     public func createTask(listID: String, title: String, starred: Bool = false, dueDate: String? = nil, id: String? = nil, atTop: Bool? = nil) throws -> TaskRecord {
+        // Too long: it ends at the last word that fits, the rest at the top of its page.
+        let (title, rest) = TaskRecord.split(title)
         // Top or bottom: as asked, else the "New to-dos go" setting.
         let atTop = try atTop ?? (store.setting("new_todo_position") == "top")
         let task = try store.write { db in
@@ -214,7 +216,7 @@ public actor SyncEngine {
                 position = try FractionalIndex.keyAfter(last)
             }
             var task = TaskRecord(
-                id: id ?? UUIDv7.generate(), revision: 0, listID: listID, title: TaskRecord.fit(title),
+                id: id ?? UUIDv7.generate(), revision: 0, listID: listID, title: title,
                 position: position, starred: starred, dueDate: dueDate, createdByID: userID)
             // In a shopping list: the aisle its name suggests (what the server does for a to-do sent without one).
             if try ListRecord.fetchOne(db, key: listID)?.shopping == true {
@@ -228,6 +230,7 @@ public actor SyncEngine {
             return task
         }
         if atTop { try placeNewInPrivateOrder(task) }
+        if let rest { try writeAtStartOfPage(taskID: task.id, text: rest) }
         return task
     }
 
@@ -241,8 +244,12 @@ public actor SyncEngine {
             let before = task.title
             mutate(&task)
             if let starPosition { task.position = starPosition }
-            // A changed title is cut to fit (the server refuses longer ones); an old long one is left alone.
+            // A changed title that's too long ends at the last word that fits (the server refuses
+            // longer ones), the rest at the top of its page; an old long one is left alone.
             if task.title != before { task.title = TaskRecord.fit(task.title) }
+        }
+        if tried.title != current.title, let rest = TaskRecord.split(tried.title).rest {
+            try writeAtStartOfPage(taskID: id, text: rest)
         }
         if tried.starred != current.starred { try starInPrivateOrder(current, starred: tried.starred) }
     }

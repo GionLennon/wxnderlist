@@ -1,0 +1,14 @@
+{
+  "about": "A to-do's title that's too long: it ends at the last word that fits, and the rest goes at the top of its page, so nothing typed is lost. max is the longest title (255 in the apps and on the server; 20 here, to keep the cases short), counted in characters as people see them. rest is null when the title fits. WxCore TaskRecord.split and Wx.Task.split_title both pass every case.",
+  "max": 20,
+  "cases": [
+    {"name": "fits", "title": "Buy milk", "fit": "Buy milk", "rest": null},
+    {"name": "exactly the longest", "title": "Water all the plants", "fit": "Water all the plants", "rest": null},
+    {"name": "ends at the last word that fits", "title": "Buy milk and bread and eggs", "fit": "Buy milk and bread", "rest": "and eggs"},
+    {"name": "a space right after the longest", "title": "Water all the plants today", "fit": "Water all the plants", "rest": "today"},
+    {"name": "one long word is cut", "title": "Supercalifragilisticexpialidocious", "fit": "Supercalifragilistic", "rest": "expialidocious"},
+    {"name": "spaces around the cut go", "title": "Pack the bags   for the long trip", "fit": "Pack the bags   for", "rest": "the long trip"},
+    {"name": "pictures count as one", "title": "Pick 🍎 and 🍐 and 🍋 and plums", "fit": "Pick 🍎 and 🍐 and 🍋", "rest": "and plums"},
+    {"name": "a space only at the start", "title": " Supercalifragilisticexpialidocious", "fit": " Supercalifragilisti", "rest": "cexpialidocious"}
+  ]
+}

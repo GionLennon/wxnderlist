@@ -1441,8 +1441,10 @@ defmodule Wx.MCP do
   defp reuse_task(task, user), do: {:ok, %{added: one(task, user), reused: "open"}}
 
   defp create_task(user, previous, list, parsed, id) do
+    {title, rest} = Wx.Task.split_title(parsed.title)
+
     params =
-      %{"id" => id, "list_id" => list.id, "title" => Wx.Task.fit_title(parsed.title), "starred" => parsed.starred, "due_date" => parsed.due_date,
+      %{"id" => id, "list_id" => list.id, "title" => title, "starred" => parsed.starred, "due_date" => parsed.due_date,
         "recurrence_type" => parsed.recurrence_type, "recurrence_interval" => parsed.recurrence_interval,
         "position" =>
           if(previous, do: Wx.Tasks.position_after(list.id, previous), else: Wx.Tasks.new_position(user, list.id, parsed.starred))}
@@ -1450,6 +1452,7 @@ defmodule Wx.MCP do
       |> Map.new()
 
     with {:ok, _} <- Web.api(user, "POST", "tasks", params) do
+      Wx.Pages.write_at_start(user, id, rest)
       if parsed.remind_at, do: Web.api(user, "POST", "reminders", %{"id" => Web.new_id(), "task_id" => id, "remind_at" => parsed.remind_at})
       {:ok, %{added: one(Repo.get!(Wx.Task, id), user)}}
     end

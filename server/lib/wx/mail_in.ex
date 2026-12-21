@@ -23,9 +23,10 @@ defmodule Wx.MailIn do
       # "tomorrow" is the sender's tomorrow (their synced time zone).
       parsed = Wx.QuickAdd.parse(title, DateTime.utc_now(), Wx.Web.utc_offset(Wx.Web.time_zone(user)))
       id = Wx.UUIDv7.generate()
+      {short, rest} = Wx.Task.split_title(parsed.title)
 
       params =
-        %{"id" => id, "list_id" => inbox.id, "title" => Wx.Task.fit_title(parsed.title), "starred" => parsed.starred, "due_date" => parsed.due_date,
+        %{"id" => id, "list_id" => inbox.id, "title" => short, "starred" => parsed.starred, "due_date" => parsed.due_date,
           "recurrence_type" => parsed.recurrence_type, "recurrence_interval" => parsed.recurrence_interval}
         |> Enum.reject(fn {_, v} -> is_nil(v) end)
         |> Map.new()
@@ -33,7 +34,9 @@ defmodule Wx.MailIn do
       # A request from outside: rate-limited like any new to-do (Wx.Rates).
       with {:ok, %{object: task}} <- Router.request("POST", "tasks", params, user) do
         case if(text != "" and text != title, do: Wx.Pages.create(user, id, [Wx.PageBlocks.text_block(text)]), else: {:ok, nil}) do
-          {:ok, _} -> {:ok, task}
+          {:ok, _} ->
+            Wx.Pages.write_at_start(user, id, rest)
+            {:ok, task}
           _ -> {:ok, task, :without_text}
         end
       end

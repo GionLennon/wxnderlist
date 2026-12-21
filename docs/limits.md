@@ -27,7 +27,7 @@ An app checks a limit **before** it saves, and says what's full, so nothing you 
 | … of which linked items in other lists | the same 200: a link counts toward the item it was made on, wherever the other item is (links made on other items, to this one, don't count here) |
 | Agents / MCP URLs a person has | 10 / 20 |
 | Assistants connected with OAuth | 100 a person. Apps that registered but have no connection and no sign-in for 90 days are deleted, as are refresh tokens after 90 days |
-| A to-do, list or folder name (shared or private) | 255 characters |
+| A to-do, list or folder name (shared or private) | 255 characters. A to-do's title that's longer ends at the last word that fits, and the rest goes at the top of its page (`Wx.Task.split_title`, `TaskRecord.split`). |
 | A person's or agent's name (`name_length`) | 255 characters |
 | A position key (`position_length`; fractional index, docs/architecture.md) | 2,000 bytes (Postgres can't index much past 2.7 KB; nothing ordered by hand gets near) |
 | A comment | 10,000 characters |
