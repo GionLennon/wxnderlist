@@ -34,7 +34,7 @@ Changes go through `PUT /settings` like an app's, so the server checks the same 
 
 ## Changing access or reconnecting
 
-Open **Settings ▸ Agents**: apps acting as you are listed under **Connected apps** (Access: read and write or read only; Disconnect App); what's signed in as an agent is under **Sign-in methods** on that agent's page, each with Disconnect. Web, Mac and iPhone show the same. You can remove Write or Sharing separately. The change applies to the next request, including requests made with an existing token. To remove Read, disconnect the app. Disconnecting invalidates access and refresh tokens and keeps the member, assignments, folder access and other connections.
+Open **Settings ▸ Agents**: apps you connected are listed under **Apps acting as you**, with access to your whole account (Access: read and write or read only; Disconnect App); what's signed in as an agent is under **Sign-in methods** on that agent's page, each with Disconnect. Web, Mac and iPhone show the same. You can remove Write or Sharing separately. The change applies to the next request, including requests made with an existing token. To remove Read, disconnect the app. Disconnecting invalidates access and refresh tokens and keeps the member, assignments, folder access and other connections.
 
 To add a permission, sign in again from the assistant. For the same client ID and identity, choose **Keep existing connections** or select the connection to replace. Match its date and six-character reference to Settings. Review the permission boxes before approving. If a client registers a new ID, the connection will be separate. Verify it works before disconnecting the old one.
 

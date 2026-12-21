@@ -1,6 +1,6 @@
 defmodule WxWeb.SettingsAgentsTest do
   @moduledoc """
-  Settings ▸ Agents on the web: "Connected apps" with Connect App and "Agents" with
+  Settings ▸ Agents on the web: "Apps acting as you" with Connect App and "Agents" with
   Add Agent in a list, each with a page of its own. No alerts or modals: what's shown once (a token,
   a secret link) stays until you leave; confirmations are buttons in place; errors are words
   under the control.
@@ -27,7 +27,7 @@ defmodule WxWeb.SettingsAgentsTest do
 
   test "nothing yet: each group has what adds to it", %{conn: conn} do
     {:ok, view, _} = live(sign_in(conn, user!("ann")), "/app/settings/agents")
-    assert has_element?(view, "h3", "Connected apps") and render(view) =~ "Connected apps act on your behalf."
+    assert has_element?(view, "h3", "Apps acting as you") and render(view) =~ "They act as you, with access to your whole account."
     assert render(view) =~ "Agents work on to-dos you assign to them."
     view |> element("#nav-add", "Add Agent") |> render_click()
     assert has_element?(view, "#add-agent")
@@ -78,7 +78,7 @@ defmodule WxWeb.SettingsAgentsTest do
     {:ok, view, _} = live(sign_in(conn, ann), "/app/settings/agents")
 
     assert has_element?(view, "#nav-app-#{me.id}", "Read and write") and has_element?(view, "#nav-agent-#{helper.id}", "Helper")
-    # What's signed in as the agent is on its page, not under Connected apps.
+    # What's signed in as the agent is on its page, not under Apps acting as you.
     refute has_element?(view, "#nav-app-#{for_helper.id}")
     view |> element("#nav-agent-#{helper.id}") |> render_click()
     assert has_element?(view, "#agent-connection-#{for_helper.id}", "ChatGPT")

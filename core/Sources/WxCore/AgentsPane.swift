@@ -115,15 +115,15 @@ public struct AgentsPaneSession: Equatable, Sendable {
     }
 }
 
-/// Settings ▸ Agents' one page, the same on web, Mac and iPhone: down the left "Connected apps"
+/// Settings ▸ Agents' one page, the same on web, Mac and iPhone: down the left "Apps acting as you"
 /// (signed in as you) and Connect App, then "Agents" (yours) and Add Agent; on the right the one chosen.
 public enum AgentsItem: Hashable, Sendable {
     case app(String), connect, agent(String), add
 }
 
 public struct AgentsDirectory: Sendable, Equatable {
-    public static let connectedApps = "Connected apps"
-    public static let connectedAppsNote = "Connected apps act on your behalf."
+    public static let connectedApps = "Apps acting as you"
+    public static let connectedAppsNote = "They act as you, with access to your whole account."
     public static let connect = "Connect App"
     public static let agentsTitle = "Agents"
     public static let agentsNote = "Agents work on to-dos you assign to them."
@@ -246,7 +246,7 @@ public enum ConnectAssistant: String, Sendable, CaseIterable {
     case claude, chatgpt, other
 
     public static let title = "Connect an app"
-    public static let note = "Connected apps act on your behalf in Wxnderlist."
+    public static let note = "A connected app acts as you, with access to your whole account."
 
     public var name: String {
         switch self {
@@ -276,7 +276,7 @@ public enum ConnectAssistant: String, Sendable, CaseIterable {
         }
         return [("Copy the connector address", nil),
                 ("Add Wxnderlist in \(self == .other ? "your app" : name)", how),
-                ("Choose “As me”", "Sign in to Wxnderlist and approve access. \(self == .other ? "Your app" : name) will appear under Connected apps.")]
+                ("Choose “As me”", "Sign in to Wxnderlist and approve access. \(self == .other ? "Your app" : name) will appear under Apps acting as you.")]
     }
 }
 

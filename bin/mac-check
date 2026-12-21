@@ -1830,11 +1830,11 @@ def check_windows_follow_the_appearance_setting():
 
 
 def check_agents_sidebar():
-    # Settings ▸ Agents, one page as on the web: "Connected apps" (signed in as you) with + Connect App,
+    # Settings ▸ Agents, one page as on the web: "Apps acting as you" (signed in as you) with + Connect App,
     # then "Agents" with + Add Agent; the chosen one beside it.
     r, _ = launch("agents-sidebar-empty", "settings:Agents; wait:800", env={"WX_SNAPSHOT_WINDOW": "settings"})
     pane = r["agents_pane"]
-    expect(pane["sidebar"] == ["# Connected apps", "+ Connect App", "# Agents", "+ Add Agent"], f"empty sidebar: {pane['sidebar']}")
+    expect(pane["sidebar"] == ["# Apps acting as you", "+ Connect App", "# Agents", "+ Add Agent"], f"empty sidebar: {pane['sidebar']}")
     expect(pane["showing"] == "add", f"with nothing, Add Agent shows: {pane}")
     r, _ = launch("agents-sidebar", lambda cli: "; ".join([
         cli("agent", "create", "--for", "claude"), cli("agent", "create", "--for", "chatgpt"), "agentsRefresh", "wait:800",
