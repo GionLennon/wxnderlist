@@ -235,6 +235,7 @@ final class Session {
             }
         }
         presenceListID = listID
+        here = here.opened(listID: listID, at: PresenceCapsuleView.now)
         let presence = presence
         Task { await presence?.open(listID: listID, taskID: taskID) }
     }

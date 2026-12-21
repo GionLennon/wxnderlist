@@ -195,6 +195,7 @@ final class AppModel {
     /// Tells the list's other copies what this one has open.
     func tellPresence() {
         let listID: String? = { if case .list(let id) = selection { id } else { nil } }()
+        here = here.opened(listID: listID, at: PresenceCapsuleView.now)
         let taskID = selectedTaskIDs.count == 1 ? selectedTaskIDs[0] : nil
         let presence = presence
         Task { await presence?.open(listID: listID, taskID: taskID) }

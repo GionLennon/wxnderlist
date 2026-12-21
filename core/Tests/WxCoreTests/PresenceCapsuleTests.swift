@@ -146,4 +146,17 @@ final class PresenceCapsuleTests: XCTestCase {
         XCTAssertEqual(expanded.map { $0.forms[.here] }, [.full, .full, .full, .icon, .icon, .hidden, .hidden])
         XCTAssertEqual(PresenceCapsule.steps(RowMeta.steps([.comments], unreadComments: false), viewers: 0).map(\.avatars), [0, 0, 0])
     }
+
+    /// Someone opening a to-do a while after you opened the list arrives (animated), even when
+    /// nobody was there before them; told only when people change, they'd be taken as already there.
+    func testTheFirstToComeArrivesWhenTheListWasOpenedAlone() {
+        let ann = [(user: "ann", open: Optional("milk"))]
+        let told = PresenceTimeline().opened(listID: "trip", at: 100).updated(people: ann, listID: "trip", at: 106)
+        XCTAssertEqual(told.capsules["milk"]?.appeared, 106)
+        XCTAssertGreaterThan(PresenceCapsule.settlesAt(told.capsules["milk"]!, reducedMotion: false), 106)
+        let untold = PresenceTimeline().updated(people: ann, listID: "trip", at: 106)
+        XCTAssertEqual(untold.capsules["milk"]?.appeared, PresenceTimeline.longAgo)
+        // Opening the same list again changes nothing.
+        XCTAssertEqual(told.opened(listID: "trip", at: 107), told)
+    }
 }

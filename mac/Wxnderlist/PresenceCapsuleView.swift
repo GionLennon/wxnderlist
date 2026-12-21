@@ -75,7 +75,6 @@ final class PresenceCapsuleView: NSView, DumpLeaf {
     func updateClock() {
         let onScreen = window.map { $0.occlusionState.contains(.visible) && $0.isVisible } == true && !isHiddenOrHasHiddenAncestor
         let moving = capsule.map { Self.now < PresenceCapsule.settlesAt($0, reducedMotion: Motion.reduced) } ?? false
-        Snapshot.capsuleFrames?.append([Self.now, -2, onScreen ? 1 : 0, moving ? 1 : 0, window == nil ? 0 : 1, isHiddenOrHasHiddenAncestor ? 1 : 0])
         if onScreen && moving, link == nil {
             let link = displayLink(target: self, selector: #selector(tick))
             link.add(to: .main, forMode: .common)
@@ -100,10 +99,6 @@ final class PresenceCapsuleView: NSView, DumpLeaf {
     }
 
     @objc private func visibilityChanged() { updateClock() }
-    /// About to be drawn: on screen now, however it got there. A row made for an arriving viewer
-    /// joins the window while still hidden, and is shown later by an ancestor, which tells no one;
-    /// without this its clock never started and it appeared already settled.
-    override func viewWillDraw() { super.viewWillDraw(); if link == nil { updateClock() } }
     override func viewDidHide() { super.viewDidHide(); updateClock() }
     override func viewDidUnhide() { super.viewDidUnhide(); updateClock() }
 

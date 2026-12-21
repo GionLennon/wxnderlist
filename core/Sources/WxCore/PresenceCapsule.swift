@@ -37,6 +37,13 @@ public struct PresenceTimeline: Equatable, Sendable {
 
     public init() {}
 
+    /// A list was opened (or none is): call it then, not only when people change. Alone on a
+    /// list nothing else tells the timeline, and the first person to come would be taken for
+    /// one already there when it opened (no animation). Unchanged if it's the same list.
+    public func opened(listID: String?, at now: Double) -> PresenceTimeline {
+        listID == self.listID ? self : updated(people: [], listID: listID, at: now)
+    }
+
     /// The people on the open list now (`ListPresence.Person`: who, and what they have open).
     public func updated(people: [(user: String, open: String?)], listID: String?, at now: Double) -> PresenceTimeline {
         var next = self
