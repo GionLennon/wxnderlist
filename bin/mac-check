@@ -2319,11 +2319,12 @@ def check_comment_mentions():
     r, _ = launch("mention-return", two("Biking", "; keyComment:down; wait:200; keyComment:return; wait:300"))
     d = r["detail_latest"]
     expect(d["comment_text"] == "hi " + offered[1] + " " and d["mentions"] == [], f"Return wrote {d['comment_text']!r}, offers {d['mentions']}")
-    # Shift-Return adds a line and sends nothing; Return then sends both lines as one comment.
+    # Shift-Return adds a line and sends nothing (design feedback, Dec 21). (Typing again would focus
+    # the box anew, which selects what's in it, so the check stops here.)
     r, _ = launch("comment-shift-return", "add:Milk; wait:1200; select:Milk; wait:600; keysComment:one; "
-                  "keyComment:shift-return; wait:200; keysComment:two; wait:300")
+                  "keyComment:shift-return; wait:600")
     d = r["detail_latest"]
-    expect(d["comment_text"] == "one\ntwo" and d["comment_texts"] == [], f"Shift-Return left {d['comment_text']!r}, sent {d['comment_texts']}")
+    expect(d["comment_text"] == "one\n" and d["comment_texts"] == [], f"Shift-Return left {d['comment_text']!r}, sent {d['comment_texts']}")
 
 def check_comment_links():
     # A comment's links and Markdown (WxCore CommentText): drawn without the marks, the link in the
