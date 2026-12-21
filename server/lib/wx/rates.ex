@@ -12,8 +12,10 @@ defmodule Wx.Rates do
   every scope at once: if any is full, nothing is counted.
 
   Counts live in a RAM Mnesia table keyed by `{window_start, action, scope}`.
-  Scope values are hashed, so the table holds no addresses. If Mnesia isn't
-  ready (the table isn't there yet), it allows.
+  Scope values are hashed, so the table holds no addresses. If that table can't be
+  used (Mnesia not running, the table gone), each machine counts in an ETS table of
+  its own with the same limits, until the Mnesia table works again (checked every
+  #{div(30_000, 1000)} seconds). Meanwhile `/_alerts` says so (`fallback?/0`, `Wx.Alerts`).
 
   This process makes the table at boot and drops finished windows every few
   minutes. When another machine of the cluster connects (DNSCluster, on Fly),
@@ -25,7 +27,9 @@ defmodule Wx.Rates do
   require Logger
 
   @table :wx_rates
+  @local :wx_rates_local
   @sweep_every :timer.minutes(5)
+  @recheck_every :timer.seconds(30)
 
   @fixture_path Path.expand("../../../fixtures/rates.json", __DIR__)
   @external_resource @fixture_path
@@ -124,11 +128,77 @@ defmodule Wx.Rates do
     case result do
       {:atomic, :ok} -> :ok
       {:atomic, {:full, wait}} -> {:error, {:rate_limited, action, max(wait, 1)}}
-      # Not ready (just started, no table, Mnesia not running): allow rather than block.
-      {:aborted, _reason} -> :ok
+      # The table can't be used (no table, Mnesia not running): count on this machine instead.
+      {:aborted, reason} -> count_here(table, action, scopes, amount, now, reason)
     end
   catch
-    :exit, _ -> :ok
+    :exit, reason -> count_here(table, action, scopes, amount, now, reason)
+  end
+
+  # The fallback: the same check in this machine's ETS table. Concurrent checks can each
+  # pass a scope's last place at once; close enough for while it lasts.
+  defp count_here(table, action, scopes, amount, now, reason) do
+    if :ets.whereis(@local) == :undefined do
+      # Not even the fallback's table (this process isn't running): allow rather than block.
+      :ok
+    else
+      fall_back(table, reason)
+      keys = for {key, rule, ends} <- scopes, do: {{table, key}, rule, ends}
+
+      case for({key, rule, ends} <- keys, local_count(key) + amount > rule.max, do: ends - now) do
+        [] ->
+          for {key, _rule, ends} <- keys, do: :ets.update_counter(@local, key, {2, amount}, {key, 0, ends})
+          :ok
+
+        waits ->
+          {:error, {:rate_limited, action, max(Enum.max(waits), 1)}}
+      end
+    end
+  end
+
+  defp local_count(key) do
+    case :ets.lookup(@local, key) do
+      [{^key, n, _ends}] -> n
+      [] -> 0
+    end
+  end
+
+  defp fall_back(table, reason) do
+    if :ets.insert_new(@local, {{:fallback, table}, System.system_time(:second)}) do
+      Logger.error("rate limits: the shared table #{inspect(table)} can't be used (#{inspect(reason)}); counting on this machine until it can")
+    end
+  end
+
+  @doc "Whether this machine is counting on its own, because the shared table can't be used (for `Wx.Alerts`)."
+  def fallback?(table \\ @table), do: :ets.whereis(@local) != :undefined and :ets.member(@local, {:fallback, table})
+
+  @doc """
+  When counting on this machine: back to the shared table if it works again (making it if
+  Mnesia runs but the table is gone). `:ok`, or `:still_down`.
+  """
+  def recheck(table \\ @table) do
+    if fallback?(table) do
+      if table == @table, do: setup(table)
+
+      case usable?(table) do
+        true ->
+          :ets.delete(@local, {:fallback, table})
+          :ets.match_delete(@local, {{table, :_}, :_, :_})
+          Logger.info("rate limits: the shared table #{inspect(table)} works again")
+          :ok
+
+        false ->
+          :still_down
+      end
+    else
+      :ok
+    end
+  end
+
+  defp usable?(table) do
+    :mnesia.table_info(table, :where_to_read) not in [:nowhere, nil]
+  catch
+    :exit, _ -> false
   end
 
   defp current(table, key) do
@@ -194,15 +264,21 @@ defmodule Wx.Rates do
     end
   catch
     :exit, _ -> 0
+  after
+    if :ets.whereis(@local) != :undefined do
+      :ets.select_delete(@local, [{{{:_, :_}, :_, :"$1"}, [{:"=<", :"$1", now}], [true]}])
+    end
   end
 
   @impl true
   def init(_opts) do
     :persistent_term.put({__MODULE__, :started}, System.system_time(:microsecond))
+    :ets.new(@local, [:named_table, :public, :set, write_concurrency: true, read_concurrency: true])
     setup()
     _ = :net_kernel.monitor_nodes(true)
     for other <- Node.list(), do: send(self(), {:nodeup, other})
     schedule()
+    Process.send_after(self(), :recheck, @recheck_every)
     {:ok, nil}
   end
 
@@ -219,6 +295,12 @@ defmodule Wx.Rates do
   end
 
   def handle_info({:nodedown, _}, state), do: {:noreply, state}
+
+  def handle_info(:recheck, state) do
+    recheck()
+    Process.send_after(self(), :recheck, @recheck_every)
+    {:noreply, state}
+  end
 
   @doc "When this machine's rate counting started (the older machine's table wins a join)."
   def started, do: :persistent_term.get({__MODULE__, :started}, nil)

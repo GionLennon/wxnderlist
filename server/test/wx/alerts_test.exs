@@ -84,8 +84,10 @@ defmodule Wx.AlertsTest do
     assert {:error, ["a machine is low on memory"]} = Alerts.check([quiet(), Map.put(quiet(), :memory_mb, 3_500)])
     assert {:error, ["a machine is overloaded"]} = Alerts.check([Map.put(quiet(), :run_queue, 900)])
     assert Alerts.check([Map.merge(quiet(), %{memory_mb: 400, run_queue: 3})]) == :ok
+    assert {:error, ["rate limits counted per machine (their shared table is down)"]} =
+             Alerts.check([quiet(), Map.put(quiet(), :rates_alone, true)])
     # This machine's own numbers are in what it reports.
-    assert %{memory_mb: mb, run_queue: q} = Alerts.local()
+    assert %{memory_mb: mb, run_queue: q, rates_alone: false} = Alerts.local()
     assert is_integer(mb) and is_integer(q)
   end
 

@@ -29,6 +29,7 @@ errors: 42 in the last 5 minutes
 database waiting: p95 queue 400 ms
 a machine is low on memory
 a machine is overloaded
+rate limits counted per machine (their shared table is down)
 ```
 
 It speaks for every machine and needs no password, so it never names a person. The thresholds are in `Wx.Alerts`.
