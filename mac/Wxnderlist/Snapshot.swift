@@ -521,10 +521,10 @@ enum Snapshot {
                         }
                     }
                 case "keyComment":
-                    // return, tab, down or up as the keyboard sends it, to the comment box (through
+                    // return, shift-return, tab, down or up as the keyboard sends it, to the comment box (through
                     // the window, as a key press goes: anything that takes the key first, takes it).
                     let keys: [String: (String, UInt16, NSEvent.ModifierFlags)] = [
-                        "return": ("\r", 36, []), "tab": ("\t", 48, []),
+                        "return": ("\r", 36, []), "shift-return": ("\r", 36, [.shift]), "tab": ("\t", 48, []),
                         "down": (String(UnicodeScalar(NSDownArrowFunctionKey)!), 125, [.numericPad, .function]),
                         "up": (String(UnicodeScalar(NSUpArrowFunctionKey)!), 126, [.numericPad, .function]),
                     ]

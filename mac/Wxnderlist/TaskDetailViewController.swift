@@ -1549,7 +1549,12 @@ extension TaskDetailViewController {
         window.makeFirstResponder((window.windowController as? MainWindowController)?.tasks.table)
     }
 
-    /// Return sends; Option-Return (or Control-Return) adds a line.
+    /// Return sends; Shift-Return adds a line (as on the web), and so do Option- and Control-Return,
+    /// which AppKit sends as their own commands. Shift-Return arrives as a plain Return.
+    static func returnAddsLine(_ flags: NSEvent.ModifierFlags) -> Bool {
+        flags.contains(.shift)
+    }
+
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
         if control === titleField {
             // Return or Esc leaves the title (what's typed is kept, as in the comment box).
@@ -1583,7 +1588,8 @@ extension TaskDetailViewController {
             leaveToList()
             return true
         }
-        if selector == #selector(NSResponder.insertLineBreak(_:)) || selector == #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)) {
+        if selector == #selector(NSResponder.insertLineBreak(_:)) || selector == #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:))
+            || (selector == #selector(NSResponder.insertNewline(_:)) && Self.returnAddsLine(NSApp.currentEvent?.modifierFlags ?? [])) {
             textView.insertNewlineIgnoringFieldEditor(nil)
             fitCommentBox()
             return true
