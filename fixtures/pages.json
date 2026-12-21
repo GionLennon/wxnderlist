@@ -4286,6 +4286,72 @@
       ]
     },
     {
+      "name": "Markdown pasted on an empty line becomes its blocks (Copy Page as Markdown pasted back): styles, marks, subtasks, an address a link",
+      "page": [
+        "A ¶ Intro",
+        "B ¶ |"
+      ],
+      "keys": [
+        "paste:# Trip\n\nPack **light** now\n\n[ ] Book flights\n[x] Pack\nhttps://example.com/hotel\n\n- Socks\n- Shirts"
+      ],
+      "after": [
+        "A ¶ Intro",
+        "C # Trip",
+        "D ¶ Pack light now {bold 5-10}",
+        "E [ ] Book flights",
+        "F [x] Pack",
+        "G link",
+        "H - Socks",
+        "H - Shirts|"
+      ],
+      "links": {
+        "G": "https://example.com/hotel"
+      }
+    },
+    {
+      "name": "Markdown pasted among words: the words after the caret go below it, a block of their own",
+      "page": [
+        "A ¶ See |here"
+      ],
+      "keys": [
+        "paste:- one\n- two"
+      ],
+      "after": [
+        "A ¶ See ",
+        "B - one",
+        "B - two|",
+        "C ¶ here"
+      ]
+    },
+    {
+      "name": "Markdown ending with a divider: a line to write on after it",
+      "page": [
+        "A ¶ |"
+      ],
+      "keys": [
+        "paste:Notes\n\n---"
+      ],
+      "after": [
+        "B ¶ Notes",
+        "C ---",
+        "D ¶ |"
+      ]
+    },
+    {
+      "name": "plain lines pasted are the text view's own (lines of the paragraph)",
+      "page": [
+        "A ¶ |"
+      ],
+      "keys": [
+        "paste:one\ntwo"
+      ],
+      "after": [
+        "A ¶ one",
+        "A ¶ two|"
+      ],
+      "plain": true
+    },
+    {
       "name": "another key first keeps the shortcut",
       "page": [
         "A ¶ |"

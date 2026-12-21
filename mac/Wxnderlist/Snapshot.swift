@@ -1069,13 +1069,13 @@ enum Snapshot {
                 case "pageReturn":
                     ((controller.window?.firstResponder as? NSTextView) ?? controller.detail.pageEditor?.textView)?.doCommand(by: #selector(NSResponder.insertNewline(_:)))
                 case "pagePaste":
-                    // Pastes text into the page at the cursor (a lone address becomes a link).
+                    // Pastes text into the page at the cursor (a lone address becomes a link; \\n a new line).
                     if let page = controller.detail.pageEditor {
                         if controller.window?.firstResponder !== page.textView {
                             controller.window?.makeFirstResponder(page.textView)
                             page.textView.setSelectedRange(NSRange(location: page.storage.length, length: 0))
                         }
-                        page.paste(arg)
+                        page.paste(arg.replacingOccurrences(of: "\\n", with: "\n"))
                     }
                 case "pageDrop":
                     // Drops a file (a path) at the page's cursor, or its end.

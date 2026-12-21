@@ -166,6 +166,17 @@ public enum PageKeys {
         s.shortcut = nil
         let i = s.caret.line, at = s.caret.offset
         switch key {
+        case .paste(let c) where c.contains("\n"):
+            // Lines pasted: lines of the same block (and style), as the text view breaks them.
+            let parts = c.components(separatedBy: "\n")
+            var (a, b) = split(s.lines[i], at: at)
+            a = inserting(parts[0], into: a, at: a.length)
+            var middle = parts.dropFirst().dropLast().map { var l = a; l.text = $0; l.marks = []; return l }
+            let caretOffset = (parts.last! as NSString).length
+            b = inserting(parts.last!, into: b, at: 0)
+            middle.append(b)
+            s.lines.replaceSubrange(i...i, with: [a] + middle)
+            s.caret = Caret(line: i + middle.count, offset: caretOffset)
         case .type(let c), .paste(let c):
             s.lines[i] = inserting(c, into: s.lines[i], at: at)
             s.caret.offset += (c as NSString).length
@@ -306,6 +317,7 @@ public enum PageKeys {
     // MARK: Paste
 
     static func pasted(_ text: String, _ s: State, _ newID: () -> String) -> Outcome {
+        if let change = pastedMarkdown(text, s, newID) { return .changed(change) }
         let i = s.caret.line
         let line = s.lines[i]
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -319,6 +331,68 @@ public enum PageKeys {
         out.caret = caret
         out.shortcut = Undo(lines: plain.lines, caret: plain.caret)
         return .changed(Change(state: out, links: [ref: url]))
+    }
+
+    /// Lines of Markdown pasted in writing (Copy Page as Markdown pasted back, say): when they're
+    /// more than plain writing (a style, a mark, a subtask, a link, a divider, or several blocks),
+    /// they're blocks (`PageText.written`) at the caret. The words before the caret stay in their
+    /// block; those after it (and the block's lines below) go after the new blocks, a block of their
+    /// own. The caret goes to the end of the last one (after a link or divider, a line to write on).
+    static func pastedMarkdown(_ text: String, _ s: State, _ newID: () -> String) -> Change? {
+        let i = s.caret.line
+        let text = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+        guard s.lines[i].isWriting, text.contains("\n") else { return nil }
+        let pieces = PageText.written(text)
+        let structured = pieces.count > 1 || pieces.contains {
+            if case .text(_, let style, let marks) = $0 { return style != nil || !marks.isEmpty }
+            return true
+        }
+        guard structured else { return nil }
+        var made: [Line] = []
+        var links: [String: String] = [:]
+        for piece in pieces {
+            switch piece {
+            case .text(let t, let style, let marks):
+                let block = newID()
+                var start = 0
+                for line in t.components(separatedBy: "\n") {
+                    let count = line.unicodeScalars.count
+                    let mine = marks.compactMap { m -> PageMark? in
+                        let a = max(m.start, start), b = min(m.end, start + count)
+                        return b > a ? PageMark(m.name, a - start, b - start) : nil
+                    }
+                    made.append(.text(line, style: style, marks: mine, block: block))
+                    start += count + 1
+                }
+            case .subtask(let title, let completed):
+                made.append(.subtask(title, ref: newID(), done: completed, block: newID()))
+            case .link(let url):
+                let ref = newID()
+                made.append(Line(block: newID(), kind: .link, ref: ref))
+                links[ref] = url
+            case .divider:
+                made.append(Line(block: newID(), kind: .divider))
+            }
+        }
+        let line = s.lines[i]
+        var end = i + 1
+        while end < s.lines.count, s.lines[end].block == line.block { end += 1 }
+        let (before, after) = split(line, at: s.caret.offset)
+        let restID = newID()
+        var rest = ([after] + s.lines[(i + 1)..<end]).map { l -> Line in var l = l; l.block = restID; return l }
+        if rest.count == 1, rest[0].text.isEmpty { rest = [] }
+        var lines = s.lines
+        let head = before.text.isEmpty ? [] : [before]
+        var caret = Caret(line: i + head.count + made.count - 1, offset: made.last.map { $0.isObject ? 0 : $0.length } ?? 0)
+        if made.last?.isObject == true {
+            if rest.first?.isWriting != true { rest.insert(.text("", block: newID()), at: 0) }
+            caret = Caret(line: caret.line + 1, offset: 0)
+        }
+        lines.replaceSubrange(i..<end, with: head + made + rest)
+        var out = s
+        out.lines = lines
+        out.caret = caret
+        return Change(state: out, links: links)
     }
 
     /// Files go in where the caret is: in place of an empty line, else below the line (its words

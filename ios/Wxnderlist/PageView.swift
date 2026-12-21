@@ -1040,7 +1040,8 @@ final class PageEditing {
             return !key(.return, in: id, text: text, caret: range.location)
         }
         if [" ", "-", "*", "`"].contains(replacement) { return !key(.type(replacement), in: id, text: text, caret: range.location) }
-        if replacement.count > 1, !replacement.contains("\n") { return !key(.paste(replacement), in: id, text: text, caret: range.location) }
+        // A paste: an address alone a link, lines of Markdown blocks (PageKeys); else typed as it is.
+        if replacement.count > 1 { return !key(.paste(replacement), in: id, text: text, caret: range.location) }
         lastShortcut = nil
         return true
     }

@@ -2601,13 +2601,15 @@ final class PageEditor: NSView, NSTextViewDelegate, NSTextStorageDelegate {
 
     // MARK: - Paste and drop
 
-    /// Paste: a lone address becomes a link block; other text goes in as plain text.
+    /// Paste: a lone address becomes a link block; lines of Markdown with more than plain writing
+    /// in them become blocks (PageKeys); other text goes in as plain text.
     func paste(_ text: String) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmed.contains(where: \.isWhitespace), PageText.linkLine(trimmed) != nil {
+        let lone = !trimmed.contains(where: \.isWhitespace) && PageText.linkLine(trimmed) != nil
+        if lone || text.contains(where: \.isNewline) {
             let selection = textView.selectedRange()
             if selection.length > 0 { replace(selection, with: NSAttributedString(), caret: selection.location) }
-            if press(.paste(trimmed)) { return }
+            if press(.paste(lone ? trimmed : text)) { return }
         }
         textView.insertText(text.replacingOccurrences(of: "\u{FFFC}", with: ""), replacementRange: textView.selectedRange())
     }
