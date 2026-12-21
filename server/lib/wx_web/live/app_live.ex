@@ -2212,7 +2212,8 @@ defmodule WxWeb.AppLive do
         end
       end)
 
-    %{items: group_page_items(items)}
+    # Copy Page as Markdown (WxCore's PageText.markdown): pasted on a page, the same blocks again.
+    %{items: group_page_items(items), markdown: Wx.PageBlocks.markdown(blocks, children)}
   end
 
   defp page_view(_user, _detail, _lists, _pending), do: nil
@@ -3469,6 +3470,7 @@ defmodule WxWeb.AppLive do
                 <select name="list_id" id="detail-list"><option :for={{id, l} <- Enum.sort_by(@lists, fn {_, l} -> {not l.is_inbox, l.title} end)} value={id} selected={id == @detail.task.list_id}>{if l.is_inbox, do: "Inbox", else: l.title}</option></select>
               </form>
               <button type="button" id="copy-task-link" data-copy={@origin <> Wx.TaskLink.web_path(@detail.task.id)} data-copied="Link copied" phx-click={JS.dispatch("wx:copy")}>Copy Link</button>
+              <button :if={@page && @page.markdown != ""} type="button" id="copy-page-markdown" data-copy={@page.markdown} data-copied="Page copied" phx-click={JS.dispatch("wx:copy")}>Copy Page as Markdown</button>
               <button :if={length(downloads(@detail)) > 1} type="button" id="download-all" data-files={Enum.join(downloads(@detail), " ")} phx-click={JS.dispatch("wx:download-all")}>Download All</button>
               <button phx-click="show_history" phx-value-kind="task">History</button>
               <button phx-click="close" class="wx-wide-only">Close <kbd>Esc</kbd></button>

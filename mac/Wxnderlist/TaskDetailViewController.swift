@@ -610,6 +610,9 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
             menu.addItem(withTitle: String(localized: "Turn Into Page"), action: #selector(turnIntoPage), keyEquivalent: "").target = self
         }
         menu.addItem(withTitle: String(localized: "Copy Link"), action: #selector(copyLink(_:)), keyEquivalent: "").target = self
+        if let task, (try? model.store.pageMarkdown(taskID: task.id))?.isEmpty == false {
+            menu.addItem(withTitle: String(localized: "Copy Page as Markdown"), action: #selector(copyPageAsMarkdown(_:)), keyEquivalent: "").target = self
+        }
         menu.addItem(withTitle: String(localized: "History…"), action: #selector(showHistory(_:)), keyEquivalent: "").target = self
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: String(localized: "Delete"), action: Selector(("deleteTasks:")), keyEquivalent: "").drawnAsDanger(model.palette))
@@ -1013,6 +1016,14 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
     @objc func copyLink(_ sender: Any?) {
         guard let task else { return }
         TaskLinks.copy([task], model: model)
+    }
+
+    /// ⋯ ▸ Copy Page as Markdown: the page's writing, subtasks and links (PageText.markdown).
+    /// Pasted on a page, it becomes the same blocks again.
+    @objc func copyPageAsMarkdown(_ sender: Any?) {
+        guard let task, let text = try? model.store.pageMarkdown(taskID: task.id), !text.isEmpty else { return }
+        TaskLinks.pasteboard.clearContents()
+        TaskLinks.pasteboard.setString(text, forType: .string)
     }
 
     @objc func showHistory(_ sender: Any?) {

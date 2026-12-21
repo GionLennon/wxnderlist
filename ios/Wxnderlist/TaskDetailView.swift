@@ -649,6 +649,10 @@ struct TaskDetailView: View {
             } label: { Label("Move to List…", icon: "arrow.right") }
             ShareLink(item: task.url.map { "\(task.title)\n\($0)" } ?? task.title) { Label("Share…", icon: "square.and.arrow.up") }
             Button { session.copyLink(task) } label: { Label("Copy Link", icon: "link") }
+            // The page's writing, subtasks and links as Markdown (PageText.markdown): pasted on a page, the same blocks again.
+            if let markdown = try? session.store.pageMarkdown(taskID: task.id), !markdown.isEmpty {
+                Button { UIPasteboard.general.string = markdown } label: { Label("Copy Page as Markdown", icon: "doc.on.doc") }
+            }
             // Every attached file, then where to: Save to Files, Save Images, another app.
             let files = (try? session.store.files(forTask: task.id)) ?? []
             if let title = FileDownloads.menuTitle(files) {

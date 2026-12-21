@@ -406,6 +406,17 @@ defmodule WxWeb.AppLiveMoreTest do
     assert_patch(view, "/app/lists/#{list.id}?task=#{b.id}")
   end
 
+  test "the detail's ⋯ has Copy Page as Markdown when the page has something: what was written comes back", %{conn: conn, ann: ann, list: list, tasks: [a, b | _]} do
+    text = "# Trip\n\nPack **light**\n\n[ ] Book flights\nhttps://example.com/hotel\n\n- Socks\n- Shirts"
+    {:ok, _} = Wx.Pages.write_at_end(ann, a.id, text)
+    {:ok, view, _} = live(conn, "/app/lists/#{list.id}?task=#{a.id}")
+    # (Nothing in it needs escaping in HTML.)
+    assert view |> element("#copy-page-markdown") |> render() =~ ~s(data-copy="#{text}")
+
+    {:ok, view, _} = live(conn, "/app/lists/#{list.id}?task=#{b.id}")
+    refute has_element?(view, "#copy-page-markdown")
+  end
+
   test "the detail's ⋯ has Copy Link: this server's address for the to-do, which opens it in its list", %{conn: conn, list: list, tasks: [a | _]} do
     {:ok, view, _} = live(conn, "/app/lists/#{list.id}?task=#{a.id}")
     button = view |> element("#copy-task-link") |> render()
