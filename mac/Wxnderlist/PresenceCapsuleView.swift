@@ -75,6 +75,7 @@ final class PresenceCapsuleView: NSView, DumpLeaf {
     func updateClock() {
         let onScreen = window.map { $0.occlusionState.contains(.visible) && $0.isVisible } == true && !isHiddenOrHasHiddenAncestor
         let moving = capsule.map { Self.now < PresenceCapsule.settlesAt($0, reducedMotion: Motion.reduced) } ?? false
+        Snapshot.capsuleFrames?.append([Self.now, -2, onScreen ? 1 : 0, moving ? 1 : 0, window == nil ? 0 : 1, isHiddenOrHasHiddenAncestor ? 1 : 0])
         if onScreen && moving, link == nil {
             let link = displayLink(target: self, selector: #selector(tick))
             link.add(to: .main, forMode: .common)
