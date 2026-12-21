@@ -41,7 +41,7 @@ An app checks a limit **before** it saves, and says what's full, so nothing you 
 | Sign-in or delete-account codes for one person | 5 an hour |
 | Wrong sign-in codes for one address | 20 a day (then no code works for it until the day has passed, and its sign-in emails have only a link) |
 | An email sent to mail-in (raw) | 2 MB read; the rest isn't |
-| History entries for one thing (a to-do, list, comment, subtask…) | 500, the oldest going first (`Wx.History`) |
+| History entries for one thing (a to-do, list, comment, subtask…) | 500; older ones are deleted each night (`Wx.History.trim`) |
 
 Counts are of what's there now: deleting something makes room. Two writes at the same moment can go one or two over.
 

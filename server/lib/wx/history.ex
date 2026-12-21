@@ -8,8 +8,8 @@ defmodule Wx.History do
     the fields people see, from the rows the write returns (what it wrote:
     the same rows go out as live updates), skipping it if nothing visible
     changed.
-  - Each thing keeps its newest 500 entries (`max_entries/0`, docs/limits.md): an older
-    one is deleted when a new one is added.
+  - Each thing keeps its newest 500 entries (`max_entries/0`, docs/limits.md): every night
+    `trim/0` (from `Wx.DeletedAtSweeper`) deletes the older ones. Writes pay nothing for it.
   - Reading works out the differences between consecutive snapshots.
   - Restoring writes old values back through the API router, as the person
     restoring, so it's an ordinary edit: permissions apply, it syncs
@@ -85,8 +85,6 @@ defmodule Wx.History do
           via: Process.get(:wx_via),
           data: data
         })
-
-        trim(id)
       end
     end)
 
@@ -96,12 +94,30 @@ defmodule Wx.History do
   @doc "How many entries each thing keeps (docs/limits.md). A test sets a smaller one for its own process."
   def max_entries, do: Process.get(:wx_history_max_entries) || 500
 
-  # Deletes what's older than the newest `max_entries` of one thing's entries.
-  defp trim(entity_id) do
-    oldest_kept =
-      from(e in Entry, where: e.entity_id == ^entity_id, order_by: [desc: e.id], offset: ^(max_entries() - 1), limit: 1, select: e.id)
+  @doc """
+  Deletes every thing's entries older than its newest `max` (nightly, `Wx.DeletedAtSweeper`).
+  `only:` limits it to these things' ids (tests). Returns how many were deleted.
+  """
+  def trim(max \\ max_entries(), opts \\ []) do
+    {filter, params} =
+      case opts[:only] do
+        nil -> {"", [max]}
+        ids -> {" AND entity_id = ANY($2)", [max, Enum.map(ids, &Ecto.UUID.dump!/1)]}
+      end
 
-    from(e in Entry, where: e.entity_id == ^entity_id and e.id < subquery(oldest_kept)) |> Repo.delete_all()
+    %{num_rows: n} =
+      Repo.query!(
+        """
+        DELETE FROM history WHERE id IN (
+          SELECT id FROM (
+            SELECT id, row_number() OVER (PARTITION BY entity_id ORDER BY id DESC) AS n FROM history
+            WHERE entity_id IN (SELECT entity_id FROM history GROUP BY entity_id HAVING count(*) > $1)#{filter}
+          ) newest WHERE n > $1)
+        """,
+        params
+      )
+
+    n
   end
 
   defp snapshot(entity, row) do
