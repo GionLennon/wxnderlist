@@ -130,7 +130,7 @@ msgid "to Wxnderlist."
 msgstr "bei Wxnderlist."
 
 #: lib/wx_web/auth.ex:294
-#: lib/wx_web/live/app_live.ex:2902
+#: lib/wx_web/live/app_live.ex:2910
 #: lib/wx_web/live/people_pane.ex:215
 #: lib/wx_web/live/people_pane.ex:321
 #: lib/wx_web/live/settings_pane.ex:465
@@ -209,7 +209,7 @@ msgid "That invite link doesn't work any more. Ask for a new one."
 msgstr "Dieser Einladungslink funktioniert nicht mehr. Bitte um einen neuen."
 
 #: lib/wx_web/components/core_components.ex:55
-#: lib/wx_web/live/app_live.ex:3311
+#: lib/wx_web/live/app_live.ex:3319
 #, elixir-autogen
 msgid "close"
 msgstr "schliessen"
@@ -256,7 +256,7 @@ msgstr "Das letzte Backup ist alt"
 #: lib/wx_web/components/settings_page.ex:120
 #: lib/wx_web/components/settings_page.ex:121
 #: lib/wx_web/components/settings_page.ex:163
-#: lib/wx_web/live/app_live.ex:3242
+#: lib/wx_web/live/app_live.ex:3250
 #, elixir-autogen
 msgid "Settings"
 msgstr "Einstellungen"
@@ -398,12 +398,12 @@ msgstr "Erlauben"
 #: lib/wx_web/live/agents_pane.ex:338
 #: lib/wx_web/live/agents_pane.ex:425
 #: lib/wx_web/live/agents_pane.ex:452
-#: lib/wx_web/live/app_live.ex:3298
-#: lib/wx_web/live/app_live.ex:3567
-#: lib/wx_web/live/app_live.ex:3830
-#: lib/wx_web/live/app_live.ex:3841
-#: lib/wx_web/live/app_live.ex:3855
-#: lib/wx_web/live/app_live.ex:4838
+#: lib/wx_web/live/app_live.ex:3306
+#: lib/wx_web/live/app_live.ex:3575
+#: lib/wx_web/live/app_live.ex:3838
+#: lib/wx_web/live/app_live.ex:3849
+#: lib/wx_web/live/app_live.ex:3863
+#: lib/wx_web/live/app_live.ex:4846
 #: lib/wx_web/live/people_pane.ex:285
 #: lib/wx_web/live/people_pane.ex:302
 #: lib/wx_web/live/reporting.ex:109
@@ -737,8 +737,8 @@ msgstr "Agents"
 msgid "Add an agent"
 msgstr "Agent hinzufügen"
 
-#: lib/wx_web/live/app_live.ex:4430
-#: lib/wx_web/live/app_live.ex:4441
+#: lib/wx_web/live/app_live.ex:4438
+#: lib/wx_web/live/app_live.ex:4449
 #, elixir-autogen
 msgid "Copy Address"
 msgstr "Adresse kopieren"
@@ -769,7 +769,7 @@ msgid "No lists yet. Share a list with it, or add it to a shared folder."
 msgstr "Noch keine Listen. Teile eine Liste mit ihm oder füge ihn zu einem geteilten Ordner hinzu."
 
 #: lib/wx_web/live/agents_pane.ex:397
-#: lib/wx_web/live/app_live.ex:4459
+#: lib/wx_web/live/app_live.ex:4467
 #: lib/wx_web/live/settings_pane.ex:391
 #, elixir-autogen
 msgid "Nothing yet."
@@ -823,122 +823,122 @@ msgstr "Agent löschen"
 msgid "Couldn't make it. Try again."
 msgstr "Erstellen nicht möglich. Versuche es erneut."
 
-#: lib/wx_web/live/app_live.ex:1500
+#: lib/wx_web/live/app_live.ex:1503
 #: lib/wx_web/live/settings_pane.ex:130
 #, elixir-autogen
 msgid "That's gone."
 msgstr "Das gibt es nicht mehr."
 
-#: lib/wx_web/live/app_live.ex:1720
-#: lib/wx_web/live/app_live.ex:3277
+#: lib/wx_web/live/app_live.ex:1728
+#: lib/wx_web/live/app_live.ex:3285
 #, elixir-autogen
 msgid "New List"
 msgstr "Neue Liste"
 
-#: lib/wx_web/live/app_live.ex:1816
+#: lib/wx_web/live/app_live.ex:1824
 #, elixir-autogen
 msgid "Couldn't restore that; it may have changed meanwhile."
 msgstr "Das liess sich nicht wiederherstellen; es hat sich vielleicht inzwischen geändert."
 
-#: lib/wx_web/live/app_live.ex:1825
+#: lib/wx_web/live/app_live.ex:1833
 #, elixir-autogen
 msgid "Some things couldn't be restored; try again."
 msgstr "Manches liess sich nicht wiederherstellen; versuche es noch einmal."
 
-#: lib/wx_web/live/app_live.ex:1834
+#: lib/wx_web/live/app_live.ex:1842
 #, elixir-autogen
 msgid "Couldn't duplicate the list."
 msgstr "Die Liste liess sich nicht duplizieren."
 
-#: lib/wx_web/live/app_live.ex:2095
+#: lib/wx_web/live/app_live.ex:2103
 #, elixir-autogen
 msgid "Only the owner can stop sharing."
 msgstr "Nur wer die Liste besitzt, kann das Teilen beenden."
 
-#: lib/wx_web/live/app_live.ex:2600
-#: lib/wx_web/live/app_live.ex:2614
-#: lib/wx_web/live/app_live.ex:2615
+#: lib/wx_web/live/app_live.ex:2608
+#: lib/wx_web/live/app_live.ex:2622
+#: lib/wx_web/live/app_live.ex:2623
 #: lib/wx_web/live/settings_pane.ex:298
 #, elixir-autogen
 msgid "That file couldn't be added."
 msgstr "Diese Datei konnte nicht hinzugefügt werden."
 
-#: lib/wx_web/live/app_live.ex:2764
+#: lib/wx_web/live/app_live.ex:2772
 #, elixir-autogen
 msgid "Show all results for “%{q}”"
 msgstr "Alle Ergebnisse für «%{q}» anzeigen"
 
-#: lib/wx_web/live/app_live.ex:2765
+#: lib/wx_web/live/app_live.ex:2773
 #, elixir-autogen
 msgid "Add “%{q}”"
 msgstr "«%{q}» hinzufügen"
 
-#: lib/wx_web/live/app_live.ex:2836
+#: lib/wx_web/live/app_live.ex:2844
 #, elixir-autogen
 msgid "Untitled page"
 msgstr "Seite ohne Titel"
 
-#: lib/wx_web/live/app_live.ex:3052
+#: lib/wx_web/live/app_live.ex:3060
 #, elixir-autogen
 msgid "That time has already passed. Pick a later one."
 msgstr "Diese Zeit ist schon vorbei. Wähle eine spätere."
 
-#: lib/wx_web/live/app_live.ex:3134
-#: lib/wx_web/live/app_live.ex:3818
+#: lib/wx_web/live/app_live.ex:3142
+#: lib/wx_web/live/app_live.ex:3826
 #, elixir-autogen
 msgid "Your agent"
 msgstr "Dein Agent"
 
-#: lib/wx_web/live/app_live.ex:3137
+#: lib/wx_web/live/app_live.ex:3145
 #, elixir-autogen
 msgid "Nobody uses %{who} for Wxnderlist yet. Ask them to sign up first, or send them the invite link."
 msgstr "Niemand nutzt %{who} für Wxnderlist. Bitte die Person, sich zuerst anzumelden, oder sende ihr den Einladungslink."
 
-#: lib/wx_web/live/app_live.ex:3138
+#: lib/wx_web/live/app_live.ex:3146
 #, elixir-autogen
 msgid "%{who} is already on it."
 msgstr "%{who} ist schon dabei."
 
-#: lib/wx_web/live/app_live.ex:3207
+#: lib/wx_web/live/app_live.ex:3215
 #, elixir-autogen
 msgid "Manual order"
 msgstr "Manuelle Reihenfolge"
 
-#: lib/wx_web/live/app_live.ex:3207
-#: lib/wx_web/live/app_live.ex:3208
+#: lib/wx_web/live/app_live.ex:3215
+#: lib/wx_web/live/app_live.ex:3216
 #, elixir-autogen
 msgid "Newest first"
 msgstr "Neueste zuerst"
 
-#: lib/wx_web/live/app_live.ex:3208
+#: lib/wx_web/live/app_live.ex:3216
 #, elixir-autogen
 msgid "Shared order"
 msgstr "Gemeinsame Reihenfolge"
 
-#: lib/wx_web/live/app_live.ex:3208
+#: lib/wx_web/live/app_live.ex:3216
 #, elixir-autogen
 msgid "My own order"
 msgstr "Eigene Reihenfolge"
 
 #: lib/wx/when.ex:95
-#: lib/wx_web/live/app_live.ex:3217
+#: lib/wx_web/live/app_live.ex:3225
 #, elixir-autogen
 msgid "Every 2 weeks"
 msgstr "Alle 2 Wochen"
 
-#: lib/wx_web/live/app_live.ex:3237
+#: lib/wx_web/live/app_live.ex:3245
 #, elixir-autogen
 msgid "Offline: changes wait until the connection is back"
 msgstr "Offline: Änderungen warten, bis die Verbindung wieder da ist"
 
-#: lib/wx_web/live/app_live.ex:3237
+#: lib/wx_web/live/app_live.ex:3245
 #, elixir-autogen
 msgid "Offline"
 msgstr "Offline"
 
 #: lib/wx/command_bar.ex:164
-#: lib/wx_web/live/app_live.ex:3239
-#: lib/wx_web/live/app_live.ex:3862
+#: lib/wx_web/live/app_live.ex:3247
+#: lib/wx_web/live/app_live.ex:3870
 #, elixir-autogen
 msgid "Activity"
 msgstr "Aktivität"
@@ -951,541 +951,541 @@ msgstr "Aktivität"
 #: lib/wx_web/fixture_texts.ex:26
 #: lib/wx_web/live/app_live.ex:351
 #: lib/wx_web/live/app_live.ex:400
-#: lib/wx_web/live/app_live.ex:2727
-#: lib/wx_web/live/app_live.ex:3244
-#: lib/wx_web/live/app_live.ex:3525
-#: lib/wx_web/live/app_live.ex:3769
-#: lib/wx_web/live/app_live.ex:5096
+#: lib/wx_web/live/app_live.ex:2735
+#: lib/wx_web/live/app_live.ex:3252
+#: lib/wx_web/live/app_live.ex:3533
+#: lib/wx_web/live/app_live.ex:3777
+#: lib/wx_web/live/app_live.ex:5104
 #, elixir-autogen
 msgid "Inbox"
 msgstr "Eingang"
 
 #: lib/wx/command_bar.ex:256
-#: lib/wx_web/live/app_live.ex:3252
-#: lib/wx_web/live/app_live.ex:3316
+#: lib/wx_web/live/app_live.ex:3260
+#: lib/wx_web/live/app_live.ex:3324
 #, elixir-autogen
 msgid "Lists"
 msgstr "Listen"
 
-#: lib/wx_web/live/app_live.ex:3257
+#: lib/wx_web/live/app_live.ex:3265
 #, elixir-autogen
 msgid "New invitation"
 msgstr "Neue Einladung"
 
-#: lib/wx_web/live/app_live.ex:3260
+#: lib/wx_web/live/app_live.ex:3268
 #, elixir-autogen
 msgid "invited you to the folder “%{title}”"
 msgstr "hat dich in den Ordner «%{title}» eingeladen"
 
-#: lib/wx_web/live/app_live.ex:3261
-#: lib/wx_web/live/app_live.ex:3419
+#: lib/wx_web/live/app_live.ex:3269
+#: lib/wx_web/live/app_live.ex:3427
 #, elixir-autogen
 msgid "Accept"
 msgstr "Annehmen"
 
-#: lib/wx_web/live/app_live.ex:3262
-#: lib/wx_web/live/app_live.ex:3418
+#: lib/wx_web/live/app_live.ex:3270
+#: lib/wx_web/live/app_live.ex:3426
 #, elixir-autogen
 msgid "Decline"
 msgstr "Ablehnen"
 
-#: lib/wx_web/live/app_live.ex:3263
+#: lib/wx_web/live/app_live.ex:3271
 #, elixir-autogen
 msgid "Report…"
 msgstr "Melden…"
 
-#: lib/wx_web/live/app_live.ex:3280
-#: lib/wx_web/live/app_live.ex:3331
+#: lib/wx_web/live/app_live.ex:3288
+#: lib/wx_web/live/app_live.ex:3339
 #, elixir-autogen
 msgid "List name"
 msgstr "Listenname"
 
-#: lib/wx_web/live/app_live.ex:3280
+#: lib/wx_web/live/app_live.ex:3288
 #, elixir-autogen
 msgid "New list name"
 msgstr "Name der neuen Liste"
 
-#: lib/wx_web/live/app_live.ex:3283
+#: lib/wx_web/live/app_live.ex:3291
 #, elixir-autogen
 msgid "Or a folder name"
 msgstr "Oder ein Ordnername"
 
-#: lib/wx_web/live/app_live.ex:3283
+#: lib/wx_web/live/app_live.ex:3291
 #, elixir-autogen
 msgid "New folder name"
 msgstr "Name des neuen Ordners"
 
-#: lib/wx_web/live/app_live.ex:3284
+#: lib/wx_web/live/app_live.ex:3292
 #, elixir-autogen
 msgid "Shared with its members"
 msgstr "Mit seinen Mitgliedern geteilt"
 
-#: lib/wx_web/live/app_live.ex:3286
+#: lib/wx_web/live/app_live.ex:3294
 #, elixir-autogen
 msgid "Sort lists A–Z"
 msgstr "Listen A–Z sortieren"
 
-#: lib/wx_web/live/app_live.ex:3289
 #: lib/wx_web/live/app_live.ex:3297
-#: lib/wx_web/live/app_live.ex:4662
+#: lib/wx_web/live/app_live.ex:3305
+#: lib/wx_web/live/app_live.ex:4670
 #, elixir-autogen
 msgid "Search and commands"
 msgstr "Suche und Befehle"
 
-#: lib/wx_web/live/app_live.ex:3289
-#: lib/wx_web/live/app_live.ex:4662
+#: lib/wx_web/live/app_live.ex:3297
+#: lib/wx_web/live/app_live.ex:4670
 #, elixir-autogen
 msgid "Search"
 msgstr "Suchen"
 
 #: lib/wx/command_bar.ex:117
-#: lib/wx_web/live/app_live.ex:3290
-#: lib/wx_web/live/app_live.ex:3878
+#: lib/wx_web/live/app_live.ex:3298
+#: lib/wx_web/live/app_live.ex:3886
 #, elixir-autogen
 msgid "Keyboard shortcuts"
 msgstr "Tastenkürzel"
 
-#: lib/wx_web/live/app_live.ex:3295
+#: lib/wx_web/live/app_live.ex:3303
 #, elixir-autogen
 msgid "Command bar"
 msgstr "Befehlsleiste"
 
-#: lib/wx_web/live/app_live.ex:3297
+#: lib/wx_web/live/app_live.ex:3305
 #, elixir-autogen
 msgid "Search or type a command…"
 msgstr "Suchen oder Befehl eingeben…"
 
-#: lib/wx_web/live/app_live.ex:3300
+#: lib/wx_web/live/app_live.ex:3308
 #, elixir-autogen
 msgid "Commands"
 msgstr "Befehle"
 
-#: lib/wx_web/live/app_live.ex:3309
+#: lib/wx_web/live/app_live.ex:3317
 #, elixir-autogen
 msgid "Nothing matches"
 msgstr "Nichts passt"
 
-#: lib/wx_web/live/app_live.ex:3311
+#: lib/wx_web/live/app_live.ex:3319
 #, elixir-autogen
 msgid "choose"
 msgstr "wählen"
 
-#: lib/wx_web/live/app_live.ex:3311
+#: lib/wx_web/live/app_live.ex:3319
 #, elixir-autogen
 msgid "open"
 msgstr "öffnen"
 
-#: lib/wx_web/live/app_live.ex:3311
-#: lib/wx_web/live/app_live.ex:3774
+#: lib/wx_web/live/app_live.ex:3319
+#: lib/wx_web/live/app_live.ex:3782
 #, elixir-autogen
 msgid "Esc"
 msgstr "Esc"
 
-#: lib/wx_web/live/app_live.ex:3311
+#: lib/wx_web/live/app_live.ex:3319
 #, elixir-autogen
 msgid "Type > for commands only"
 msgstr "Tippe > nur für Befehle"
 
-#: lib/wx_web/live/app_live.ex:3335
+#: lib/wx_web/live/app_live.ex:3343
 #, elixir-autogen
 msgid "People on this list"
 msgstr "Personen in dieser Liste"
 
-#: lib/wx_web/live/app_live.ex:3346
-#: lib/wx_web/live/app_live.ex:3348
-#: lib/wx_web/live/app_live.ex:3856
+#: lib/wx_web/live/app_live.ex:3354
+#: lib/wx_web/live/app_live.ex:3356
+#: lib/wx_web/live/app_live.ex:3864
 #, elixir-autogen
 msgid "Share"
 msgstr "Teilen"
 
-#: lib/wx_web/live/app_live.ex:3350
+#: lib/wx_web/live/app_live.ex:3358
 #, elixir-autogen
 msgid "List options"
 msgstr "Listenoptionen"
 
 #: lib/wx/command_bar.ex:96
-#: lib/wx_web/live/app_live.ex:3328
-#: lib/wx_web/live/app_live.ex:3352
-#: lib/wx_web/live/app_live.ex:4394
-#: lib/wx_web/live/app_live.ex:4434
-#: lib/wx_web/live/app_live.ex:4608
+#: lib/wx_web/live/app_live.ex:3336
+#: lib/wx_web/live/app_live.ex:3360
+#: lib/wx_web/live/app_live.ex:4402
+#: lib/wx_web/live/app_live.ex:4442
+#: lib/wx_web/live/app_live.ex:4616
 #, elixir-autogen
 msgid "Rename"
 msgstr "Umbenennen"
 
-#: lib/wx_web/live/app_live.ex:3357
+#: lib/wx_web/live/app_live.ex:3365
 #, elixir-autogen
 msgid "No folder"
 msgstr "Kein Ordner"
 
-#: lib/wx_web/live/app_live.ex:3377
+#: lib/wx_web/live/app_live.ex:3385
 #, elixir-autogen
 msgid "Sort"
 msgstr "Sortieren"
 
-#: lib/wx_web/live/app_live.ex:3383
+#: lib/wx_web/live/app_live.ex:3391
 #, elixir-autogen
 msgid "Copy List as Text"
 msgstr "Liste als Text kopieren"
 
-#: lib/wx_web/live/app_live.ex:3384
-#: lib/wx_web/live/app_live.ex:3773
+#: lib/wx_web/live/app_live.ex:3392
+#: lib/wx_web/live/app_live.ex:3781
 #, elixir-autogen
 msgid "History"
 msgstr "Verlauf"
 
-#: lib/wx_web/live/app_live.ex:3385
+#: lib/wx_web/live/app_live.ex:3393
 #, elixir-autogen
 msgid "Duplicate"
 msgstr "Duplizieren"
 
-#: lib/wx_web/live/app_live.ex:3387
+#: lib/wx_web/live/app_live.ex:3395
 #, elixir-autogen
 msgid "Move to Shared Folder"
 msgstr "In geteilten Ordner verschieben"
 
-#: lib/wx_web/live/app_live.ex:3389
+#: lib/wx_web/live/app_live.ex:3397
 #, elixir-autogen
 msgid "Move to Shared Folder…"
 msgstr "In geteilten Ordner verschieben…"
 
-#: lib/wx_web/live/app_live.ex:3391
+#: lib/wx_web/live/app_live.ex:3399
 #, elixir-autogen
 msgid "Out of the Shared Folder"
 msgstr "Aus dem geteilten Ordner"
 
-#: lib/wx_web/live/app_live.ex:3395
+#: lib/wx_web/live/app_live.ex:3403
 #, elixir-autogen
 msgid "Delete this list and its to-dos for everyone on it?"
 msgstr "Diese Liste und ihre Aufgaben für alle darin löschen?"
 
 #: lib/wx/command_bar.ex:95
-#: lib/wx_web/live/app_live.ex:3395
-#: lib/wx_web/live/app_live.ex:3527
-#: lib/wx_web/live/app_live.ex:3568
-#: lib/wx_web/live/app_live.ex:3775
-#: lib/wx_web/live/app_live.ex:4303
-#: lib/wx_web/live/app_live.ex:4397
-#: lib/wx_web/live/app_live.ex:4414
-#: lib/wx_web/live/app_live.ex:4444
+#: lib/wx_web/live/app_live.ex:3403
+#: lib/wx_web/live/app_live.ex:3535
+#: lib/wx_web/live/app_live.ex:3576
+#: lib/wx_web/live/app_live.ex:3783
+#: lib/wx_web/live/app_live.ex:4311
+#: lib/wx_web/live/app_live.ex:4405
+#: lib/wx_web/live/app_live.ex:4422
+#: lib/wx_web/live/app_live.ex:4452
 #, elixir-autogen
 msgid "Delete"
 msgstr "Löschen"
 
-#: lib/wx_web/live/app_live.ex:3397
+#: lib/wx_web/live/app_live.ex:3405
 #, elixir-autogen
 msgid "Leave List"
 msgstr "Liste verlassen"
 
-#: lib/wx_web/live/app_live.ex:3401
+#: lib/wx_web/live/app_live.ex:3409
 #, elixir-autogen
 msgid "Leave Folder"
 msgstr "Ordner verlassen"
 
-#: lib/wx_web/live/app_live.ex:3409
+#: lib/wx_web/live/app_live.ex:3417
 #, elixir-autogen
 msgid "“%{title}” is back on the list."
 msgstr "«%{title}» ist wieder auf der Liste."
 
-#: lib/wx_web/live/app_live.ex:3410
+#: lib/wx_web/live/app_live.ex:3418
 #, elixir-autogen
 msgid "“%{title}” is already on the list."
 msgstr "«%{title}» ist schon auf der Liste."
 
-#: lib/wx_web/live/app_live.ex:3411
+#: lib/wx_web/live/app_live.ex:3419
 #, elixir-autogen
 msgid "Add anyway"
 msgstr "Trotzdem hinzufügen"
 
-#: lib/wx_web/live/app_live.ex:3412
+#: lib/wx_web/live/app_live.ex:3420
 #, elixir-autogen
 msgid "Dismiss"
 msgstr "Schliessen"
 
-#: lib/wx_web/live/app_live.ex:3415
+#: lib/wx_web/live/app_live.ex:3423
 #, elixir-autogen
 msgid "%{name} invited you to this list."
 msgstr "%{name} hat dich in diese Liste eingeladen."
 
-#: lib/wx_web/live/app_live.ex:3416
+#: lib/wx_web/live/app_live.ex:3424
 #, elixir-autogen
 msgid "You'd join as %{invitation}."
 msgstr "Du trittst als %{invitation} bei."
 
-#: lib/wx_web/live/app_live.ex:3421
-#: lib/wx_web/live/app_live.ex:4949
+#: lib/wx_web/live/app_live.ex:3429
+#: lib/wx_web/live/app_live.ex:4957
 #, elixir-autogen
 msgid "Report or block…"
 msgstr "Melden oder blockieren…"
 
-#: lib/wx_web/live/app_live.ex:3426
+#: lib/wx_web/live/app_live.ex:3434
 #, elixir-autogen
 msgid "Add a page, photo or file"
 msgstr "Seite, Foto oder Datei hinzufügen"
 
-#: lib/wx_web/live/app_live.ex:3430
+#: lib/wx_web/live/app_live.ex:3438
 #, elixir-autogen
 msgid "Add a to-do"
 msgstr "Aufgabe hinzufügen"
 
-#: lib/wx_web/live/app_live.ex:3447
+#: lib/wx_web/live/app_live.ex:3455
 #, elixir-autogen
 msgid "Remove the date"
 msgstr "Datum entfernen"
 
 #: lib/wx/command_bar.ex:92
-#: lib/wx_web/live/app_live.ex:3450
-#: lib/wx_web/live/app_live.ex:3468
-#: lib/wx_web/live/app_live.ex:3595
+#: lib/wx_web/live/app_live.ex:3458
+#: lib/wx_web/live/app_live.ex:3476
+#: lib/wx_web/live/app_live.ex:3603
 #, elixir-autogen
 msgid "Unstar"
 msgstr "Markierung entfernen"
 
 #: lib/wx/web.ex:195
-#: lib/wx_web/live/app_live.ex:3451
+#: lib/wx_web/live/app_live.ex:3459
 #, elixir-autogen
 msgid "Starred"
 msgstr "Markiert"
 
-#: lib/wx_web/live/app_live.ex:3455
+#: lib/wx_web/live/app_live.ex:3463
 #, elixir-autogen
 msgid "More choices"
 msgstr "Weitere Optionen"
 
-#: lib/wx_web/live/app_live.ex:3455
+#: lib/wx_web/live/app_live.ex:3463
 #, elixir-autogen
 msgid "A date, star or who it's for"
 msgstr "Ein Datum, eine Markierung oder für wen sie ist"
 
-#: lib/wx_web/live/app_live.ex:3462
+#: lib/wx_web/live/app_live.ex:3470
 #, elixir-autogen
 msgid "Remove Date (%{add_accepted})"
 msgstr "Datum entfernen (%{add_accepted})"
 
 #: lib/wx/command_bar.ex:267
-#: lib/wx_web/live/app_live.ex:3479
-#: lib/wx_web/live/app_live.ex:4285
+#: lib/wx_web/live/app_live.ex:3487
+#: lib/wx_web/live/app_live.ex:4293
 #, elixir-autogen
 msgid "Page"
 msgstr "Seite"
 
-#: lib/wx_web/live/app_live.ex:3480
+#: lib/wx_web/live/app_live.ex:3488
 #, elixir-autogen
 msgid "Photo"
 msgstr "Foto"
 
-#: lib/wx_web/live/app_live.ex:3481
+#: lib/wx_web/live/app_live.ex:3489
 #, elixir-autogen
 msgid "Take Photo"
 msgstr "Foto aufnehmen"
 
-#: lib/wx_web/live/app_live.ex:3482
+#: lib/wx_web/live/app_live.ex:3490
 #, elixir-autogen
 msgid "Choose File"
 msgstr "Datei auswählen"
 
-#: lib/wx_web/live/app_live.ex:3485
+#: lib/wx_web/live/app_live.ex:3493
 #, elixir-autogen
 msgid "Filter items"
 msgstr "Einträge filtern"
 
-#: lib/wx_web/live/app_live.ex:3496
+#: lib/wx_web/live/app_live.ex:3504
 #, elixir-autogen
 msgid "Show tags or types"
 msgstr "Tags oder Arten anzeigen"
 
-#: lib/wx_web/live/app_live.ex:3520
+#: lib/wx_web/live/app_live.ex:3528
 #, elixir-autogen
 msgid "%{size} selected"
 msgstr "%{size} ausgewählt"
 
-#: lib/wx_web/live/app_live.ex:3521
-#: lib/wx_web/live/app_live.ex:4393
-#: lib/wx_web/live/app_live.ex:4662
+#: lib/wx_web/live/app_live.ex:3529
+#: lib/wx_web/live/app_live.ex:4401
+#: lib/wx_web/live/app_live.ex:4670
 #, elixir-autogen
 msgid "Complete"
 msgstr "Erledigen"
 
 #: lib/wx/command_bar.ex:92
-#: lib/wx_web/live/app_live.ex:3468
-#: lib/wx_web/live/app_live.ex:3522
-#: lib/wx_web/live/app_live.ex:3595
-#: lib/wx_web/live/app_live.ex:4662
+#: lib/wx_web/live/app_live.ex:3476
+#: lib/wx_web/live/app_live.ex:3530
+#: lib/wx_web/live/app_live.ex:3603
+#: lib/wx_web/live/app_live.ex:4670
 #, elixir-autogen
 msgid "Star"
 msgstr "Markieren"
 
 #: lib/wx/command_bar.ex:73
-#: lib/wx_web/live/app_live.ex:3523
+#: lib/wx_web/live/app_live.ex:3531
 #, elixir-autogen
 msgid "Due today"
 msgstr "Heute fällig"
 
 #: lib/wx/command_bar.ex:94
-#: lib/wx_web/live/app_live.ex:3525
+#: lib/wx_web/live/app_live.ex:3533
 #, elixir-autogen
 msgid "Move to…"
 msgstr "Verschieben nach…"
 
-#: lib/wx_web/live/app_live.ex:3548
+#: lib/wx_web/live/app_live.ex:3556
 #, elixir-autogen
 msgid "Nothing found."
 msgstr "Nichts gefunden."
 
-#: lib/wx_web/live/app_live.ex:3576
+#: lib/wx_web/live/app_live.ex:3584
 #, elixir-autogen
 msgid "Deleted %{count} to-do"
 msgid_plural "Deleted %{count} to-dos"
 msgstr[0] "%{count} Aufgabe gelöscht"
 msgstr[1] "%{count} Aufgaben gelöscht"
 
-#: lib/wx_web/live/app_live.ex:3577
+#: lib/wx_web/live/app_live.ex:3585
 #, elixir-autogen
 msgid "Undo"
 msgstr "Rückgängig"
 
-#: lib/wx_web/live/app_live.ex:3607
-#: lib/wx_web/live/app_live.ex:4839
-#: lib/wx_web/live/app_live.ex:5020
+#: lib/wx_web/live/app_live.ex:3615
+#: lib/wx_web/live/app_live.ex:4847
+#: lib/wx_web/live/app_live.ex:5028
 #: lib/wx_web/live/reporting.ex:94
 #, elixir-autogen
 msgid "Done"
 msgstr "Fertig"
 
-#: lib/wx_web/live/app_live.ex:3610
+#: lib/wx_web/live/app_live.ex:3618
 #, elixir-autogen
 msgid "Title"
 msgstr "Titel"
 
-#: lib/wx_web/live/app_live.ex:3618
-#: lib/wx_web/live/app_live.ex:5112
+#: lib/wx_web/live/app_live.ex:3626
+#: lib/wx_web/live/app_live.ex:5120
 #, elixir-autogen
 msgid "repeats"
 msgstr "wiederholt sich"
 
-#: lib/wx_web/live/app_live.ex:3661
+#: lib/wx_web/live/app_live.ex:3669
 #, elixir-autogen
 msgid "Open %{link_host}"
 msgstr "%{link_host} öffnen"
 
-#: lib/wx_web/live/app_live.ex:3668
+#: lib/wx_web/live/app_live.ex:3676
 #, elixir-autogen
 msgid "Related items"
 msgstr "Verwandte Einträge"
 
-#: lib/wx_web/live/app_live.ex:3696
-#: lib/wx_web/live/app_live.ex:5107
+#: lib/wx_web/live/app_live.ex:3704
+#: lib/wx_web/live/app_live.ex:5115
 #, elixir-autogen
 msgid "Comments"
 msgstr "Kommentare"
 
-#: lib/wx_web/live/app_live.ex:3703
+#: lib/wx_web/live/app_live.ex:3711
 #, elixir-autogen
 msgid "Edit"
 msgstr "Bearbeiten"
 
-#: lib/wx_web/live/app_live.ex:3704
-#: lib/wx_web/live/app_live.ex:3752
+#: lib/wx_web/live/app_live.ex:3712
+#: lib/wx_web/live/app_live.ex:3760
 #, elixir-autogen
 msgid "Comment"
 msgstr "Kommentar"
 
-#: lib/wx_web/live/app_live.ex:3704
+#: lib/wx_web/live/app_live.ex:3712
 #, elixir-autogen
 msgid "Save"
 msgstr "Speichern"
 
-#: lib/wx_web/live/app_live.ex:3708
+#: lib/wx_web/live/app_live.ex:3716
 #, elixir-autogen
 msgid "Copy Text"
 msgstr "Text kopieren"
 
-#: lib/wx_web/live/app_live.ex:3709
+#: lib/wx_web/live/app_live.ex:3717
 #, elixir-autogen
 msgid "Edit…"
 msgstr "Bearbeiten…"
 
-#: lib/wx_web/live/app_live.ex:3710
+#: lib/wx_web/live/app_live.ex:3718
 #, elixir-autogen
 msgid "Delete Comment"
 msgstr "Kommentar löschen"
 
-#: lib/wx_web/live/app_live.ex:3711
+#: lib/wx_web/live/app_live.ex:3719
 #, elixir-autogen
 msgid "Report Comment…"
 msgstr "Kommentar melden…"
 
-#: lib/wx_web/live/app_live.ex:3720
+#: lib/wx_web/live/app_live.ex:3728
 #, elixir-autogen
 msgid "Show the comments"
 msgstr "Kommentare anzeigen"
 
-#: lib/wx_web/live/app_live.ex:3726
-#: lib/wx_web/live/app_live.ex:4613
-#: lib/wx_web/live/app_live.ex:4620
+#: lib/wx_web/live/app_live.ex:3734
+#: lib/wx_web/live/app_live.ex:4621
+#: lib/wx_web/live/app_live.ex:4628
 #: lib/wx_web/live/people_pane.ex:221
 #, elixir-autogen
 msgid "Add"
 msgstr "Hinzufügen"
 
-#: lib/wx_web/live/app_live.ex:3729
+#: lib/wx_web/live/app_live.ex:3737
 #, elixir-autogen
 msgid "Attach files"
 msgstr "Dateien anhängen"
 
-#: lib/wx_web/live/app_live.ex:3732
+#: lib/wx_web/live/app_live.ex:3740
 #, elixir-autogen
 msgid "Link an item"
 msgstr "Eintrag verknüpfen"
 
-#: lib/wx_web/live/app_live.ex:3734
+#: lib/wx_web/live/app_live.ex:3742
 #, elixir-autogen
 msgid "Link an item…"
 msgstr "Eintrag verknüpfen…"
 
-#: lib/wx_web/live/app_live.ex:3742
+#: lib/wx_web/live/app_live.ex:3750
 #, elixir-autogen
 msgid "Other lists"
 msgstr "Andere Listen"
 
-#: lib/wx_web/live/app_live.ex:3743
+#: lib/wx_web/live/app_live.ex:3751
 #, elixir-autogen
 msgid "People in this list who can't see the other list will see that there's a link, not what it's to."
 msgstr "Personen in dieser Liste, die die andere Liste nicht sehen können, sehen, dass es einen Link gibt, aber nicht, wohin er führt."
 
-#: lib/wx_web/live/app_live.ex:3747
+#: lib/wx_web/live/app_live.ex:3755
 #, elixir-autogen
 msgid "Add a link"
 msgstr "Link hinzufügen"
 
-#: lib/wx_web/live/app_live.ex:3752
+#: lib/wx_web/live/app_live.ex:3760
 #, elixir-autogen
 msgid "Add a comment…"
 msgstr "Kommentar hinzufügen…"
 
-#: lib/wx_web/live/app_live.ex:3754
+#: lib/wx_web/live/app_live.ex:3762
 #, elixir-autogen
 msgid "Send (or press Return)"
 msgstr "Senden (oder Return drücken)"
 
-#: lib/wx_web/live/app_live.ex:3754
+#: lib/wx_web/live/app_live.ex:3762
 #, elixir-autogen
 msgid "Send"
 msgstr "Senden"
 
-#: lib/wx_web/live/app_live.ex:3755
+#: lib/wx_web/live/app_live.ex:3763
 #, elixir-autogen
 msgid "Mention"
 msgstr "Erwähnen"
 
-#: lib/wx_web/live/app_live.ex:3758
-#: lib/wx_web/live/app_live.ex:4428
+#: lib/wx_web/live/app_live.ex:3766
+#: lib/wx_web/live/app_live.ex:4436
 #, elixir-autogen
 msgid "More"
 msgstr "Mehr"
 
-#: lib/wx_web/live/app_live.ex:4412
-#: lib/wx_web/live/app_live.ex:4440
+#: lib/wx_web/live/app_live.ex:4420
+#: lib/wx_web/live/app_live.ex:4448
 #, elixir-autogen
 msgid "Open"
 msgstr "Öffnen"
@@ -1496,14 +1496,14 @@ msgid "Turn into to-do"
 msgstr "In Aufgabe umwandeln"
 
 #: lib/wx/grouping.ex:27
-#: lib/wx_web/live/app_live.ex:2762
-#: lib/wx_web/live/app_live.ex:3768
+#: lib/wx_web/live/app_live.ex:2770
+#: lib/wx_web/live/app_live.ex:3776
 #, elixir-autogen
 msgid "List"
 msgstr "Liste"
 
-#: lib/wx_web/live/app_live.ex:3382
-#: lib/wx_web/live/app_live.ex:3771
+#: lib/wx_web/live/app_live.ex:3390
+#: lib/wx_web/live/app_live.ex:3779
 #: lib/wx_web/live/people_pane.ex:248
 #: lib/wx_web/live/settings_pane.ex:382
 #: lib/wx_web/live/settings_pane.ex:484
@@ -1512,121 +1512,121 @@ msgid "Copy Link"
 msgstr "Link kopieren"
 
 #: lib/wx_web/components/settings_page.ex:139
-#: lib/wx_web/live/app_live.ex:3774
-#: lib/wx_web/live/app_live.ex:4005
-#: lib/wx_web/live/app_live.ex:4554
-#: lib/wx_web/live/app_live.ex:4663
+#: lib/wx_web/live/app_live.ex:3782
+#: lib/wx_web/live/app_live.ex:4013
+#: lib/wx_web/live/app_live.ex:4562
+#: lib/wx_web/live/app_live.ex:4671
 #, elixir-autogen
 msgid "Close"
 msgstr "Schliessen"
 
-#: lib/wx_web/live/app_live.ex:3778
+#: lib/wx_web/live/app_live.ex:3786
 #, elixir-autogen
 msgid "Stop writing"
 msgstr "Schreiben beenden"
 
-#: lib/wx_web/live/app_live.ex:3778
+#: lib/wx_web/live/app_live.ex:3786
 #, elixir-autogen
 msgid "Stop writing (Esc)"
 msgstr "Schreiben beenden (Esc)"
 
-#: lib/wx_web/live/app_live.ex:3793
+#: lib/wx_web/live/app_live.ex:3801
 #, elixir-autogen
 msgid "Report or block"
 msgstr "Melden oder blockieren"
 
-#: lib/wx_web/live/app_live.ex:3797
-#: lib/wx_web/live/app_live.ex:4955
+#: lib/wx_web/live/app_live.ex:3805
+#: lib/wx_web/live/app_live.ex:4963
 #, elixir-autogen
 msgid "Invite people"
 msgstr "Personen einladen"
 
-#: lib/wx_web/live/app_live.ex:3802
+#: lib/wx_web/live/app_live.ex:3810
 #, elixir-autogen
 msgid "To:"
 msgstr "An:"
 
-#: lib/wx_web/live/app_live.ex:3803
+#: lib/wx_web/live/app_live.ex:3811
 #, elixir-autogen
 msgid "Name or email address"
 msgstr "Name oder E-Mail-Adresse"
 
-#: lib/wx_web/live/app_live.ex:3803
+#: lib/wx_web/live/app_live.ex:3811
 #, elixir-autogen
 msgid "To"
 msgstr "An"
 
-#: lib/wx_web/live/app_live.ex:3806
-#: lib/wx_web/live/app_live.ex:3807
+#: lib/wx_web/live/app_live.ex:3814
+#: lib/wx_web/live/app_live.ex:3815
 #, elixir-autogen
 msgid "They can"
 msgstr "Darf"
 
-#: lib/wx_web/live/app_live.ex:3812
+#: lib/wx_web/live/app_live.ex:3820
 #, elixir-autogen
 msgid "Add %{email} to this server…"
 msgstr "%{email} zu diesem Server hinzufügen…"
 
-#: lib/wx_web/live/app_live.ex:3814
+#: lib/wx_web/live/app_live.ex:3822
 #, elixir-autogen
 msgid "Suggested"
 msgstr "Vorgeschlagen"
 
-#: lib/wx_web/live/app_live.ex:3831
+#: lib/wx_web/live/app_live.ex:3839
 #, elixir-autogen
 msgid "Invite"
 msgstr "Einladen"
 
-#: lib/wx_web/live/app_live.ex:3836
+#: lib/wx_web/live/app_live.ex:3844
 #, elixir-autogen
 msgid "Move the list?"
 msgstr "Liste verschieben?"
 
-#: lib/wx_web/live/app_live.ex:3837
+#: lib/wx_web/live/app_live.ex:3845
 #, elixir-autogen
 msgid "Nobody's access changes."
 msgstr "Niemandes Zugriff ändert sich."
 
-#: lib/wx_web/live/app_live.ex:3838
-#: lib/wx_web/live/app_live.ex:3852
+#: lib/wx_web/live/app_live.ex:3846
+#: lib/wx_web/live/app_live.ex:3860
 #, elixir-autogen
 msgid "Gains access: %{names}"
 msgstr "Bekommen Zugriff: %{names}"
 
-#: lib/wx_web/live/app_live.ex:3839
-#: lib/wx_web/live/app_live.ex:3853
+#: lib/wx_web/live/app_live.ex:3847
+#: lib/wx_web/live/app_live.ex:3861
 #, elixir-autogen
 msgid "Loses access: %{names}"
 msgstr "Verlieren den Zugriff: %{names}"
 
-#: lib/wx_web/live/app_live.ex:3842
-#: lib/wx_web/live/app_live.ex:3856
+#: lib/wx_web/live/app_live.ex:3850
+#: lib/wx_web/live/app_live.ex:3864
 #, elixir-autogen
 msgid "Move"
 msgstr "Verschieben"
 
-#: lib/wx_web/live/app_live.ex:3863
+#: lib/wx_web/live/app_live.ex:3871
 #, elixir-autogen
 msgid "Nothing new."
 msgstr "Nichts Neues."
 
 #: lib/wx/activity_feed.ex:118
-#: lib/wx_web/live/app_live.ex:3867
+#: lib/wx_web/live/app_live.ex:3875
 #, elixir-autogen
 msgid "invited you to"
 msgstr "hat dich eingeladen zu"
 
-#: lib/wx_web/live/app_live.ex:3868
+#: lib/wx_web/live/app_live.ex:3876
 #, elixir-autogen
 msgid "Join"
 msgstr "Beitreten"
 
-#: lib/wx_web/live/app_live.ex:3873
+#: lib/wx_web/live/app_live.ex:3881
 #, elixir-autogen
 msgid "Mark All as Read"
 msgstr "Alle als gelesen markieren"
 
-#: lib/wx_web/live/app_live.ex:3874
+#: lib/wx_web/live/app_live.ex:3882
 #, elixir-autogen
 msgid "Notification Settings…"
 msgstr "Mitteilungseinstellungen…"
@@ -1641,59 +1641,59 @@ msgstr "Nicht gefunden"
 msgid "Search: %{q}"
 msgstr "Suche: %{q}"
 
-#: lib/wx_web/live/app_live.ex:4004
+#: lib/wx_web/live/app_live.ex:4012
 #, elixir-autogen
 msgid "Clear All"
 msgstr "Alles löschen"
 
-#: lib/wx_web/live/app_live.ex:4013
+#: lib/wx_web/live/app_live.ex:4021
 #, elixir-autogen
 msgid "Previous month"
 msgstr "Vorheriger Monat"
 
-#: lib/wx_web/live/app_live.ex:4014
+#: lib/wx_web/live/app_live.ex:4022
 #, elixir-autogen
 msgid "Next month"
 msgstr "Nächster Monat"
 
-#: lib/wx_web/live/app_live.ex:4035
-#: lib/wx_web/live/app_live.ex:4040
+#: lib/wx_web/live/app_live.ex:4043
+#: lib/wx_web/live/app_live.ex:4048
 #, elixir-autogen
 msgid "Remind Me"
 msgstr "Erinnern"
 
 #: lib/wx/grouping.ex:29
-#: lib/wx_web/live/app_live.ex:4043
+#: lib/wx_web/live/app_live.ex:4051
 #, elixir-autogen
 msgid "Date"
 msgstr "Datum"
 
-#: lib/wx_web/live/app_live.ex:4049
+#: lib/wx_web/live/app_live.ex:4057
 #, elixir-autogen
 msgid "Time"
 msgstr "Zeit"
 
-#: lib/wx_web/live/app_live.ex:4051
+#: lib/wx_web/live/app_live.ex:4059
 #, elixir-autogen
 msgid "Reminder time"
 msgstr "Zeit der Erinnerung"
 
-#: lib/wx_web/live/app_live.ex:4062
+#: lib/wx_web/live/app_live.ex:4070
 #, elixir-autogen
 msgid "Repeat"
 msgstr "Wiederholen"
 
-#: lib/wx_web/live/app_live.ex:4083
+#: lib/wx_web/live/app_live.ex:4091
 #, elixir-autogen
 msgid "Remind me on"
 msgstr "Erinnere mich am"
 
-#: lib/wx_web/live/app_live.ex:4085
+#: lib/wx_web/live/app_live.ex:4093
 #, elixir-autogen
 msgid "Custom…"
 msgstr "Benutzerdefiniert…"
 
-#: lib/wx_web/live/app_live.ex:4115
+#: lib/wx_web/live/app_live.ex:4123
 #, elixir-autogen
 msgid "Reminder date"
 msgstr "Datum der Erinnerung"
@@ -1703,312 +1703,312 @@ msgstr "Datum der Erinnerung"
 msgid "Reminder: %{title}"
 msgstr "Erinnerung: %{title}"
 
-#: lib/wx_web/live/app_live.ex:4191
+#: lib/wx_web/live/app_live.ex:4199
 #, elixir-autogen
 msgid "Assign to"
 msgstr "Zuweisen an"
 
-#: lib/wx_web/live/app_live.ex:4198
+#: lib/wx_web/live/app_live.ex:4206
 #, elixir-autogen
 msgid "Share the list to assign others"
 msgstr "Teile die Liste, um andere zuzuweisen"
 
-#: lib/wx_web/live/app_live.ex:4206
+#: lib/wx_web/live/app_live.ex:4214
 #, elixir-autogen
 msgid "Reminder at a place"
 msgstr "Erinnerung an einem Ort"
 
-#: lib/wx_web/live/app_live.ex:4216
+#: lib/wx_web/live/app_live.ex:4224
 #, elixir-autogen
 msgid "Within %{distance}"
 msgstr "Innerhalb von %{distance}"
 
-#: lib/wx_web/live/app_live.ex:4221
+#: lib/wx_web/live/app_live.ex:4229
 #, elixir-autogen
 msgid "Show on a map"
 msgstr "Auf der Karte zeigen"
 
-#: lib/wx_web/live/app_live.ex:4223
-#: lib/wx_web/live/app_live.ex:4300
-#: lib/wx_web/live/app_live.ex:4391
-#: lib/wx_web/live/app_live.ex:4813
+#: lib/wx_web/live/app_live.ex:4231
+#: lib/wx_web/live/app_live.ex:4308
+#: lib/wx_web/live/app_live.ex:4399
+#: lib/wx_web/live/app_live.ex:4821
 #: lib/wx_web/live/people_pane.ex:285
 #, elixir-autogen
 msgid "Remove"
 msgstr "Entfernen"
 
-#: lib/wx_web/live/app_live.ex:4224
+#: lib/wx_web/live/app_live.ex:4232
 #, elixir-autogen
 msgid "Your phone watches it. Set a place in the iPhone app."
 msgstr "Dein Telefon überwacht ihn. Lege einen Ort in der iPhone-App fest."
 
-#: lib/wx_web/live/app_live.ex:4253
+#: lib/wx_web/live/app_live.ex:4261
 #, elixir-autogen
 msgid "Assign it to"
 msgstr "Zuweisen an"
 
-#: lib/wx_web/live/app_live.ex:4300
+#: lib/wx_web/live/app_live.ex:4308
 #, elixir-autogen
 msgid "Remove the divider"
 msgstr "Trennlinie entfernen"
 
-#: lib/wx_web/live/app_live.ex:4302
-#: lib/wx_web/live/app_live.ex:4396
-#: lib/wx_web/live/app_live.ex:4413
-#: lib/wx_web/live/app_live.ex:4443
+#: lib/wx_web/live/app_live.ex:4310
+#: lib/wx_web/live/app_live.ex:4404
+#: lib/wx_web/live/app_live.ex:4421
+#: lib/wx_web/live/app_live.ex:4451
 #, elixir-autogen
 msgid "Write Above"
 msgstr "Darüber schreiben"
 
-#: lib/wx_web/live/app_live.ex:4368
-#: lib/wx_web/live/app_live.ex:4938
+#: lib/wx_web/live/app_live.ex:4376
+#: lib/wx_web/live/app_live.ex:4946
 #, elixir-autogen
 msgid "Options"
 msgstr "Optionen"
 
-#: lib/wx_web/live/app_live.ex:4387
+#: lib/wx_web/live/app_live.ex:4395
 #, elixir-autogen
 msgid "Subtask"
 msgstr "Unteraufgabe"
 
-#: lib/wx_web/live/app_live.ex:4390
-#: lib/wx_web/live/app_live.ex:4395
+#: lib/wx_web/live/app_live.ex:4398
+#: lib/wx_web/live/app_live.ex:4403
 #, elixir-autogen
 msgid "Make a To-Do"
 msgstr "Zur Aufgabe machen"
 
-#: lib/wx_web/live/app_live.ex:4433
+#: lib/wx_web/live/app_live.ex:4441
 #, elixir-autogen
 msgid "Link name"
 msgstr "Linkname"
 
-#: lib/wx_web/live/app_live.ex:4442
+#: lib/wx_web/live/app_live.ex:4450
 #, elixir-autogen
 msgid "Rename…"
 msgstr "Umbenennen…"
 
-#: lib/wx_web/live/app_live.ex:4458
+#: lib/wx_web/live/app_live.ex:4466
 #, elixir-autogen
 msgid "List history"
 msgstr "Listenverlauf"
 
-#: lib/wx_web/live/app_live.ex:4458
+#: lib/wx_web/live/app_live.ex:4466
 #, elixir-autogen
 msgid "To-do history"
 msgstr "Aufgabenverlauf"
 
-#: lib/wx_web/live/app_live.ex:4510
+#: lib/wx_web/live/app_live.ex:4518
 #, elixir-autogen
 msgid "Show less"
 msgstr "Weniger anzeigen"
 
-#: lib/wx_web/live/app_live.ex:4512
+#: lib/wx_web/live/app_live.ex:4520
 #, elixir-autogen
 msgid "Show %{more} more"
 msgstr "%{more} weitere anzeigen"
 
-#: lib/wx_web/live/app_live.ex:4528
+#: lib/wx_web/live/app_live.ex:4536
 #, elixir-autogen
 msgid "Put it back the way it was after this change"
 msgstr "Auf den Stand nach dieser Änderung zurücksetzen"
 
-#: lib/wx_web/live/app_live.ex:4528
+#: lib/wx_web/live/app_live.ex:4536
 #, elixir-autogen
 msgid "Restore"
 msgstr "Wiederherstellen"
 
-#: lib/wx_web/live/app_live.ex:4530
+#: lib/wx_web/live/app_live.ex:4538
 #, elixir-autogen
 msgid "Restore the whole list to this moment? To-dos added since are deleted, deleted ones come back, changes are undone."
 msgstr "Die ganze Liste auf diesen Zeitpunkt zurücksetzen? Seither hinzugefügte Aufgaben werden gelöscht, gelöschte kommen zurück, und Änderungen werden rückgängig gemacht."
 
-#: lib/wx_web/live/app_live.ex:4530
+#: lib/wx_web/live/app_live.ex:4538
 #, elixir-autogen
 msgid "List to here"
 msgstr "Liste bis hierher"
 
 #: lib/wx_web/components/settings_page.ex:139
-#: lib/wx_web/live/app_live.ex:4554
+#: lib/wx_web/live/app_live.ex:4562
 #, elixir-autogen
 msgid "Close (Esc)"
 msgstr "Schliessen (Esc)"
 
-#: lib/wx_web/live/app_live.ex:4603
+#: lib/wx_web/live/app_live.ex:4611
 #, elixir-autogen
 msgid "Folder options"
 msgstr "Ordneroptionen"
 
-#: lib/wx_web/live/app_live.ex:4607
+#: lib/wx_web/live/app_live.ex:4615
 #, elixir-autogen
 msgid "Folder name"
 msgstr "Ordnername"
 
-#: lib/wx_web/live/app_live.ex:4612
+#: lib/wx_web/live/app_live.ex:4620
 #, elixir-autogen
 msgid "New list in this folder"
 msgstr "Neue Liste in diesem Ordner"
 
-#: lib/wx_web/live/app_live.ex:4619
+#: lib/wx_web/live/app_live.ex:4627
 #, elixir-autogen
 msgid "New folder in this folder"
 msgstr "Neuer Ordner in diesem Ordner"
 
-#: lib/wx_web/live/app_live.ex:4625
+#: lib/wx_web/live/app_live.ex:4633
 #, elixir-autogen
 msgid "Move to: top level"
 msgstr "Verschieben nach: oberste Ebene"
 
-#: lib/wx_web/live/app_live.ex:4626
-#: lib/wx_web/live/app_live.ex:4628
+#: lib/wx_web/live/app_live.ex:4634
 #: lib/wx_web/live/app_live.ex:4636
+#: lib/wx_web/live/app_live.ex:4644
 #, elixir-autogen
 msgid "Move to: %{title}"
 msgstr "Verschieben nach: %{title}"
 
-#: lib/wx_web/live/app_live.ex:4639
+#: lib/wx_web/live/app_live.ex:4647
 #, elixir-autogen
 msgid "Share Folder…"
 msgstr "Ordner teilen…"
 
-#: lib/wx_web/live/app_live.ex:4640
+#: lib/wx_web/live/app_live.ex:4648
 #, elixir-autogen
 msgid "Share…"
 msgstr "Teilen…"
 
-#: lib/wx_web/live/app_live.ex:4641
+#: lib/wx_web/live/app_live.ex:4649
 #, elixir-autogen
 msgid "Delete the folder? Its lists stay."
 msgstr "Den Ordner löschen? Seine Listen bleiben."
 
-#: lib/wx_web/live/app_live.ex:4641
-#: lib/wx_web/live/app_live.ex:4642
-#: lib/wx_web/live/app_live.ex:4643
+#: lib/wx_web/live/app_live.ex:4649
+#: lib/wx_web/live/app_live.ex:4650
+#: lib/wx_web/live/app_live.ex:4651
 #, elixir-autogen
 msgid "Delete Folder…"
 msgstr "Ordner löschen…"
 
-#: lib/wx_web/live/app_live.ex:4643
+#: lib/wx_web/live/app_live.ex:4651
 #, elixir-autogen
 msgid "Delete this folder and every list in it, for everyone?"
 msgstr "Diesen Ordner und jede Liste darin für alle löschen?"
 
-#: lib/wx_web/live/app_live.ex:4644
+#: lib/wx_web/live/app_live.ex:4652
 #, elixir-autogen
 msgid "Leave Folder…"
 msgstr "Ordner verlassen…"
 
-#: lib/wx_web/live/app_live.ex:4653
+#: lib/wx_web/live/app_live.ex:4661
 #, elixir-autogen
 msgid "Delete “%{title}”?"
 msgstr "«%{title}» löschen?"
 
-#: lib/wx_web/live/app_live.ex:4654
+#: lib/wx_web/live/app_live.ex:4662
 #, elixir-autogen
 msgid "Delete this to-do?"
 msgstr "Diese Aufgabe löschen?"
 
-#: lib/wx_web/live/app_live.ex:4658
+#: lib/wx_web/live/app_live.ex:4666
 #, elixir-autogen
 msgid "Delete %{count} to-dos?"
 msgstr "%{count} Aufgaben löschen?"
 
 #: lib/wx/command_bar.ex:113
-#: lib/wx_web/live/app_live.ex:4662
+#: lib/wx_web/live/app_live.ex:4670
 #, elixir-autogen
 msgid "New to-do"
 msgstr "Neue Aufgabe"
 
-#: lib/wx_web/live/app_live.ex:4662
+#: lib/wx_web/live/app_live.ex:4670
 #, elixir-autogen
 msgid "Next to-do"
 msgstr "Nächste Aufgabe"
 
-#: lib/wx_web/live/app_live.ex:4662
+#: lib/wx_web/live/app_live.ex:4670
 #, elixir-autogen
 msgid "Previous to-do"
 msgstr "Vorherige Aufgabe"
 
-#: lib/wx_web/live/app_live.ex:4663
+#: lib/wx_web/live/app_live.ex:4671
 #, elixir-autogen
 msgid "Edit the title"
 msgstr "Titel bearbeiten"
 
-#: lib/wx_web/live/app_live.ex:4663
+#: lib/wx_web/live/app_live.ex:4671
 #, elixir-autogen
 msgid "Delete (asks first, then Undo)"
 msgstr "Löschen (fragt zuerst, dann Rückgängig)"
 
-#: lib/wx_web/live/app_live.ex:4663
+#: lib/wx_web/live/app_live.ex:4671
 #, elixir-autogen
 msgid "Select several"
 msgstr "Mehrere auswählen"
 
-#: lib/wx_web/live/app_live.ex:4663
+#: lib/wx_web/live/app_live.ex:4671
 #, elixir-autogen
 msgid "Select a range"
 msgstr "Bereich auswählen"
 
-#: lib/wx_web/live/app_live.ex:4663
+#: lib/wx_web/live/app_live.ex:4671
 #, elixir-autogen
 msgid "This list"
 msgstr "Diese Liste"
 
-#: lib/wx_web/live/app_live.ex:4689
+#: lib/wx_web/live/app_live.ex:4697
 #, elixir-autogen
 msgid "Linked from"
 msgstr "Verknüpft von"
 
-#: lib/wx_web/live/app_live.ex:4709
-#: lib/wx_web/live/app_live.ex:4762
+#: lib/wx_web/live/app_live.ex:4717
+#: lib/wx_web/live/app_live.ex:4770
 #, elixir-autogen
 msgid "Unlink"
 msgstr "Verknüpfung lösen"
 
-#: lib/wx_web/live/app_live.ex:4880
+#: lib/wx_web/live/app_live.ex:4888
 #, elixir-autogen
 msgid "Shared"
 msgstr "Geteilt"
 
 #: lib/wx_web/components/settings_page.ex:122
 #: lib/wx_web/live/agents_pane.ex:367
-#: lib/wx_web/live/app_live.ex:4936
+#: lib/wx_web/live/app_live.ex:4944
 #: lib/wx_web/live/people_pane.ex:169
 #, elixir-autogen
 msgid "You"
 msgstr "Du"
 
-#: lib/wx_web/live/app_live.ex:4938
+#: lib/wx_web/live/app_live.ex:4946
 #, elixir-autogen
 msgid "Options for %{name}"
 msgstr "Optionen für %{name}"
 
-#: lib/wx_web/live/app_live.ex:4945
+#: lib/wx_web/live/app_live.ex:4953
 #, elixir-autogen
 msgid "Cancel the invitation to %{name}? You can invite them again."
 msgstr "Einladung an %{name} zurückziehen? Du kannst sie erneut einladen."
 
-#: lib/wx_web/live/app_live.ex:4946
+#: lib/wx_web/live/app_live.ex:4954
 #, elixir-autogen
 msgid "Remove %{name} from “%{title}”? They lose access to %{noun}. What they added stays."
 msgstr "%{name} aus «%{title}» entfernen? Sie verlieren den Zugriff auf %{noun}. Was sie hinzugefügt haben, bleibt."
 
-#: lib/wx_web/live/app_live.ex:4947
+#: lib/wx_web/live/app_live.ex:4955
 #, elixir-autogen
 msgid "Cancel invitation…"
 msgstr "Einladung zurückziehen…"
 
-#: lib/wx_web/live/app_live.ex:4947
+#: lib/wx_web/live/app_live.ex:4955
 #, elixir-autogen
 msgid "Remove %{name}…"
 msgstr "%{name} entfernen…"
 
 #: lib/wx/grouping.ex:32
-#: lib/wx_web/live/app_live.ex:4961
+#: lib/wx_web/live/app_live.ex:4969
 #, elixir-autogen
 msgid "Agent"
 msgstr "Agent"
 
-#: lib/wx_web/live/app_live.ex:4963
+#: lib/wx_web/live/app_live.ex:4971
 #, elixir-autogen
 msgid "Add agent"
 msgstr "Agent hinzufügen"
@@ -2018,53 +2018,53 @@ msgstr "Agent hinzufügen"
 msgid "Link"
 msgstr "Link"
 
-#: lib/wx_web/live/app_live.ex:4991
+#: lib/wx_web/live/app_live.ex:4999
 #, elixir-autogen
 msgid "People who join can"
 msgstr "Wer beitritt, darf"
 
-#: lib/wx_web/live/app_live.ex:4997
+#: lib/wx_web/live/app_live.ex:5005
 #, elixir-autogen
 msgid "Invite link"
 msgstr "Einladungslink"
 
-#: lib/wx_web/live/app_live.ex:4998
+#: lib/wx_web/live/app_live.ex:5006
 #, elixir-autogen
 msgid "Copy link"
 msgstr "Link kopieren"
 
-#: lib/wx_web/live/app_live.ex:5013
+#: lib/wx_web/live/app_live.ex:5021
 #, elixir-autogen
 msgid "Stop sharing “%{title}”? "
 msgstr "Teilen von «%{title}» beenden? "
 
-#: lib/wx_web/live/app_live.ex:5013
+#: lib/wx_web/live/app_live.ex:5021
 #, elixir-autogen
 msgid "Stop sharing…"
 msgstr "Teilen beenden…"
 
-#: lib/wx_web/live/app_live.ex:3397
-#: lib/wx_web/live/app_live.ex:5016
+#: lib/wx_web/live/app_live.ex:3405
+#: lib/wx_web/live/app_live.ex:5024
 #, elixir-autogen
 msgid "Leave “%{title}”? You can only come back if someone invites you again."
 msgstr "«%{title}» verlassen? Du kommst nur zurück, wenn dich jemand erneut einlädt."
 
-#: lib/wx_web/live/app_live.ex:5016
+#: lib/wx_web/live/app_live.ex:5024
 #, elixir-autogen
 msgid "Leave folder…"
 msgstr "Ordner verlassen…"
 
-#: lib/wx_web/live/app_live.ex:5016
+#: lib/wx_web/live/app_live.ex:5024
 #, elixir-autogen
 msgid "Leave list…"
 msgstr "Liste verlassen…"
 
-#: lib/wx_web/live/app_live.ex:5104
+#: lib/wx_web/live/app_live.ex:5112
 #, elixir-autogen
 msgid "Subtasks"
 msgstr "Unteraufgaben"
 
-#: lib/wx_web/live/app_live.ex:5105
+#: lib/wx_web/live/app_live.ex:5113
 #, elixir-autogen
 msgid "Links"
 msgstr "Links"
@@ -2074,7 +2074,7 @@ msgstr "Links"
 msgid "That to-do isn't in your lists."
 msgstr "Diese Aufgabe ist nicht in deinen Listen."
 
-#: lib/wx_web/live/app_live.ex:807
+#: lib/wx_web/live/app_live.ex:810
 #, elixir-autogen
 msgid "Moved %{count} to-do"
 msgid_plural "Moved %{count} to-dos"
@@ -2107,8 +2107,8 @@ msgstr "Aktiv %{day}"
 #: lib/wx/grouping.ex:157
 #: lib/wx/quick_add.ex:122
 #: lib/wx/web.ex:196
-#: lib/wx_web/live/app_live.ex:3062
-#: lib/wx_web/live/app_live.ex:4671
+#: lib/wx_web/live/app_live.ex:3070
+#: lib/wx_web/live/app_live.ex:4679
 #: lib/wx_web/live/people_pane.ex:163
 #, elixir-autogen
 msgid "Today"
@@ -2757,46 +2757,46 @@ msgstr "Wxnderlist ist gratis und ohne Werbung. Wenn es dir hilft, kannst du ein
 msgid "You pay on Stripe's page; we never see your card."
 msgstr "Du bezahlst auf der Seite von Stripe; wir sehen deine Karte nie."
 
-#: lib/wx_web/live/app_live.ex:3723
-#: lib/wx_web/live/app_live.ex:4497
+#: lib/wx_web/live/app_live.ex:3731
+#: lib/wx_web/live/app_live.ex:4505
 #, elixir-autogen, elixir-format
 msgid "%{count} comment"
 msgid_plural "%{count} comments"
 msgstr[0] "%{count} Kommentar"
 msgstr[1] "%{count} Kommentare"
 
-#: lib/wx_web/live/app_live.ex:3239
+#: lib/wx_web/live/app_live.ex:3247
 #, elixir-autogen, elixir-format
 msgid "%{count} new"
 msgstr "%{count} neu"
 
-#: lib/wx_web/live/app_live.ex:3865
+#: lib/wx_web/live/app_live.ex:3873
 #, elixir-autogen, elixir-format
 msgid "%{name} invited you to %{list}"
 msgstr "%{name} hat dich zu «%{list}» eingeladen"
 
-#: lib/wx_web/live/app_live.ex:3338
+#: lib/wx_web/live/app_live.ex:3346
 #, elixir-autogen, elixir-format
 msgid "%{name} is here"
 msgstr "%{name} ist hier"
 
-#: lib/wx_web/live/app_live.ex:3339
+#: lib/wx_web/live/app_live.ex:3347
 #, elixir-autogen, elixir-format
 msgid "%{name} is here (idle)"
 msgstr "%{name} ist hier (inaktiv)"
 
-#: lib/wx_web/live/app_live.ex:3819
-#: lib/wx_web/live/app_live.ex:3824
+#: lib/wx_web/live/app_live.ex:3827
+#: lib/wx_web/live/app_live.ex:3832
 #, elixir-autogen, elixir-format
 msgid "Add %{name}"
 msgstr "%{name} hinzufügen"
 
-#: lib/wx_web/live/app_live.ex:3430
+#: lib/wx_web/live/app_live.ex:3438
 #, elixir-autogen, elixir-format
 msgid "Add a to-do, page, link, or file"
 msgstr "Aufgabe, Seite, Link oder Datei hinzufügen"
 
-#: lib/wx_web/live/app_live.ex:3430
+#: lib/wx_web/live/app_live.ex:3438
 #, elixir-autogen, elixir-format
 msgid "Add a to-do…"
 msgstr "Aufgabe hinzufügen…"
@@ -2841,28 +2841,28 @@ msgstr "Abteilung"
 msgid "All"
 msgstr "Alle"
 
-#: lib/wx_web/live/app_live.ex:3498
+#: lib/wx_web/live/app_live.ex:3506
 #, elixir-autogen, elixir-format
 msgid "All tags"
 msgstr "Alle Tags"
 
-#: lib/wx_web/live/app_live.ex:3498
+#: lib/wx_web/live/app_live.ex:3506
 #, elixir-autogen, elixir-format
 msgid "All types"
 msgstr "Alle Arten"
 
-#: lib/wx_web/live/app_live.ex:3207
-#: lib/wx_web/live/app_live.ex:3208
+#: lib/wx_web/live/app_live.ex:3215
+#: lib/wx_web/live/app_live.ex:3216
 #, elixir-autogen, elixir-format
 msgid "Alphabetically"
 msgstr "Alphabetisch"
 
-#: lib/wx_web/live/app_live.ex:4708
+#: lib/wx_web/live/app_live.ex:4716
 #, elixir-autogen, elixir-format
 msgid "An item in a list you can't see"
 msgstr "Ein Eintrag in einer Liste, die du nicht sehen kannst"
 
-#: lib/wx_web/live/app_live.ex:4708
+#: lib/wx_web/live/app_live.ex:4716
 #, elixir-autogen, elixir-format
 msgid "An item that's no longer available"
 msgstr "Ein Eintrag, der nicht mehr verfügbar ist"
@@ -2877,7 +2877,7 @@ msgstr "Erscheinungsbild: %{name}"
 msgid "Appearance…"
 msgstr "Erscheinungsbild…"
 
-#: lib/wx_web/live/app_live.ex:4254
+#: lib/wx_web/live/app_live.ex:4262
 #, elixir-autogen, elixir-format
 msgid "Assign To…"
 msgstr "Zuweisen an…"
@@ -2938,20 +2938,20 @@ msgid "Complete “%{title}”"
 msgstr "«%{title}» erledigen"
 
 #: lib/wx/web.ex:200
-#: lib/wx_web/live/app_live.ex:3555
+#: lib/wx_web/live/app_live.ex:3563
 #, elixir-autogen, elixir-format
 msgid "Completed"
 msgstr "Erledigt"
 
 #: lib/wx_web/live/agents_pane.ex:409
-#: lib/wx_web/live/app_live.ex:4998
+#: lib/wx_web/live/app_live.ex:5006
 #, elixir-autogen, elixir-format
 msgid "Copied"
 msgstr "Kopiert"
 
 #: lib/wx/when.ex:84
 #: lib/wx/when.ex:95
-#: lib/wx_web/live/app_live.ex:3217
+#: lib/wx_web/live/app_live.ex:3225
 #, elixir-autogen, elixir-format
 msgid "Daily"
 msgstr "Täglich"
@@ -2987,7 +2987,7 @@ msgstr "Morgen fällig"
 msgid "Due…"
 msgstr "Fällig…"
 
-#: lib/wx_web/live/app_live.ex:3487
+#: lib/wx_web/live/app_live.ex:3495
 #, elixir-autogen, elixir-format
 msgid "Everyone's"
 msgstr "Alle"
@@ -3055,12 +3055,12 @@ msgid "Grotesk"
 msgstr "Grotesk"
 
 #: lib/wx/grouping.ex:37
-#: lib/wx_web/live/app_live.ex:3509
+#: lib/wx_web/live/app_live.ex:3517
 #, elixir-autogen, elixir-format
 msgid "Group by"
 msgstr "Gruppieren nach"
 
-#: lib/wx_web/live/app_live.ex:3509
+#: lib/wx_web/live/app_live.ex:3517
 #, elixir-autogen, elixir-format
 msgid "Grouped by: %{label}"
 msgstr "Gruppiert nach: %{label}"
@@ -3085,7 +3085,7 @@ msgstr "Einträge"
 msgid "Later"
 msgstr "Später"
 
-#: lib/wx_web/live/app_live.ex:4644
+#: lib/wx_web/live/app_live.ex:4652
 #, elixir-autogen, elixir-format
 msgid "Leave “%{title}”? You lose access to every list in it."
 msgstr "«%{title}» verlassen? Du verlierst den Zugriff auf jede Liste darin."
@@ -3101,12 +3101,12 @@ msgstr "Hell"
 msgid "Link to another item…"
 msgstr "Mit anderem Eintrag verknüpfen…"
 
-#: lib/wx_web/live/app_live.ex:2905
+#: lib/wx_web/live/app_live.ex:2913
 #, elixir-autogen, elixir-format
 msgid "Mail"
 msgstr "E-Mail"
 
-#: lib/wx_web/live/app_live.ex:4390
+#: lib/wx_web/live/app_live.ex:4398
 #, elixir-autogen, elixir-format
 msgid "Make %{title} a to-do"
 msgstr "%{title} zur Aufgabe machen"
@@ -3116,7 +3116,7 @@ msgstr "%{title} zur Aufgabe machen"
 msgid "Make it a subtask of the item above"
 msgstr "Zur Unteraufgabe des Eintrags darüber machen"
 
-#: lib/wx_web/live/app_live.ex:4393
+#: lib/wx_web/live/app_live.ex:4401
 #, elixir-autogen, elixir-format
 msgid "Mark as Not Done"
 msgstr "Als nicht erledigt markieren"
@@ -3134,18 +3134,18 @@ msgstr "Mono"
 
 #: lib/wx/when.ex:86
 #: lib/wx/when.ex:95
-#: lib/wx_web/live/app_live.ex:3217
+#: lib/wx_web/live/app_live.ex:3225
 #, elixir-autogen, elixir-format
 msgid "Monthly"
 msgstr "Monatlich"
 
-#: lib/wx_web/live/app_live.ex:4428
+#: lib/wx_web/live/app_live.ex:4436
 #, elixir-autogen, elixir-format
 msgid "More for %{link_label}"
 msgstr "Mehr für %{link_label}"
 
-#: lib/wx_web/live/app_live.ex:4624
-#: lib/wx_web/live/app_live.ex:4634
+#: lib/wx_web/live/app_live.ex:4632
+#: lib/wx_web/live/app_live.ex:4642
 #, elixir-autogen, elixir-format
 msgid "Move %{title} into"
 msgstr "%{title} verschieben in"
@@ -3161,7 +3161,7 @@ msgstr "Verschieben nach"
 msgid "Move to %{list}"
 msgstr "Verschieben nach %{list}"
 
-#: lib/wx_web/live/app_live.ex:3487
+#: lib/wx_web/live/app_live.ex:3495
 #, elixir-autogen, elixir-format
 msgid "My agents"
 msgstr "Meine Agents"
@@ -3169,7 +3169,7 @@ msgstr "Meine Agents"
 #: lib/wx/when.ex:83
 #: lib/wx/when.ex:95
 #: lib/wx_web/fixture_texts.ex:23
-#: lib/wx_web/live/app_live.ex:3217
+#: lib/wx_web/live/app_live.ex:3225
 #, elixir-autogen, elixir-format
 msgid "Never"
 msgstr "Nie"
@@ -3179,7 +3179,7 @@ msgstr "Nie"
 msgid "New folder"
 msgstr "Neuer Ordner"
 
-#: lib/wx_web/live/app_live.ex:4619
+#: lib/wx_web/live/app_live.ex:4627
 #, elixir-autogen, elixir-format
 msgid "New folder in %{title}"
 msgstr "Neuer Ordner in %{title}"
@@ -3189,7 +3189,7 @@ msgstr "Neuer Ordner in %{title}"
 msgid "New list"
 msgstr "Neue Liste"
 
-#: lib/wx_web/live/app_live.ex:4612
+#: lib/wx_web/live/app_live.ex:4620
 #, elixir-autogen, elixir-format
 msgid "New list in %{title}"
 msgstr "Neue Liste in %{title}"
@@ -3221,7 +3221,7 @@ msgstr "Kein Datum"
 msgid "No due date"
 msgstr "Kein Fälligkeitsdatum"
 
-#: lib/wx_web/live/app_live.ex:4254
+#: lib/wx_web/live/app_live.ex:4262
 #, elixir-autogen, elixir-format
 msgid "No one"
 msgstr "Niemand"
@@ -3231,7 +3231,7 @@ msgstr "Niemand"
 msgid "No tag"
 msgstr "Kein Tag"
 
-#: lib/wx_web/live/app_live.ex:3542
+#: lib/wx_web/live/app_live.ex:3550
 #, elixir-autogen, elixir-format
 msgid "Nothing here."
 msgstr "Hier ist nichts."
@@ -3242,12 +3242,12 @@ msgstr "Hier ist nichts."
 msgid "Off"
 msgstr "Aus"
 
-#: lib/wx_web/live/app_live.ex:4315
+#: lib/wx_web/live/app_live.ex:4323
 #, elixir-autogen, elixir-format
 msgid "Open %{name}"
 msgstr "%{name} öffnen"
 
-#: lib/wx_web/live/app_live.ex:4603
+#: lib/wx_web/live/app_live.ex:4611
 #, elixir-autogen, elixir-format
 msgid "Options for %{title}"
 msgstr "Optionen für %{title}"
@@ -3277,8 +3277,8 @@ msgstr "Datum wählen…"
 msgid "Pick a due date…"
 msgstr "Fälligkeitsdatum wählen…"
 
-#: lib/wx_web/live/app_live.ex:3629
-#: lib/wx_web/live/app_live.ex:4207
+#: lib/wx_web/live/app_live.ex:3637
+#: lib/wx_web/live/app_live.ex:4215
 #, elixir-autogen, elixir-format
 msgid "Place"
 msgstr "Ort"
@@ -3303,17 +3303,17 @@ msgstr "Ruhig"
 msgid "Recent"
 msgstr "Zuletzt"
 
-#: lib/wx_web/live/app_live.ex:4438
+#: lib/wx_web/live/app_live.ex:4446
 #, elixir-autogen, elixir-format
 msgid "Remove %{link_label}"
 msgstr "%{link_label} entfernen"
 
-#: lib/wx_web/live/app_live.ex:4410
+#: lib/wx_web/live/app_live.ex:4418
 #, elixir-autogen, elixir-format
 msgid "Remove %{name}"
 msgstr "%{name} entfernen"
 
-#: lib/wx_web/live/app_live.ex:4391
+#: lib/wx_web/live/app_live.ex:4399
 #, elixir-autogen, elixir-format
 msgid "Remove %{title}"
 msgstr "%{title} entfernen"
@@ -3323,7 +3323,7 @@ msgstr "%{title} entfernen"
 msgid "Remove the due date"
 msgstr "Fälligkeitsdatum entfernen"
 
-#: lib/wx_web/live/app_live.ex:4410
+#: lib/wx_web/live/app_live.ex:4418
 #, elixir-autogen, elixir-format
 msgid "Remove “%{name}”?"
 msgstr "«%{name}» entfernen?"
@@ -3350,12 +3350,12 @@ msgstr "Serif"
 msgid "Share this list…"
 msgstr "Diese Liste teilen…"
 
-#: lib/wx_web/live/app_live.ex:3370
+#: lib/wx_web/live/app_live.ex:3378
 #, elixir-autogen, elixir-format
 msgid "Shopping list"
 msgstr "Einkaufsliste"
 
-#: lib/wx_web/live/app_live.ex:3370
+#: lib/wx_web/live/app_live.ex:3378
 #, elixir-autogen, elixir-format
 msgid "Shopping list ✓"
 msgstr "Einkaufsliste ✓"
@@ -3376,12 +3376,12 @@ msgid "Sign out of this browser?"
 msgstr "Aus diesem Browser abmelden?"
 
 #: lib/wx/history.ex:194
-#: lib/wx_web/live/app_live.ex:3077
+#: lib/wx_web/live/app_live.ex:3085
 #, elixir-autogen, elixir-format
 msgid "Someone"
 msgstr "Jemand"
 
-#: lib/wx_web/live/app_live.ex:5117
+#: lib/wx_web/live/app_live.ex:5125
 #, elixir-autogen, elixir-format
 msgid "Star %{title}"
 msgstr "%{title} markieren"
@@ -3417,7 +3417,7 @@ msgstr "Design…"
 msgid "To-do"
 msgstr "Aufgabe"
 
-#: lib/wx_web/live/app_live.ex:4384
+#: lib/wx_web/live/app_live.ex:4392
 #, elixir-autogen, elixir-format
 msgid "Toggle %{title}"
 msgstr "%{title} umschalten"
@@ -3426,7 +3426,7 @@ msgstr "%{title} umschalten"
 #: lib/wx/grouping.ex:120
 #: lib/wx/quick_add.ex:123
 #: lib/wx/web.ex:197
-#: lib/wx_web/live/app_live.ex:3063
+#: lib/wx_web/live/app_live.ex:3071
 #, elixir-autogen, elixir-format
 msgid "Tomorrow"
 msgstr "Morgen"
@@ -3446,80 +3446,80 @@ msgstr "Ton beim Erledigen einschalten"
 msgid "Unassigned"
 msgstr "Nicht zugewiesen"
 
-#: lib/wx_web/live/app_live.ex:4701
+#: lib/wx_web/live/app_live.ex:4709
 #, elixir-autogen, elixir-format
 msgid "Unlink %{item_name}"
 msgstr "Verknüpfung mit %{item_name} lösen"
 
-#: lib/wx_web/live/app_live.ex:4770
+#: lib/wx_web/live/app_live.ex:4778
 #, elixir-autogen, elixir-format
 msgid "Untitled"
 msgstr "Ohne Titel"
 
 #: lib/wx/when.ex:85
 #: lib/wx/when.ex:95
-#: lib/wx_web/live/app_live.ex:3217
+#: lib/wx_web/live/app_live.ex:3225
 #, elixir-autogen, elixir-format
 msgid "Weekly"
 msgstr "Wöchentlich"
 
 #: lib/wx/when.ex:78
-#: lib/wx_web/live/app_live.ex:3618
+#: lib/wx_web/live/app_live.ex:3626
 #, elixir-autogen, elixir-format
 msgid "When"
 msgstr "Wann"
 
-#: lib/wx_web/live/app_live.ex:4208
+#: lib/wx_web/live/app_live.ex:4216
 #, elixir-autogen, elixir-format
 msgid "When I arrive"
 msgstr "Wenn ich ankomme"
 
-#: lib/wx_web/live/app_live.ex:4208
+#: lib/wx_web/live/app_live.ex:4216
 #, elixir-autogen, elixir-format
 msgid "When I leave"
 msgstr "Wenn ich gehe"
 
-#: lib/wx_web/live/app_live.ex:4262
+#: lib/wx_web/live/app_live.ex:4270
 #, elixir-autogen, elixir-format
 msgid "Who"
 msgstr "Wer"
 
-#: lib/wx_web/live/app_live.ex:4285
+#: lib/wx_web/live/app_live.ex:4293
 #, elixir-autogen, elixir-format
 msgid "Write after everything"
 msgstr "Nach allem schreiben"
 
-#: lib/wx_web/live/app_live.ex:4286
+#: lib/wx_web/live/app_live.ex:4294
 #, elixir-autogen, elixir-format
 msgid "Write something here"
 msgstr "Schreibe hier etwas"
 
 #: lib/wx/when.ex:87
 #: lib/wx/when.ex:95
-#: lib/wx_web/live/app_live.ex:3217
+#: lib/wx_web/live/app_live.ex:3225
 #, elixir-autogen, elixir-format
 msgid "Yearly"
 msgstr "Jährlich"
 
 #: lib/wx/grouping.ex:158
-#: lib/wx_web/live/app_live.ex:3064
-#: lib/wx_web/live/app_live.ex:4672
+#: lib/wx_web/live/app_live.ex:3072
+#: lib/wx_web/live/app_live.ex:4680
 #, elixir-autogen, elixir-format
 msgid "Yesterday"
 msgstr "Gestern"
 
-#: lib/wx_web/live/app_live.ex:3701
+#: lib/wx_web/live/app_live.ex:3709
 #, elixir-autogen, elixir-format
 msgid "edited"
 msgstr "bearbeitet"
 
-#: lib/wx_web/live/app_live.ex:4319
-#: lib/wx_web/live/app_live.ex:4409
+#: lib/wx_web/live/app_live.ex:4327
+#: lib/wx_web/live/app_live.ex:4417
 #, elixir-autogen, elixir-format
 msgid "uploading"
 msgstr "wird hochgeladen"
 
-#: lib/wx_web/live/app_live.ex:3401
+#: lib/wx_web/live/app_live.ex:3409
 #, elixir-autogen, elixir-format
 msgid "“%{title}” is yours through a shared folder. Leave the folder? You lose access to every list in it."
 msgstr "«%{title}» gehört dir über einen geteilten Ordner. Den Ordner verlassen? Du verlierst den Zugriff auf jede Liste darin."
@@ -3534,7 +3534,7 @@ msgstr "%{n} Tage danach"
 msgid "%{n} days before"
 msgstr "%{n} Tage vorher"
 
-#: lib/wx_web/live/app_live.ex:4604
+#: lib/wx_web/live/app_live.ex:4612
 #, elixir-autogen, elixir-format
 msgid "%{title} options"
 msgstr "Optionen für %{title}"
@@ -3667,12 +3667,12 @@ msgstr "Aufgaben, die du erledigst, erscheinen hier."
 msgid "Unnamed device"
 msgstr "Gerät ohne Namen"
 
-#: lib/wx_web/live/app_live.ex:5112
+#: lib/wx_web/live/app_live.ex:5120
 #, elixir-autogen, elixir-format
 msgid "reminder"
 msgstr "Erinnerung"
 
-#: lib/wx_web/live/app_live.ex:4159
+#: lib/wx_web/live/app_live.ex:4167
 #, elixir-autogen, elixir-format
 msgid "today"
 msgstr "heute"
@@ -3987,8 +3987,8 @@ msgstr "hat dich erwähnt"
 msgid "with %{method}"
 msgstr "mit %{method}"
 
-#: lib/wx_web/live/app_live.ex:575
-#: lib/wx_web/live/app_live.ex:4263
+#: lib/wx_web/live/app_live.ex:578
+#: lib/wx_web/live/app_live.ex:4271
 #, elixir-autogen, elixir-format
 msgid "Me"
 msgstr "Ich"
@@ -4058,7 +4058,7 @@ msgstr "erstellte %{thing}"
 msgid "deleted %{thing}"
 msgstr "löschte %{thing}"
 
-#: lib/wx_web/live/app_live.ex:4159
+#: lib/wx_web/live/app_live.ex:4167
 #, elixir-autogen, elixir-format
 msgid "due"
 msgstr "fällig"
@@ -4245,56 +4245,56 @@ msgstr "entfernte die Markierung von %{what}"
 msgid "“%{title}”"
 msgstr "«%{title}»"
 
-#: lib/wx_web/live/app_live.ex:4811
+#: lib/wx_web/live/app_live.ex:4819
 #, elixir-autogen, elixir-format
 msgid "No icon"
 msgstr "Kein Icon"
 
-#: lib/wx_web/live/app_live.ex:4815
+#: lib/wx_web/live/app_live.ex:4823
 #, elixir-autogen, elixir-format
 msgid "Color"
 msgstr "Farbe"
 
-#: lib/wx_web/live/app_live.ex:4817
+#: lib/wx_web/live/app_live.ex:4825
 #, elixir-autogen, elixir-format
 msgid "No color"
 msgstr "Keine Farbe"
 
-#: lib/wx_web/live/app_live.ex:4823
+#: lib/wx_web/live/app_live.ex:4831
 #, elixir-autogen, elixir-format
 msgid "Search icons"
 msgstr "Icons suchen"
 
-#: lib/wx_web/live/app_live.ex:4826
+#: lib/wx_web/live/app_live.ex:4834
 #, elixir-autogen, elixir-format
 msgid "No icons found. Try another word, in English or German: Haus, cat, Reise, coffee."
 msgstr "Keine Icons gefunden. Versuche ein anderes Wort, auf Englisch oder Deutsch: Haus, cat, Reise, coffee."
 
-#: lib/wx_web/live/app_live.ex:3322
-#: lib/wx_web/live/app_live.ex:3784
+#: lib/wx_web/live/app_live.ex:3330
+#: lib/wx_web/live/app_live.ex:3792
 #, elixir-autogen, elixir-format
 msgid "Icon and color"
 msgstr "Icon und Farbe"
 
-#: lib/wx_web/live/app_live.ex:3354
-#: lib/wx_web/live/app_live.ex:4616
+#: lib/wx_web/live/app_live.ex:3362
+#: lib/wx_web/live/app_live.ex:4624
 #, elixir-autogen, elixir-format
 msgid "Icon and color…"
 msgstr "Icon und Farbe …"
 
-#: lib/wx_web/live/app_live.ex:4828
+#: lib/wx_web/live/app_live.ex:4836
 #, elixir-autogen, elixir-format
 msgid "1 icon"
 msgid_plural "%{count} icons"
 msgstr[0] "1 Icon"
 msgstr[1] "%{count} Icons"
 
-#: lib/wx_web/live/app_live.ex:3373
+#: lib/wx_web/live/app_live.ex:3381
 #, elixir-autogen, elixir-format
 msgid "Mute notifications"
 msgstr "Mitteilungen stummschalten"
 
-#: lib/wx_web/live/app_live.ex:3373
+#: lib/wx_web/live/app_live.ex:3381
 #, elixir-autogen, elixir-format
 msgid "Notifications off ✓"
 msgstr "Mitteilungen aus ✓"
@@ -4677,62 +4677,62 @@ msgstr "und"
 msgid "to %{email}"
 msgstr "an %{email}"
 
-#: lib/wx_web/live/app_live.ex:4642
+#: lib/wx_web/live/app_live.ex:4650
 #, elixir-autogen, elixir-format
 msgid "Delete this folder for everyone? Its lists stay in the shared folder."
 msgstr "Diesen Ordner für alle löschen? Seine Listen bleiben im geteilten Ordner."
 
-#: lib/wx_web/live/app_live.ex:3847
+#: lib/wx_web/live/app_live.ex:3855
 #, elixir-autogen, elixir-format
 msgid "Everyone in the shared folder can open every list in it. This can't be undone."
 msgstr "Alle im geteilten Ordner können jede Liste darin öffnen. Das lässt sich nicht rückgängig machen."
 
-#: lib/wx_web/live/app_live.ex:3364
+#: lib/wx_web/live/app_live.ex:3372
 #, elixir-autogen, elixir-format
 msgid "Folder"
 msgstr "Ordner"
 
-#: lib/wx_web/live/app_live.ex:3849
+#: lib/wx_web/live/app_live.ex:3857
 #, elixir-autogen, elixir-format
 msgid "Folders inside that go along: %{names}"
 msgstr "Ordner darin, die mitkommen: %{names}"
 
-#: lib/wx_web/live/app_live.ex:4627
+#: lib/wx_web/live/app_live.ex:4635
 #, elixir-autogen, elixir-format
 msgid "Into a shared folder"
 msgstr "In einen geteilten Ordner"
 
-#: lib/wx_web/live/app_live.ex:3848
+#: lib/wx_web/live/app_live.ex:3856
 #, elixir-autogen, elixir-format
 msgid "It becomes a shared folder: people you invite can open every list in it. This can't be undone."
 msgstr "Er wird zu einem geteilten Ordner: Eingeladene Personen können jede Liste darin öffnen. Das lässt sich nicht rückgängig machen."
 
-#: lib/wx_web/live/app_live.ex:3850
+#: lib/wx_web/live/app_live.ex:3858
 #, elixir-autogen, elixir-format
 msgid "Lists that go along: %{names}"
 msgstr "Listen, die mitkommen: %{names}"
 
-#: lib/wx_web/live/app_live.ex:3851
+#: lib/wx_web/live/app_live.ex:3859
 #, elixir-autogen, elixir-format
 msgid "Lists that stay out because they belong to someone else: %{names}"
 msgstr "Listen, die draussen bleiben, weil sie jemand anderem gehören: %{names}"
 
-#: lib/wx_web/live/app_live.ex:3846
+#: lib/wx_web/live/app_live.ex:3854
 #, elixir-autogen, elixir-format
 msgid "Move into the shared folder?"
 msgstr "In den geteilten Ordner verschieben?"
 
-#: lib/wx_web/live/app_live.ex:3365
+#: lib/wx_web/live/app_live.ex:3373
 #, elixir-autogen, elixir-format
 msgid "No subfolder"
 msgstr "Kein Unterordner"
 
-#: lib/wx_web/live/app_live.ex:4635
+#: lib/wx_web/live/app_live.ex:4643
 #, elixir-autogen, elixir-format
 msgid "Right in the shared folder"
 msgstr "Direkt im geteilten Ordner"
 
-#: lib/wx_web/live/app_live.ex:3846
+#: lib/wx_web/live/app_live.ex:3854
 #, elixir-autogen, elixir-format
 msgid "Share this folder?"
 msgstr "Diesen Ordner teilen?"
@@ -4747,18 +4747,18 @@ msgstr "Weiter →"
 msgid "Before"
 msgstr "← Zurück"
 
-#: lib/wx_web/live/app_live.ex:3772
+#: lib/wx_web/live/app_live.ex:3780
 #, elixir-autogen, elixir-format, fuzzy
 msgid "Download All"
 msgstr "Herunterladen"
 
-#: lib/wx_web/live/app_live.ex:3207
-#: lib/wx_web/live/app_live.ex:3208
+#: lib/wx_web/live/app_live.ex:3215
+#: lib/wx_web/live/app_live.ex:3216
 #, elixir-autogen, elixir-format
 msgid "Due date"
 msgstr "Fälligkeitsdatum"
 
-#: lib/wx_web/live/app_live.ex:3382
+#: lib/wx_web/live/app_live.ex:3390
 #, elixir-autogen, elixir-format
 msgid "Link copied"
 msgstr "Link kopiert"
