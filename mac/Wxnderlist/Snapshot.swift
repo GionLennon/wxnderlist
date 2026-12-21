@@ -522,7 +522,7 @@ enum Snapshot {
                     }
                 case "keyComment":
                     // return, shift-return, tab, down or up as the keyboard sends it, to the comment box (through
-                    // the window, as a key press goes: anything that takes the key first, takes it).
+                    // the app's queue and the window, as a key press goes: anything that takes the key first, takes it).
                     let keys: [String: (String, UInt16, NSEvent.ModifierFlags)] = [
                         "return": ("\r", 36, []), "shift-return": ("\r", 36, [.shift]), "tab": ("\t", 48, []),
                         "down": (String(UnicodeScalar(NSDownArrowFunctionKey)!), 125, [.numericPad, .function]),
@@ -532,7 +532,9 @@ enum Snapshot {
                        let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
                                                     windowNumber: window.windowNumber, context: nil, characters: characters,
                                                     charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code) {
-                        window.sendEvent(event)
+                        // Posted to the queue, as the keyboard's are, so NSApp.currentEvent is this key
+                        // (Shift-Return is a plain Return to the field; only the event says Shift).
+                        NSApp.postEvent(event, atStart: false)
                     }
                 case "tabComment":
                     // Tab in the comment box (it takes the first @-mention offered).
