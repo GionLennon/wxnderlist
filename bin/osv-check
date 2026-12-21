@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+"""Known advisories in what we depend on: every version pinned in server/mix.lock (Hex), the
+Automerge NIF's Cargo.lock (crates), server/assets/package-lock.json (npm) and
+core/Package.resolved (Swift), asked of OSV.dev (https://osv.dev), which gathers the GitHub,
+Erlang (EEF), RustSec and other advisory databases. Only package names and versions are sent.
+
+    bin/osv-check          # one line per advisory; exits 1 if there are any
+
+Fix one by updating to its fixed version (mix deps.update NAME, cargo update -p NAME), then run
+the tests. Erlang/OTP, Elixir and the Docker base image aren't in the lock files: check those
+by hand (docs/developing.md, Tests)."""
+import json, os, re, sys, urllib.request
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+API = "https://api.osv.dev/v1"
+
+
+def pinned():
+    found = []
+    mix = open(os.path.join(ROOT, "server/mix.lock")).read()
+    found += [("Hex", m[1], m[2]) for m in re.finditer(r'"[a-z0-9_]+": \{:hex, :([a-z0-9_]+), "([^"]+)"', mix)]
+    cargo = open(os.path.join(ROOT, "server/native/wx_automerge/Cargo.lock")).read()
+    found += [("crates.io", m[1], m[2]) for m in re.finditer(r'\[\[package\]\]\nname = "([^"]+)"\nversion = "([^"]+)"\nsource = "registry', cargo)]
+    npm = json.load(open(os.path.join(ROOT, "server/assets/package-lock.json")))
+    found += [("npm", path.split("node_modules/")[-1], info["version"])
+              for path, info in npm.get("packages", {}).items() if path and "version" in info and not info.get("link")]
+    swift = json.load(open(os.path.join(ROOT, "core/Package.resolved")))
+    found += [("SwiftURL", p["location"].removesuffix(".git"), p["state"]["version"])
+              for p in swift.get("pins", []) if p["state"].get("version")]
+    return found
+
+
+def post(path, body):
+    request = urllib.request.Request(f"{API}/{path}", data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+    return json.load(urllib.request.urlopen(request, timeout=60))
+
+
+def main():
+    packages = pinned()
+    hits = []
+    for i in range(0, len(packages), 500):
+        batch = packages[i:i + 500]
+        answer = post("querybatch", {"queries": [{"package": {"ecosystem": e, "name": n}, "version": v} for e, n, v in batch]})
+        hits += [(p, v["id"]) for p, r in zip(batch, answer["results"]) for v in r.get("vulns", [])]
+    counts = {}
+    for e, _, _ in packages:
+        counts[e] = counts.get(e, 0) + 1
+    print(f"{len(packages)} pinned versions checked ({', '.join(f'{n} {e}' for e, n in counts.items())}).")
+    for (e, n, v), vid in hits:
+        d = json.load(urllib.request.urlopen(f"{API}/vulns/{vid}", timeout=60))
+        fixed = sorted({ev["fixed"] for a in d.get("affected", []) for r in a.get("ranges", []) if r.get("type") != "GIT"
+                        for ev in r.get("events", []) if ev.get("fixed")})
+        print(f"- {e} {n} {v}: {vid} ({', '.join(d.get('aliases', [])[:2])}) {d.get('summary', '')[:140]}. Fixed in {', '.join(fixed) or '?'}.")
+    if not hits:
+        print("No known advisories.")
+    return 1 if hits else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
