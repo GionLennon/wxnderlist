@@ -11,11 +11,11 @@ defmodule Wx.ClusterWatch do
   Every machine watches (`:net_kernel.monitor_nodes/1`) and waits until nothing
   has changed for a while (`settle_ms`, 2 minutes) before comparing the number
   of machines with the last one it saw settle. Only the machine that has been up
-  longest speaks, so one change is one message. Nothing is said:
-
-  - the first time a machine settles (it doesn't know what came before),
-  - while machines of different releases are in the cluster (a deploy replaces
-    them one by one; node names carry the release: `<app>-<image>@<ip>`).
+  longest speaks, so one change is one message. After a deploy (or a restart),
+  the first settle says "deployed", with the commit and how many machines there
+  are (it doesn't know what came before). Nothing is said while machines of different releases are in the
+  cluster (a deploy replaces them one by one; node names carry the release:
+  `<app>-<image>@<ip>`).
   """
   use GenServer
   require Logger
@@ -40,7 +40,6 @@ defmodule Wx.ClusterWatch do
     count = length(nodes)
 
     cond do
-      reported == nil -> {count, nil}
       not same_release?(nodes) -> {count, nil}
       count == reported -> {count, nil}
       not speaker? -> {count, nil}
@@ -59,12 +58,18 @@ defmodule Wx.ClusterWatch do
 
   @doc """
   What the message says: which server (first, so it's read even where a title is cut short),
-  how many machines now and before, and each one's sockets.
+  how many machines now and before, and each one's sockets. With no count before (`was` nil):
+  deployed, with the commit (`Wx.Build.commit/0`, nil on a local server).
   """
-  def message(server, was, now, sockets) do
+  def message(server, was, now, sockets, commit \\ nil) do
     per = sockets |> Enum.map(&format/1) |> Enum.join(" · ")
     machines = if now == 1, do: "1 machine", else: "#{now} machines"
-    {"#{server}: #{machines} now (was #{was})", "Sockets on each: #{per}."}
+
+    if was do
+      {"#{server}: #{machines} now (was #{was})", "Sockets on each: #{per}."}
+    else
+      {"#{server}: deployed" <> if(commit, do: " #{commit}", else: ""), "#{machines}. Sockets on each: #{per}."}
+    end
   end
 
   @doc "A server's short name, from its host: `wx-staging` for `wx-staging.fly.dev`, else the host."
@@ -95,11 +100,11 @@ defmodule Wx.ClusterWatch do
 
   def handle_info(:settle, state) do
     nodes = [node() | Node.list()]
-    speaker? = state.reported != nil and speaker(booted(nodes)) == node()
+    speaker? = speaker(booted(nodes)) == node()
     {reported, said} = settle(state.reported, nodes, speaker?)
 
     with {was, now} <- said do
-      {title, body} = message(server_name(WxWeb.Endpoint.host()), was, now, sockets(nodes))
+      {title, body} = message(server_name(WxWeb.Endpoint.host()), was, now, sockets(nodes), Wx.Build.commit())
       tell(state.to, title, body)
     end
 
