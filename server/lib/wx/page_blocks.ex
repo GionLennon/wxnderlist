@@ -79,6 +79,128 @@ defmodule Wx.PageBlocks do
     |> Enum.join("\n")
   end
 
+  @doc """
+  The page as Markdown (Copy Page as Markdown; WxCore's `PageText.markdown`, fixtures/pages.json
+  `markdown`), written so that `written/1` turns it back into the same page: a text block's
+  lines with its style and marks (**bold**, _italic_ or *italic* inside a word, `code`;
+  underline is left out), "[ ] title" or "[x] title" for a subtask, a link's address, "---"
+  for a divider. Files are left out. A blank line between blocks; subtasks and links side by
+  side one line each.
+  """
+  def markdown(blocks, children) do
+    rows = rows(children)
+
+    blocks
+    |> draw(children)
+    |> Enum.flat_map(fn
+      %{"kind" => "text"} = item ->
+        if blank?(item["text"]), do: [], else: [{styled(item["style"], markdown_lines(item["text"], item["marks"] || [])), false}]
+
+      %{"kind" => "divider"} ->
+        [{"---", false}]
+
+      %{"kind" => kind, "id" => id} when kind in ~w(subtask link) ->
+        [{shows(kind, find(rows, kind, String.downcase(id))), true}]
+
+      _ ->
+        []
+    end)
+    |> Enum.reduce({"", false}, fn {piece, row}, {out, last_row} ->
+      sep = cond do
+        out == "" -> ""
+        row and last_row -> "\n"
+        true -> "\n\n"
+      end
+
+      {out <> sep <> piece, row}
+    end)
+    |> elem(0)
+  end
+
+  defp markdown_lines(text, marks) do
+    {lines, _} =
+      text
+      |> String.split("\n")
+      |> Enum.map_reduce(0, fn line, start ->
+        src = String.to_charlist(line)
+        count = length(src)
+
+        mine =
+          for m <- marks, s = max(m["start"], start), e = min(m["end"], start + count), e > s,
+              do: {m["name"], s - start, e - start}
+
+        {markdown_line(List.to_tuple(src), mine), start + count + 1}
+      end)
+
+    Enum.join(lines, "\n")
+  end
+
+  @space ~r/^[\p{Zs}\t]$/u
+  @word ~r/^[\p{L}\p{M}\p{N}]$/u
+
+  defp md_space?(c), do: Regex.match?(@space, <<c::utf8>>)
+
+  # One line with its marks as Markdown: bold and italic never start or end on a space; italic
+  # is `_` at word edges (so it never runs into a bold's `**`), `*` inside a word; a segment's
+  # trailing spaces are written after the markers that close there.
+  defp markdown_line(src, marks) do
+    n = tuple_size(src)
+    at = fn i -> elem(src, i) end
+    word? = fn i -> i >= 0 and i < n and Regex.match?(@word, <<at.(i)::utf8>>) end
+
+    ranges =
+      for {name, s, e} <- marks, name != "underline",
+          {s, e} = if(name == "code", do: {s, e}, else: trim_range(at, s, e)),
+          e > s,
+          do: {name, s, e}
+
+    cuts = Enum.uniq(Enum.sort([0, n | Enum.flat_map(ranges, fn {_, s, e} -> [s, e] end)]))
+
+    {out, open, held} =
+      cuts
+      |> Enum.chunk_every(2, 1, :discard)
+      |> Enum.reduce({"", [], ""}, fn [a, b], {out, open, held} ->
+        on = Enum.filter(ranges, fn {_, s, e} -> s <= a and e >= b end)
+        emphasis = Enum.filter(["bold", "italic"], fn name -> Enum.any?(on, &(elem(&1, 0) == name)) end)
+        {keep, close} = Enum.split_while(open, fn {name, _} -> name in emphasis end)
+        out = out <> (close |> Enum.reverse() |> Enum.map_join(&elem(&1, 1)))
+        text = for i <- a..(b - 1)//1, do: at.(i)
+        code? = Enum.any?(on, &(elem(&1, 0) == "code"))
+        {lead, text} = if code?, do: {[], text}, else: Enum.split_while(text, &md_space?/1)
+        out = out <> held <> List.to_string(lead)
+
+        {out, open} =
+          Enum.reduce(emphasis, {out, keep}, fn name, {out, open} ->
+            if Enum.any?(open, &(elem(&1, 0) == name)) do
+              {out, open}
+            else
+              {_, s, e} = Enum.find(on, &(elem(&1, 0) == name))
+              marker = if name == "bold", do: "**", else: if(word?.(s - 1) or word?.(e), do: "*", else: "_")
+              {out <> marker, open ++ [{name, marker}]}
+            end
+          end)
+
+        if code? do
+          body = List.to_string(text)
+          ticks = Enum.find(1..(length(text) + 1), &(not String.contains?(body, String.duplicate("`", &1))))
+          fence = String.duplicate("`", ticks)
+          {out <> fence <> body <> fence, open, ""}
+        else
+          {trail, rest} = text |> Enum.reverse() |> Enum.split_while(&md_space?/1)
+          escaped = rest |> Enum.reverse() |> Enum.map_join(fn c -> if c in ~c"*_`", do: "\\" <> <<c::utf8>>, else: <<c::utf8>> end)
+          {out <> escaped, open, trail |> Enum.reverse() |> List.to_string()}
+        end
+      end)
+
+    out <> (open |> Enum.reverse() |> Enum.map_join(&elem(&1, 1))) <> held
+  end
+
+  defp trim_range(at, s, e) do
+    s = Enum.find(s..e//1, e, fn i -> i == e or not md_space?(at.(i)) end)
+    e = Enum.find(e..s//-1, s, fn i -> i == s or not md_space?(at.(i - 1)) end)
+    {s, e}
+  end
+
   @doc "A block for a row: `%{\"id\" => new id, \"kind\" => kind, \"ref\" => row_id}`."
   def block(kind, ref) when kind in @kinds, do: %{"id" => Wx.UUIDv7.generate(), "kind" => kind, "ref" => ref}
 

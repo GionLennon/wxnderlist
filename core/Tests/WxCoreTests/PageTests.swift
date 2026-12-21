@@ -120,6 +120,14 @@ struct PageFixtures: Decodable {
         let rows: [Written]
     }
     let writes: [WriteCase]
+    struct MarkdownCase: Decodable {
+        let name: String
+        let blocks: [PageBlock]
+        let children: Children?
+        let markdown: String
+        let written: [Written]
+    }
+    let markdown: [MarkdownCase]
 }
 
 extension PageFixtures.Written {
@@ -201,6 +209,15 @@ struct PageFixtureTests {
             try doc.apply(writing.edits)
             #expect(doc.blocks == c.result, "\(c.name) (document)")
             #expect(writing.rows.map(PageFixtures.Written.init) == c.rows, "\(c.name) (rows)")
+        }
+    }
+
+    /// A page as Markdown, and that Markdown written again: the same page.
+    @Test func markdown() {
+        for c in fixtures.markdown {
+            let children = (c.children ?? fixtures.children).records
+            #expect(PageText.markdown(c.blocks, children) == c.markdown, "\(c.name)")
+            #expect(PageText.written(c.markdown).map(PageFixtures.Written.init) == c.written, "\(c.name) (written)")
         }
     }
 
