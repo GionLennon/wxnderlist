@@ -518,29 +518,39 @@ defmodule WxWeb.AppLive do
         todo = m.kind == "todo"
         # "@Helper plan the snacks" assigns a to-do to the member (an agent works it).
         {title, mentioned} = if todo, do: Wx.Mention.for_list(user, list_id, m.title), else: {m.title, nil}
+        {title, amount} = if todo and shopping?(socket, list_id), do: Wx.Amounts.split(title), else: {title, nil}
         again = if todo and not force and shopping?(socket, list_id), do: Wx.Reuse.find(list_id, title)
 
         if again do
-          reuse_item(socket, again, text)
+          reuse_item(socket, again, amount, text)
         else
-          create_item(socket, user, list_id, m, q, chosen, id, view, title, mentioned)
+          create_item(socket, user, list_id, m, q, chosen, id, view, title, amount, mentioned)
         end
     end
   end
 
-  # Already in the shopping list: a ticked one comes back, an open one is pointed at.
-  defp reuse_item(socket, %{completed: true} = task, _text) do
-    case Web.update(socket.assigns.current_user, Wx.Task, "tasks", task.id, %{"completed" => false}) do
-      {:ok, _} -> write(assign(socket, shop_notice: %{kind: :back, title: task.title, text: nil}), {:ok, nil})
+  # Already in the shopping list: a ticked one comes back (with the amount asked for now), an open
+  # one adds the amount up, or is just pointed at when there is none to add.
+  defp reuse_item(socket, %{completed: true} = task, amount, _text),
+    do: reuse_write(socket, task, %{"completed" => false, "amount" => amount}, %{kind: :back, title: task.title, text: nil})
+
+  defp reuse_item(socket, task, nil, text), do: {:noreply, assign(socket, shop_notice: %{kind: :open, title: task.title, text: text})}
+
+  defp reuse_item(socket, task, amount, _text) do
+    total = Wx.Amounts.merge(task.amount, amount)
+    reuse_write(socket, task, %{"amount" => total}, %{kind: :more, title: task.title, amount: total, text: nil})
+  end
+
+  defp reuse_write(socket, task, changes, notice) do
+    case Web.update(socket.assigns.current_user, Wx.Task, "tasks", task.id, changes) do
+      {:ok, _} -> write(assign(socket, shop_notice: notice), {:ok, nil})
       error -> write(socket, error)
     end
   end
 
-  defp reuse_item(socket, task, text), do: {:noreply, assign(socket, shop_notice: %{kind: :open, title: task.title, text: text})}
-
   defp shopping?(socket, list_id), do: match?(%{shopping: true}, socket.assigns.lists[list_id])
 
-  defp create_item(socket, user, list_id, m, q, chosen, id, view, title, mentioned) do
+  defp create_item(socket, user, list_id, m, q, chosen, id, view, title, amount, mentioned) do
         # A tag pill on: the new item gets the tag, so it stays in view (not a link: its title is its page's, later).
         title = if m.kind == "link", do: title, else: Web.adding_with_filter(title, socket.assigns[:filter_on] || "all")
         # Too long: it ends at the last word that fits, the rest at the top of its page.
@@ -549,7 +559,7 @@ defmodule WxWeb.AppLive do
         starred = m.starred or elem(chosen, 0) or view == {:smart, "starred"}
 
         params =
-          %{"id" => id, "list_id" => list_id, "title" => title, "kind" => m.kind, "url" => m.url,
+          %{"id" => id, "list_id" => list_id, "title" => title, "amount" => amount, "kind" => m.kind, "url" => m.url,
             "starred" => starred,
             "due_date" => q.due_date || smart_due(socket, view),
             "recurrence_type" => q.recurrence_type, "recurrence_interval" => q.recurrence_interval,
@@ -1573,6 +1583,9 @@ defmodule WxWeb.AppLive do
   end
 
   def handle_event("rename_task_blur", %{"value" => title}, socket), do: handle_event("rename_task", %{"title" => title}, socket)
+
+  def handle_event("set_amount", %{"amount" => amount}, socket),
+    do: write(socket, Web.update(socket.assigns.current_user, Wx.Task, "tasks", socket.assigns.task_id, %{"amount" => blank(String.trim(amount))}))
 
   # A new due date opens the calendar at its month again.
   # Taking the date off stops a repeat too: nothing repeats without a date.
@@ -3415,6 +3428,7 @@ defmodule WxWeb.AppLive do
         <%!-- A shopping list that has the name already: a ticked one came back, or an open one is pointed at. --%>
         <p :if={@shop_notice} class="wx-shop-notice" id="shop-notice" role="status">
           <span :if={@shop_notice.kind == :back}>{gettext("“%{title}” is back on the list.", title: @shop_notice.title)}</span>
+          <span :if={@shop_notice.kind == :more}>{gettext("“%{title}” is now %{amount}.", title: @shop_notice.title, amount: @shop_notice.amount)}</span>
           <span :if={@shop_notice.kind == :open}>{gettext("“%{title}” is already on the list.", title: @shop_notice.title)}</span>
           <button :if={@shop_notice.kind == :open} type="button" phx-click="add_anyway" id="shop-add-anyway">{gettext("Add anyway")}</button>
           <button type="button" phx-click="dismiss_shop_notice" class="wx-quiet" aria-label={gettext("Dismiss")}>✕</button>
@@ -3618,6 +3632,11 @@ defmodule WxWeb.AppLive do
                         placeholder={gettext("Title")} aria-label={gettext("Title")}>{"\n" <> (@detail.task.title || "")}</textarea>
             </form>
           </div>
+          <%!-- How much of it (a shopping list's to-do). --%>
+          <form :if={@detail.task.kind == "todo" and match?(%{shopping: true}, @lists[@detail.task.list_id])} phx-submit="set_amount" phx-change="set_amount" class="wx-amount-form">
+            <input name="amount" id="detail-amount" value={@detail.task.amount} maxlength={Wx.Amounts.max_length()} phx-debounce="blur"
+                   placeholder={gettext("Amount")} aria-label={gettext("Amount")} autocomplete="off" />
+          </form>
           <%!-- When and Who, under the title where its text starts; each opens its popover. --%>
           <div class={["wx-chips", @detail.task.kind != "todo" && "wx-item"]} id="page-chips">
             <details class={["wx-chip wx-chip-when", (@detail.task.due_date || @detail.reminder) && "wx-chip-set", overdue?(@detail.task, @today) && "wx-chip-warn"]} id="when-chip" phx-mounted={JS.ignore_attributes(["open"])}>
@@ -5100,6 +5119,7 @@ defmodule WxWeb.AppLive do
     <span :if={@task.kind != "todo" and is_nil(@mark)} class={["wx-kind", "wx-kind-#{@task.kind}", @web_link && "wx-kind-mark"]} title={@task.kind} aria-label={@task.kind}><.page_lines :if={@task.kind == "page"} preview={@preview} /><.tile_mark kind={@task.kind} type={@file_type} /></span>
     <span :if={@mark} class={["wx-kind", "wx-kind-link", "wx-kind-mark", "wx-kind-#{elem(@mark, 0)}"]} title="link" aria-label="link"><img src={elem(@mark, 1)} alt="" referrerpolicy="no-referrer" loading="lazy" decoding="async" /></span>
     <span class="wx-task-title"><.tagged text={@task.title} linked={not @task.completed} /></span>
+    <span :if={@task.amount && match?(%{shopping: true}, @lists[@task.list_id])} class="wx-amount">{@task.amount}</span>
     <span class="wx-meta">
       <span :if={not @grouped and not match?({:list, _}, @view) and @lists[@task.list_id]}>{if @lists[@task.list_id].is_inbox, do: gettext("Inbox"), else: @lists[@task.list_id].title}</span>
       <span :if={@detail}>{@detail}</span>

@@ -1,0 +1,221 @@
+{
+ "split": [
+  {
+   "text": "250 g Butter",
+   "name": "Butter",
+   "amount": "250 g"
+  },
+  {
+   "text": "250g Butter",
+   "name": "Butter",
+   "amount": "250 g"
+  },
+  {
+   "text": "Butter 250 g",
+   "name": "Butter",
+   "amount": "250 g"
+  },
+  {
+   "text": "Butter 250g",
+   "name": "Butter",
+   "amount": "250 g"
+  },
+  {
+   "text": "Butter, 250 g",
+   "name": "Butter",
+   "amount": "250 g"
+  },
+  {
+   "text": "2 Liter Vollmilch",
+   "name": "Vollmilch",
+   "amount": "2 l"
+  },
+  {
+   "text": "1,5 l Milch",
+   "name": "Milch",
+   "amount": "1.5 l"
+  },
+  {
+   "text": "3 Eier",
+   "name": "Eier",
+   "amount": "3"
+  },
+  {
+   "text": "2x Milch",
+   "name": "Milch",
+   "amount": "2"
+  },
+  {
+   "text": "Milch 2x",
+   "name": "Milch",
+   "amount": "2"
+  },
+  {
+   "text": "1 Prise Salz",
+   "name": "Salz",
+   "amount": "1 Prise"
+  },
+  {
+   "text": "0.75 TL Zimt",
+   "name": "Zimt",
+   "amount": "0.75 TL"
+  },
+  {
+   "text": "½ TL Muskat",
+   "name": "Muskat",
+   "amount": "0.5 TL"
+  },
+  {
+   "text": "1/2 Bund Petersilie",
+   "name": "Petersilie",
+   "amount": "0.5 Bund"
+  },
+  {
+   "text": "1 - 2 Zwiebeln",
+   "name": "Zwiebeln",
+   "amount": "1 - 2"
+  },
+  {
+   "text": "2 Dosen Tomaten",
+   "name": "Tomaten",
+   "amount": "2 Dosen"
+  },
+  {
+   "text": "6 Stk. Gipfeli",
+   "name": "Gipfeli",
+   "amount": "6"
+  },
+  {
+   "text": "ca. 200 ml Rahm",
+   "name": "Rahm",
+   "amount": "200 ml"
+  },
+  {
+   "text": "Butter",
+   "name": "Butter",
+   "amount": null
+  },
+  {
+   "text": "Omega 3",
+   "name": "Omega 3",
+   "amount": null
+  },
+  {
+   "text": "Vitamin B 12",
+   "name": "Vitamin B 12",
+   "amount": null
+  },
+  {
+   "text": "100% Apfelsaft",
+   "name": "100% Apfelsaft",
+   "amount": null
+  },
+  {
+   "text": "7up",
+   "name": "7up",
+   "amount": null
+  },
+  {
+   "text": "250 g",
+   "name": "250 g",
+   "amount": null
+  },
+  {
+   "text": "3",
+   "name": "3",
+   "amount": null
+  },
+  {
+   "text": "2. Stock putzen",
+   "name": "2. Stock putzen",
+   "amount": null
+  },
+  {
+   "text": "1:1 Gespräch",
+   "name": "1:1 Gespräch",
+   "amount": null
+  },
+  {
+   "text": "2 Grosspackungen Windeln",
+   "name": "Grosspackungen Windeln",
+   "amount": "2"
+  }
+ ],
+ "merge": [
+  {
+   "old": "250 g",
+   "new": "300 g",
+   "sum": "550 g"
+  },
+  {
+   "old": "800 g",
+   "new": "300 g",
+   "sum": "1.1 kg"
+  },
+  {
+   "old": "1 kg",
+   "new": "500 g",
+   "sum": "1.5 kg"
+  },
+  {
+   "old": "2 dl",
+   "new": "300 ml",
+   "sum": "500 ml"
+  },
+  {
+   "old": "1 l",
+   "new": "1 l",
+   "sum": "2 l"
+  },
+  {
+   "old": "2",
+   "new": "3",
+   "sum": "5"
+  },
+  {
+   "old": "1 TL",
+   "new": "0.75 TL",
+   "sum": "1.75 TL"
+  },
+  {
+   "old": "1 Dose",
+   "new": "2 Dosen",
+   "sum": "3 Dosen"
+  },
+  {
+   "old": "1 Prise",
+   "new": "0.75 TL",
+   "sum": "1 Prise + 0.75 TL"
+  },
+  {
+   "old": "1 Prise + 0.75 TL",
+   "new": "1 TL",
+   "sum": "1 Prise + 1.75 TL"
+  },
+  {
+   "old": "1 - 2",
+   "new": "1",
+   "sum": "1 - 2 + 1"
+  },
+  {
+   "old": "250 g",
+   "new": null,
+   "sum": "250 g"
+  },
+  {
+   "old": null,
+   "new": "250 g",
+   "sum": "250 g"
+  },
+  {
+   "old": null,
+   "new": null,
+   "sum": null
+  },
+  {
+   "old": "ein wenig",
+   "new": "1",
+   "sum": "ein wenig + 1"
+  }
+ ]
+}

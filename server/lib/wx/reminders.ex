@@ -161,6 +161,7 @@ defmodule Wx.Repeat do
         title: task.title,
         position: task.position,
         aisle: task.aisle,
+        amount: task.amount,
         starred: task.starred,
         due_date: next_due,
         recurrence_type: type,

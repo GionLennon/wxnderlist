@@ -1653,3 +1653,8 @@ html:has(#wx-signin) { background: var(--bg-base); }
   appearance: none; -webkit-appearance: none; padding-left: 10px; padding-right: 28px; text-overflow: ellipsis;
   background-image: var(--wx-select-chevron); background-repeat: no-repeat; background-position: right 10px center; background-size: 8px 12px;
 }
+
+/* A shopping list's amounts: after the name, quieter. */
+.wx-app .wx-task .wx-amount { flex: 0 0 auto; color: var(--fg-secondary); font-size: 13px; white-space: nowrap; }
+.wx-app .wx-task.wx-done .wx-amount { color: var(--fg-tertiary); }
+.wx-app .wx-amount-form input { border: 0; background: transparent; color: var(--fg-secondary); font: inherit; width: 12em; padding: 2px 0; }
