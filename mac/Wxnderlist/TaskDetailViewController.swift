@@ -34,7 +34,7 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
     let commentRow = NSView()
     /// "@" and some letters in the comment: the people it could be, above the box (Tab or Return
     /// takes the first, a click any). WxCore's Mention.typing, offers and complete.
-    let mentionBar = NSStackView()
+    let mentionList = MentionList()
     private var mentionTyping: Mention.Typing?
     let card = CardView()
     lazy var relatedView = RelatedView(model: model)
@@ -297,12 +297,12 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
         card.addSubview(latestBubble)
         card.addSubview(commentRow)
         card.addSubview(star)
-        Self.setUpMentionBar(mentionBar)
-        card.addSubview(mentionBar)
+        mentionList.onPick = { [weak self] name in self?.pickMention(name) }
+        card.addSubview(mentionList)
         NSLayoutConstraint.activate([
-            mentionBar.leadingAnchor.constraint(equalTo: commentWell.leadingAnchor),
-            mentionBar.trailingAnchor.constraint(lessThanOrEqualTo: commentRow.trailingAnchor),
-            mentionBar.bottomAnchor.constraint(equalTo: commentRow.topAnchor, constant: -6),
+            mentionList.leadingAnchor.constraint(equalTo: commentWell.leadingAnchor),
+            mentionList.trailingAnchor.constraint(lessThanOrEqualTo: commentRow.trailingAnchor),
+            mentionList.bottomAnchor.constraint(equalTo: commentRow.topAnchor, constant: -6),
         ])
         cardTop = card.topAnchor.constraint(equalTo: root.topAnchor, constant: fillsWindow ? 0 : L.paneInset)
         let pad = L.cardPadding
@@ -1082,7 +1082,7 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
         model.perform { try await $0.deleteComment(id) }
     }
 
-    /// The people the comment's "@…" at the caret could be, as buttons above the box.
+    /// The people the comment's "@…" at the caret could be, as a list above the box.
     func drawMentions() {
         let text = commentField.stringValue
         let caret = (commentField.currentEditor()?.selectedRange.location).map { location in
@@ -1092,27 +1092,12 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
         let all = (task.flatMap { try? model.store.mentionNames(inList: $0.listID, me: model.me) }) ?? []
         let names = typing.map { t in Mention.offers(t.query, names: all).prefix(6).map { all[$0] } } ?? []
         mentionTyping = names.isEmpty ? nil : typing
-        mentionBar.views.forEach { $0.removeFromSuperview() }
         let members = (task.flatMap { try? model.store.mentionMembers(inList: $0.listID, me: model.me) }) ?? [:]
-        for name in names {
-            let button = NSButton(title: "@" + name, target: self, action: #selector(pickMention(_:)))
-            button.bezelStyle = .push
-            button.controlSize = .small
-            button.identifier = NSUserInterfaceItemIdentifier(name)
-            button.setAccessibilityLabel("Mention \(members[name]?.spoken ?? name)")
-            // An agent: whose it is after its name, dimmer.
-            if let owner = members[name]?.owner, let font = button.font {
-                let title = NSMutableAttributedString(string: "@" + name, attributes: [.font: font, .foregroundColor: NSColor.labelColor])
-                title.append(NSAttributedString(string: " " + owner, attributes: [.font: font, .foregroundColor: NSColor.secondaryLabelColor]))
-                button.attributedTitle = title
-            }
-            Self.addMention(button, to: mentionBar)
-        }
-        mentionBar.isHidden = names.isEmpty
+        mentionList.show(names.map { MentionList.Name(name: $0, owner: members[$0]?.owner, spoken: members[$0]?.spoken) }, palette: model.palette)
     }
 
-    @objc func pickMention(_ sender: NSButton) {
-        guard let typing = mentionTyping, let name = sender.identifier?.rawValue else { return }
+    func pickMention(_ name: String) {
+        guard let typing = mentionTyping else { return }
         let done = Mention.complete(commentField.stringValue, typing, name: name)
         commentField.stringValue = done.text
         if let editor = commentField.currentEditor() {
@@ -1121,7 +1106,7 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
             view.window?.makeFirstResponder(commentField)
         }
         mentionTyping = nil
-        mentionBar.isHidden = true
+        mentionList.hide()
         sendComment.isEnabled = true
         drawSend()
         fitCommentBox()
@@ -1129,7 +1114,7 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
 
     @objc func addComment() {
         mentionTyping = nil
-        mentionBar.isHidden = true
+        mentionList.hide()
         let text = commentField.stringValue.trimmingCharacters(in: .whitespaces)
         guard let id = task?.id, !text.isEmpty else { return }
         commentField.stringValue = ""
@@ -1277,7 +1262,9 @@ extension TaskDetailViewController {
             "header": frame(header),
             "scroll": frame(scroll),
             "controls": frame(commentRow), "plus": frame(plusButton), "field": frame(commentWell), "options": frame(optionsButton),
-            "mentions": mentionBar.isHidden ? [] : mentionBar.views.compactMap { ($0 as? NSButton)?.title },
+            "mentions": mentionList.isHidden ? [] : mentionList.names.map { "@" + $0.name },
+            "mention_chosen": mentionList.isHidden ? -1 : mentionList.chosen,
+            "mention_list": frame(mentionList),
             "comment_text": commentField.stringValue,
             "controls_radius": [Double(plusButton.cornerRadius ?? -1), Double(commentWell.radius), Double(optionsButton.cornerRadius ?? -1)],
             "placeholder_is_action": commentField.placeholderAttributedString?.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor == palette.detailActions,
@@ -1569,16 +1556,21 @@ extension TaskDetailViewController {
             return false
         }
         guard control === commentField else { return false }
-        // Choosing a mention: Tab or Return takes the first; Esc puts the choices away.
-        if !mentionBar.isHidden {
+        // Choosing a mention, as on the web: Up and Down move the choice, Tab or Return takes it
+        // (the first, until moved), Esc puts the choices away.
+        if !mentionList.isHidden {
             if selector == #selector(NSResponder.insertTab(_:)) || selector == #selector(NSResponder.insertNewline(_:)),
-               let first = mentionBar.views.first as? NSButton {
-                pickMention(first)
+               let name = mentionList.chosenName {
+                pickMention(name)
+                return true
+            }
+            if selector == #selector(NSResponder.moveDown(_:)) || selector == #selector(NSResponder.moveUp(_:)) {
+                mentionList.move(selector == #selector(NSResponder.moveDown(_:)) ? 1 : -1)
                 return true
             }
             if selector == #selector(NSResponder.cancelOperation(_:)) {
                 mentionTyping = nil
-                mentionBar.isHidden = true
+                mentionList.hide()
                 return true
             }
         }
@@ -1593,31 +1585,5 @@ extension TaskDetailViewController {
             return true
         }
         return false
-    }
-}
-
-
-
-// MARK: - The @ suggestions above the comment field
-
-extension TaskDetailViewController {
-    /// The row of names offered while typing an @mention. It never widens the pane (the split view
-    /// holds the panes' widths at 260, so anything holding out more strongly moves the divider):
-    /// names that don't fit are left out, the last offered first.
-    static func setUpMentionBar(_ bar: NSStackView) {
-        bar.orientation = .horizontal
-        bar.spacing = 6
-        bar.isHidden = true
-        bar.detachesHiddenViews = true
-        bar.setClippingResistancePriority(.init(200), for: .horizontal)
-        bar.setHuggingPriority(.init(200), for: .horizontal)
-        bar.translatesAutoresizingMaskIntoConstraints = false
-    }
-
-    static func addMention(_ button: NSButton, to bar: NSStackView) {
-        let place = bar.arrangedSubviews.count
-        bar.addArrangedSubview(button)
-        // Whole names only: one that doesn't fit goes, rather than being squeezed.
-        bar.setVisibilityPriority(.init(Float(NSStackView.VisibilityPriority.detachOnlyIfNecessary.rawValue) - Float(place)), for: button)
     }
 }

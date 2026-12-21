@@ -4,14 +4,14 @@ import WxCore
 @testable import Wxnderlist
 
 /// Nothing in the open to-do widens its pane, which would move the divider (design feedback, Dec 21:
-/// it jumped when the @ suggestions showed). Suggestions that don't fit are left out; a long name
-/// in a pill is cut short.
+/// it jumped when the @ suggestions showed). A long name in the @ list or in a pill is cut short.
 @MainActor @Suite(.serialized) struct DetailPaneWidthTests {
     final class Fixture {
         let window: NSWindow
         let pane: NSView
         let row = NSView()
-        let bar = NSStackView()
+        let mentions = MentionList()
+        let palette = Palette(WxCore.Appearance(theme: Theme.named("Classic"), mode: .light, fontChoice: "", soundOn: false), systemDark: false)
 
         init() {
             let list = NSViewController()
@@ -31,16 +31,15 @@ import WxCore
             // The comment row, and the suggestions above it, as the detail pane lays them out.
             row.translatesAutoresizingMaskIntoConstraints = false
             pane.addSubview(row)
-            TaskDetailViewController.setUpMentionBar(bar)
-            pane.addSubview(bar)
+            pane.addSubview(mentions)
             NSLayoutConstraint.activate([
                 row.leadingAnchor.constraint(equalTo: pane.leadingAnchor, constant: 12),
                 row.trailingAnchor.constraint(equalTo: pane.trailingAnchor, constant: -12),
                 row.bottomAnchor.constraint(equalTo: pane.bottomAnchor, constant: -12),
                 row.heightAnchor.constraint(equalToConstant: 28),
-                bar.leadingAnchor.constraint(equalTo: row.leadingAnchor),
-                bar.trailingAnchor.constraint(lessThanOrEqualTo: row.trailingAnchor),
-                bar.bottomAnchor.constraint(equalTo: row.topAnchor, constant: -6),
+                mentions.leadingAnchor.constraint(equalTo: row.leadingAnchor),
+                mentions.trailingAnchor.constraint(lessThanOrEqualTo: row.trailingAnchor),
+                mentions.bottomAnchor.constraint(equalTo: row.topAnchor, constant: -6),
             ])
             window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
@@ -50,18 +49,11 @@ import WxCore
         }
 
         func offer(_ names: [String]) {
-            bar.views.forEach { $0.removeFromSuperview() }
-            for name in names {
-                let button = NSButton(title: "@" + name, target: nil, action: nil)
-                button.bezelStyle = .push
-                button.controlSize = .small
-                TaskDetailViewController.addMention(button, to: bar)
-            }
-            bar.isHidden = names.isEmpty
+            mentions.show(names.map { MentionList.Name(name: $0) }, palette: palette)
             window.layoutIfNeeded()
         }
 
-        var shown: [NSView] { bar.arrangedSubviews.filter { !$0.isHidden && $0.superview === bar } }
+        var shown: [MentionList.Row] { mentions.rows.compactMap { $0 as? MentionList.Row } }
     }
 
     let many = ["Ann Avery", "Ben Bishop (Ann Avery)", "Cleo Castillo", "Dev Dhillon", "Eve Ellison", "Finn Fairbanks"]
@@ -69,22 +61,25 @@ import WxCore
     @Test func manyNamesKeepThePaneItsWidth() {
         let f = Fixture()
         let width = f.pane.frame.width
-        f.offer(many)
+        f.offer(many.map { $0 + " " + String(repeating: "Longname", count: 8) })
         #expect(f.pane.frame.width == width)
-        #expect(f.bar.frame.maxX <= f.row.frame.maxX + 0.5)
+        #expect(f.mentions.frame.maxX <= f.row.frame.maxX + 0.5)
         f.offer([])
         #expect(f.pane.frame.width == width)
     }
 
-    @Test func theFirstNamesStayAndTheRestAreLeftOut() {
+    @Test func everyNameShowsOnItsOwnLineCutShortWhenLong() {
         let f = Fixture()
-        f.offer(many)
-        let shown = f.shown
-        #expect(!shown.isEmpty)
-        #expect(shown.count < many.count)
-        // In the order offered: the best matches first.
-        #expect(shown.compactMap { ($0 as? NSButton)?.title } == many.prefix(shown.count).map { "@" + $0 })
-        for button in shown { #expect(button.frame.width >= button.fittingSize.width - 0.5) }
+        f.offer(many.map { $0 + " " + String(repeating: "Longname", count: 8) })
+        let rows = f.shown
+        // In the order offered: the best matches first, one above the next.
+        #expect(rows.map(\.title) == many.map { "@" + $0 + " " + String(repeating: "Longname", count: 8) })
+        #expect(zip(rows, rows.dropFirst()).allSatisfy { $0.frame.minY > $1.frame.minY })
+        for row in rows {
+            #expect(row.label.frame.maxX <= row.bounds.maxX + 0.5)
+            #expect(row.label.frame.width < row.label.intrinsicContentSize.width)
+        }
+        #expect(f.mentions.frame.width <= MentionList.width + 0.5)
     }
 
     @Test func aLongNameInThePillKeepsThePaneItsWidth() {
