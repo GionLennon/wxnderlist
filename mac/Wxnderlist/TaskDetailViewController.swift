@@ -108,11 +108,6 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
         titleField.cell?.isScrollable = false
         titleField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         titleHeight.isActive = true
-        // The field gets its width after the pane lays out: measure again whenever its width changes.
-        titleField.postsFrameChangedNotifications = true
-        NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: titleField, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.fitTitle() }
-        }
         check.side = L.checkSide
         check.target = self
         check.action = #selector(toggleCompleted(_:))
@@ -263,7 +258,8 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
         // The header: the title (after a to-do's checkbox) and When/Who, on the card's colour.
         header.wantsLayer = true
         header.layer?.cornerRadius = L.cardRadius - 1
-        header.layer?.maskedCorners = [.layerMinXMaxYCorner, .layerMaxXMaxYCorner]
+        // The top corners (the header is flipped: its top is its least y).
+        header.layer?.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
         for v in [check, titleField, chipsRow] as [NSView] {
             v.translatesAutoresizingMaskIntoConstraints = false
             header.addSubview(v)
@@ -286,6 +282,8 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
             guard let page = self?.pageEditor else { return false }
             return PageDrop.perform(pasteboard, on: page, at: nil)
         }
+        // The title's height comes from the pane's width, so it's set before the pane lays out at it.
+        root.beforeLayout = { [weak self] in self?.fitTitle() }
         latestBubble.onClick = { [weak self] in self?.scrollToComments() }
         latestBubble.isHidden = true
         latestBubble.fade.isHidden = true
@@ -379,8 +377,9 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
 
     /// The scroll's room for the header (the title and pills sit over it).
     let headerRoom = NSView()
-    /// The title and pills, pinned at the scroll's top (the design's sticky title).
-    let header = NSView()
+    /// The title and pills, pinned at the scroll's top (the design's sticky title). Flipped: what's in
+    /// it is placed from its top, so the title and checkbox stay where they are as it grows a line.
+    let header = FlippedView()
     /// The title's (and so the pills') left edge: after a to-do's checkbox, or where it would be.
     lazy var titleLeft = titleField.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: DetailLayout.cardPadding + DetailLayout.titleLeft)
     lazy var titleCell = TitleFieldCell(textCell: "")
@@ -751,6 +750,10 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
         check.toolTip = state.actionTitle
         sendComment.isEnabled = !commentField.stringValue.trimmingCharacters(in: .whitespaces).isEmpty
         drawTheme(palette)
+        // Per kind: only to-dos have a checkbox; a page's, link's or file's title and pills take its room.
+        // (Before the title is drawn: its height is measured at the width this leaves it.)
+        check.isHidden = task.kind != .todo
+        titleLeft.constant = DetailLayout.cardPadding + DetailDesign.titleInset(for: task.kind)
         if titleField.currentEditor() == nil { drawTitle(task.title) }
         // The star: a ribbon hanging from the card's top edge, or a plain star level with the title.
         star.set(task.starred
@@ -766,9 +769,6 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
         let summary = DueLabel.summary(due: task.dueDate, reminder: remindAt, repeats: task.recurrenceType != nil, today: Store.localDate())
 
         relatedView.reload(taskID: task.id, palette: palette)
-        // Per kind: only to-dos have a checkbox; a page's, link's or file's title and pills take its room.
-        check.isHidden = task.kind != .todo
-        titleLeft.constant = DetailLayout.cardPadding + DetailDesign.titleInset(for: task.kind)
         // A file item: its file above the page (the page doesn't draw it again), as on the iPhone and the web.
         let own = (try? model.store.ownFile(of: task)) ?? nil
         drawPreview(task, own: own)
@@ -1184,6 +1184,14 @@ final class FlippedStackView: NSStackView {
 /// Accepts files (and promised ones), links and Mail messages dropped anywhere on the detail pane.
 final class DropView: NSView {
     var onDrop: ((NSPasteboard) -> Bool)?
+    /// Told as each layout starts, at the size it's for: what depends on the width is set here, so it's
+    /// laid out with everything else.
+    var beforeLayout: (() -> Void)?
+
+    override func layout() {
+        beforeLayout?()
+        super.layout()
+    }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -1478,33 +1486,32 @@ extension TaskDetailViewController {
         let top = header.frame.height
         if scroll.scrollerInsets.top != top { scroll.scrollerInsets = NSEdgeInsets(top: top, left: 0, bottom: 0, right: 0) }
         fitCommentBox()
-        fitTitle()
         fitCommentsFold()
         drawLatestComment()
     }
 
-    /// The title takes as many lines as it needs: measured at the field's width (a text field
-    /// doesn't work out its own height from its width), at least one line.
+    /// The title field's width in a pane this wide: from the title's left edge (`titleLeft`) to
+    /// `titleRight` before the card's padding. Known before the pane lays out.
+    var titleWidth: CGFloat {
+        let L = DetailLayout.self
+        let card = view.bounds.width - (fillsWindow ? 0 : L.paneInset)
+        let width = card - titleLeft.constant - (L.cardPadding + L.titleRight)
+        // The constraints place the field's alignment rect; the field itself is a little wider.
+        return width > 0 ? titleField.frame(forAlignmentRect: NSRect(x: 0, y: 0, width: width, height: L.titleLine)).width : 0
+    }
+
+    /// The title takes as many lines as it needs (a text field doesn't work out its own height from
+    /// its width), at least one line. Measured from the pane's width as a layout starts, not from the
+    /// field after it: a height set after the layout shows for a frame at the old one.
     /// `now`: laid out at once (as a key is typed: not during a layout).
     func fitTitle(now: Bool = false) {
-        let width = titleField.bounds.width
+        let width = titleWidth
         guard width > 0 else { return }
         let text = titleField.currentEditor()?.string ?? titleField.stringValue
         let height = Self.titleHeight(text, width: width, attributes: titleCell.lineAttributes)
         guard titleHeight.constant != height else { return }
         titleHeight.constant = height
-        if now {
-            view.layoutSubtreeIfNeeded()
-            return
-        }
-        // Measured during a layout (its width just settled): lay out again, or the field keeps the
-        // height it was given at an earlier width.
-        DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            self.titleField.superview?.needsLayout = true
-            self.card.needsLayout = true
-            self.view.layoutSubtreeIfNeeded()
-        }
+        if now { view.layoutSubtreeIfNeeded() }
     }
 
     /// How tall the title is at a field's width: its lines (as TextKit wraps them inside the
