@@ -3,6 +3,7 @@
 # scheduled machine on Fly (docs/operations.md, "A copy of the files").
 #
 #   bin/files-backup keys        asks for the two keys and gives them to Fly (nothing is shown or saved here)
+#   bin/files-backup keys tigris only the Tigris key (keys r2: only R2's endpoint and key)
 #   bin/files-backup deploy      make or update the nightly machine from files-backup/
 #   bin/files-backup now         run it now and wait for it
 #   bin/files-backup verify      compare every file on both sides, byte for byte
@@ -59,11 +60,17 @@ case "${1:-}" in
   keys)
     ask() { local value; read -rsp "$2: " value; echo >&2; [ -n "$value" ] || { echo "Nothing was entered, so nothing changed." >&2; exit 1; }; keys+="$1=$value"$'\n'; }
     keys=""
+    side="${2:-both}"
+    case "$side" in both|tigris|r2) ;; *) echo "keys, keys tigris or keys r2" >&2; exit 1 ;; esac
+    if [ "$side" != r2 ]; then
     ask RCLONE_CONFIG_FROM_ACCESS_KEY_ID "Tigris access key ID"
     ask RCLONE_CONFIG_FROM_SECRET_ACCESS_KEY "Tigris secret access key"
+    fi
+    if [ "$side" != tigris ]; then
     ask RCLONE_CONFIG_COPY_ENDPOINT "Cloudflare R2 endpoint (https://<account id>.r2.cloudflarestorage.com)"
     ask RCLONE_CONFIG_COPY_ACCESS_KEY_ID "Cloudflare R2 access key ID"
     ask RCLONE_CONFIG_COPY_SECRET_ACCESS_KEY "Cloudflare R2 secret access key"
+    fi
     printf %s "$keys" | fly secrets import -a "$app" --stage > /dev/null
     echo "Saved. Next: bin/files-backup deploy" ;;
   deploy)
