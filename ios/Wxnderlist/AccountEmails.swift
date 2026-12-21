@@ -21,7 +21,7 @@ struct AccountEmailsSection: View {
                     if email.main { Text("Primary").foregroundStyle(.secondary).fixedSize() }
                 }
                     .swipeActions { if emails?.canRemove == true { Button("Remove", role: .destructive) { removing = email.email } } }
-                    .contextMenu { if emails?.canRemove == true { Button("Remove…", systemImage: "trash", role: .destructive) { removing = email.email } } }
+                    .contextMenu { if emails?.canRemove == true { Button("Remove…", icon: "trash", role: .destructive) { removing = email.email } } }
             }
             if emails?.canAdd == true { Button("Add Email") { adding = true } }
             if let message = session.emailsMessage { Text(message).font(.footnote).foregroundStyle(.secondary) }
@@ -100,7 +100,7 @@ struct LinkAppleView: View {
             }
             SettingsCard {
                 if session.accountEmails?.apple == true {
-                    Label("Apple ID linked", systemImage: "checkmark.circle")
+                    Label("Apple ID linked", icon: "checkmark.circle")
                 } else {
                     SignInWithAppleButton(.signIn) { request in
                         let ask = AppleAsk(server: session.account.server)

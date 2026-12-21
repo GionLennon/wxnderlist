@@ -209,7 +209,7 @@ struct TaskDetailView: View {
                 if let files = session.downloaded { SaveFilesSheet(files: files) }
             }
         } else {
-            ContentUnavailableView("Deleted", systemImage: "trash")
+            ContentUnavailableView("Deleted", icon: "trash")
         }
     }
 
@@ -406,7 +406,7 @@ struct TaskDetailView: View {
                 // Repeat with no date still says When (as on the web: "When ↻").
                 DetailPill(text: when ?? String(localized: "When"), repeats: repeats, textColor: whenColor,
                            fill: swatch.bgBase, leadingPadding: 10) {
-                    Image(systemName: "calendar").font(.system(size: 14, weight: .medium)).foregroundStyle(whenColor)
+                    WxImage("calendar", size: .iconSmall).foregroundStyle(whenColor)
                         .frame(width: D.pillIcon, height: D.pillIcon)
                 }
             }
@@ -423,7 +423,7 @@ struct TaskDetailView: View {
                     }
                 } else {
                     DetailPill(text: String(localized: "Who"), textColor: swatch.pills, fill: swatch.bgBase, leadingPadding: 10) {
-                        Image(systemName: "person").font(.system(size: 13, weight: .medium)).foregroundStyle(swatch.pills)
+                        WxImage("person", size: .iconSmall).foregroundStyle(swatch.pills)
                             .frame(width: D.pillIcon, height: D.pillIcon)
                     }
                 }
@@ -490,7 +490,7 @@ struct TaskDetailView: View {
                 }
             } else {
             if !writingComment, closeDetail?.goesBack != false {
-                Button { saveTitle(); goBack() } label: { DetailControl(symbol: "chevron.left", swatch: swatch) }
+                Button { saveTitle(); goBack() } label: { DetailControl(symbol: "chevron.backward", swatch: swatch) }
                     .buttonStyle(PressScale())
                     .measured("control-back", global: true)
                     .accessibilityLabel(listName.isEmpty ? "Back" : "Back to \(listName)")
@@ -513,7 +513,7 @@ struct TaskDetailView: View {
                     .measured("comment-text", global: true)
                 if writingComment {
                     Button { sendComment(task.id, proxy: proxy) } label: {
-                        Image(systemName: "arrow.up").font(.system(size: 17, weight: .bold))
+                        WxImage("arrow.up")
                             .foregroundStyle(empty ? swatch.fgSecondary : swatch.onSolid)
                             .frame(width: D.navSend, height: D.navSend)
                             .background(Circle().fill(empty ? swatch.bgBase : swatch.solidBase))
@@ -599,22 +599,22 @@ struct TaskDetailView: View {
     func plusMenu(_ task: TaskRecord, swatch: Swatch) -> some View {
         let canLink = session.list(task.listID) != nil && !session.linkCandidates(for: task.id, matching: "", otherLists: true).items.isEmpty
         return Menu {
-            Button { subtaskRequest += 1 } label: { Label("Subtask", systemImage: "checkmark.square") }
-            Button { pickingPhoto = true } label: { Label("Photo", systemImage: "photo") }
+            Button { subtaskRequest += 1 } label: { Label("Subtask", icon: "checkmark.square") }
+            Button { pickingPhoto = true } label: { Label("Photo", icon: "photo") }
             if UIImagePickerController.isSourceTypeAvailable(.camera) {
-                Button { takingPhoto = true } label: { Label("Camera", systemImage: "camera") }
+                Button { takingPhoto = true } label: { Label("Camera", icon: "camera") }
             }
-            Button { importing = true } label: { Label("File", systemImage: "doc") }
+            Button { importing = true } label: { Label("File", icon: "doc") }
             Button {
                 // The clipboard's address, when it holds one.
                 newLink = UIPasteboard.general.string.flatMap { LinkRecord.isAddress($0) ? $0 : nil } ?? ""
                 addingLink = true
-            } label: { Label("Add Link", systemImage: "link") }
+            } label: { Label("Add Link", icon: "link") }
             if canLink {
-                Button { linkingItem = true } label: { Label("Link an Item", systemImage: "link") }
+                Button { linkingItem = true } label: { Label("Link an Item", icon: "link") }
             }
         } label: {
-            Image(systemName: "plus").font(.system(size: 17, weight: .semibold))
+            WxImage("plus")
                 .foregroundStyle(swatch.buttons)
                 .frame(width: D.navPlus, height: D.navPlus)
                 .background(Circle().fill(swatch.bgBase))
@@ -636,30 +636,30 @@ struct TaskDetailView: View {
             }
             Button {
                 session.toggleStar(task)
-            } label: { Label(task.starred ? "Remove Star" : "Star", systemImage: task.starred ? "star.slash" : "star") }
+            } label: { Label(task.starred ? "Remove Star" : "Star", icon: task.starred ? "star.slash" : "star") }
             if task.kind != .todo {
-                Button { session.perform { try await $0.setKind(task.id, .todo) } } label: { Label("Turn Into To-Do", systemImage: "checkmark.square") }
+                Button { session.perform { try await $0.setKind(task.id, .todo) } } label: { Label("Turn Into To-Do", icon: "checkmark.square") }
             } else if TaskRowState(task: task, pending: session.pendingCompletions).canTurnIntoPage {
-                Button { session.perform { try await $0.setKind(task.id, .page) } } label: { Label("Turn Into Page", systemImage: "doc.text") }
+                Button { session.perform { try await $0.setKind(task.id, .page) } } label: { Label("Turn Into Page", icon: "doc.text") }
             }
             Menu {
                 ForEach(((try? session.store.lists()) ?? []).filter { $0.id != task.listID }, id: \.id) { l in
                     Button(l.displayName) { session.perform { try await $0.moveTask(task.id, toList: l.id) } }
                 }
-            } label: { Label("Move to List…", systemImage: "arrow.right") }
-            ShareLink(item: task.url.map { "\(task.title)\n\($0)" } ?? task.title) { Label("Share…", systemImage: "square.and.arrow.up") }
-            Button { session.copyLink(task) } label: { Label("Copy Link", systemImage: "link") }
+            } label: { Label("Move to List…", icon: "arrow.right") }
+            ShareLink(item: task.url.map { "\(task.title)\n\($0)" } ?? task.title) { Label("Share…", icon: "square.and.arrow.up") }
+            Button { session.copyLink(task) } label: { Label("Copy Link", icon: "link") }
             // Every attached file, then where to: Save to Files, Save Images, another app.
             let files = (try? session.store.files(forTask: task.id)) ?? []
             if let title = FileDownloads.menuTitle(files) {
-                Button { session.download(FileDownloads.ready(files)) } label: { Label(title, systemImage: "arrow.down.circle") }
+                Button { session.download(FileDownloads.ready(files)) } label: { Label(title, icon: "arrow.down.circle") }
             }
-            Button { session.showHistoryFor = task.id } label: { Label("History…", systemImage: "clock.arrow.circlepath") }
+            Button { session.showHistoryFor = task.id } label: { Label("History…", icon: "clock.arrow.circlepath") }
             Divider()
             Button(role: .destructive) {
                 session.deleteWithUndo(task)
                 goBack()
-            } label: { Label(task.kind == .todo ? "Delete To-Do" : "Delete", systemImage: "trash") }
+            } label: { Label(task.kind == .todo ? "Delete To-Do" : "Delete", icon: "trash") }
         } label: { DetailControl(symbol: "ellipsis", swatch: swatch) }
         .measured("control-more", global: true)
         .accessibilityLabel("To-do options")
@@ -786,7 +786,7 @@ struct RelatedSection: View {
             }
         } else {
             HStack(spacing: Self.markGap) {
-                Image(systemName: "link").font(.system(size: 12, weight: .medium)).foregroundStyle(swatch.fgSecondary)
+                WxImage("link", size: .iconSmall).foregroundStyle(swatch.fgSecondary)
                     .frame(width: D.relatedMark, height: D.relatedMark)
                 Text(entry.title).font(DetailFont.font(D.relatedLabel)).foregroundStyle(swatch.fgSecondary).lineLimit(1)
                 Spacer(minLength: 0)
@@ -802,7 +802,7 @@ struct RelatedSection: View {
 
     func unlinkButton(_ entry: RelatedItem, swatch: Swatch) -> some View {
         Button { unlink(entry) } label: {
-            Image(systemName: "link").font(.system(size: 13, weight: .medium))
+            WxImage("link", size: .iconSmall)
                 .foregroundStyle(swatch.buttons)
                 .frame(width: D.unlinkButton, height: D.unlinkButton)
                 .contentShape(Circle())

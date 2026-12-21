@@ -183,9 +183,9 @@ defmodule WxWeb.PeoplePane do
               <span><bdi>{p.name}</bdi><small>{under_name(p, @current_user)}</small></span>
             </.link>
             <div :if={@pages > 1} class="wx-row wx-people-pages" id="people-pages">
-              <.link :if={@page > 1} patch={to(@selected, @q, @page - 1)} id="people-before" class="wx-button">← Before</.link>
+              <.link :if={@page > 1} patch={to(@selected, @q, @page - 1)} id="people-before" class="wx-button"><.icon name="icon-arrow-left" /> Before</.link>
               <span class="wx-grow wx-quiet">Page {@page} of {@pages}</span>
-              <.link :if={@page < @pages} patch={to(@selected, @q, @page + 1)} id="people-after" class="wx-button">After →</.link>
+              <.link :if={@page < @pages} patch={to(@selected, @q, @page + 1)} id="people-after" class="wx-button">After <.icon name="icon-arrow-right" /></.link>
             </div>
           <% @selected == :server -> %>
             <.server server={@server} tested={@tested} email={@current_user.email} />

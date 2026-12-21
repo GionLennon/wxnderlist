@@ -66,6 +66,7 @@ targets:
     platform: macOS
     sources:
       - path: Wxnderlist
+      - path: ../apple/Icons.xcassets
     dependencies:
       - package: WxCore
         product: WxCore

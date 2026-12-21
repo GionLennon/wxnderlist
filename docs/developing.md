@@ -86,6 +86,12 @@ SwiftUI, in `ios/`, generated from `ios/project.yml` like the Mac app. `make ios
 
 `make ios-snapshot OUT=/tmp/ios.png ROUTE=list:Trip ACTIONS="add:milk tomorrow"` installs the build in a simulator, signs in (dev sign-in, `EMAIL=`), runs the actions, opens the route, and saves a screenshot, all through `simctl`. See `ios/Wxnderlist/Automation.swift` for the actions.
 
+## Icons
+
+The icons are our own SVGs, drawn 20 by 20, some again at 16 for beside counts, dates and letters (a name ending in `.16`). The Mac and iPhone apps draw them from `apple/Icons.xcassets`, the web from `server/assets/icons` (the same files, with dashes for dots: `icon-chevron-down-16`).
+
+The Swift code names SF Symbols. `WxIcon` (`core/Sources/WxCore/WxIcon.swift`) says which drawing stands for each; one without a drawing shows Apple's symbol. To add a drawing, put the SVG in both places and its name in `WxIcon.drawn` (`WxIconTests` checks they match). In Tailwind write the whole class name (`icon-trash`): a name put together at run time isn't in the CSS.
+
 ## Developing with your own iPhone
 
 Your iPhone can use the development server on your Mac, over Tailscale or your Wi-Fi:

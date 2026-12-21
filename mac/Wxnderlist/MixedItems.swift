@@ -15,7 +15,7 @@ enum KindIcon {
         case .file: ("doc.fill", "\(fileType ?? "FILE") file")
         }
         guard !symbol.isEmpty else { return nil }
-        let image = NSImage(systemSymbolName: symbol, accessibilityDescription: name)
+        let image = NSImage.icon(symbol, name)
         image?.accessibilityDescription = name
         return image
     }
@@ -209,7 +209,7 @@ final class RelatedMark: NSView {
                 NSBezierPath(roundedRect: NSRect(x: 0, y: y, width: width, height: 2), xRadius: 1, yRadius: 1).fill()
             }
         case .unseen:
-            if let image = NSImage(systemSymbolName: "link", accessibilityDescription: nil) {
+            if let image = NSImage.icon("link") {
                 PageEmbedDrawing.tint(image, colors.ink).draw(in: bounds.insetBy(dx: 1, dy: 1))
             }
         case .tile:

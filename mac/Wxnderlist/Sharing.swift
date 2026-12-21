@@ -69,7 +69,7 @@ extension SidebarViewController: NSMenuDelegate {
                     let menuItem = NSMenuItem(title: String(localized: String.LocalizationValue(item.title)), action: action, keyEquivalent: "")
                     menuItem.target = self
                     menuItem.representedObject = node
-                    menuItem.image = NSImage(systemSymbolName: item.symbol, accessibilityDescription: nil)
+                    menuItem.image = NSImage.icon(item.symbol, side: 16)
                     menuItem.submenu = moveMenu(item, list: list)
                     menu.addItem(menuItem)
                 }

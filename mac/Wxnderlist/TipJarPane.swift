@@ -42,7 +42,7 @@ extension SettingsWindowController {
         controller.preferredContentSize = stack.fittingSize
         let item = NSTabViewItem(viewController: controller)
         item.label = title
-        item.image = NSImage(systemSymbolName: "heart", accessibilityDescription: title)
+        item.image = NSImage.settingsTab("heart", title)
         return item
     }
 }

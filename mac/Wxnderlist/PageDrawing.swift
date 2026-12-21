@@ -265,8 +265,7 @@ enum PageEmbedDrawing {
                          from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high.rawValue])
             NSGraphicsContext.restoreGraphicsState()
             if let video { VideoBadge.draw(in: box, length: video) }
-        } else if let image = NSImage(systemSymbolName: look.kind == .link ? "globe" : look.symbol, accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: look.kind == .link ? 28 : 48, weight: .light)) {
+        } else if let image = NSImage.icon(look.kind == .link ? "globe" : look.symbol, side: 24) {
             let tinted = tint(image, palette.fgTertiary)
             let address = look.kind == .link ? NSAttributedString(string: look.detail ?? look.title, attributes: [.font: palette.font(12, .medium), .foregroundColor: palette.fgTertiary]) : nil
             let gap: CGFloat = address == nil ? 0 : 6
@@ -331,8 +330,7 @@ enum PageEmbedDrawing {
         let markCentre = NSPoint(x: frame.minX + Self.markCentre, y: flipped ? box.minY + rowHeight / 2 - 1 : box.maxY - rowHeight / 2 + 1)
         if look.kind == .subtask {
             drawCheckbox(centre: markCentre, on: look.completed, palette: palette, flipped: flipped, motion: motion)
-        } else if let image = NSImage(systemSymbolName: look.symbol, accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 13, weight: .regular)) {
+        } else if let image = NSImage.icon(look.symbol, pointSize: 13, weight: .regular) {
             let tinted = tint(image, look.kind == .link ? palette.link : palette.fgSecondary)
             let size = tinted.size
             tinted.draw(in: NSRect(x: markCentre.x - size.width / 2, y: markCentre.y - size.height / 2, width: size.width, height: size.height),

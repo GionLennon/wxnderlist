@@ -439,10 +439,9 @@ struct CountChipView: View {
     var bold = false
 
     var body: some View {
-        // The icon 2 from its number (RowMeta.iconGap); no text: the icon alone (a row short of room).
+        // The icon beside its number (RowMeta.iconGap); no text: the icon alone (a row short of room).
         HStack(alignment: .firstTextBaseline, spacing: RowMeta.iconGap) {
-            Image(systemName: symbol)
-                .font(.caption2.weight(.semibold))
+            WxImage(symbol, size: .iconMeta)
                 .alignmentGuide(.firstTextBaseline) { d in d[VerticalAlignment.center] + Self.capHeight / 2 }
             if !text.isEmpty {
                 Text(text)

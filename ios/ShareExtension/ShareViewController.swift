@@ -135,7 +135,7 @@ struct ShareView: View {
                             } label: {
                                 HStack(spacing: 4) {
                                     Text(model.lists.first { $0.id == model.listID }?.title ?? "Inbox")
-                                    Image(systemName: "chevron.up.chevron.down").font(.caption)
+                                    Image("Icons/chevron.down.16")
                                 }
                             }
                             .accessibilityLabel("List")
@@ -188,7 +188,7 @@ struct ShareView: View {
                     Text(title).font(.subheadline.weight(.semibold)).lineLimit(2)
                 }
                 if let site = model.site {
-                    Label(site, systemImage: "link").font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                    Label { Text(site) } icon: { Image("Icons/link.16") }.font(.footnote).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
             .padding(12)

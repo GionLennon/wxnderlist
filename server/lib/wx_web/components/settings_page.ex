@@ -16,18 +16,18 @@ defmodule WxWeb.SettingsPage do
   @groups [
     {nil,
      [
-       {:general, :settings, "/general", "General", "hero-adjustments-horizontal"},
-       {:lists, :settings, "/lists", "Smart lists", "hero-list-bullet"},
-       {:appearance, :settings, "/appearance", "Appearance", "hero-swatch"},
-       {:notifications, :settings, "/notifications", "Notifications", "hero-bell"},
-       {:agents, :agents, "/agents", "Agents", "hero-link"},
-       {:account, :settings, "/account", "Account", "hero-user-circle"},
-       {:tip_jar, :settings, "/tip-jar", "Tip Jar", "hero-heart"}
+       {:general, :settings, "/general", "General", "icon-gearshape"},
+       {:lists, :settings, "/lists", "Smart lists", "icon-list-bullet"},
+       {:appearance, :settings, "/appearance", "Appearance", "icon-themes"},
+       {:notifications, :settings, "/notifications", "Notifications", "icon-bell"},
+       {:agents, :agents, "/agents", "Agents", "icon-link"},
+       {:account, :settings, "/account", "Account", "icon-person-crop-circle"},
+       {:tip_jar, :settings, "/tip-jar", "Tip Jar", "icon-heart"}
      ]},
     {"Admin",
      [
-       {:people, :people, "/people", "People", "hero-users"},
-       {:server, :people, "/people/server", "This Server", "hero-server"}
+       {:people, :people, "/people", "People", "icon-person"},
+       {:server, :people, "/people/server", "This Server", "icon-globe"}
      ]}
   ]
 
@@ -131,7 +131,7 @@ defmodule WxWeb.SettingsPage do
         </div>
       </div>
       {render_slot(@inner_block)}
-      <button type="button" class="wx-settings-close" id="close-settings" phx-click="close_settings" aria-label="Close" title="Close (Esc)"><.icon name="hero-x-mark" /></button>
+      <button type="button" class="wx-settings-close" id="close-settings" phx-click="close_settings" aria-label="Close" title="Close (Esc)"><.icon name="icon-hero-x-mark" /></button>
     </dialog>
     """
   end
@@ -154,8 +154,8 @@ defmodule WxWeb.SettingsPage do
     ~H"""
     <div class="wx-settings-scroll" id={"settings-at-#{@section}-#{slug(@page)}"} tabindex="-1" autofocus>
       <div class="wx-section" id={"section-" <> Atom.to_string(@section)}>
-        <.link :if={@up} patch={@up} class="wx-back-link" id="back-to-section"><.icon name="hero-chevron-left" />{name(@section)}</.link>
-        <.link :if={!@up} patch="/app/settings" class="wx-back-link wx-phone-back" id="back-to-settings"><.icon name="hero-chevron-left" />Settings</.link>
+        <.link :if={@up} patch={@up} class="wx-back-link" id="back-to-section"><.icon name="icon-chevron-left" />{name(@section)}</.link>
+        <.link :if={!@up} patch="/app/settings" class="wx-back-link wx-phone-back" id="back-to-settings"><.icon name="icon-chevron-left" />Settings</.link>
         <header :if={!@up}>
           <h2>{name(@section)}</h2>
           {render_slot(@action)}

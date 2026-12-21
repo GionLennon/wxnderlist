@@ -64,14 +64,14 @@ defmodule WxWeb.RowIndicatorsTest do
 
     html = row.(%{due_date: ~D[2027-01-11], recurrence_type: "week"}, true)
     {label, _} = :binary.match(html, "Tomorrow")
-    {bell, _} = :binary.match(html, "hero-bell")
-    {again, _} = :binary.match(html, "hero-arrow-path-rounded-square")
+    {bell, _} = :binary.match(html, "icon-bell")
+    {again, _} = :binary.match(html, "icon-arrow-clockwise-16")
     assert label < bell and bell < again
     assert html =~ ~s(aria-label="Tomorrow, reminder, repeats")
 
     undated = row.(%{}, true)
-    assert undated =~ "hero-bell" and undated =~ ~s(aria-label="reminder")
-    refute row.(%{due_date: ~D[2027-01-11]}, false) =~ "hero-bell"
+    assert undated =~ "icon-bell" and undated =~ ~s(aria-label="reminder")
+    refute row.(%{due_date: ~D[2027-01-11]}, false) =~ "icon-bell"
     refute row.(%{due_date: ~D[2027-01-11], recurrence_type: "week", completed: true}, true) =~ "wx-date"
   end
 end

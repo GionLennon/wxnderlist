@@ -214,7 +214,7 @@ struct SearchResultsView: View {
                 if !found.isEmpty {
                     Section(heading: "Lists") {
                         ForEach(found, id: \.id) { l in
-                            NavigationLink(value: Destination.list(l.id)) { Label(l.title, systemImage: "list.bullet") }
+                            NavigationLink(value: Destination.list(l.id)) { Label(l.title, icon: "list.bullet") }
                         }
                     }
                 }
@@ -349,10 +349,10 @@ struct ActivityView: View {
         if let history, let id = line?.historyID, let i = history.entries.firstIndex(where: { $0.id == id }), i > 0 {
             let entry = history.entries[i]
             if entry.restorable {
-                Button("Restore This Version", systemImage: "arrow.uturn.backward") { history.restore(entry) }
+                Button("Restore This Version", icon: "arrow.uturn.backward") { history.restore(entry) }
             }
             if history.isList {
-                Button("Restore List to Here", systemImage: "clock.arrow.circlepath") { history.restoreList(entry) }
+                Button("Restore List to Here", icon: "clock.arrow.circlepath") { history.restoreList(entry) }
             }
         }
     }
@@ -364,8 +364,8 @@ struct ActivityView: View {
             ZStack {
                 Text("Activity").font(.system(size: 17, weight: .semibold)).foregroundStyle(.primary)
                     .contextMenu {
-                        Button("Mark All as Read", systemImage: "checkmark.circle") { markAllRead() }
-                        Button("Notification Settings", systemImage: "bell") { openSettings() }
+                        Button("Mark All as Read", icon: "checkmark.circle") { markAllRead() }
+                        Button("Notification Settings", icon: "bell") { openSettings() }
                     }
                     .accessibilityHint("Touch and hold for Mark All as Read and Notification Settings")
                 HStack {
@@ -536,9 +536,9 @@ struct ActivityView: View {
     /// "Show 5 more" or "2 comments ›": a 16 symbol, the text 15 medium 6 after it, in the accent.
     func link(_ symbol: String, _ text: String, trailing: String?, swatch: Swatch) -> some View {
         HStack(spacing: 6) {
-            Image(systemName: symbol).font(.system(size: 13, weight: .semibold)).frame(width: 16, height: 16)
+            WxImage(symbol, size: .iconMeta)
             Text(text).font(.system(size: 15, weight: .medium))
-            if let trailing { Image(systemName: trailing).font(.system(size: 13, weight: .semibold)).frame(width: 16, height: 16) }
+            if let trailing { WxImage(trailing, size: .iconMeta) }
         }
         .foregroundStyle(swatch.link)
         .contentShape(Rectangle())
@@ -548,9 +548,9 @@ struct ActivityView: View {
     /// both secondary, so they read as one kind of thing.
     func note(_ text: String, lead: String = "bubble.left", trailing: String? = "chevron.right") -> some View {
         HStack(spacing: 4) {
-            Image(systemName: lead).font(.system(size: 10, weight: .medium))
+            WxImage(lead, size: .iconMeta)
             Text(text).font(.system(size: 13))
-            if let trailing { Image(systemName: trailing).font(.system(size: 9, weight: .medium)) }
+            if let trailing { WxImage(trailing, size: .iconMeta) }
         }
         .foregroundStyle(.secondary)
         .contentShape(Rectangle())
@@ -576,7 +576,7 @@ struct ActivityView: View {
         // Press and hold: Report or Block… whoever sent it.
         .contextMenu {
             if let prompt = invitationPrompt(item) {
-                Button(prompt.menuTitle, systemImage: "exclamationmark.bubble") { session.report(prompt, from: .activity) }
+                Button(prompt.menuTitle, icon: "exclamationmark.bubble") { session.report(prompt, from: .activity) }
             }
         }
         .padding(.horizontal, 8)
@@ -682,13 +682,13 @@ struct AttachButtons: View {
 
     var body: some View {
         HStack {
-            PhotosPicker(selection: $photo, matching: .images) { Label("Photo", systemImage: "photo") }
+            PhotosPicker(selection: $photo, matching: .images) { Label("Photo", icon: "photo") }
             Spacer()
             if UIImagePickerController.isSourceTypeAvailable(.camera) {
-                Button { camera = true } label: { Label("Camera", systemImage: "camera") }
+                Button { camera = true } label: { Label("Camera", icon: "camera") }
                 Spacer()
             }
-            Button { importing = true } label: { Label("File", systemImage: "doc") }
+            Button { importing = true } label: { Label("File", icon: "doc") }
         }
         .buttonStyle(.borderless)
         .onChange(of: photo) { _, item in
@@ -793,7 +793,7 @@ struct FolderActions: View {
             Divider()
             Button("Sort Lists A–Z") { session.perform { try await $0.sortSidebarAlphabetically() } }
             Button("Join with Invite Link…") { joining = true }
-        } label: { Image(systemName: "plus") }
+        } label: { Image(icon: "plus") }
             .alert("Join with Invite Link", isPresented: $joining) {
                 TextField("https://…/join/…", text: $link).textInputAutocapitalization(.never).autocorrectionDisabled()
                 Button("Join") { let text = link; link = ""; session.join(inviteLink: text) }

@@ -28,7 +28,7 @@ struct LinkItemSheet: View {
                 ForEach(found.items, id: \.item.id) { pair in
                     Button { link(pair.item.id) } label: {
                         HStack(spacing: 12) {
-                            Image(systemName: TaskRow.kindSymbol(pair.item.kind)).foregroundStyle(swatch.buttons).frame(width: 24)
+                            Image(icon: TaskRow.kindSymbol(pair.item.kind)).foregroundStyle(swatch.buttons).frame(width: 24)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(pair.item.title.isEmpty ? "Untitled" : pair.item.title).foregroundStyle(swatch.fgPrimary).lineLimit(2)
                                 Text(session.list(pair.item.listID)?.displayName ?? "").font(.caption).foregroundStyle(swatch.fgSecondary)
@@ -49,7 +49,7 @@ struct LinkItemSheet: View {
                     Section {
                         if !found.everywhere {
                             Button { otherLists = true } label: {
-                                Label("Other lists", systemImage: "tray.2").foregroundStyle(swatch.buttons)
+                                Label("Other lists", icon: "tray.2").foregroundStyle(swatch.buttons)
                             }
                             .listRowBackground(swatch.bgRaised)
                             .accessibilityIdentifier("link-other-lists")

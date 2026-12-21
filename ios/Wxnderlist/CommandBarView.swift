@@ -59,20 +59,25 @@ struct CommandBarView: View {
     }
 
     @ViewBuilder func row(_ result: CommandSearch.Result, swatch: Swatch) -> some View {
-        let (glyph, label, hint): (String, String, String) = switch result {
-        case .command(let c): (c.glyph, c.id.hasPrefix("go:") ? String(c.label.dropFirst(6)) : c.label, c.id.hasPrefix("drill:") ? "›" : c.hint)
-        case .list(_, let title): ("≡", title, "")
-        case .item(_, let title, let list, _, _): ("○", title, list)
-        case .showAll(let q): ("⌕", "Show all results for “\(q)”", "")
-        case .add(let q): ("+", "Add “\(q)” to \(session.commandContext.addTo.map(CommandBar.name) ?? "Inbox")", "")
+        // What's at the end is keys (⌘↩) or a mark (›, ✓), or an item's list, in words.
+        let (symbol, label, hint, keys): (String, String, String, Bool) = switch result {
+        case .command(let c): (CommandBar.symbol(command: c.id, done: session.commandContext.selected?.completed ?? false), c.id.hasPrefix("go:") ? String(c.label.dropFirst(6)) : c.label, c.id.hasPrefix("drill:") ? "›" : c.hint, true)
+        case .list(_, let title): ("list.bullet", title, "", false)
+        case .item(let id, let title, let list, _, _): (CommandBar.symbol(item: session.task(id)?.kind ?? .todo), title, list, false)
+        case .showAll(let q): ("magnifyingglass", "Show all results for “\(q)”", "", false)
+        case .add(let q): ("plus", "Add “\(q)” to \(session.commandContext.addTo.map(CommandBar.name) ?? "Inbox")", "", false)
         }
         HStack(spacing: 12) {
-            Text(glyph).font(.caption.weight(.bold)).foregroundStyle(swatch.buttons)
-                .frame(width: 24, height: 24).background(swatch.bgSelected, in: RoundedRectangle(cornerRadius: 6))
+            WxImage(symbol, smartList: isPlace(result)).foregroundStyle(swatch.buttons)
             Text(label).foregroundStyle(swatch.fgPrimary).lineLimit(1)
             Spacer()
-            Text(hint).font(.caption).foregroundStyle(swatch.fgSecondary).lineLimit(1)
+            Group { if keys { KeyWords(hint) } else { Text(hint).lineLimit(1) } }.font(.caption).foregroundStyle(swatch.fgSecondary)
         }
+    }
+
+    /// A place under Go to: its icon is the home screen's.
+    func isPlace(_ result: CommandSearch.Result) -> Bool {
+        if case .command(let c) = result { c.id.hasPrefix("go:") } else { false }
     }
 
     func open(drill id: String?) {
@@ -87,6 +92,22 @@ struct CommandBarView: View {
     }
 }
 
+
+/// A shortcut's or a mark's characters (⌘↩, ›), as our own drawings where there is one.
+struct KeyWords: View {
+    let words: String
+    init(_ words: String) { self.words = words }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(Array(words.enumerated()), id: \.offset) { _, character in
+                if let symbol = WxIcon.key[character] { WxImage(symbol, size: .iconMeta) } else { Text(String(character)) }
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(words)
+    }
+}
 
 extension Session {
     /// What the bar acts on: the open to-do.

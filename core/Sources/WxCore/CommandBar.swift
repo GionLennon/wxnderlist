@@ -214,3 +214,59 @@ public enum CommandBar {
         ("Delete", "⌫"), ("Close, or deselect", "Esc"),
     ]
 }
+
+/// Each command's and item's icon, on the Mac and the iPhone (the web's are `cmd_icon` in app_live.ex).
+extension CommandBar {
+    /// A command's icon: the SF Symbols the rest of the app uses for the same things (lists and
+    /// places as the sidebar draws them).
+    public static func symbol(command id: String, done: Bool) -> String {
+        if id.hasPrefix("move:") { return "arrow.right" }
+        if id.hasPrefix("theme:") { return "paintpalette" }
+        if id.hasPrefix("addto:") { return "list.bullet" }
+        if id.hasPrefix("font:") || id == "drill:font" { return "textformat" }
+        if id == "appearance:light" { return "sun.max" }
+        if id == "appearance:dark" { return "moon" }
+        if id.hasPrefix("appearance:") || id == "drill:appearance" { return "circle.lefthalf.filled" }
+        return switch id {
+        case "new-todo": "plus"
+        case "add-link": "link.badge.plus"
+        case "add-link-clipboard": "doc.on.clipboard"
+        case "add-file": "paperclip"
+        case "new-list": "list.bullet"
+        case "go:inbox": "tray"
+        case "go:today": "calendar"
+        case "go:starred": "star"
+        case "go:assigned": "person"
+        case "go:tomorrow": "calendar.day.timeline.right"
+        case "go:all": "tray.full"
+        case "go:completed": "checkmark.circle"
+        case "drill:due", "due-next-week": "calendar"
+        case "due-pick": "calendar.badge.plus"
+        case "drill:move": "arrow.right"
+        case "drill:theme": "paintpalette"
+        case "complete": done ? "circle" : "checkmark.circle"
+        case "star": "star"
+        case "quicklook": "eye"
+        case "rename": "character.cursor.ibeam"
+        case "due-today", "due-tomorrow": "calendar"
+        case "due-none": "calendar.badge.minus"
+        case "totodo": "checkmark.square"
+        case "link": "link"
+        case "indent": "arrow.right.to.line"
+        case "delete": "trash"
+        case "new-page": "doc.text"
+        case "sidebar": "sidebar.left"
+        case "help": "keyboard"
+        default: "command"
+        }
+    }
+
+    public static func symbol(item kind: TaskRecord.Kind) -> String {
+        switch kind {
+        case .todo: "circle"
+        case .page: "doc.text"
+        case .link: "link"
+        case .file: "doc"
+        }
+    }
+}

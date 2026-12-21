@@ -371,8 +371,7 @@ struct ShareAddLabel: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: "plus")
-                .font(.system(size: 13, weight: .semibold))
+            WxImage("plus", size: .iconSmall)
                 .foregroundStyle(.tint)
                 .frame(width: 30, height: 30)
                 .background(Circle().fill(Color(.tertiarySystemFill)))
@@ -500,7 +499,7 @@ struct InvitePeopleForm: View {
                             Button { tokens.removeAll { $0 == token } } label: {
                                 HStack(spacing: 4) {
                                     Text(token.title).lineLimit(1)
-                                    Image(systemName: "xmark").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
+                                    WxImage("xmark", size: .iconMeta).foregroundStyle(.secondary)
                                 }
                                 .padding(.horizontal, 10)
                                 .frame(height: line)
@@ -545,8 +544,7 @@ struct InvitePeopleForm: View {
                                     Text(s.context).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
                                 }
                                 Spacer()
-                                Image(systemName: added.contains(token) ? "checkmark.circle.fill" : "plus.circle.fill")
-                                    .font(.title3).foregroundStyle(.tint)
+                                WxImage(added.contains(token) ? "checkmark.circle.fill" : "plus.circle.fill").foregroundStyle(.tint)
                             }
                         }
                         .accessibilityLabel(added.contains(token) ? "Remove \(s.name)" : "Add \(s.name)")
