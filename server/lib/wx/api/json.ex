@@ -51,6 +51,7 @@ defmodule Wx.Api.Json do
       kind: t.kind,
       url: t.url,
       aisle: t.aisle,
+      amount: t.amount,
       position: t.position,
       starred: t.starred,
       due_date: t.due_date && Date.to_iso8601(t.due_date),

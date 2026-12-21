@@ -197,7 +197,7 @@ defmodule Wx.MCP do
                  "time_zone (the IANA zone today is reckoned in, like America/New_York), repeats, reminder (yours), " <>
                  "assigned_to/assignee_id, assigned_by/assigned_by_id and assigned_at, created_by/created_by_id, created_at, " <>
                  "updated_at (the to-do's own fields; a new comment doesn't change it), and counts (subtasks, subtasks_done, comments, links, files). " <>
-                 "In a shopping list also aisle (an id) and aisle_name; place (yours: name, latitude, longitude, radius in metres, trigger arrive or leave) when it has a reminder at a place."
+                 "In a shopping list also aisle (an id), aisle_name and amount (how much, when given); place (yours: name, latitude, longitude, radius in metres, trigger arrive or leave) when it has a reminder at a place."
   @list_fields "Each list: id, title, inbox, shared, member_count, owner (id, name), my_role (owner, editor, commenter or viewer), " <>
                  "folder (id, title, shared, icon, color, parent_id for a private folder inside another, and subfolder (id, title) when it's in a folder inside its shared folder), icon and color (what it looks like in the sidebar; null when none), shopping (true for a shopping list), open and completed to-do counts, " <>
                  "created_by/created_by_id, created_at, and updated_at (the last change to the list or anything in it)."
@@ -249,14 +249,16 @@ defmodule Wx.MCP do
              "role (what you'd be: owner, editor, commenter or viewer), invited_by/invited_by_id, and invited_at. " <> @times, %{}, [], true),
       tool("add_task", "Add a to-do, or several at once (titles). Words in a title are understood, in English and German (\"call mom tomorrow at 5pm\", \"Do 18:30\", \"am Freitag um 14 Uhr\", \"jeden Montag\", \"every 2 weeks\", \"*\" stars). Set literal to keep it as is. " <>
              "In a shopping list a name that is already there (ticked or not) isn't added twice: the ticked one comes back, an open one is returned, with reused set to back or open; add_anyway adds a new one regardless. " <>
+             "An amount in a shopping list title (\"250 g Butter\") is taken out of the name into amount; or give amount yourself. An open item adds the amounts up, a ticked one takes the new amount. " <>
              "Answers with the new to-dos (added), with the same fields as tasks.",
         %{list: str(@list_ref), title: str("The to-do."), titles: %{type: "array", items: %{type: "string"}, description: "Several to-dos, in order (instead of title)."},
-          literal: bool("Don't read dates or repeats from the titles."), add_anyway: bool("In a shopping list: add it even when the name is already there.")}, ["list"]),
+          literal: bool("Don't read dates, repeats or amounts from the titles."), amount: str("How much, in a shopping list (\"250 g\"), with title, not titles."), add_anyway: bool("In a shopping list: add it even when the name is already there.")}, ["list"]),
       tool("update_task", "Change a to-do. Only the fields given change. Answers with the to-do (updated), with the same fields as tasks.",
         %{task: str(@task_ref), title: str("New title."), due_date: str("YYYY-MM-DD, or \"none\"."), starred: bool("Star or unstar."), completed: bool("Complete or reopen."),
           repeat: str("day, week, month or year, optionally :N (week:2), or \"none\"."), list: str("Move it to this list."),
           reminder: str("ISO 8601 timestamp with zone or none."), before: str("Place before this to-do id."), after: str("Place after this to-do id."),
           assignee: str("Assign it to a member of its list (a name, \"me\" for yourself, or \"none\"). An agent hands work back by assigning the person who assigned it."),
+          amount: str("In a shopping list: how much (\"250 g\"), or \"none\"."),
           aisle: %{type: "string", enum: Wx.Aisles.ids(), description: "In a shopping list: the aisle this item belongs in (it keeps it from then on)."},
           place: %{type: ["object", "string"], description: "Your reminder at a place, or \"none\" to take it off. An object: latitude, longitude (degrees), radius (metres, 50 to 5000, default 200), trigger (arrive, the default, or leave), name (optional). The phone watches it (the 20 nearest places).",
             properties: %{latitude: %{type: "number"}, longitude: %{type: "number"}, radius: %{type: "integer"}, trigger: %{type: "string", enum: ["arrive", "leave"]}, name: %{type: "string"}}}}, ["task"]),
@@ -510,6 +512,7 @@ defmodule Wx.MCP do
          {:ok, reminder} <- parse_reminder(args["reminder"]),
          {:ok, place} <- parse_place(args["place"]),
          {:ok, changes} <- aisle_change(args["aisle"], changes),
+         changes = amount_change(args["amount"], changes),
          {:ok, changes} <- position_change(task, changes, args),
          {:ok, _} <- (if changes == %{}, do: {:ok, nil}, else: Web.update(user, Wx.Task, "tasks", task.id, changes)),
          {:ok,_} <- save_reminder(user,task.id,reminder),
@@ -950,6 +953,10 @@ defmodule Wx.MCP do
     end
   end
 
+  defp amount_change(nil, changes), do: changes
+  defp amount_change(none, changes) when none in ["", "none"], do: Map.put(changes, "amount", nil)
+  defp amount_change(amount, changes), do: Map.put(changes, "amount", amount)
+
   defp aisle_change(nil, changes), do: {:ok, changes}
   defp aisle_change(id, changes), do: if(Wx.Aisles.valid?(id), do: {:ok, Map.put(changes, "aisle", id)}, else: {:error, "aisle is one of: #{Enum.join(Wx.Aisles.ids(), ", ")}."})
 
@@ -1278,6 +1285,7 @@ defmodule Wx.MCP do
       counts: Map.get(ctx.counts, t.id, @no_counts)
     }
     |> put_if(t.url, :url, t.url)
+    |> put_if(list && list.shopping && t.amount, :amount, t.amount)
     |> put_if(list && list.shopping && t.aisle, :aisle, t.aisle)
     |> put_if(list && list.shopping && t.aisle, :aisle_name, t.aisle && Wx.Aisles.label(t.aisle))
     |> put_if(Map.get(ctx, :places, %{})[t.id], :place, place_json(Map.get(ctx, :places, %{})[t.id]))
@@ -1426,25 +1434,35 @@ defmodule Wx.MCP do
     with {:ok, list} <- find_list(list_ref, user) do
       parsed = if args["literal"], do: %Wx.QuickAdd{title: title}, else: Wx.QuickAdd.parse(title, DateTime.utc_now(), Web.utc_offset(Web.time_zone(user)))
       id = Web.new_id()
+      {name, amount} = amount_of(list, parsed.title, args)
+      parsed = %{parsed | title: name}
       again = if list.shopping && !args["add_anyway"], do: Wx.Reuse.find(list.id, parsed.title)
 
-      if again, do: reuse_task(again, user), else: create_task(user, previous, list, parsed, id)
+      if again, do: reuse_task(again, amount, user), else: create_task(user, previous, list, parsed, amount, id)
     end
   end
 
-  # Already in the shopping list: a ticked to-do comes back, an open one is returned as it is.
-  defp reuse_task(%{completed: true} = task, user) do
-    with {:ok, _} <- Web.update(user, Wx.Task, "tasks", task.id, %{"completed" => false}),
+  # The name and amount of a new item: the amount given, else (shopping list) the one in the words.
+  defp amount_of(_list, title, %{"amount" => amount}) when is_binary(amount) and amount != "", do: {title, amount}
+  defp amount_of(%{shopping: true}, title, args), do: if(args["literal"], do: {title, nil}, else: Wx.Amounts.split(title))
+  defp amount_of(_list, title, _args), do: {title, nil}
+
+  # Already in the shopping list: a ticked to-do comes back with the new amount, an open one adds it up.
+  defp reuse_task(%{completed: true} = task, amount, user) do
+    with {:ok, _} <- Web.update(user, Wx.Task, "tasks", task.id, %{"completed" => false, "amount" => amount}),
          do: {:ok, %{added: one(Repo.get!(Wx.Task, task.id), user), reused: "back"}}
   end
 
-  defp reuse_task(task, user), do: {:ok, %{added: one(task, user), reused: "open"}}
+  defp reuse_task(task, amount, user) do
+    with {:ok, _} <- Web.update(user, Wx.Task, "tasks", task.id, %{"amount" => Wx.Amounts.merge(task.amount, amount)}),
+         do: {:ok, %{added: one(Repo.get!(Wx.Task, task.id), user), reused: "open"}}
+  end
 
-  defp create_task(user, previous, list, parsed, id) do
+  defp create_task(user, previous, list, parsed, amount, id) do
     {title, rest} = Wx.Task.split_title(parsed.title)
 
     params =
-      %{"id" => id, "list_id" => list.id, "title" => title, "starred" => parsed.starred, "due_date" => parsed.due_date,
+      %{"id" => id, "list_id" => list.id, "title" => title, "amount" => amount, "starred" => parsed.starred, "due_date" => parsed.due_date,
         "recurrence_type" => parsed.recurrence_type, "recurrence_interval" => parsed.recurrence_interval,
         "position" =>
           if(previous, do: Wx.Tasks.position_after(list.id, previous), else: Wx.Tasks.new_position(user, list.id, parsed.starred))}

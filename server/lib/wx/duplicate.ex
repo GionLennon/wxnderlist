@@ -42,6 +42,7 @@ defmodule Wx.Duplicate do
           "title" => Wx.Task.fit_title(t.title),
           "starred" => t.starred,
           "aisle" => t.aisle,
+          "amount" => t.amount,
           "due_date" => t.due_date && Date.to_iso8601(t.due_date),
           "recurrence_type" => t.recurrence_type,
           "recurrence_interval" => t.recurrence_interval

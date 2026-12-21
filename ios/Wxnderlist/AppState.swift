@@ -893,11 +893,13 @@ final class Session {
             // A shopping list keeps what was ticked: its name typed again brings it back (an open one is only
             // pointed at), instead of a second one.
             let parsed = MixedAdd.parse(text, dates: dates)
-            if parsed.kind == .todo, await isShopping(listID), let found = try await engine.reuseInShopping(listID: listID, title: parsed.title) {
+            let (name, amount) = Amounts.split(parsed.title)
+            if parsed.kind == .todo, await isShopping(listID), let found = try await engine.reuseInShopping(listID: listID, title: name, amount: amount) {
                 let task: TaskRecord
                 switch found {
                 case .reopened(let t): task = t; await showToast(String(localized: "“\(t.title)” is back on the list"))
                 case .alreadyOpen(let t): task = t; await showToast(String(localized: "“\(t.title)” is already on the list"))
+                case .added(let t): task = t; await showToast(String(localized: "“\(t.title)” is now \(t.amount ?? "")"))
                 }
                 if let place { try await engine.setPlaceReminder(task: task.id, latitude: place.latitude, longitude: place.longitude, radius: place.radius, name: place.name, trigger: place.trigger) }
                 return

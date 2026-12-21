@@ -187,10 +187,12 @@ defmodule Wx.Task do
     field :url, :string
     # The aisle in a shopping list (Wx.Aisles); nil elsewhere.
     field :aisle, :string
+    # How much of it, in a shopping list (Wx.Amounts): beside the title, so the name stays one item.
+    field :amount, :string
     synced_fields()
   end
 
-  @editable ~w(list_id title position starred due_date recurrence_type recurrence_interval completed assignee_id kind url aisle)a
+  @editable ~w(list_id title position starred due_date recurrence_type recurrence_interval completed assignee_id kind url aisle amount)a
   @max_title 255
 
   def editable_fields, do: @editable
@@ -237,6 +239,7 @@ defmodule Wx.Task do
     |> validate_number(:recurrence_interval, greater_than: 0)
     |> validate_inclusion(:kind, @kinds)
     |> validate_inclusion(:aisle, Wx.Aisles.ids())
+    |> validate_length(:amount, max: Wx.Amounts.max_length())
     # A title is one line in a row: 255 characters at most. Checked only when
     # the title changes, so an older, longer title can still be completed or moved.
     |> validate_length(:title, max: @max_title)
