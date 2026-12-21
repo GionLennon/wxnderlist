@@ -27,6 +27,14 @@ final class ChipButton: NSButton {
         icon.widthAnchor.constraint(equalToConstant: 16).isActive = true
         icon.heightAnchor.constraint(equalToConstant: 16).isActive = true
         stack.setViews([icon, label], in: .leading)
+        // A long name is cut short ("…") rather than widening the pane: the split view holds the
+        // panes' widths at 260, so a pill holding out at 750 would move the divider.
+        label.lineBreakMode = .byTruncatingTail
+        label.cell?.truncatesLastVisibleLine = true
+        // In order: a name gives way first, then the date, before the row around it clips (200).
+        label.setContentCompressionResistancePriority(.init(100), for: .horizontal)
+        setContentCompressionResistancePriority(.init(isDate ? 180 : 150), for: .horizontal)
+        stack.setClippingResistancePriority(.init(160), for: .horizontal)
         stack.spacing = 6
         stack.edgeInsets = NSEdgeInsets(top: 0, left: 6, bottom: 0, right: 10)
         stack.translatesAutoresizingMaskIntoConstraints = false

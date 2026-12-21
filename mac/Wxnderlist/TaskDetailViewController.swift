@@ -129,6 +129,7 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
         whoChip.action = #selector(showAssignMenu(_:))
         chipsRow.setViews([whenChip, whoChip], in: .leading)
         chipsRow.spacing = L.pillsGap
+        chipsRow.setClippingResistancePriority(.init(200), for: .horizontal)
         pageHost.orientation = .vertical
         pageHost.alignment = .leading
         commentsStack.orientation = .vertical
@@ -296,10 +297,7 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
         card.addSubview(latestBubble)
         card.addSubview(commentRow)
         card.addSubview(star)
-        mentionBar.orientation = .horizontal
-        mentionBar.spacing = 6
-        mentionBar.isHidden = true
-        mentionBar.translatesAutoresizingMaskIntoConstraints = false
+        Self.setUpMentionBar(mentionBar)
         card.addSubview(mentionBar)
         NSLayoutConstraint.activate([
             mentionBar.leadingAnchor.constraint(equalTo: commentWell.leadingAnchor),
@@ -1108,7 +1106,7 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
                 title.append(NSAttributedString(string: " " + owner, attributes: [.font: font, .foregroundColor: NSColor.secondaryLabelColor]))
                 button.attributedTitle = title
             }
-            mentionBar.addArrangedSubview(button)
+            Self.addMention(button, to: mentionBar)
         }
         mentionBar.isHidden = names.isEmpty
     }
@@ -1599,3 +1597,27 @@ extension TaskDetailViewController {
 }
 
 
+
+// MARK: - The @ suggestions above the comment field
+
+extension TaskDetailViewController {
+    /// The row of names offered while typing an @mention. It never widens the pane (the split view
+    /// holds the panes' widths at 260, so anything holding out more strongly moves the divider):
+    /// names that don't fit are left out, the last offered first.
+    static func setUpMentionBar(_ bar: NSStackView) {
+        bar.orientation = .horizontal
+        bar.spacing = 6
+        bar.isHidden = true
+        bar.detachesHiddenViews = true
+        bar.setClippingResistancePriority(.init(200), for: .horizontal)
+        bar.setHuggingPriority(.init(200), for: .horizontal)
+        bar.translatesAutoresizingMaskIntoConstraints = false
+    }
+
+    static func addMention(_ button: NSButton, to bar: NSStackView) {
+        let place = bar.arrangedSubviews.count
+        bar.addArrangedSubview(button)
+        // Whole names only: one that doesn't fit goes, rather than being squeezed.
+        bar.setVisibilityPriority(.init(Float(NSStackView.VisibilityPriority.detachOnlyIfNecessary.rawValue) - Float(place)), for: button)
+    }
+}
