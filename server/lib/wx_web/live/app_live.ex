@@ -3324,7 +3324,7 @@ defmodule WxWeb.AppLive do
           <div class={["wx-chips", @detail.task.kind != "todo" && "wx-item"]} id="page-chips">
             <details class={["wx-chip wx-chip-when", (@detail.task.due_date || @detail.reminder) && "wx-chip-set", overdue?(@detail.task, @today) && "wx-chip-warn"]} id="when-chip" phx-mounted={JS.ignore_attributes(["open"])}>
               <summary>
-                <.icon name="icon-calendar-16" class="wx-chip-icon" />
+                <.icon name={if @detail.task.due_date || @detail.reminder, do: "icon-calendar-fill-16", else: "icon-calendar-16"} class="wx-chip-icon" />
                 <span>{when_label(@detail, @today, @time_zone) || "When"}</span><span :if={@detail.task.recurrence_type} class="wx-chip-repeat" aria-label="repeats"><.icon name="icon-arrow-clockwise-16" /></span>
               </summary>
               <div class="wx-chip-menu wx-when-menu" id="when-menu" phx-mounted={JS.ignore_attributes(["style", "popover"])}>

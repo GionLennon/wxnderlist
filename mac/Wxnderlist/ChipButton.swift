@@ -68,6 +68,8 @@ final class ChipButton: NSButton {
     func set(_ text: String, isSet: Bool, warning: Bool, palette: Palette, avatar who: (AppModel, String)? = nil, member: MemberName? = nil) {
         fill = isSet ? (warning ? palette.lateFill : palette.setFill) : palette.fillArea
         hoverFill = isSet ? nil : palette.fillBase
+        // A date that's set has the filled calendar.
+        if isDate { icon.image = NSImage.icon(isSet ? "calendar.fill" : "calendar", side: 16) }
         let ink = isSet ? (warning ? palette.lateText : palette.setText) : palette.pills
         // Set, everything on the tinted fill is its ink; empty, the action colour.
         let color: NSColor = ink
