@@ -525,11 +525,13 @@ defmodule WxWeb.AppLive do
         {title, mentioned} = if todo, do: Wx.Mention.for_list(user, list_id, m.title), else: {m.title, nil}
         # A tag pill on: the new item gets the tag, so it stays in view (not a link: its title is its page's, later).
         title = if m.kind == "link", do: title, else: Web.adding_with_filter(title, socket.assigns[:filter_on] || "all")
+        # Too long: it ends at the last word that fits, the rest at the top of its page.
+        {title, rest} = Wx.Task.split_title(title)
 
         starred = m.starred or elem(chosen, 0) or view == {:smart, "starred"}
 
         params =
-          %{"id" => id, "list_id" => list_id, "title" => Wx.Task.fit_title(title), "kind" => m.kind, "url" => m.url,
+          %{"id" => id, "list_id" => list_id, "title" => title, "kind" => m.kind, "url" => m.url,
             "starred" => starred,
             "due_date" => q.due_date || smart_due(socket, view),
             "recurrence_type" => q.recurrence_type, "recurrence_interval" => q.recurrence_interval,
@@ -542,6 +544,7 @@ defmodule WxWeb.AppLive do
         with {:ok, _} <- Web.api(user, "POST", "tasks", params) do
           # A page item's text is its page (every item's detail is its page).
           if m.page, do: Wx.Pages.create(user, id, [%{"id" => Web.new_id(), "kind" => "text", "text" => m.page}])
+          Wx.Pages.write_at_start(user, id, rest)
           if q.remind_at, do: Web.api(user, "POST", "reminders", %{"id" => Web.new_id(), "task_id" => id, "remind_at" => q.remind_at})
           write(socket, {:ok, nil})
         else
@@ -1429,7 +1432,12 @@ defmodule WxWeb.AppLive do
     if title == "" or title == base do
       {:noreply, assign(socket, title_base: nil)}
     else
-      socket |> assign(title_base: nil) |> write(Web.update(socket.assigns.current_user, Wx.Task, "tasks", socket.assigns.task_id, %{"title" => title}))
+      user = socket.assigns.current_user
+      # Too long: it ends at the last word that fits, the rest at the top of its page.
+      {title, rest} = Wx.Task.split_title(title)
+      result = Web.update(user, Wx.Task, "tasks", socket.assigns.task_id, %{"title" => title})
+      if match?({:ok, _}, result), do: Wx.Pages.write_at_start(user, socket.assigns.task_id, rest)
+      socket |> assign(title_base: nil) |> write(result)
     end
   end
 

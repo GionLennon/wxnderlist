@@ -79,6 +79,21 @@ defmodule Wx.Pages do
   end
 
   @doc """
+  Writes `text` as a paragraph at the top of the to-do's page (the rest of a title that was too long,
+  `Wx.Task.split_title/1`). No page yet: makes one. Nil: nothing to write.
+  """
+  def write_at_start(_user, _task_id, nil), do: {:ok, nil}
+
+  def write_at_start(user, task_id, text) do
+    block = PageBlocks.text_block(text)
+
+    case for_task(user, task_id) do
+      nil -> create(user, task_id, [block])
+      page -> edit(user, page.id, [%{"op" => "insert", "after" => nil, "block" => block}])
+    end
+  end
+
+  @doc """
   Gives the rows no block on the to-do's page places their blocks, at its end,
   in the order they're drawn: nothing moves on the page, and each is placed from
   then on (the add_subtask tool, after making the row; `wx subtask add` does the

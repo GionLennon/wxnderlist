@@ -1344,9 +1344,10 @@ defmodule Wx.MCP do
     with {:ok, list} <- find_list(list_ref, user) do
       parsed = if args["literal"], do: %Wx.QuickAdd{title: title}, else: Wx.QuickAdd.parse(title, DateTime.utc_now(), Web.utc_offset(Web.time_zone(user)))
       id = Web.new_id()
+      {title, rest} = Wx.Task.split_title(parsed.title)
 
       params =
-        %{"id" => id, "list_id" => list.id, "title" => Wx.Task.fit_title(parsed.title), "starred" => parsed.starred, "due_date" => parsed.due_date,
+        %{"id" => id, "list_id" => list.id, "title" => title, "starred" => parsed.starred, "due_date" => parsed.due_date,
           "recurrence_type" => parsed.recurrence_type, "recurrence_interval" => parsed.recurrence_interval,
           "position" =>
             if(previous, do: Wx.Tasks.position_after(list.id, previous), else: Wx.Tasks.new_position(user, list.id, parsed.starred))}
@@ -1354,6 +1355,7 @@ defmodule Wx.MCP do
         |> Map.new()
 
       with {:ok, _} <- Web.api(user, "POST", "tasks", params) do
+        Wx.Pages.write_at_start(user, id, rest)
         if parsed.remind_at, do: Web.api(user, "POST", "reminders", %{"id" => Web.new_id(), "task_id" => id, "remind_at" => parsed.remind_at})
         {:ok, %{added: one(Repo.get!(Wx.Task, id), user)}}
       end
