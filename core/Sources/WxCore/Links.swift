@@ -167,6 +167,25 @@ extension SyncEngine {
         try edit(LinkRecord.self, id) { $0.title = title.isEmpty ? nil : title }
     }
 
+    /// A link's address changed (Edit Address…). An address on its own is read as it would be on a
+    /// page (`example.com` is https:, `ann@example.com` mailto:). What the old page said about
+    /// itself goes (its title, description, image, site and snapshot): `describeFromPage` fills it in again.
+    /// The same address: nothing changes.
+    public func editLinkAddress(_ id: String, url: String) throws {
+        let trimmed = url.trimmingCharacters(in: .whitespacesAndNewlines)
+        let url = PageText.linkLine(trimmed) ?? trimmed
+        guard LinkRecord.isAddress(url) else { throw EngineError.invalid("That isn't an address (it needs https:, message:, mailto:…)") }
+        guard let link = try store.fetch(LinkRecord.self, id: id), link.url != url else { return }
+        try edit(LinkRecord.self, id) { link in
+            link.url = url
+            link.title = nil
+            link.description = nil
+            link.imageURL = nil
+            link.siteName = nil
+            link.snapshotFileID = nil
+        }
+    }
+
     public func deleteLink(_ id: String) throws {
         try deleteEntity(LinkRecord.self, id)
     }

@@ -2458,7 +2458,7 @@ final class PageEditor: NSView, NSTextViewDelegate, NSTextStorageDelegate {
     }
 
     /// A block's actions: subtask Complete or Reopen, Rename, Make a To-Do;
-    /// file Open, Quick Look, Download; link Open, Copy Address, Rename; and Delete.
+    /// file Open, Quick Look, Download; link Open, Copy Address, Edit Address, Rename; and Delete.
     func menu(blockID: String?, key: String?, kind: PageBlock.Kind) -> NSMenu {
         let menu = NSMenu()
         let target = MenuTarget(blockID: blockID, key: key, kind: kind)
@@ -2476,6 +2476,7 @@ final class PageEditor: NSView, NSTextViewDelegate, NSTextStorageDelegate {
         case .link:
             add(String(localized: "Open"), #selector(openItem(_:)))
             add(String(localized: "Copy Address"), #selector(copyItem(_:)))
+            add(String(localized: "Edit Address…"), #selector(editAddressItem(_:)))
             add(String(localized: "Rename…"), #selector(renameItem(_:)))
         case .file:
             add(String(localized: "Open"), #selector(openItem(_:)))
@@ -2502,6 +2503,15 @@ final class PageEditor: NSView, NSTextViewDelegate, NSTextStorageDelegate {
 
     @objc func toggleItem(_ sender: NSMenuItem) { if let k = target(sender)?.key { toggle(k) } }
     @objc func renameItem(_ sender: NSMenuItem) { if let k = target(sender)?.key { rename(k) } }
+    @objc func editAddressItem(_ sender: NSMenuItem) {
+        guard let k = target(sender)?.key, let link = children.links.first(where: { "link:\($0.id.lowercased())" == k }),
+              let url = Prompt.text(String(localized: "Edit Address"), message: "", initial: link.url), url != link.url else { return }
+        let id = link.id
+        model.perform { engine in
+            try await engine.editLinkAddress(id, url: url)
+            await engine.describeFromPage(id)
+        }
+    }
     @objc func openItem(_ sender: NSMenuItem) {
         guard let t = target(sender), let key = t.key else { return }
         if t.kind == .file {

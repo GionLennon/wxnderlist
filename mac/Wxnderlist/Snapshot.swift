@@ -1115,6 +1115,9 @@ enum Snapshot {
                 case "pageForwardDelete":
                     // The forward Delete key (fn-Delete) in the page.
                     controller.detail.pageEditor?.textView.doCommand(by: #selector(NSResponder.deleteForward(_:)))
+                case "promptText":
+                    // What the next text prompts (Rename…, Edit Address…) are answered with.
+                    Prompt.automatedText = arg
                 case "pageMenu":
                     // Picks an item from a block's right-click menu: "title|item".
                     let parts = arg.split(separator: "|", maxSplits: 1).map(String.init)

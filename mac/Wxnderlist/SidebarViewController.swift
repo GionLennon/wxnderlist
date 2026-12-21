@@ -950,6 +950,7 @@ final class SidebarRowView: NSTableRowView {
 /// Small modal prompts until each gets a proper sheet.
 enum Prompt {
     static func text(_ title: String, message: String, placeholder: String = "", initial: String = "") -> String? {
+        if let automatedText { automatedAsked.append(title); return automatedText.isEmpty ? nil : automatedText }
         let alert = NSAlert()
         alert.messageText = title
         alert.informativeText = message
@@ -968,6 +969,8 @@ enum Prompt {
     /// Automation (mac-check): answers the next confirmations without an alert, and keeps what they asked.
     static var automatedAnswer: Bool?
     static var automatedAsked: [String] = []
+    /// Automation (mac-check): what the next text prompts are answered with ("": cancelled).
+    static var automatedText: String?
 
     static func confirm(_ title: String, message: String, button: String) -> Bool {
         if let automatedAnswer { automatedAsked.append(title); return automatedAnswer }
