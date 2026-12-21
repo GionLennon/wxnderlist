@@ -400,12 +400,12 @@ struct TaskDetailView: View {
         let repeats = task.recurrenceType != nil
         let when = DueLabel.summary(due: task.dueDate, reminder: reminder, repeats: false, today: today)
         let set = when != nil || repeats
-        let whenColor = overdue ? swatch.fgDanger : swatch.pills
+        let whenColor = !set ? swatch.pills : overdue ? swatch.lateText : swatch.setText
         return HStack(spacing: D.pillGap) {
             Button { session.showDuePlan = true } label: {
                 // Repeat with no date still says When (as on the web: "When ↻").
                 DetailPill(text: when ?? String(localized: "When"), repeats: repeats, textColor: whenColor,
-                           fill: swatch.bgBase, leadingPadding: 10) {
+                           fill: !set ? swatch.fillArea : overdue ? swatch.lateFill : swatch.setFill, leadingPadding: 10) {
                     WxImage("calendar", size: .iconSmall).foregroundStyle(whenColor)
                         .frame(width: D.pillIcon, height: D.pillIcon)
                 }
@@ -417,12 +417,12 @@ struct TaskDetailView: View {
             Menu { AssignMenuItems(task: task) } label: {
                 if let who = task.assigneeID {
                     DetailPill(text: who == session.me ? String(localized: "Me") : session.member(who).name,
-                               owner: who == session.me ? nil : session.member(who).owner, ownerColor: swatch.fgSecondary, textColor: swatch.fgPrimary,
-                               fill: swatch.bgBase, leadingPadding: 5) {
+                               owner: who == session.me ? nil : session.member(who).owner, ownerColor: swatch.setText, textColor: swatch.setText,
+                               fill: swatch.setFill, leadingPadding: 5) {
                         AvatarView(userID: who, size: D.pillAvatar, initialSize: 11)
                     }
                 } else {
-                    DetailPill(text: String(localized: "Who"), textColor: swatch.pills, fill: swatch.bgBase, leadingPadding: 10) {
+                    DetailPill(text: String(localized: "Who"), textColor: swatch.pills, fill: swatch.fillArea, leadingPadding: 10) {
                         WxImage("person", size: .iconSmall).foregroundStyle(swatch.pills)
                             .frame(width: D.pillIcon, height: D.pillIcon)
                     }
@@ -516,7 +516,7 @@ struct TaskDetailView: View {
                         WxImage("arrow.up")
                             .foregroundStyle(empty ? swatch.fgSecondary : swatch.onSolid)
                             .frame(width: D.navSend, height: D.navSend)
-                            .background(Circle().fill(empty ? swatch.bgBase : swatch.solidBase))
+                            .background(Circle().fill(empty ? swatch.fillArea : swatch.solidBase))
                             .touchArea(width: D.navSend, height: D.navSend)
                     }
                     .buttonStyle(PressScale())
@@ -617,7 +617,7 @@ struct TaskDetailView: View {
             WxImage("plus")
                 .foregroundStyle(swatch.buttons)
                 .frame(width: D.navPlus, height: D.navPlus)
-                .background(Circle().fill(swatch.bgBase))
+                .background(Circle().fill(swatch.fillArea))
                 .touchArea(width: D.navPlus, height: D.navPlus)
         }
         .measured("control-plus", global: true)

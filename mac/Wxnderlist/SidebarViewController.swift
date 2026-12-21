@@ -249,7 +249,6 @@ final class SidebarViewController: NSViewController, NSTextFieldDelegate, NSOutl
     override func viewDidLoad() {
         super.viewDidLoad()
         NotificationCenter.default.addObserver(self, selector: #selector(reload), name: .storeDidChange, object: model)
-        NotificationCenter.default.addObserver(self, selector: #selector(reload), name: .localPaletteChanged, object: model)
         NotificationCenter.default.addObserver(self, selector: #selector(selectionMoved), name: .selectionDidChange, object: model)
         reload()
     }
@@ -368,7 +367,7 @@ final class SidebarViewController: NSViewController, NSTextFieldDelegate, NSOutl
             cell.configure(node, palette: palette, current: node.selection != nil && node.selection == model.selection,
                            hideCount: node.isFolder && expanded.contains(node.id), canAdd: canAddList(to: node))
             if let rowView = outline.rowView(atRow: i, makeIfNecessary: false) as? SidebarRowView {
-                rowView.tint = palette.navSelected
+                rowView.tint = palette.navFill
                 rowView.ring = palette.borderSelected
                 rowView.menuTarget = node.id == menuRingID
             }
@@ -429,7 +428,7 @@ final class SidebarViewController: NSViewController, NSTextFieldDelegate, NSOutl
 
     func outlineView(_ outlineView: NSOutlineView, rowViewForItem item: Any) -> NSTableRowView? {
         let row = SidebarRowView()
-        row.tint = model.palette.navSelected
+        row.tint = model.palette.navFill
         row.ring = model.palette.borderSelected
         row.menuTarget = (item as? SidebarNode)?.id == menuRingID
         return row
@@ -898,25 +897,25 @@ final class SidebarCell: NSTableCellView, ThemeDrawn {
         } else {
             imageView?.image = Self.icon(node.symbol)
         }
-        imageView?.contentTintColor = current ? palette.navActive : palette.navIcon
+        imageView?.contentTintColor = current ? palette.navText : palette.navIcon
         // An attributed string's own paragraph style wins over the field's line break mode: without
         // one, a long name is clipped mid-letter with no ellipsis.
         textField?.attributedStringValue = NSAttributedString(string: node.title, attributes: [
-            .font: titleFont, .foregroundColor: current ? palette.navActive : palette.fgPrimary,
+            .font: titleFont, .foregroundColor: current ? palette.navText : palette.fgPrimary,
             .paragraphStyle: Self.truncatingTail,
         ])
         if case .invitation = node.kind {
             // New: a dot in the theme's colour instead of a count.
-            count.attributedStringValue = NSAttributedString(string: "●", attributes: [.font: palette.font(10, .medium), .foregroundColor: palette.link])
+            count.attributedStringValue = NSAttributedString(string: "●", attributes: [.font: palette.font(10, .medium), .foregroundColor: current ? palette.navText : palette.link])
             count.setAccessibilityLabel(String(localized: "New invitation"))
         } else {
             count.attributedStringValue = NSAttributedString(string: self.canAdd ? "0" : node.count > 0 && !hideCount ? "\(node.count)" : "", attributes: [
-                .font: palette.font(13, .medium), .foregroundColor: palette.fgSecondary,
+                .font: palette.font(13, .medium), .foregroundColor: current ? palette.navCount : palette.fgSecondary,
             ])
             count.setAccessibilityLabel(nil)
         }
         sharedMark.isHidden = !node.shared
-        sharedMark.contentTintColor = palette.fgSecondary
+        sharedMark.contentTintColor = current ? palette.navCount : palette.fgSecondary
     }
 }
 

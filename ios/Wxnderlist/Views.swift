@@ -998,6 +998,7 @@ struct HomeIcon: View {
 
 struct Row: View {
     @CurrentSession var session
+    @Environment(\.homeRowOpen) private var open
     let symbol: String
     let title: String
     let count: Int
@@ -1017,18 +1018,18 @@ struct Row: View {
         let swatch = session.swatch
         HStack {
             Label {
-                Text(title).foregroundStyle(swatch.fgPrimary).fontWeight(.medium)
+                Text(title).foregroundStyle(open ? swatch.navText : swatch.fgPrimary).fontWeight(.medium)
             } icon: {
-                if let emoji { Text(emoji) } else { HomeIcon(symbol: symbol).foregroundStyle(swatch.navIcon) }
+                if let emoji { Text(emoji) } else { HomeIcon(symbol: symbol).foregroundStyle(open ? swatch.navText : swatch.navIcon) }
             }
             Spacer()
             if shared { SharedMark(share: share) }
             if isNew {
-                Circle().fill(swatch.link).frame(width: 8, height: 8)
+                Circle().fill(open ? swatch.navText : swatch.link).frame(width: 8, height: 8)
                     .accessibilityLabel("New invitation")
             } else if count > 0 {
                 Text("\(count)")
-                    .foregroundStyle(swatch.fgSecondary)
+                    .foregroundStyle(open ? swatch.navCount : swatch.fgSecondary)
                     .monospacedDigit()
                     .contentTransition(.numericText(value: Double(count)))
                     .animation(.snappy, value: count)
@@ -1308,7 +1309,7 @@ struct TasksView: View {
                         .contentShape(Rectangle())
                 }
                     .buttonStyle(.plain)
-                    .font(.footnote.weight(.bold))
+                    .font(.footnote.weight(.semibold))
                     // On the button itself (a wrapping element would hide it from VoiceOver and the touch tests as a button).
                     .accessibilityLabel("Completed")
                     .accessibilityValue(showCompleted ? "Shown" : "Hidden")
@@ -2258,10 +2259,13 @@ struct TaskRow: View {
 
     func toggleStar() { session.toggleStar(task) }
 
+    /// Open beside the list (an iPad).
+    private var selected: Bool { beside && session.path.contains(.task(task.id)) }
+
     var body: some View {
         // The design's card: 44 points as on the Mac, radius 12, drawn here (the system clips a
         // list cell to its own, much rounder shape), no disclosure chevron.
-        let fill = beside && session.path.contains(.task(task.id)) ? session.swatch.bgSelected
+        let fill = selected ? session.swatch.bgSelected
             : (task.completed ? session.swatch.rowDone : session.swatch.bgRaised)
         // A tap opens the to-do. Not a Button: a Button would take taps meant for
         // the #tag links in the title (a tag searches for its to-dos).
@@ -2350,7 +2354,7 @@ struct TaskRow: View {
                         .padding(.trailing, PhoneRow.markToTitle)
                 } else {
                 Button(action: toggleComplete) {
-                    ThemeCheckbox(checked: state.checked, swatch: swatch, start: session.actionStart(.check(task.id)))
+                    ThemeCheckbox(checked: state.checked, swatch: swatch, onSelected: selected, start: session.actionStart(.check(task.id)))
                         .frame(width: 28, height: 32)
                         .contentShape(Rectangle())
                 }
@@ -2473,7 +2477,8 @@ struct TaskRow: View {
         case .comments:
             // New comments: a filled bubble in the link colour (it stays, as an icon, when there's no room).
             CountChipView(symbol: content.unreadComments > 0 ? "bubble.left.fill" : "bubble.left", text: form == .full ? "\(content.comments)" : "",
-                          color: content.unreadComments > 0 ? swatch.link : swatch.fgSecondary, bold: content.unreadComments > 0)
+                          color: content.unreadComments > 0 ? swatch.link : swatch.fgSecondary,
+                          textColor: content.unreadComments > 0 ? swatch.unreadCount : nil, bold: content.unreadComments > 0)
                 .fixedSize()  // whole: the title wraps first
                 .accessibilityLabel(content.unreadComments > 0 ? "\(content.comments) comments, \(content.unreadComments) new" : "\(content.comments) comments")
         }
@@ -2484,7 +2489,7 @@ struct TaskRow: View {
     /// centred in the first 44). The tap reaches 10 past either side.
     var star: some View {
         Button(action: toggleStar) {
-            ThemeStar(starred: task.starred, swatch: session.swatch, height: PhoneRow.card, start: session.actionStart(.star(task.id)))
+            ThemeStar(starred: task.starred, swatch: session.swatch, onSelected: selected, height: PhoneRow.card, start: session.actionStart(.star(task.id)))
                 .padding(.horizontal, 10)
                 .contentShape(Rectangle())
         }
@@ -2613,6 +2618,11 @@ struct HomeListStyle: ViewModifier {
     }
 }
 
+extension EnvironmentValues {
+    /// Whether this Home screen row is the open one in an iPad's pane (its words and icon are on a tint).
+    @Entry var homeRowOpen = false
+}
+
 /// What's behind a Home screen row: its group's card, or in an iPad's pane nothing, and a rounded tint
 /// behind the open one (the Mac's: radius 8, 10 in from the pane's edges, 2 between rows).
 struct HomeRowBack: ViewModifier {
@@ -2626,10 +2636,11 @@ struct HomeRowBack: ViewModifier {
         if pane {
             content
                 .listRowBackground(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(open ? session.swatch.navSelected : .clear).padding(.horizontal, 10).padding(.vertical, 1))
+                    .fill(open ? session.swatch.navFill : .clear).padding(.horizontal, 10).padding(.vertical, 1))
                 .listRowSeparator(.hidden)
                 // One line each, as the Mac's.
                 .lineLimit(1)
+                .environment(\.homeRowOpen, open)
                 .accessibilityAddTraits(open ? .isSelected : [])
         } else if lifts {
             content.homeRowCard(session.swatch.bgRaised, first: first, last: last).cardEdges(first: first, last: last)
@@ -2896,10 +2907,11 @@ struct AddLinkCard: View {
 /// (its own button, so the row around it still opens the list).
 struct SharedMark: View {
     @CurrentSession var session
+    @Environment(\.homeRowOpen) private var open
     let share: (() -> Void)?
 
     var body: some View {
-        let icon = HomeIcon(symbol: "person.crop.circle.16", size: .iconMeta).foregroundStyle(session.swatch.fgSecondary)
+        let icon = HomeIcon(symbol: "person.crop.circle.16", size: .iconMeta).foregroundStyle(open ? session.swatch.navCount : session.swatch.fgSecondary)
         if let share {
             Button(action: share) { icon.frame(width: 32, height: 32).contentShape(Rectangle()) }
                 .buttonStyle(.borderless)

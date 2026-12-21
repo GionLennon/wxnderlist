@@ -27,7 +27,6 @@ final class DetailWindowController: NSWindowController, NSWindowDelegate {
         super.init(window: window)
         window.delegate = self
         NotificationCenter.default.addObserver(self, selector: #selector(changed), name: .storeDidChange, object: model)
-        NotificationCenter.default.addObserver(self, selector: #selector(changed), name: .localPaletteChanged, object: model)
         changed()
     }
 

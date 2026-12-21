@@ -78,7 +78,7 @@ struct ColorSystemTests {
                 mismatches.append("\(name) fallback \(key): \(set.fallbacks[key] ?? "nil") ≠ \(expected)")
             }
             // The added accents follow their chains.
-            #expect(mine["dueToday"] == mine["due"] && mine["link"] == mine["buttons"] && mine["navSelected"] == mine["bg.sunken"], "\(name)")
+            #expect(mine["dueToday"] == mine["due"] && mine["link"] == (mode.set["link"] ?? mine["buttons"]) && mine["navSelected"] == (mode.set["navSelected"] ?? mine["bg.sunken"]), "\(name)")
         }
         #expect(mismatches.isEmpty, "\(mismatches.count) mismatches: \(mismatches.prefix(12))")
     }
@@ -127,7 +127,7 @@ struct ColorSystemTests {
             "Ayu light solid.base", "Ayu light solid.hover", "Ayu light on.solid",
             "Everforest light solid.base", "Everforest light solid.hover", "Everforest light on.solid",
             "Notes light fg.tertiary", "Notes dark fg.tertiary", "Rosé Pine light fg.tertiary",
-            "Rosé Pine dark fg.tertiary", "Everforest dark fg.tertiary",
+            "Everforest dark fg.tertiary",
         ]
         let minimums: [(String, String, Double)] = [
             ("fg.primary", "bg.raised", 4.5), ("fg.secondary", "bg.raised", 3), ("fg.tertiary", "bg.raised", 3),

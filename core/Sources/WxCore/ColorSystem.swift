@@ -279,6 +279,23 @@ public struct ColorSet: Sendable, Equatable, Hashable {
         /// A page's divider ("---"): at least `pageRuleContrast` from `bg.raised`.
         public let pageRule: String
 
+        // The contrast template's (`ColorTemplate`).
+
+        /// Behind the detail's controls (an empty When or Who, the comment field) and the comment preview.
+        /// A smaller step from the card than `fill.base` (an empty checkbox, a star), which looks stronger the larger it is.
+        public private(set) var fillArea = ""
+        /// A set When or Who, and what's written on it. An overdue date's are `lateFill` and `lateText`.
+        public private(set) var setFill = "", setText = "", lateFill = "", lateText = ""
+        /// The lines under a list, where more rows would be.
+        public private(set) var emptyRule = ""
+        /// `fill.base` and `fill.hover` as an empty checkbox or star draws them on a selected row.
+        public private(set) var fillOnSelected = "", fillHoverOnSelected = ""
+        /// Behind the current list in the sidebar, its name and icon, and its count. A tint of the accent where
+        /// the accent is bright or the theme sets `navSelected`; else that neutral, with the accent as the text.
+        public private(set) var navFill = "", navText = "", navCount = ""
+        /// The number beside the filled bubble of new comments (the bubble is `link`).
+        public private(set) var unreadCount = ""
+
         init(_ set: ColorSet) {
             let v = set.resolved, dark = set.dark
             func c(_ id: String) -> String { v[id]! }
@@ -295,13 +312,16 @@ public struct ColorSet: Sendable, Equatable, Hashable {
             let on = { (fill: String) in ColorSet.markOn(v, fill) }
             let auto = set.values["buttons"] == nil, autoFilter = auto && set.values["filters"] == nil
             accentButtons = !auto
-            accentFilters = !autoFilter
+            // A bright accent fills the selected filter itself, unless the theme sets `filters`.
+            let bright = ColorTemplate.isBright(link: v["link"]!, on: v["bg.raised"]!)
+            let brightFilter = bright && set.values["filters"] == nil
+            accentFilters = !autoFilter || brightFilter
             btn = auto ? fillBase : buttons
             onBtn = auto ? fgSecondary : on(buttons)
             btnOn = auto ? fillPressed : buttons
             onBtnOn = onBtn
-            filterOn = autoFilter ? fgSecondary : filters
-            onFilterOn = on(filterOn)
+            filterOn = brightFilter ? ColorTemplate.brightFill(link: link) : autoFilter ? fgSecondary : filters
+            onFilterOn = brightFilter ? ColorTemplate.readable(fgPrimary, on: filterOn, dark: dark) : on(filterOn)
             onButtons = on(buttons)
             onPills = on(pills)
             onRibbon = set.values["ribbon"] != nil ? (set.values["on.ribbon"] ?? on(ribbon)) : onSolid
@@ -318,6 +338,20 @@ public struct ColorSet: Sendable, Equatable, Hashable {
             scrim = M.alpha(bgBase, 0.55)
             widgetBg = M.mix(M.mix(bgBase, bgRaised, 0.45), buttons, dark ? 0.08 : 0.05)
             pageRule = M.rule(bgRaised, fgPrimary, M.pageRuleContrast)
+
+            fillArea = ColorTemplate.area(self)
+            setFill = ColorTemplate.setFill(self)
+            setText = ColorTemplate.accentInk(self, on: setFill)
+            lateFill = ColorTemplate.lateFill(self)
+            lateText = ColorTemplate.readable(fgDanger, on: lateFill, dark: dark)
+            emptyRule = ColorTemplate.emptyRule(self)
+            fillOnSelected = ColorTemplate.onSelected(fillBase, self)
+            fillHoverOnSelected = ColorTemplate.onSelected(fillHover, self)
+            let tinted = bright || set.values["navSelected"] != nil
+            navFill = bright && set.values["navSelected"] == nil ? ColorTemplate.faintFill(self, onPage: true) : navSelected
+            navText = tinted ? ColorTemplate.accentInk(self, on: navFill) : navActive
+            navCount = tinted ? navText : fgSecondary
+            unreadCount = bright ? fgPrimary : link
         }
 
         /// The derived colours by their names in the fixture (`derived`).
@@ -329,6 +363,9 @@ public struct ColorSet: Sendable, Equatable, Hashable {
                 "danger": fgDanger, "pillsTint": pillsTint, "smartChipBg": smartChipBg, "smartRing": smartRing,
                 "dropBg": dropBg, "fileIcon": fileIcon, "toastBg": toastBg, "toastFg": toastFg, "scrim": scrim,
                 "widgetBg": widgetBg, "pageRule": pageRule,
+                "fillArea": fillArea, "setFill": setFill, "setText": setText, "lateFill": lateFill, "lateText": lateText,
+                "emptyRule": emptyRule, "fillOnSelected": fillOnSelected, "fillHoverOnSelected": fillHoverOnSelected,
+                "navFill": navFill, "navText": navText, "navCount": navCount, "unreadCount": unreadCount,
             ]
         }
     }

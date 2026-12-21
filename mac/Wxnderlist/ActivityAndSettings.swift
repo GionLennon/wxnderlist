@@ -889,7 +889,6 @@ final class SettingsWindowController: NSWindowController {
         addTipJarPaneIfEnabled(to: tabs)
         window.center()
         NotificationCenter.default.addObserver(self, selector: #selector(reload), name: .storeDidChange, object: model)
-        NotificationCenter.default.addObserver(self, selector: #selector(reload), name: .localPaletteChanged, object: model)
         NotificationCenter.default.addObserver(self, selector: #selector(agentsReload), name: Agents.didChange, object: nil)
         // A device signed in or out, an email added: not in the store, so the server says so.
         accountChanged = NotificationCenter.default.addObserver(forName: .wxAccountChanged, object: nil, queue: .main) { [weak self] _ in

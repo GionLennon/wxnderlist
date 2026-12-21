@@ -320,15 +320,14 @@ import WxCore
         #expect(Palette.appAppearance(.system) == nil, "System leaves the app's own unset, to follow the Mac")
     }
 
-    @Test func setPillsAreTheColourSystemsPillsTint() {
+    @Test func setPillsAreTheColourSystemsSetFill() {
         for theme in [Theme.named("Classic"), Theme.named("Everforest")] {
             for dark in [false, true] {
                 let palette = Palette(WxCore.Appearance(theme: theme, mode: .system, fontChoice: "", soundOn: false), systemDark: dark)
                 #expect(palette.dark == dark)
-                // The colour system's pillsTint (bg.raised toward pills, strong enough to see), parsed
-                // exactly: AppKit's blended(withFraction:) is not that mix.
-                let want = theme.set(dark: dark).colors.pillsTint
-                let got = palette.pillsTint.usingColorSpace(.sRGB)!
+                // The colour system's setFill, parsed exactly.
+                let want = theme.set(dark: dark).colors.setFill
+                let got = palette.setFill.usingColorSpace(.sRGB)!
                 let drawn: [Int] = [got.redComponent, got.greenComponent, got.blueComponent].map { Int((Double($0) * 255).rounded()) }
                 #expect(drawn == ColorSystem.M.rgb(want).map { Int($0) })
             }
