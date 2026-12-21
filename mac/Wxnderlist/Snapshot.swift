@@ -520,6 +520,20 @@ enum Snapshot {
                             for ch in line { editor.insertText(String(ch), replacementRange: editor.selectedRange()) }
                         }
                     }
+                case "keyComment":
+                    // return, tab, down or up as the keyboard sends it, to the comment box (through
+                    // the window, as a key press goes: anything that takes the key first, takes it).
+                    let keys: [String: (String, UInt16, NSEvent.ModifierFlags)] = [
+                        "return": ("\r", 36, []), "tab": ("\t", 48, []),
+                        "down": (String(UnicodeScalar(NSDownArrowFunctionKey)!), 125, [.numericPad, .function]),
+                        "up": (String(UnicodeScalar(NSUpArrowFunctionKey)!), 126, [.numericPad, .function]),
+                    ]
+                    if let (characters, code, flags) = keys[arg], let window = controller.window,
+                       let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
+                                                    windowNumber: window.windowNumber, context: nil, characters: characters,
+                                                    charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code) {
+                        window.sendEvent(event)
+                    }
                 case "tabComment":
                     // Tab in the comment box (it takes the first @-mention offered).
                     if let editor = controller.window?.firstResponder as? NSTextView {

@@ -166,6 +166,14 @@ extension SyncEngine {
         return try editPage(taskID: taskID, writing.edits)
     }
 
+    /// Writes `text` as a paragraph at the top of the to-do's page (the rest of a title that was too
+    /// long, `TaskRecord.split`). No page yet: makes one. The server does the same
+    /// (`Wx.Pages.write_at_start/3`).
+    @discardableResult
+    public func writeAtStartOfPage(taskID: String, text: String) throws -> PageRecord? {
+        try editPage(taskID: taskID, [.insert(after: nil, block: .text(text))])
+    }
+
     /// Adds a subtask and places it on the to-do's page, at its end (`wx subtask add`, the
     /// add_subtask tool, Tab on a to-do): it shows where a subtask typed there would, not as
     /// a row no block places. The server's add_subtask does the same (`Wx.Pages.place_at_end/2`).

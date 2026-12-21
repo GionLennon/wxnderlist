@@ -2295,7 +2295,30 @@ def check_comment_mentions():
     r, _ = launch("mention-tab", steps("Camping", "; tabComment; wait:300"))
     d = r["detail_latest"]
     expect(d["comment_text"] == "hi @Pat Friend " and d["mentions"] == [], f"Tab wrote {d['comment_text']!r}, offers {d['mentions']}")
+    # Keys as the keyboard sends them (design feedback, Dec 21), with two people to choose from:
+    # the list is above the comment box, Down moves the choice, Return takes it.
+    second_email = f"second-mention-{TAG}@example.com"
+    r = subprocess.run([WX, "login", "--dev", "--server", SERVER, "--email", second_email, "--name", "Paula Second", "-p", "second"],
+                       env={**os.environ, "WX_HOME": home}, capture_output=True, text=True)
+    expect(r.returncode == 0, f"the second friend's sign-in failed: {r.stdout}{r.stderr}")
 
+    def two(title, more):
+        def run(cli):
+            for c in [cli("list", "add", title), cli("add", title, "Milk"), cli("share", title, friend_email), cli("share", title, second_email)]:
+                subprocess.run(c[len("run:"):], shell=True, capture_output=True)
+            friend("accept", title)
+            subprocess.run([WX, "accept", title, "-p", "second"], env={**os.environ, "WX_HOME": home}, capture_output=True)
+            return f"wait:2500; show:{title}; wait:800; select:Milk; wait:600; keysComment:hi @pa; wait:400{more}"
+        return run
+    r, _ = launch("mention-keys", two("Hiking", "; keyComment:down; wait:300"))
+    d = r["detail_latest"]
+    offered = d["mentions"]
+    expect(sorted(offered) == ["@Pat Friend", "@Paula Second"] and d["mention_chosen"] == 1, f"Down chose {d['mention_chosen']} of {offered}")
+    box, field = d["mention_list"], d["field"]
+    expect(box[1] + box[3] <= field[1], f"the list {box} isn't above the comment box {field}")
+    r, _ = launch("mention-return", two("Biking", "; keyComment:down; wait:200; keyComment:return; wait:300"))
+    d = r["detail_latest"]
+    expect(d["comment_text"] == "hi " + offered[1] + " " and d["mentions"] == [], f"Return wrote {d['comment_text']!r}, offers {d['mentions']}")
 
 def check_comment_links():
     # A comment's links and Markdown (WxCore CommentText): drawn without the marks, the link in the

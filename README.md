@@ -8,7 +8,8 @@ Wxnderlist is free, open source, and run by volunteers. Use it at https://wxnder
 
 ## Install
 
-- **iPhone, iPad and Mac:** get the beta at https://wxnderlist.app. On the Mac, drag Wxnderlist to Applications and open it; it updates itself.
+- **iPhone and iPad:** on the App Store, https://apps.apple.com/app/wxnderlist/id6844573358. The beta, with new versions sooner: https://wxnderlist.app/beta.
+- **Mac:** get the beta at https://wxnderlist.app. Drag Wxnderlist to Applications and open it; it updates itself.
 - **Web:** nothing to install. Open https://app.wxnderlist.app.
 - **Command line (`wx`):** in the Mac app, choose Wxnderlist ▸ Install Command Line Tool… and run the command it shows. `wx` then updates with the app. Then sign in: `wx login -p me --server default --email you@example.com`.
 - **`wx` on Linux** (Ubuntu 22.04, Debian 12, Fedora 36 or newer), for x86_64; on ARM, write `arm64` instead:
