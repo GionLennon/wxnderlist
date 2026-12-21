@@ -14,10 +14,17 @@ import WxCore
         let taskID: String
         var view: PageTextView { editor.textView }
 
+        /// The tests' folders, deleted when the app quits: a view can still read its store after its test,
+        /// and a store that's gone opens an error dialog that keeps the run from ending.
+        nonisolated(unsafe) private static var homes: [URL] = []
+        private static let deletesHomesAtExit: Void = { atexit { Open.homes.forEach { try? FileManager.default.removeItem(at: $0) } } }()
+
         /// `write` puts things on the to-do's page before it opens.
         init(_ write: (SyncEngine, String) async throws -> Void) async throws {
             home = FileManager.default.temporaryDirectory.appendingPathComponent("page-redraw-\(UUID().uuidString)")
             try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+            _ = Self.deletesHomesAtExit
+            Self.homes.append(home)
             // The app's folder, only while the model opens its store.
             let was = ProcessInfo.processInfo.environment["WX_APP_HOME"]
             setenv("WX_APP_HOME", home.path, 1)
@@ -54,7 +61,6 @@ import WxCore
         func close() async {
             window.close()
             await model.stop()
-            try? FileManager.default.removeItem(at: home)
         }
     }
 
