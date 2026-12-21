@@ -690,6 +690,7 @@ defmodule WxWeb.DetailPageTest do
       today = Date.utc_today()
       tomorrow = Date.add(today, 1)
       assert has_element?(view, "#when-heading", "When")
+      assert has_element?(view, "#when-chip .icon-calendar-16")
       refute has_element?(view, "#when-popover .wx-when-clear")
       refute has_element?(view, "#when-grid [aria-pressed=true]")
       # No shortcuts (the design): the calendar picks the day.
@@ -704,6 +705,7 @@ defmodule WxWeb.DetailPageTest do
       assert has_element?(view, "#when-remind-switch[role=switch][aria-checked=false]")
       refute has_element?(view, "#when-remind-menu")
       assert has_element?(view, "#when-chip.wx-chip-set summary", "Tomorrow")
+      assert has_element?(view, "#when-chip .icon-calendar-fill-16")
 
       view |> element("#when-grid button[data-day='#{today}']") |> render_click()
       assert has_element?(view, "#when-heading", "Due Today")

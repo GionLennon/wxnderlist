@@ -406,7 +406,7 @@ struct TaskDetailView: View {
                 // Repeat with no date still says When (as on the web: "When ↻").
                 DetailPill(text: when ?? String(localized: "When"), repeats: repeats, textColor: whenColor,
                            fill: !set ? swatch.fillArea : overdue ? swatch.lateFill : swatch.setFill, leadingPadding: 10) {
-                    WxImage("calendar", size: .iconSmall).foregroundStyle(whenColor)
+                    WxImage(set ? "calendar.fill" : "calendar", size: .iconSmall).foregroundStyle(whenColor)
                         .frame(width: D.pillIcon, height: D.pillIcon)
                 }
             }
