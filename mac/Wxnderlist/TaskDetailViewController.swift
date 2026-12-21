@@ -429,7 +429,7 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
         if fillsWindow { view.layer?.backgroundColor = palette.bgRaised.cgColor }
         header.layer?.backgroundColor = palette.bgRaised.cgColor
         header.layer?.cornerRadius = fillsWindow ? 0 : DetailLayout.cardRadius - 1
-        check.empty = palette.emptyCheckbox
+        check.empty = palette.fillBase
         check.fill = palette.solidBase
         check.tick = palette.onSolid
         titleField.font = palette.font(DetailLayout.titleSize, .bold)
@@ -441,13 +441,13 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
         var placeholder = titleAttributes(palette)
         placeholder[.foregroundColor] = palette.fgTertiary
         titleField.placeholderAttributedString = NSAttributedString(string: String(localized: "Title"), attributes: placeholder)
-        commentWell.fill = palette.bgBase
+        commentWell.fill = palette.fillArea
         commentField.textColor = palette.fgPrimary
         commentField.font = palette.font(14)
         commentField.placeholderAttributedString = NSAttributedString(string: String(localized: "Add a comment…"), attributes: [.foregroundColor: palette.detailActions, .font: palette.font(14)])
         micButton.contentTintColor = palette.detailActions
         drawSend()
-        for b in [plusButton, optionsButton] { b.glass = palette.bgBase; b.border = .clear; b.ink = palette.detailActions }
+        for b in [plusButton, optionsButton] { b.glass = palette.fillArea; b.border = .clear; b.ink = palette.detailActions }
         commentsRule.fillColor = palette.borderSubtle
         drawnPalette = palette
     }
@@ -622,7 +622,6 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
         super.viewDidLoad()
         NotificationCenter.default.addObserver(self, selector: #selector(reload), name: .storeDidChange, object: model)
         NotificationCenter.default.addObserver(self, selector: #selector(pagesChanged), name: .pagesDidChange, object: model)
-        NotificationCenter.default.addObserver(self, selector: #selector(reload), name: .localPaletteChanged, object: model)
         NotificationCenter.default.addObserver(self, selector: #selector(reload), name: .pendingCompletionsDidChange, object: model)
         NotificationCenter.default.addObserver(self, selector: #selector(selectionChanged), name: .taskSelectionDidChange, object: model)
         NotificationCenter.default.addObserver(self, selector: #selector(editTitle), name: .editTaskTitle, object: model)

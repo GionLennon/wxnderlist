@@ -86,7 +86,6 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSWindo
         window.titlebarSeparatorStyle = .none
         applyTheme()
         NotificationCenter.default.addObserver(self, selector: #selector(applyTheme), name: .storeDidChange, object: model)
-        NotificationCenter.default.addObserver(self, selector: #selector(applyTheme), name: .localPaletteChanged, object: model)
 
         syncStatusChanged()
         tasks.onSidebarShown = { [weak self] shown in self?.placeNavigation(sidebarShown: shown) }
@@ -155,6 +154,17 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSWindo
         window?.backgroundColor = palette.bgBase
         (split.splitView as? ThemedSplitView)?.color = palette.borderSubtle
         (split.splitView as? ThemedSplitView)?.ground = palette.bgBase
+        tintToolbar()
+    }
+
+    /// The top row's icons in the theme's colours: `fg.secondary`, an arrow with nowhere to go
+    /// `fg.tertiary`; the bell is red while something's new.
+    func tintToolbar() {
+        let palette = model.palette
+        for button in [sidebarButton, backButton, forwardButton] {
+            button.contentTintColor = button.isEnabled ? palette.fgSecondary : palette.fgTertiary
+        }
+        activityButton.contentTintColor = activityButton.identifier?.rawValue == "bell.badge.fill" ? .systemRed : palette.fgSecondary
     }
 
     /// The detail pane is open while one to-do is selected.
@@ -273,6 +283,8 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSWindo
         return b
     }
     let activityButton = NSButton()
+    /// The split view controller answers toggleSidebar: (as the standard item did).
+    lazy var sidebarButton = Self.iconButton("sidebar.left", String(localized: "Show or hide the sidebar"), target: nil, action: #selector(NSSplitViewController.toggleSidebar(_:)))
 
     @objc func showActivity(_ sender: Any?) {
         // Torn off into its own window: the bell brings it forward, or closes it when it's in front already.
@@ -350,7 +362,7 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSWindo
         if activityButton.identifier?.rawValue != symbol {
             activityButton.identifier = .init(symbol)
             activityButton.image = NSImage.icon(symbol, "Activity")
-            activityButton.contentTintColor = unread > 0 ? .systemRed : nil
+            tintToolbar()
         }
         let tip = unread > 0 ? "\(unread) new" : "Activity"
         if activityButton.toolTip != tip { activityButton.toolTip = tip }
@@ -397,7 +409,8 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSWindo
         button.isBordered = false
         button.imagePosition = .imageOnly
         button.symbolConfiguration = .init(pointSize: 15, weight: .regular)
-        button.contentTintColor = .secondaryLabelColor
+        // Its colour is tintToolbar()'s, a disabled one's too: AppKit doesn't dim it further.
+        (button.cell as? NSButtonCell)?.imageDimsWhenDisabled = false
         button.toolTip = label
         button.translatesAutoresizingMaskIntoConstraints = false
         button.widthAnchor.constraint(equalToConstant: 32).isActive = true
@@ -421,9 +434,7 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSWindo
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
         switch id {
         case Self.sidebarToggle:
-            // The split view controller answers toggleSidebar: (as the standard item did).
-            let button = Self.iconButton("sidebar.left", String(localized: "Show or hide the sidebar"), target: nil, action: #selector(NSSplitViewController.toggleSidebar(_:)))
-            return Self.plainItem(id, button, label: String(localized: "Sidebar"))
+            return Self.plainItem(id, sidebarButton, label: String(localized: "Sidebar"))
         case Self.activity:
             return Self.plainItem(id, activityButton, label: String(localized: "Activity"))
         case Self.navigation:
@@ -535,6 +546,7 @@ extension MainWindowController {
     func drawNavigation() {
         backButton.isEnabled = model.canGoBack
         forwardButton.isEnabled = model.canGoForward
+        tintToolbar()
     }
 }
 

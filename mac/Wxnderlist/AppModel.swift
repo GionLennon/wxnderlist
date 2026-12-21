@@ -40,7 +40,6 @@ final class AppModel {
     /// What the next post says changed (nil: none is on its way).
     private var changeToPost: StoreChange?
     /// The palette drawn with until the store changes (see `palette`).
-    let localThemes: LocalThemes
     var paletteCache: Palette?
     /// Agents' statuses said to VoiceOver, once per change on each to-do.
     var agentAnnouncements = AgentAnnouncements()
@@ -202,7 +201,6 @@ final class AppModel {
     }
 
     init(account: Account) throws {
-        localThemes = LocalThemes(directory: Account.directory)
         self.account = account
         store = try Store(path: Account.storePath)
         transport = SocketTransport(baseURL: URL(string: account.server)!, token: account.token, userID: account.userID)
@@ -262,7 +260,6 @@ final class AppModel {
     /// Another window's model: the same account, store, engine and sync (and the
     /// same presence), with its own selection, filter and completions in progress.
     init(windowOf primary: AppModel) {
-        localThemes = primary.localThemes
         account = primary.account
         store = primary.store
         transport = primary.transport

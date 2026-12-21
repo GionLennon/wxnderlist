@@ -98,10 +98,6 @@ enum MainMenu {
             item.tag = i
         }
         view.addItem(.separator())
-        if ThemeEditorController.isOn {
-            view.addItem(withTitle: String(localized: "Edit Theme…"), action: #selector(AppDelegate.editTheme(_:)), keyEquivalent: "")
-            view.addItem(.separator())
-        }
         let sidebar = view.addItem(withTitle: String(localized: "Toggle Sidebar"), action: #selector(NSSplitViewController.toggleSidebar(_:)), keyEquivalent: "s")
         sidebar.keyEquivalentModifierMask = [.command, .control]
         let fullScreen = view.addItem(withTitle: String(localized: "Enter Full Screen"), action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
