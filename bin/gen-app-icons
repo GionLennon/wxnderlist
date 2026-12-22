@@ -6,7 +6,7 @@ bin/gen-app-icons --pictures   also the pictures, which need a Mac with Xcode 26
                                which Settings shows, and apple/DockIcons.xcassets, which the Mac app sets in the Dock
 
 Classic's is AppIcon, the app's own; the others are AppIcon-<theme id>, chosen in Settings (WxCore's AppIconChoice)."""
-import json, os, shutil, subprocess, sys
+import json, math, os, shutil, subprocess, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ICONS = os.path.join(ROOT, "apple/AppIcons")
@@ -55,33 +55,77 @@ def solid(hexes):
     return {"solid": colour(hexes)}
 
 
-def ribbon(hexes):
-    """A little lighter towards its bottom edge."""
-    return {"linear-gradient": [colour(hexes), colour(hexes, .12)],
-            "orientation": {"start": {"x": .5, "y": .45}, "stop": {"x": .5, "y": .95}}}
+def cross(hexes):
+    """In dark, 4% lighter at its top edge than at its bottom one."""
+    parts = [int(hexes[i:i + 2], 16) / 255 * .96 for i in (0, 2, 4)]
+    top, bottom = ("display-p3:" + ",".join(f"{v + light:.5f}" for v in parts) + ",1.00000" for light in (.04, 0))
+    return {"linear-gradient": [top, bottom], "orientation": {"start": {"x": .5, "y": 0}, "stop": {"x": .5, "y": 1}}}
+
+
+def below(x):
+    """How much of a normal distribution is below x."""
+    return (1 + math.erf(x / math.sqrt(2))) / 2
+
+
+def shade(hexes, dark):
+    """The ribbon's shading, a picture over its flat colour, as in the design: folded at the top (a dark
+    edge, then a highlight), lighter towards the bottom, and a thin dark line inside its outline."""
+    height = 854
+    base = [int(hexes[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+    band = lambda y, top, bottom: below((y - top) / 7.5) - below((y - bottom) / 7.5)
+    stops = []
+    for y in list(range(0, 64, 3)) + list(range(64, height, 20)) + [height]:
+        slope = min(1, max(0, 1.2234 * y / height - .0487))
+        fold = .5 * band(y, -13.5, 2.5) if dark else .08 * band(y, -5, 9)
+        light = .08 * band(y, 6, 38)
+        shaded = []
+        for v in base:
+            out = v * (1 - .12 * slope * (1 - 2 * slope)) if slope < .5 else v + .12 * slope * (2 * slope - 1) * (1 - v)
+            out *= 1 - fold * (1 - v / 3 if dark else 1)
+            shaded.append(out + light * (1 - out))
+        # The weakest colour over the ribbon's own that gives this one.
+        alpha = max((1 - o / v if v else 0) if o < v else ((o - v) / (1 - v) if v < 1 else 0) for v, o in zip(base, shaded))
+        over = [min(1, max(0, (o - v * (1 - alpha)) / alpha)) if alpha > .001 else 0 for v, o in zip(base, shaded)]
+        stops.append(f'<stop offset="{y / height:.4f}" stop-color="#{"".join(f"{round(v * 255):02X}" for v in over)}" stop-opacity="{alpha:.4f}"/>')
+    # The line: strokes on the outline, cut off outside it, that add up to a soft edge.
+    strength, blur = (.9, 2) if dark else (.4, 1.5)
+    lines, covered = [], 0
+    for step in range(9, -1, -1):
+        depth = (step + .5) / 2
+        want = strength * (1 - below(depth / blur))
+        lines.append(f'<path d="{RIBBON}" stroke-width="{step + 1}" stroke-opacity="{1 - (1 - want) / (1 - covered):.4f}"/>')
+        covered = want
+    return ('<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><defs>'
+            f'<linearGradient id="shade" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="{height}">{"".join(stops)}</linearGradient>'
+            f'<clipPath id="ribbon"><path d="{RIBBON}"/></clipPath></defs><g transform="translate(223 83)"><path fill="url(#shade)" d="{RIBBON}"/>'
+            f'<g clip-path="url(#ribbon)" fill="none" stroke="#000">{"".join(lines)}</g></g></svg>\n')
 
 
 def looks(light, dark, mono):
     return [{"value": light}, {"appearance": "dark", "value": dark}, {"appearance": "tinted", "value": mono}]
 
 
-def group(title, image, shadow, fills):
+def group(title, image, shadow, fills, over=()):
     # Flat: no highlights (specular). Glass stays on, or Icon Composer drops the group's shadow.
-    return {"name": title, "layers": [{"name": title, "image-name": image, "glass": True, "fill-specializations": looks(*fills)}],
+    return {"name": title, "layers": [*over, {"name": title, "image-name": image, "glass": True, "fill-specializations": looks(*fills)}],
             "shadow": {"kind": "neutral", "opacity": shadow}, "specular": False, "translucency": {"enabled": False, "value": .5}}
 
 
 def write_icon(theme, light, dark):
     path = os.path.join(ICONS, name(theme) + ".icon")
     os.makedirs(os.path.join(path, "Assets"))
-    for file, svg in LAYERS.items():
+    # Not in clear and tinted, whose greys the system colours.
+    shades = [{"name": f"Shade {look}", "image-name": f"shade-{look}.svg", "glass": False,
+               "opacity-specializations": looks(int(look == "light"), int(look == "dark"), 0)} for look in ("light", "dark")]
+    pictures = LAYERS | {"shade-light.svg": shade(light[2], False), "shade-dark.svg": shade(dark[2], True)}
+    for file, svg in pictures.items():
         with open(os.path.join(path, "Assets", file), "w") as f:
             f.write(svg)
     icon = {
         "fill-specializations": looks(solid(light[0]), solid(dark[0]), solid(MONO[0])),
         "groups": [
-            group("X", "3-x.svg", .2, [solid(light[3]), solid(dark[3]), solid(MONO[3])]),
-            group("Ribbon", "2-ribbon.svg", .5, [ribbon(light[2]), ribbon(dark[2]), solid(MONO[2])]),
+            group("X", "3-x.svg", .2, [solid(light[3]), cross(dark[3]), solid(MONO[3])]),
+            group("Ribbon", "2-ribbon.svg", .5, [solid(light[2]), solid(dark[2]), solid(MONO[2])], shades),
             group("Rows", "1-rows.svg", 0, [solid(light[1]), solid(dark[1]), solid(MONO[1])]),
         ],
         "supported-platforms": {"squares": "shared"},

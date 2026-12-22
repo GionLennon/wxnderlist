@@ -35,7 +35,20 @@
             {
               "appearance": "dark",
               "value": {
-                "solid": "display-p3:0.08627,0.07451,0.11373,1.00000"
+                "linear-gradient": [
+                  "display-p3:0.12282,0.11153,0.14918,1.00000",
+                  "display-p3:0.08282,0.07153,0.10918,1.00000"
+                ],
+                "orientation": {
+                  "start": {
+                    "x": 0.5,
+                    "y": 0
+                  },
+                  "stop": {
+                    "x": 0.5,
+                    "y": 1
+                  }
+                }
               }
             },
             {
@@ -61,45 +74,55 @@
       "name": "Ribbon",
       "layers": [
         {
+          "name": "Shade light",
+          "image-name": "shade-light.svg",
+          "glass": false,
+          "opacity-specializations": [
+            {
+              "value": 1
+            },
+            {
+              "appearance": "dark",
+              "value": 0
+            },
+            {
+              "appearance": "tinted",
+              "value": 0
+            }
+          ]
+        },
+        {
+          "name": "Shade dark",
+          "image-name": "shade-dark.svg",
+          "glass": false,
+          "opacity-specializations": [
+            {
+              "value": 0
+            },
+            {
+              "appearance": "dark",
+              "value": 1
+            },
+            {
+              "appearance": "tinted",
+              "value": 0
+            }
+          ]
+        },
+        {
           "name": "Ribbon",
           "image-name": "2-ribbon.svg",
           "glass": true,
           "fill-specializations": [
             {
               "value": {
-                "linear-gradient": [
-                  "display-p3:0.58431,0.25490,0.56471,1.00000",
-                  "display-p3:0.63420,0.34431,0.61694,1.00000"
-                ],
-                "orientation": {
-                  "start": {
-                    "x": 0.5,
-                    "y": 0.45
-                  },
-                  "stop": {
-                    "x": 0.5,
-                    "y": 0.95
-                  }
-                }
+                "solid": "display-p3:0.58431,0.25490,0.56471,1.00000"
               }
             },
             {
               "appearance": "dark",
               "value": {
-                "linear-gradient": [
-                  "display-p3:0.86667,0.60392,0.83922,1.00000",
-                  "display-p3:0.88267,0.65145,0.85851,1.00000"
-                ],
-                "orientation": {
-                  "start": {
-                    "x": 0.5,
-                    "y": 0.45
-                  },
-                  "stop": {
-                    "x": 0.5,
-                    "y": 0.95
-                  }
-                }
+                "solid": "display-p3:0.86667,0.60392,0.83922,1.00000"
               }
             },
             {
