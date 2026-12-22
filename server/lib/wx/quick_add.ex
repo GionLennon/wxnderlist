@@ -5,12 +5,13 @@ defmodule Wx.QuickAdd do
   phrases understood; the matching rules here mirror it step by step.
   """
 
-  defstruct title: "", due_date: nil, remind_at: nil, recurrence_type: nil, recurrence_interval: nil, starred: false, tags: []
+  defstruct title: "", due_date: nil, remind_at: nil, recurrence_type: nil, recurrence_interval: nil, recurrence_days: nil, starred: false, tags: []
 
   @weekdays ~w(sunday monday tuesday wednesday thursday friday saturday)
   @weekday_pattern "(sun|mon|tue|tues|wed|thu|thur|thurs|fri|sat)(?:day|nesday|sday|urday)?"
   @months ~w(jan feb mar apr may jun jul aug sep oct nov dec)
   @month_pattern "(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*"
+  @any_weekday "(?:sun|mon|tue|tues|wed|thu|thur|thurs|fri|sat)(?:day|nesday|sday|urday)?"
   # A weekday before a date ("thu 3 dec", "friday, dec 4") goes with it.
   @weekday_prefix "(?:(?:sun|mon|tue|tues|wed|thu|thur|thurs|fri|sat)(?:day|nesday|sday|urday)?,?\\s+)?"
 
@@ -76,12 +77,11 @@ defmodule Wx.QuickAdd do
 
     case accepted do
       nil -> quick
-      a -> %{quick | due_date: a.due_date, remind_at: a.remind_at, recurrence_type: a.recurrence_type, recurrence_interval: a.recurrence_interval}
+      a -> %{quick | due_date: a.due_date, remind_at: a.remind_at, recurrence_type: a.recurrence_type, recurrence_interval: a.recurrence_interval, recurrence_days: a.recurrence_days}
     end
   end
 
   @months_short ~w(Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec)
-  @every %{"day" => "Daily", "week" => "Weekly", "month" => "Monthly", "year" => "Yearly"}
 
   @doc """
   The suggestion's words: "Today", "Tomorrow", "Friday" (this week), "Dec 12" (", 2027" in another
@@ -121,12 +121,7 @@ defmodule Wx.QuickAdd do
         {d, t} -> d <> " at " <> t
       end
 
-    every =
-      case {quick.recurrence_type, quick.recurrence_interval || 1} do
-        {nil, _} -> nil
-        {type, 1} -> Map.get(@every, type, "Every " <> type)
-        {type, n} -> "Every #{n} #{type}s"
-      end
+    every = quick.recurrence_type && Wx.When.repeat_label(quick.recurrence_type, quick.recurrence_interval, quick.recurrence_days)
 
     [when_, every] |> Enum.reject(&is_nil/1) |> Enum.join(" · ")
   end
@@ -186,7 +181,14 @@ defmodule Wx.QuickAdd do
   defp put(state, fields), do: %{state | result: struct(state.result, fields)}
 
   defp repeats(state, today) do
-    with {nil, state} <- take(state, "every\\s+(?:other\\s+)?" <> @weekday_pattern) |> on(fn [wd], s ->
+    # Several weekdays ("every mon and thu"): a weekly repeat on them, due on the soonest.
+    with {nil, state} <- take(state, "every\\s+(other\\s+)?(" <> @any_weekday <> "(?:\\s*(?:,\\s*(?:and\\s+|&\\s*)?|and\\s+|&\\s*)" <> @any_weekday <> ")+)") |> on(fn [other, list], s ->
+           wds = list |> String.downcase() |> String.split(~r/[^a-z]+/, trim: true) |> Enum.reject(&(&1 == "and")) |> Enum.map(&weekday_number/1) |> Enum.uniq()
+           due = wds |> Enum.map(&next_weekday(today, &1, false)) |> Enum.min(Date)
+           iso = wds |> Enum.map(&if(&1 == 1, do: 7, else: &1 - 1)) |> Enum.sort()
+           s |> put(recurrence_type: "week", recurrence_interval: if(other == "", do: 1, else: 2), recurrence_days: iso) |> Map.put(:due, due)
+         end),
+         {nil, state} <- take(state, "every\\s+(?:other\\s+)?" <> @weekday_pattern) |> on(fn [wd], s ->
            other = state.result.title |> String.downcase() |> String.contains?("every other")
            s |> put(recurrence_type: "week", recurrence_interval: if(other, do: 2, else: 1)) |> Map.put(:due, next_weekday(today, weekday_number(wd), false))
          end),

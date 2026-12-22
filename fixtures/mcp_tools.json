@@ -282,7 +282,7 @@
           },
           "repeat": {
             "type": "string",
-            "description": "day, week, month or year, optionally :N (week:2), or \"none\"."
+            "description": "day, week, month or year, optionally :N (week:2), weekly on days (week:mon,thu or week:2:mon,thu), or \"none\"."
           },
           "assignee": {
             "type": "string",

@@ -115,6 +115,36 @@ public enum When {
         public func every(_ n: Int) -> Repeat { Repeat(type: type, interval: min(max(n, 1), Self.maxInterval), days: days) }
 
         public var label: String { repeatLabel(type: type, interval: interval, days: days) }
+
+        /// A repeat written out, as `wx --repeat` and the assistants' repeat take it: "day",
+        /// "week:2", "week:mon,thu", "week:2:mon,thu", "none" (Never). Nil: not one of those.
+        public static func parse(_ text: String) -> Repeat? {
+            let s = text.lowercased().trimmingCharacters(in: .whitespaces)
+            if s == "none" || s == "never" { return Repeat(type: nil, interval: nil) }
+            var parts = s.split(separator: ":").map(String.init)
+            guard let unit = parts.first, units.contains(unit) else { return nil }
+            parts.removeFirst()
+            var n = 1
+            if let first = parts.first, let number = Int(first) {
+                guard (1...maxInterval).contains(number) else { return nil }
+                n = number
+                parts.removeFirst()
+            }
+            var days: [Int]?
+            if let list = parts.first {
+                guard unit == "week", parts.count == 1 else { return nil }
+                var found: Set<Int> = []
+                for name in list.split(separator: ",").map({ $0.trimmingCharacters(in: .whitespaces) }) {
+                    guard name.count >= 2, let i = weekdayShort.firstIndex(where: { $0.lowercased().hasPrefix(String(name.prefix(3))) }) else { return nil }
+                    found.insert(i + 1)
+                }
+                days = found.sorted()
+            }
+            return Repeat(type: unit, interval: n, days: days)
+        }
+
+        /// The unit as the editor's menu says it: "week" for 1, "weeks" for more.
+        public static func unitWord(_ unit: String, _ n: Int) -> String { n == 1 ? unit : unit + "s" }
     }
 
     /// A day's ISO weekday: Monday 1 … Sunday 7.

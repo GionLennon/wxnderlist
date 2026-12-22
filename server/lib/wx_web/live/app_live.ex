@@ -529,6 +529,7 @@ defmodule WxWeb.AppLive do
             "starred" => starred,
             "due_date" => q.due_date || smart_due(socket, view),
             "recurrence_type" => q.recurrence_type, "recurrence_interval" => q.recurrence_interval,
+            "recurrence_days" => q.recurrence_days,
             "assignee_id" => elem(chosen, 1) || mentioned || if(view == {:smart, "assigned"}, do: user.id),
             # The add field is at the top: new items go there (after the starred ones) unless the setting says bottom.
             "position" => Wx.Tasks.new_position(user, list_id, starred)}

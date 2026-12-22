@@ -1012,5 +1012,80 @@
         "days": null
       }
     }
-  ]
+  ],
+  "repeat_text": {
+    "description": "A repeat written out, as wx --repeat and the assistants' repeat take it (When.Repeat.parse, Wx.When.parse_repeat). null: not a repeat.",
+    "cases": [
+      {
+        "text": "none",
+        "type": null,
+        "interval": null,
+        "days": null
+      },
+      {
+        "text": "day",
+        "type": "day",
+        "interval": 1,
+        "days": null
+      },
+      {
+        "text": "week:2",
+        "type": "week",
+        "interval": 2,
+        "days": null
+      },
+      {
+        "text": "week:mon,thu",
+        "type": "week",
+        "interval": 1,
+        "days": [
+          1,
+          4
+        ]
+      },
+      {
+        "text": "week:2:Thu,mon",
+        "type": "week",
+        "interval": 2,
+        "days": [
+          1,
+          4
+        ]
+      },
+      {
+        "text": "Week:Sunday",
+        "type": "week",
+        "interval": 1,
+        "days": [
+          7
+        ]
+      },
+      {
+        "text": "month:3",
+        "type": "month",
+        "interval": 3,
+        "days": null
+      },
+      {
+        "text": "month:mon",
+        "invalid": true
+      },
+      {
+        "text": "week:0",
+        "invalid": true
+      },
+      {
+        "text": "week:100",
+        "invalid": true
+      },
+      {
+        "text": "week:mon,xyz",
+        "invalid": true
+      },
+      {
+        "text": "fortnight",
+        "invalid": true
+      }
+    ]
+  }
 }

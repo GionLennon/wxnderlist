@@ -116,7 +116,7 @@ public enum MCPTools {
              ["list"]),
         tool("update_task", "Change a to-do. Only the fields given change. Answers with the to-do (updated), with the same fields as tasks.",
              ["task": taskRef, "title": string("New title."), "due_date": string("YYYY-MM-DD, or \"none\"."), "starred": bool("Star or unstar."), "completed": bool("Complete or reopen."),
-              "repeat": string("day, week, month or year, optionally :N (week:2), or \"none\"."), "list": string("Move it to this list."),
+              "repeat": string("day, week, month or year, optionally :N (week:2), weekly on days (week:mon,thu or week:2:mon,thu), or \"none\"."), "list": string("Move it to this list."),
               "reminder": string("ISO 8601 timestamp with zone or none."), "before": string("Place before this to-do id."), "after": string("Place after this to-do id."),
               "assignee": string("Assign it to a member of its list (a name, \"me\" for yourself, or \"none\"). An agent hands work back by assigning the person who assigned it.")],
              ["task"]),

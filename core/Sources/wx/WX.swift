@@ -701,6 +701,7 @@ struct Add: AsyncParsableCommand {
                     if let type = parsed.recurrenceType {
                         r.recurrenceType = type
                         r.recurrenceInterval = parsed.recurrenceInterval
+                        r.recurrenceDays = type == "week" ? parsed.recurrenceDays : nil
                     }
                     if let mentioned { r.assigneeID = mentioned }
                 }
@@ -723,25 +724,20 @@ struct Edit: AsyncParsableCommand {
     @Option(help: "Due date: YYYY-MM-DD, a day like \"tomorrow\", \"fri\" or \"dec 3\", or \"none\" (clears the date, its repeat and your reminder, like the apps' Clear).") var due: String?
     @Flag(inversion: .prefixedNo) var star: Bool?
     @Option(help: "Assignee: \"me\", an email (unambiguous, best for scripts and agents) or a name, of a member of the to-do's list, or \"none\".") var assign: String?
-    @Option(help: "Repeat: day, week, month or year, optionally :N (week:2 = every two weeks), or \"none\".") var `repeat`: String?
+    @Option(help: "Repeat: day, week, month or year, optionally :N (week:2 = every two weeks), weekly on days (week:mon,thu or week:2:mon,thu), or \"none\".") var `repeat`: String?
 
     func run() async throws {
-        var recurrence: (type: String?, interval: Int?)? = nil
+        var recurrence: When.Repeat? = nil
         if let rep = `repeat` {
-            if rep == "none" {
-                recurrence = (nil, nil)
-            } else {
-                let parts = rep.split(separator: ":")
-                guard let unit = parts.first.map(String.init), ["day", "week", "month", "year"].contains(unit),
-                    let n = parts.count > 1 ? Int(parts[1]) : 1, n > 0
-                else { throw CLIError("Use day, week, month or year, optionally :N, or none") }
-                recurrence = (unit, n)
+            guard let parsed = When.Repeat.parse(rep) else {
+                throw CLIError("Use day, week, month or year, optionally :N (1 to 99), weekly days like week:mon,thu, or none")
             }
+            recurrence = parsed
         }
         let clearDue = due == "none"
         if clearDue, let rep = `repeat`, rep != "none" { throw CLIError("--due none also clears the repeat; leave out --repeat") }
         let due: String? = clearDue ? nil : try due.map { try parseDue($0) }
-        let finalRecurrence = clearDue ? (type: nil, interval: nil) : recurrence
+        let finalRecurrence = clearDue ? When.Repeat(type: nil, interval: nil) : recurrence
         try await withSession(common) { s in
             try await s.sync(common)
             let t = try s.task(task)
@@ -760,6 +756,7 @@ struct Edit: AsyncParsableCommand {
                 if let finalRecurrence {
                     r.recurrenceType = finalRecurrence.type
                     r.recurrenceInterval = finalRecurrence.interval
+                    r.recurrenceDays = finalRecurrence.days
                 }
             }
             if clearDue { try await s.engine.clearReminder(task: t.id) }

@@ -136,6 +136,56 @@ defmodule Wx.When do
 
   def on_days(_), do: ""
 
+  @weekday_short ~w(Mon Tue Wed Thu Fri Sat Sun)
+
+  @doc """
+  A repeat written out, as wx --repeat and the assistants' repeat take it: "day", "week:2",
+  "week:mon,thu", "week:2:mon,thu", "none" (Never). {:ok, {type, interval, days}} or :error
+  (fixtures/when.json repeat_text).
+  """
+  def parse_repeat(text) do
+    s = text |> String.trim() |> String.downcase()
+
+    if s in ["none", "never"] do
+      {:ok, {nil, nil, nil}}
+    else
+      with [unit | rest] when unit in ~w(day week month year) <- String.split(s, ":"),
+           {:ok, n, rest} <- repeat_number(rest),
+           {:ok, days} <- repeat_days(unit, rest) do
+        {:ok, {unit, n, days}}
+      else
+        _ -> :error
+      end
+    end
+  end
+
+  defp repeat_number([first | rest] = all) do
+    case Integer.parse(first) do
+      {n, ""} when n in 1..99 -> {:ok, n, rest}
+      {_, ""} -> :error
+      _ -> {:ok, 1, all}
+    end
+  end
+
+  defp repeat_number([]), do: {:ok, 1, []}
+
+  defp repeat_days(_unit, []), do: {:ok, nil}
+
+  defp repeat_days("week", [list]) do
+    days =
+      list
+      |> String.split(",")
+      |> Enum.map(&String.trim/1)
+      |> Enum.map(fn name ->
+        if String.length(name) >= 2,
+          do: Enum.find_index(@weekday_short, &String.starts_with?(String.downcase(&1), String.slice(name, 0, 3)))
+      end)
+
+    if Enum.all?(days, & &1), do: {:ok, days |> Enum.map(&(&1 + 1)) |> Enum.uniq() |> Enum.sort()}, else: :error
+  end
+
+  defp repeat_days(_unit, _), do: :error
+
   @doc "The choices Repeat to-do offers, as {label, type, interval}."
   def repeat_choices,
     do: [{"Never", nil, nil}, {"Daily", "day", 1}, {"Weekly", "week", 1}, {"Every 2 weeks", "week", 2}, {"Monthly", "month", 1}, {"Yearly", "year", 1}]

@@ -1239,6 +1239,58 @@ final class TouchTests: XCTestCase {
 
     /// Writing on a to-do's empty page: the keyboard stays up from the first letter on
     /// (the first letter makes the page's first block).
+    /// Repeat ▸ Custom…: every n units, and for weeks the days (at least one stays on); the
+    /// editor goes with a choice from the menu (design feedback, Dec 22).
+    @MainActor func testCustomRepeat() {
+        let app = launch()
+        app.buttons["stamps"].firstMatch.tap()
+        let when = app.buttons["When"].firstMatch
+        XCTAssert(when.waitForExistence(timeout: 10), "no When:\n\(app.debugDescription)")
+        when.tap()
+        let repeatMenu = element(app, "when-repeat")
+        XCTAssert(repeatMenu.waitForExistence(timeout: 10), "no Repeat:\n\(app.debugDescription)")
+        func result() -> String { (element(app, "when-repeat-result").label) }
+        func pick(_ choice: String) {
+            repeatMenu.tap()
+            let item = app.buttons[choice].firstMatch
+            XCTAssert(item.waitForExistence(timeout: 5), "no \(choice) in the menu:\n\(app.debugDescription)")
+            item.tap()
+        }
+        // An undated to-do: Custom… makes it due today, every week on today's weekday.
+        let names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+        let w = Calendar(identifier: .gregorian).component(.weekday, from: Date())
+        let today = w == 1 ? 7 : w - 1, other = today % 7 + 1
+        pick("Custom…")
+        XCTAssert(element(app, "when-repeat-result").waitForExistence(timeout: 5), "no editor after Custom…:\n\(app.debugDescription)")
+        XCTAssertEqual(result(), "Every week on \(names[today - 1])")
+        // Another day on, then today's off: the other stays, and the last can't go.
+        element(app, "when-day-\(other)").tap()
+        let both = [today, other].sorted().map { names[$0 - 1] }.joined(separator: ", ")
+        XCTAssert(app.staticTexts["Every week on \(both)"].waitForExistence(timeout: 5), "not \(both): \(result())")
+        element(app, "when-day-\(today)").tap()
+        XCTAssert(app.staticTexts["Every week on \(names[other - 1])"].waitForExistence(timeout: 5), "today stayed: \(result())")
+        element(app, "when-day-\(other)").tap()
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertEqual(result(), "Every week on \(names[other - 1])", "the last day went")
+        // Every 3 weeks.
+        let more = element(app, "when-every-Increment")
+        XCTAssert(more.waitForExistence(timeout: 5), "no Every stepper:\n\(app.debugDescription)")
+        more.tap()
+        more.tap()
+        XCTAssert(app.staticTexts["Every 3 weeks on \(names[other - 1])"].waitForExistence(timeout: 5), "not every 3 weeks: \(result())")
+        // Months: no days.
+        element(app, "when-unit").tap()
+        let months = app.buttons["months"].firstMatch
+        XCTAssert(months.waitForExistence(timeout: 5), "no months:\n\(app.debugDescription)")
+        months.tap()
+        XCTAssert(app.staticTexts["Every 3 months"].waitForExistence(timeout: 5), "not every 3 months: \(result())")
+        XCTAssertFalse(element(app, "when-day-1").exists, "days for a monthly repeat")
+        // A choice from the menu: the editor goes.
+        pick("Weekly")
+        XCTAssert(element(app, "when-repeat-result").waitForNonExistence(timeout: 5), "the editor stayed after Weekly")
+        XCTAssertEqual(repeatMenu.value as? String, "Weekly")
+    }
+
     @MainActor func testWritingOnAnEmptyPageKeepsTheKeyboard() {
         let app = launch()
         app.buttons["stamps"].firstMatch.tap()

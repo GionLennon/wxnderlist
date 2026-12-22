@@ -244,7 +244,7 @@ defmodule Wx.MCP do
           literal: bool("Don't read dates or repeats from the titles.")}, ["list"]),
       tool("update_task", "Change a to-do. Only the fields given change. Answers with the to-do (updated), with the same fields as tasks.",
         %{task: str(@task_ref), title: str("New title."), due_date: str("YYYY-MM-DD, or \"none\"."), starred: bool("Star or unstar."), completed: bool("Complete or reopen."),
-          repeat: str("day, week, month or year, optionally :N (week:2), or \"none\"."), list: str("Move it to this list."),
+          repeat: str("day, week, month or year, optionally :N (week:2), weekly on days (week:mon,thu or week:2:mon,thu), or \"none\"."), list: str("Move it to this list."),
           reminder: str("ISO 8601 timestamp with zone or none."), before: str("Place before this to-do id."), after: str("Place after this to-do id."),
           assignee: str("Assign it to a member of its list (a name, \"me\" for yourself, or \"none\"). An agent hands work back by assigning the person who assigned it.")}, ["task"]),
       tool("work_queue", "Your work queue as an agent (not anyone's Inbox list; for that, use tasks with list Inbox): to-dos assigned to you, and comments asking you something, that you haven't answered yet. " <>
@@ -1005,14 +1005,11 @@ defmodule Wx.MCP do
   end
 
   defp repeat(nil), do: {:ok, %{}}
-  defp repeat("none"), do: {:ok, %{"recurrence_type" => nil, "recurrence_interval" => nil}}
 
   defp repeat(rep) do
-    with [u | rest] when u in ~w(day week month year) and length(rest) < 2 <- String.split(to_string(rep), ":"),
-         {n, ""} when n > 0 <- Integer.parse(List.first(rest, "1")) do
-      {:ok, %{"recurrence_type" => u, "recurrence_interval" => n}}
-    else
-      _ -> {:error, "repeat must be day, week, month or year, optionally :N, or none"}
+    case Wx.When.parse_repeat(to_string(rep)) do
+      {:ok, {type, n, days}} -> {:ok, %{"recurrence_type" => type, "recurrence_interval" => n, "recurrence_days" => days}}
+      :error -> {:error, "repeat must be day, week, month or year, optionally :N (1 to 99), weekly days like week:mon,thu or week:2:mon,thu, or none"}
     end
   end
 
@@ -1349,6 +1346,7 @@ defmodule Wx.MCP do
       params =
         %{"id" => id, "list_id" => list.id, "title" => title, "starred" => parsed.starred, "due_date" => parsed.due_date,
           "recurrence_type" => parsed.recurrence_type, "recurrence_interval" => parsed.recurrence_interval,
+          "recurrence_days" => parsed.recurrence_days,
           "position" =>
             if(previous, do: Wx.Tasks.position_after(list.id, previous), else: Wx.Tasks.new_position(user, list.id, parsed.starred))}
         |> Enum.reject(fn {_, v} -> is_nil(v) end)

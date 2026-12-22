@@ -1,5 +1,5 @@
 {
-  "description": "Quick add parsing. `now` is Thursday 2026-11-26 12:00 in UTC. Missing fields mean nil / false / []. Swift today; the Elixir port (LiveView, MCP) must pass the same cases.",
+  "description": "Quick add parsing. `now` is Thursday 2026-11-26 12:00 in UTC. Missing fields mean nil / false / []. Swift today; the Elixir port (LiveView, MCP) must pass the same cases. recurrence_days: a weekly repeat's weekdays, ISO (Monday 1).",
   "now": "2026-11-26T12:00:00Z",
   "time_zone": "UTC",
   "cases": [
@@ -124,6 +124,51 @@
       "due_date": "2026-11-30",
       "recurrence_type": "week",
       "recurrence_interval": 1
+    },
+    {
+      "input": "gym every mon and thu",
+      "title": "gym",
+      "due_date": "2026-11-26",
+      "recurrence_type": "week",
+      "recurrence_interval": 1,
+      "recurrence_days": [
+        1,
+        4
+      ]
+    },
+    {
+      "input": "swim every tue, thu and sat",
+      "title": "swim",
+      "due_date": "2026-11-26",
+      "recurrence_type": "week",
+      "recurrence_interval": 1,
+      "recurrence_days": [
+        2,
+        4,
+        6
+      ]
+    },
+    {
+      "input": "piano every other friday and monday",
+      "title": "piano",
+      "due_date": "2026-11-27",
+      "recurrence_type": "week",
+      "recurrence_interval": 2,
+      "recurrence_days": [
+        1,
+        5
+      ]
+    },
+    {
+      "input": "yoga every sat & sun",
+      "title": "yoga",
+      "due_date": "2026-11-28",
+      "recurrence_type": "week",
+      "recurrence_interval": 1,
+      "recurrence_days": [
+        6,
+        7
+      ]
     },
     {
       "input": "vitamins daily",
@@ -274,6 +319,11 @@
     },
     {
       "input": "stretch every 99999999999999999999 days"
+    },
+    {
+      "input": "gym every mon and thu",
+      "label": "Today · Every week on Mon, Thu",
+      "title": "gym"
     }
   ],
   "adding_description": "What an add field adds when no suggestion was tapped: the words as typed, a star and tags read, no dates.",

@@ -35,6 +35,13 @@ defmodule Wx.WhenTest do
     end
   end
 
+  test "a repeat written out (week:2:mon,thu), as the assistants give it" do
+    for c <- @fixture["repeat_text"]["cases"] do
+      expected = if c["invalid"], do: :error, else: {:ok, {c["type"], c["interval"], c["days"]}}
+      assert When.parse_repeat(c["text"]) == expected, c["text"]
+    end
+  end
+
   test "the Repeat menu's Custom… editor" do
     for c <- @fixture["custom_repeat"] do
       from = %{type: c["from"]["type"], interval: c["from"]["interval"], days: c["from"]["days"]}

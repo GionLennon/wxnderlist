@@ -10,6 +10,7 @@ struct QuickAddFixtures: Decodable {
         let remind_at: String?
         let recurrence_type: String?
         let recurrence_interval: Int?
+        let recurrence_days: [Int]?
         let starred: Bool?
         let tags: [String]?
     }
@@ -34,7 +35,7 @@ struct QuickAddFixtures: Decodable {
             let got = QuickAdd.parse(c.input, now: now, timeZone: zone)
             let expected = QuickAdd(
                 title: c.title, dueDate: c.due_date, remindAt: c.remind_at, recurrenceType: c.recurrence_type,
-                recurrenceInterval: c.recurrence_interval, starred: c.starred ?? false, tags: c.tags ?? [])
+                recurrenceInterval: c.recurrence_interval, recurrenceDays: c.recurrence_days, starred: c.starred ?? false, tags: c.tags ?? [])
             #expect(got == expected, "\(c.input)")
         }
     }

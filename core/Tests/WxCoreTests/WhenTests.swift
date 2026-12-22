@@ -28,6 +28,11 @@ import Testing
             let due: String?; let today: String?; let unit: String?; let day: Int?; let interval: Int?
         }
         let custom_repeat: [Custom]
+        struct RepeatText: Decodable {
+            struct Case: Decodable { let text: String; let type: String?; let interval: Int?; let days: [Int]?; let invalid: Bool? }
+            let cases: [Case]
+        }
+        let repeat_text: RepeatText
     }
 
     func fixture() throws -> Fixture { try Fixtures.load("when.json", as: Fixture.self) }
@@ -96,6 +101,15 @@ import Testing
     @Test func repeatLabels() throws {
         for c in try fixture().repeat_labels {
             #expect(When.repeatLabel(type: c.type, interval: c.interval, days: c.days) == c.label)
+        }
+    }
+
+    /// A repeat written out ("week:2:mon,thu"), as wx --repeat and the assistants take it.
+    @Test func repeatText() throws {
+        for c in try fixture().repeat_text.cases {
+            let got = When.Repeat.parse(c.text)
+            if c.invalid == true { #expect(got == nil, "\(c.text)") }
+            else { #expect(got == When.Repeat(type: c.type, interval: c.interval, days: c.days), "\(c.text)") }
         }
     }
 
