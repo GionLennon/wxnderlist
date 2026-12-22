@@ -841,19 +841,19 @@ final class Session {
 
     func openCount(_ listID: String) -> Int { sidebarCounts.open[listID] ?? 0 }
 
-    /// Shared with someone else (more than one person in it), as the Mac's sidebar marks it.
-    func isShared(_ listID: String) -> Bool { (sidebarCounts.members[listID] ?? 0) > 1 }
+    /// Who a list or shared folder is shared with (nil: only you), as the Mac's sidebar marks it.
+    func shareMark(_ id: String) -> ShareMark? { sidebarCounts.marks[id] }
 
-    /// Every list's open to-dos and members, in two queries, read once per change to the
+    /// Every list's open to-dos and shared mark, in a few queries, read once per change to the
     /// store (as the Mac's sidebar does). Each row asked the store for its own (all its
     /// to-dos, and every list's members) as it scrolled into view: the home screen hitched.
-    @ObservationIgnored private var sidebarCountsRead: (version: Int, open: [String: Int], members: [String: Int])?
-    private var sidebarCounts: (open: [String: Int], members: [String: Int]) {
+    @ObservationIgnored private var sidebarCountsRead: (version: Int, open: [String: Int], marks: [String: ShareMark])?
+    private var sidebarCounts: (open: [String: Int], marks: [String: ShareMark]) {
         let version = version
-        if let read = sidebarCountsRead, read.version == version { return (read.open, read.members) }
-        let open = (try? store.openCounts()) ?? [:], members = (try? store.memberCounts()) ?? [:]
-        sidebarCountsRead = (version, open, members)
-        return (open, members)
+        if let read = sidebarCountsRead, read.version == version { return (read.open, read.marks) }
+        let open = (try? store.openCounts()) ?? [:], marks = (try? store.shareMarks()) ?? [:]
+        sidebarCountsRead = (version, open, marks)
+        return (open, marks)
     }
 
     /// Adds what's typed (MixedAdd): a to-do, a page item or a link ("/todo" keeps it a to-do).

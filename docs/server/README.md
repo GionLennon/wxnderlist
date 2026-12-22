@@ -176,7 +176,7 @@ The API paths themselves (`GET /tasks/revisions?list_id=…`, `PUT /tasks/:id`, 
 | `Wx.LinkPreview` | `lib/wx/link_preview.ex` | Titles and pictures of linked pages |
 | `Wx.Reports`, `Wx.Diagnostics`, `Wx.TipJar` | `lib/wx/reports.ex`, `diagnostics.ex`, `tip_jar.ex` | Reports and diagnostic reports, sent by email; the tip jar |
 | `Wx.Status`, `Wx.Errors`, `Wx.Alerts`, `Wx.Metrics`, `Wx.ClusterWatch` | `lib/wx/` | How the server is doing ([operations.md](../operations.md)) |
-| `Wx.QuickAdd`, `Wx.MixedAdd`, `Wx.Mention`, `Wx.CommandBar`, `Wx.Theme`, `Wx.ColorSystem`, `Wx.Grouping`, `Wx.ActivityFeed`, `Wx.SharingSheet` | `lib/wx/*.ex` | Elixir ports of WxCore logic, each checked against a shared fixture in `fixtures/` |
+| `Wx.QuickAdd`, `Wx.MixedAdd`, `Wx.Mention`, `Wx.CommandBar`, `Wx.Theme`, `Wx.ColorSystem`, `Wx.Grouping`, `Wx.ActivityFeed`, `Wx.SharingSheet`, `Wx.ShareMark` | `lib/wx/*.ex` | Elixir ports of WxCore logic, each checked against a shared fixture in `fixtures/` |
 | `Wx.SampleList` | `lib/wx/sample_list.ex` | The first list a new account gets |
 
 ### Web
