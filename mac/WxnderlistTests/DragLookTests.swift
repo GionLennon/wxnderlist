@@ -145,6 +145,23 @@ import WxCore
         #expect(middle(farRight).alphaComponent < 0.05)
     }
 
+    /// A drag shows once the pointer is well away from where it was pressed. The row leaves its
+    /// place softly and catches up, never in one step: less than a third of the way in any frame.
+    @Test func aLiftedRowCatchesUpWithThePointer() {
+        let moved = CGVector(dx: 30, dy: -20)
+        #expect(DragLook.lifted(moved, elapsed: 0) == .zero)
+        #expect(DragLook.lifted(moved, elapsed: DragLook.liftDuration) == moved)
+        #expect(DragLook.lifted(moved, elapsed: 5) == moved)
+        var last = CGVector.zero
+        for frame in 1...12 {
+            let at = DragLook.lifted(moved, elapsed: Double(frame) / 60)
+            #expect(at.dx >= last.dx && at.dy <= last.dy)
+            #expect(at.dx - last.dx < moved.dx / 3)
+            last = at
+        }
+        #expect(last == moved)
+    }
+
     /// The picture's colour at a point (in the frame's flipped coordinates, top left first).
     func pixels(_ image: NSImage) throws -> (NSPoint) -> NSColor {
         let rep = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(image.size.width), pixelsHigh: Int(image.size.height),

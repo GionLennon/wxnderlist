@@ -112,8 +112,15 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
     /// drag began until it ends, then draws the store as it is then. NSTableView can't take rows
     /// inserted, removed or moved while its dragged rows are hidden and its gap is open.
     var draggingFromList = false
+    /// A drag from the list has just ended (TaskActions.draggingEnded): its rows are drawn at once,
+    /// where they are now. The gap was already there; sliding them in would show each title twice.
+    var landing = false
     /// Where the pointer was as the drag began, in the table's coordinates (TaskActions).
     var dragStart: NSPoint?
+    /// When the drag began: its rows catch up with the pointer from there (DragLook.lifted),
+    /// each in a layer of its own until then, by to-do.
+    var dragBeganAt: CFTimeInterval = 0
+    var liftLayers: [String: CALayer] = [:]
     /// The look the dragged to-dos are heading for (DragLook.nextPlace), and how far the morph
     /// there has come (0: rows, 1: cards).
     var dragPlace: DragLook.Place = .list
@@ -1058,7 +1065,7 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
         // Animate only where someone's looking: row animations in a window that
         // isn't key (a change from another device arriving in the background)
         // could leave a row drawn out of place (mac-check, mixed-off scenario).
-        guard Motion.animates(in: table.window), !switchingLists else {
+        guard Motion.animates(in: table.window), !switchingLists, !landing else {
             table.reloadData()
             return
         }
@@ -1666,6 +1673,16 @@ final class TaskRowView: NSTableRowView {
 
     /// The card in the table's coordinates (clicks outside it are empty space).
     func cardFrame(in table: NSView) -> NSRect { convert(card, to: table) }
+
+    /// The cell is always as tall as its row. Resized by the difference (AppKit's own way), a cell
+    /// put in while its row grows out of a closing gap (a drop) would end up a row too tall, its
+    /// title half under the next row.
+    override func resizeSubviews(withOldSize oldSize: NSSize) {
+        super.resizeSubviews(withOldSize: oldSize)
+        for case let cell as NSTableCellView in subviews where cell.frame.minY != 0 || cell.frame.height != bounds.height {
+            cell.frame = NSRect(x: cell.frame.minX, y: 0, width: cell.frame.width, height: bounds.height)
+        }
+    }
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()

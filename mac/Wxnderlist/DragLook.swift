@@ -31,6 +31,18 @@ enum DragLook {
         return current
     }
 
+    /// How long lifted rows take to catch up with the pointer.
+    static let liftDuration: TimeInterval = 0.2
+
+    /// How far the rows are from their place, `elapsed` seconds after the drag began, when the
+    /// pointer is `moved` from where it was pressed. A drag begins only once the pointer has moved
+    /// a little, and shows a few frames later: drawn at the pointer at once, the rows would jump
+    /// there. They leave their place softly instead, and are at the pointer after `liftDuration`.
+    static func lifted(_ moved: CGVector, elapsed: TimeInterval) -> CGVector {
+        let share = eased(CGFloat(elapsed / liftDuration))
+        return CGVector(dx: moved.dx * share, dy: moved.dy * share)
+    }
+
     /// How long the row takes to become its card, or back.
     static let morphDuration: TimeInterval = 0.16
 

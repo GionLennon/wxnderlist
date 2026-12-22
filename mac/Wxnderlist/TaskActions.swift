@@ -532,8 +532,10 @@ extension TaskListViewController: NSMenuItemValidation, NSMenuDelegate {
         dragProgress = 0
         dragPlace = .list
         dragSession = session
+        dragBeganAt = CACurrentMediaTime()
         session.draggingFormation = .none
-        showDragLook(session, moved: CGVector(dx: 0, dy: 0))
+        showDragLook(session, moved: .zero)
+        startMorph()
     }
 
     /// While a drag is over the list, the table draws the dragged items again (the gap feedback
@@ -576,30 +578,39 @@ extension TaskListViewController: NSMenuItemValidation, NSMenuDelegate {
         session.draggingFormation = .none
         let inWindow = window.convertPoint(fromScreen: screenPoint)
         dragPlace = DragLook.nextPlace(dragPlace, pointerX: inWindow.x, sidebarEdge: sidebarEdge())
-        if let start = dragStart {
-            // Drawn every move: left alone, AppKit shrinks the items to nothing between the
-            // list and the sidebar, where neither takes the drag.
+        // Drawn every move: left alone, AppKit shrinks the items to nothing between the
+        // list and the sidebar, where neither takes the drag.
+        if let moved = dragMoved(to: inWindow) { showDragLook(session, moved: moved) }
+        if dragProgress != (dragPlace == .sidebar ? 1 : 0) { startMorph() }
+    }
+
+    /// How far the pointer (window coordinates) is from where the drag was pressed.
+    func dragMoved(to inWindow: NSPoint) -> CGVector? {
+        dragStart.map { start in
             let pointer = table.convert(inWindow, from: nil)
-            showDragLook(session, moved: CGVector(dx: pointer.x - start.x, dy: pointer.y - start.y))
-        }
-        if morphTimer == nil, dragProgress != (dragPlace == .sidebar ? 1 : 0) {
-            lastMorphTick = CACurrentMediaTime()
-            // Common modes: a drag runs the run loop in its event-tracking mode.
-            let timer = Timer(timeInterval: 1.0 / 120, target: self, selector: #selector(morphTick), userInfo: nil, repeats: true)
-            RunLoop.main.add(timer, forMode: .common)
-            morphTimer = timer
+            return CGVector(dx: pointer.x - start.x, dy: pointer.y - start.y)
         }
     }
 
-    /// One frame of the morph: progress eases toward the place's look, each item drawn there.
+    /// Draws the dragged rows frame by frame while they catch up with the pointer or morph.
+    func startMorph() {
+        guard morphTimer == nil else { return }
+        lastMorphTick = CACurrentMediaTime()
+        // Common modes: a drag runs the run loop in its event-tracking mode.
+        let timer = Timer(timeInterval: 1.0 / 120, target: self, selector: #selector(morphTick), userInfo: nil, repeats: true)
+        RunLoop.main.add(timer, forMode: .common)
+        morphTimer = timer
+    }
+
+    /// One frame: progress eases toward the place's look, each item drawn there.
     @objc func morphTick() {
-        guard let session = dragSession, let window = table.window, let start = dragStart else { stopMorph(); return }
+        guard let session = dragSession, let window = table.window,
+              let moved = dragMoved(to: window.convertPoint(fromScreen: NSEvent.mouseLocation)) else { stopMorph(); return }
         let now = CACurrentMediaTime()
         dragProgress = DragLook.step(dragProgress, toward: dragPlace, elapsed: now - lastMorphTick)
         lastMorphTick = now
-        let pointer = table.convert(window.convertPoint(fromScreen: NSEvent.mouseLocation), from: nil)
-        showDragLook(session, moved: CGVector(dx: pointer.x - start.x, dy: pointer.y - start.y))
-        if dragProgress == (dragPlace == .sidebar ? 1 : 0) { stopMorph() }
+        showDragLook(session, moved: moved)
+        if dragProgress == (dragPlace == .sidebar ? 1 : 0), liftLayers.isEmpty { stopMorph() }
     }
 
     func stopMorph() {
@@ -607,13 +618,48 @@ extension TaskListViewController: NSMenuItemValidation, NSMenuDelegate {
         morphTimer = nil
     }
 
-    /// Each dragged to-do drawn at the morph's progress, in its frame for the whole drag.
+    /// Each dragged to-do drawn at the morph's progress, in its frame for the whole drag. While they
+    /// lift, they're drawn in the list's own window and the drag's pictures are empty: AppKit keeps
+    /// those at the pointer, and moves them a frame before it draws them again.
     func showDragLook(_ session: NSDraggingSession, moved: CGVector) {
         let morphs = dragMorphs, progress = dragProgress, palette = model.palette
+        let elapsed = CACurrentMediaTime() - dragBeganAt
+        let lifting = elapsed < DragLook.liftDuration
         session.enumerateDraggingItems(options: [], for: table, classes: [NSPasteboardItem.self], searchOptions: [:]) { item, _, _ in
             guard let id = (item.item as? NSPasteboardItem)?.string(forType: .wxTasks), let morph = morphs[id] else { return }
-            item.setDraggingFrame(morph.frame(moved: moved), contents: morph.picture(progress, palette: palette))
+            item.setDraggingFrame(morph.frame(moved: moved), contents: lifting ? NSImage(size: morph.frame.size) : morph.picture(progress, palette: palette))
         }
+        // Both for a moment as the drag's pictures take over, so there's no frame with neither.
+        if elapsed < DragLook.liftDuration + 0.03 {
+            showLift(moved: DragLook.lifted(moved, elapsed: elapsed))
+        } else {
+            endLift()
+        }
+    }
+
+    /// The dragged to-dos on their way from their rows to the pointer, above everything in the window.
+    func showLift(moved: CGVector) {
+        guard let view = table.window?.contentView, let over = view.layer else { return }
+        let scale = view.window?.backingScaleFactor ?? 2
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for (id, morph) in dragMorphs {
+            let layer = liftLayers[id] ?? CALayer()
+            if layer.superlayer == nil {
+                layer.zPosition = 1000
+                over.addSublayer(layer)
+                liftLayers[id] = layer
+            }
+            layer.contentsScale = scale
+            layer.contents = morph.picture(dragProgress, palette: model.palette).layerContents(forContentsScale: scale)
+            layer.frame = view.convertToLayer(view.convert(morph.frame(moved: moved), from: table))
+        }
+        CATransaction.commit()
+    }
+
+    func endLift() {
+        liftLayers.values.forEach { $0.removeFromSuperlayer() }
+        liftLayers = [:]
     }
 
     /// The sidebar's right edge in the window's coordinates, or nil when it isn't showing.
@@ -649,8 +695,13 @@ extension TaskListViewController: NSMenuItemValidation, NSMenuDelegate {
         dragMorphs = [:]
         dragPlace = .list
         dragProgress = 0
+        endLift()
+        landing = true
         showDraggedRows()
-        DispatchQueue.main.async { [weak self] in self?.reload() }
+        DispatchQueue.main.async { [weak self] in
+            self?.reload()
+            self?.landing = false
+        }
     }
 
     /// The list hides rows while they're dragged (the gap) and shows them again only if the rows
