@@ -37,6 +37,31 @@ struct LinkTests {
         #expect(SharedInbox.Item.email(subject: "", sender: "", messageID: "x@y").title == "Email")
     }
 
+    @Test func editingTheAddressForgetsWhatTheOldPageSaid() async throws {
+        let store = try Store()
+        try store.setMeta("user_id", "me")
+        let engine = try SyncEngine(store: store, transport: NoServer(), userID: "me")
+        let list = try await engine.createList(title: "Trip")
+        let task = try await engine.createTask(listID: list.id, title: "Hotel")
+        let link = try await engine.addLink(to: task.id, url: "https://example.com/old", title: "Old hotel")
+        try await engine.describeLink(link.id, title: nil, description: "Rooms", imageURL: "https://example.com/a.png", siteName: "example.com")
+
+        // An address as typed on a page.
+        try await engine.editLinkAddress(link.id, url: " example.org/new ")
+        let edited = try #require(try store.fetch(LinkRecord.self, id: link.id))
+        #expect(edited.url == "https://example.org/new")
+        #expect(edited.title == nil && edited.description == nil && edited.imageURL == nil && edited.siteName == nil)
+        #expect(edited.label == "example.org/new")
+
+        // The same address again changes nothing; one that isn't an address is refused.
+        try await engine.renameLink(link.id, title: "New hotel")
+        try await engine.editLinkAddress(link.id, url: "https://example.org/new")
+        #expect(try store.fetch(LinkRecord.self, id: link.id)?.title == "New hotel")
+        await #expect(throws: SyncEngine.EngineError.self) { try await engine.editLinkAddress(link.id, url: "not an address") }
+        await #expect(throws: SyncEngine.EngineError.self) { try await engine.editLinkAddress(link.id, url: "javascript:alert(1)") }
+        #expect(try store.fetch(LinkRecord.self, id: link.id)?.url == "https://example.org/new")
+    }
+
     @Test func clearedFieldsGoAsNull() throws {
         let link = LinkRecord(id: "l", revision: 1, taskID: "t", listID: "x", url: "https://example.com", position: "a0", createdByID: nil)
         let json = try link.json()

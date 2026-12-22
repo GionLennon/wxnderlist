@@ -31,6 +31,23 @@ defmodule Wx.HistoryTest do
     assert length(rest) == 3
   end
 
+  test "each thing keeps its newest entries, the oldest going first" do
+    ann = user!("ann")
+    bob = user!("bob")
+    list = list!(ann, "Trip")
+    share!(ann, list, bob)
+    task = task!(ann, list, "v0")
+    # Two people taking turns, so no two edits fold into one entry.
+    for {who, n} <- Enum.zip(Stream.cycle([bob, ann]), 1..5), do: put(who, task, %{"title" => "v#{n}"})
+    assert History.trim(3, only: [task.id]) == 3
+    Process.put(:wx_history_max_entries, 3)
+
+    {:ok, entries} = History.for_task(ann, task.id)
+    # The oldest kept (v3) is what v4 is compared with: older ones are gone, so it isn't "created".
+    assert Enum.map(entries, & &1.text) == ["renamed the to-do from “v4” to “v5”", "renamed the to-do from “v3” to “v4”"]
+    assert Repo.aggregate(from(e in History.Entry, where: e.entity_id == ^task.id), :count) == 3
+  end
+
   test "rapid edits by one person collapse into one entry; another person's edit doesn't" do
     ann = user!("ann")
     bob = user!("bob")

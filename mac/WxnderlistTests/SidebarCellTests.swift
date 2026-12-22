@@ -73,6 +73,21 @@ struct SidebarCellTests {
         #expect(!added.sharedMark.frame.intersects(added.addButton.frame), "the + covers the people icon")
     }
 
+    /// An agent alone stands where a person alone does; with both, the agent keeps that place and the person is before it.
+    @Test func everyMarkEndsInOneColumn() throws {
+        func mark(_ shared: ShareMark?) throws -> NSButton {
+            let node = try folder(count: 6)
+            node.shared = shared
+            return cell(node, canAdd: false).sharedMark
+        }
+        let people = try mark(.people), agents = try mark(.agents), both = try mark(.both)
+        #expect(people.frame == agents.frame)
+        #expect(both.frame.maxX == people.frame.maxX && both.frame.width == people.frame.width + 11)
+        #expect(both.image?.size == NSSize(width: 27, height: 16) && agents.image?.size == NSSize(width: 16, height: 16))
+        #expect(Set([people, agents, both].compactMap(\.toolTip)).count == 3)
+        #expect(try mark(nil).isHidden)
+    }
+
     /// A name too long for the row ends in an ellipsis inside its field, clear of the count.
     @Test func aLongNameEndsInAnEllipsis() throws {
         let json = #"{"id":"f1","revision":1,"user_id":"u1","title":"Welcome to Wxnderlist, a very long name","sidebar_position":"a0"}"#

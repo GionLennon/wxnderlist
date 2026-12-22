@@ -74,9 +74,21 @@ defmodule Wx.RatesTest do
       assert :ok = Rates.check(:not_an_action, person: someone())
     end
 
-    test "when Mnesia isn't ready (no table yet), it allows" do
+    test "when the shared table can't be used, this machine counts with the same limits, and goes back when it can" do
+      table = :"wx_rates_gone_#{System.unique_integer([:positive])}"
       who = [person: someone()]
-      for _ <- 0..most(:invitation, :person), do: assert(:ok = Rates.check(:invitation, who, table: :wx_rates_not_there))
+      for _ <- 1..most(:invitation, :person), do: assert(:ok = Rates.check(:invitation, who, table: table))
+      assert {:error, {:rate_limited, :invitation, _}} = Rates.check(:invitation, who, table: table)
+      assert Rates.fallback?(table) and not Rates.fallback?()
+      assert Rates.recheck(table) == :still_down
+
+      Rates.setup(table)
+      on_exit(fn -> :mnesia.delete_table(table) end)
+      assert Rates.recheck(table) == :ok
+      refute Rates.fallback?(table)
+      # Back on the shared table, which starts its own count.
+      assert :ok = Rates.check(:invitation, who, table: table)
+      assert :mnesia.table_info(table, :size) == 1
     end
 
     test "IP addresses are counted like any other value" do

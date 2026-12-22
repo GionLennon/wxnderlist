@@ -41,6 +41,8 @@ defmodule Wx.DeletedAtSweeper do
     Wx.AgentSignIn.prune()
     # Bytes whose row is already gone, that storage didn't delete then.
     Wx.Storage.Deletions.run()
+    # History beyond what each thing keeps (docs/limits.md).
+    Wx.History.trim()
     # Not inside the log line: that doesn't run when the log is quiet.
     {what, numbers} = if on?(), do: {"deleted_at sweeping swept", run()}, else: {"deleted_at sweeping is off; it would sweep", counts()}
     Logger.info("#{what}: #{inspect(numbers)}")

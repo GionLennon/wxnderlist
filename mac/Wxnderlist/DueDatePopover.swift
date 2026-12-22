@@ -285,7 +285,6 @@ final class DueDatePopover: NSViewController, NSPopoverDelegate {
         self.stack = stack
         view = scroll
         NotificationCenter.default.addObserver(self, selector: #selector(redraw), name: .storeDidChange, object: model)
-        NotificationCenter.default.addObserver(self, selector: #selector(redraw), name: .localPaletteChanged, object: model)
         redraw()
     }
 

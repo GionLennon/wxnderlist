@@ -8,6 +8,8 @@ defmodule Wx.History do
     the fields people see, from the rows the write returns (what it wrote:
     the same rows go out as live updates), skipping it if nothing visible
     changed.
+  - Each thing keeps its newest 500 entries (`max_entries/0`, docs/limits.md): every night
+    `trim/0` (from `Wx.DeletedAtSweeper`) deletes the older ones. Writes pay nothing for it.
   - Reading works out the differences between consecutive snapshots.
   - Restoring writes old values back through the API router, as the person
     restoring, so it's an ordinary edit: permissions apply, it syncs
@@ -89,6 +91,35 @@ defmodule Wx.History do
     end)
 
     :ok
+  end
+
+  @doc "How many entries each thing keeps (docs/limits.md). A test sets a smaller one for its own process."
+  def max_entries, do: Process.get(:wx_history_max_entries) || 500
+
+  @doc """
+  Deletes every thing's entries older than its newest `max` (nightly, `Wx.DeletedAtSweeper`).
+  `only:` limits it to these things' ids (tests). Returns how many were deleted.
+  """
+  def trim(max \\ max_entries(), opts \\ []) do
+    {filter, params} =
+      case opts[:only] do
+        nil -> {"", [max]}
+        ids -> {" AND entity_id = ANY($2)", [max, Enum.map(ids, &Ecto.UUID.dump!/1)]}
+      end
+
+    %{num_rows: n} =
+      Repo.query!(
+        """
+        DELETE FROM history WHERE id IN (
+          SELECT id FROM (
+            SELECT id, row_number() OVER (PARTITION BY entity_id ORDER BY id DESC) AS n FROM history
+            WHERE entity_id IN (SELECT entity_id FROM history GROUP BY entity_id HAVING count(*) > $1)#{filter}
+          ) newest WHERE n > $1)
+        """,
+        params
+      )
+
+    n
   end
 
   defp snapshot(entity, row) do
@@ -252,8 +283,11 @@ defmodule Wx.History do
   defp name("link", data), do: data["url"]
   defp name(_, _), do: nil
 
+  # The snapshot before `e`. None: `e` is the creation, unless the thing has as many entries as
+  # it keeps, when older ones were trimmed: `e` is then only what the next one is compared with.
   defp previous_data(%Entry{} = e) do
-    Repo.one(from p in Entry, where: p.entity_id == ^e.entity_id and p.id < ^e.id, order_by: [desc: p.id], limit: 1, select: p.data)
+    Repo.one(from p in Entry, where: p.entity_id == ^e.entity_id and p.id < ^e.id, order_by: [desc: p.id], limit: 1, select: p.data) ||
+      if Repo.aggregate(from(p in Entry, where: p.entity_id == ^e.entity_id), :count) >= max_entries(), do: e.data
   end
 
   defp action(nil, _), do: "created"

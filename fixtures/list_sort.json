@@ -16,5 +16,22 @@
     {"sort": "due", "manual_order": [], "titles": ["Call the bank", "book flights", "Pack", "Pay rent", "Water the plants", "Answer Ann"]},
     {"sort": "manual", "manual_order": ["01a0-0004", "01a0-0001"], "titles": ["Pack", "Water the plants", "Pay rent", "Answer Ann", "Call the bank", "book flights"]},
     {"sort": "something new", "manual_order": [], "titles": ["Water the plants", "book flights", "Call the bank", "Pack", "Answer Ann", "Pay rent"]}
-  ]
+  ],
+  "numbers_about": "alpha with numbers in titles, as people count (and as Finder sorts): numbers in a title compare by their value (2 before 10; 7 before 007), numbers before letters, letters without case.",
+  "numbers": {
+    "tasks": [
+      {"id": "01a0-0101", "title": "Day 10", "due_date": null},
+      {"id": "01a0-0102", "title": "Day 2", "due_date": null},
+      {"id": "01a0-0103", "title": "day 1", "due_date": null},
+      {"id": "01a0-0104", "title": "Room 007", "due_date": null},
+      {"id": "01a0-0105", "title": "Room 7", "due_date": null},
+      {"id": "01a0-0106", "title": "10 eggs", "due_date": null},
+      {"id": "01a0-0107", "title": "2 eggs", "due_date": null},
+      {"id": "01a0-0108", "title": "Apples", "due_date": null},
+      {"id": "01a0-0109", "title": "v1.10", "due_date": null},
+      {"id": "01a0-0110", "title": "v1.9", "due_date": null},
+      {"id": "01a0-0111", "title": "Zebra", "due_date": null}
+    ],
+    "titles": ["2 eggs", "10 eggs", "Apples", "day 1", "Day 2", "Day 10", "Room 7", "Room 007", "v1.9", "v1.10", "Zebra"]
+  }
 }

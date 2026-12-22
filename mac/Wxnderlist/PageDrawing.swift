@@ -375,7 +375,7 @@ enum PageEmbedDrawing {
         let side: CGFloat = 18
         let box = NSRect(x: centre.x - side / 2, y: centre.y - side / 2, width: side, height: side)
         if on { return ThemeCheckbox.drawChecked(in: box, fill: palette.solidBase, tick: palette.onSolid, flipped: flipped, motion: motion) }
-        palette.emptyCheckbox.setFill()
+        palette.fillBase.setFill()
         NSBezierPath(roundedRect: box, xRadius: side * 7 / 24, yRadius: side * 7 / 24).fill()
     }
 

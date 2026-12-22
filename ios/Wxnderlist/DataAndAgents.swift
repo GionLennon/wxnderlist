@@ -261,7 +261,7 @@ extension ConnectAssistant {
     }
 }
 
-/// Settings ▸ Agents, as on the Mac and the web: Connected apps (signed in as you) with Connect App,
+/// Settings ▸ Agents, as on the Mac and the web: Apps acting as you (signed in as you) with Connect App,
 /// then Agents (yours) with Add Agent.
 struct AgentsView: View {
     @CurrentSession var session

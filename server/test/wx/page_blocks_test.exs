@@ -38,6 +38,13 @@ defmodule Wx.PageBlocksTest do
     end
   end
 
+  test "a page as Markdown, and that Markdown written again: every case in the shared fixture" do
+    for c <- @fixture["markdown"] do
+      assert PageBlocks.markdown(c["blocks"], c["children"] || @fixture["children"]) == c["markdown"], c["name"]
+      assert PageBlocks.written(c["markdown"]) == c["written"], c["name"]
+    end
+  end
+
   test "writing at the end of a page, as typing it would turn out: every case in the shared fixture, the ops through the NIF" do
     for c <- @fixture["writes"] do
       assert PageBlocks.written(c["text"]) == c["written"], c["name"]

@@ -373,11 +373,18 @@ struct TaskDetailView: View {
     /// Look). Nothing for a to-do or a page item.
     @ViewBuilder func top(_ task: TaskRecord, swatch: Swatch) -> some View {
         switch task.kind {
-        case .link:
-            if let address = task.url, URL(string: address) != nil {
+        case .link, .todo, .page:
+            // A link's preview, kept when it's turned into a to-do or a page.
+            if let address = task.previewAddress, URL(string: address) != nil {
                 LinkTile(address: address, name: nil, height: D.previewHeight)
                     .measured("preview")
                     .padding(.bottom, D.previewBottom)
+            }
+            // How much of it to buy, in a shopping list.
+            if task.kind == .todo, session.isShopping(task.listID) {
+                AmountField(task: task, color: swatch.fgSecondary)
+                    .padding(.leading, D.titleInset(for: task.kind))
+                    .padding(.bottom, 8)
             }
         case .file:
             if let file = (try? session.store.ownFile(of: task)) ?? nil {
@@ -385,14 +392,6 @@ struct TaskDetailView: View {
                     .measured("preview")
                     .padding(.bottom, D.previewBottom)
             }
-        case .todo:
-            if session.isShopping(task.listID) {
-                AmountField(task: task, color: swatch.fgSecondary)
-                    .padding(.leading, D.titleInset(for: task.kind))
-                    .padding(.bottom, 8)
-            }
-        case .page:
-            EmptyView()
         }
     }
 
@@ -411,13 +410,13 @@ struct TaskDetailView: View {
         let repeats = task.recurrenceType != nil
         let when = DueLabel.summary(due: task.dueDate, reminder: reminder, repeats: false, today: today)
         let set = when != nil || repeats
-        let whenColor = overdue ? swatch.fgDanger : swatch.pills
+        let whenColor = !set ? swatch.pills : overdue ? swatch.lateText : swatch.setText
         return HStack(spacing: D.pillGap) {
             Button { session.showDuePlan = true } label: {
                 // Repeat with no date still says When (as on the web: "When ↻").
                 DetailPill(text: when ?? String(localized: "When"), repeats: repeats, textColor: whenColor,
-                           fill: swatch.bgBase, leadingPadding: 10) {
-                    WxImage("calendar", size: .iconSmall).foregroundStyle(whenColor)
+                           fill: !set ? swatch.fillArea : overdue ? swatch.lateFill : swatch.setFill, leadingPadding: 10) {
+                    WxImage(set ? "calendar.fill" : "calendar", size: .iconSmall).foregroundStyle(whenColor)
                         .frame(width: D.pillIcon, height: D.pillIcon)
                 }
             }
@@ -428,12 +427,12 @@ struct TaskDetailView: View {
             Menu { AssignMenuItems(task: task) } label: {
                 if let who = task.assigneeID {
                     DetailPill(text: who == session.me ? String(localized: "Me") : session.member(who).name,
-                               owner: who == session.me ? nil : session.member(who).owner, ownerColor: swatch.fgSecondary, textColor: swatch.fgPrimary,
-                               fill: swatch.bgBase, leadingPadding: 5) {
+                               owner: who == session.me ? nil : session.member(who).owner, ownerColor: swatch.setText, textColor: swatch.setText,
+                               fill: swatch.setFill, leadingPadding: 5) {
                         AvatarView(userID: who, size: D.pillAvatar, initialSize: 11)
                     }
                 } else {
-                    DetailPill(text: String(localized: "Who"), textColor: swatch.pills, fill: swatch.bgBase, leadingPadding: 10) {
+                    DetailPill(text: String(localized: "Who"), textColor: swatch.pills, fill: swatch.fillArea, leadingPadding: 10) {
                         WxImage("person", size: .iconSmall).foregroundStyle(swatch.pills)
                             .frame(width: D.pillIcon, height: D.pillIcon)
                     }
@@ -638,7 +637,7 @@ struct TaskDetailView: View {
             WxImage("plus")
                 .foregroundStyle(swatch.buttons)
                 .frame(width: D.navPlus, height: D.navPlus)
-                .background(Circle().fill(swatch.bgBase))
+                .background(Circle().fill(swatch.fillArea))
                 .touchArea(width: D.navPlus, height: D.navPlus)
         }
         .measured("control-plus", global: true)
@@ -670,6 +669,10 @@ struct TaskDetailView: View {
             } label: { Label("Move to List…", icon: "arrow.right") }
             ShareLink(item: task.url.map { "\(task.title)\n\($0)" } ?? task.title) { Label("Share…", icon: "square.and.arrow.up") }
             Button { session.copyLink(task) } label: { Label("Copy Link", icon: "link") }
+            // The page's writing, subtasks and links as Markdown (PageText.markdown): pasted on a page, the same blocks again.
+            if let markdown = try? session.store.pageMarkdown(taskID: task.id), !markdown.isEmpty {
+                Button { UIPasteboard.general.string = markdown } label: { Label("Copy Page as Markdown", icon: "doc.on.doc") }
+            }
             // Every attached file, then where to: Save to Files, Save Images, another app.
             let files = (try? session.store.files(forTask: task.id)) ?? []
             if let title = FileDownloads.menuTitle(files) {

@@ -166,16 +166,25 @@ defmodule WxWeb.SelfHostedDoorsTest do
       assert people() == count
     end
 
-    test "connecting an assistant and allowing wx: both sign in first, and it's shut", %{count: count} do
+    test "connecting an assistant and allowing wx: both sign in first, and it's shut", %{ann: ann, count: count} do
       conn = get(build_conn(), "/connect")
       assert redirected_to(conn) == "/sign_in"
       {:ok, %{code: code}} = SignIn.start("stranger@example.com")
       assert conn |> recycle() |> post("/sign_in/verify", %{"email" => "stranger@example.com", "code" => code}) |> html_response(200) =~ @ask
 
-      query = URI.encode_query(%{client_id: "c", redirect_uri: "http://localhost/cb", response_type: "code", code_challenge: "x", code_challenge_method: "S256"})
-      refute build_conn() |> get("/oauth/authorize?" <> query) |> Map.get(:resp_body) =~ "Allow"
+      # A real client, so a refusal can't come from a bad request instead: with no account the
+      # assistant is sent to sign in, which is shut; someone with an account is asked (the control).
+      uri = "https://client.example/callback"
+      reg = build_conn() |> post("/oauth/register", %{client_name: "Claude", redirect_uris: [uri]}) |> json_response(201)
+      p = %{"client_id" => reg["client_id"], "redirect_uri" => uri, "response_type" => "code", "scope" => "wx:read offline_access",
+            "resource" => Wx.MCP.OAuth.resource(), "code_challenge_method" => "S256", "code_challenge" => String.duplicate("a", 43)}
+      grants = Repo.aggregate(Wx.MCP.Grant, :count)
+      assert build_conn() |> get("/oauth/authorize", p) |> redirected_to() =~ "/sign_in"
+      session = Wx.Accounts.issue_token(ann, "Browser")
+      assert build_conn() |> init_test_session(token: session) |> get("/oauth/authorize", p) |> html_response(200) =~ "As me"
       assert build_conn() |> put_req_header("content-type", "application/json") |> post("/mcp", "{}") |> response(401)
       assert people() == count
+      assert Repo.aggregate(Wx.MCP.Grant, :count) == grants
     end
 
     test "an agent is still made by its person, and can't be one", %{ann: ann} do

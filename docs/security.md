@@ -45,7 +45,7 @@ How people's data is protected. The connection to the server is encrypted when i
 - `wx` signs in as an agent when its owner allows it on a web page that shows the same code ([your-claude.md](your-claude.md)). Its token is never printed or shown, and it can only be an agent, never you. A code is 8 random letters, works once and lasts 15 minutes; opening codes is rate limited. The page says when `wx` asked, and warns when that was from another network than the browser's (it may be someone else's request, sent to you). For this the server keeps a keyed hash of the network with the request, and deletes both the next night.
 - An agent can't add an email, link an Apple ID or make a code for another device.
 - An agent can be on a list or shared folder only while its person is, with no more access than they have. When someone leaves or is removed, their agents go too. One exception: an agent can make a list for someone else it shares a list with, and stays on it as an editor.
-- Connector URLs from before OAuth still work unless the server turns them off (`MCP_LEGACY=off`). Each acts as one agent, only in the lists it's in, never as you. Disconnect one in Settings ▸ Agents.
+- Connector URLs from before OAuth work only where the server keeps them on (`MCP_LEGACY=read`); they're off by default. Each acts as one agent, only in the lists it's in, never as you. Disconnect one in Settings ▸ Agents.
 
 ## Sharing
 

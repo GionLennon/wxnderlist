@@ -54,6 +54,7 @@ import WxCore
             withObservationTracking {
                 _ = session.status
                 _ = session.version
+                _ = session.changeCount
                 _ = session.present
             } onChange: {
                 DispatchQueue.main.async { once.resume(true) }

@@ -37,6 +37,7 @@ struct WxIconTests {
         #expect(WxIcon.asset("repeat") == "Icons/arrow.trianglehead.2.clockwise")
         #expect(WxIcon.asset("trash", side: 16) == "Icons/trash")
         #expect(WxIcon.asset("calendar") == "Icons/calendar")
+        #expect(WxIcon.asset("calendar.fill", side: 16) == "Icons/calendar.fill.16")
         #expect(WxIcon.smartListAsset("calendar") == "Icons/calendar.today")
         #expect(WxIcon.smartListAsset("star") == "Icons/star")
     }

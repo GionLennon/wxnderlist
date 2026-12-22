@@ -290,6 +290,8 @@ struct PageLines: View {
 struct ThemeCheckbox: View {
     let checked: Bool
     let swatch: Swatch
+    /// On a selected row (an iPad's open to-do), where an empty one is drawn a little stronger.
+    var onSelected = false
     var side: CGFloat = 20
     var start: Date? = nil
 
@@ -297,7 +299,7 @@ struct ThemeCheckbox: View {
         ActionFrames(start: checked ? start : nil) { frame in
             ZStack {
                 RoundedRectangle(cornerRadius: side * 7 / 24, style: .continuous)
-                    .fill(checked ? swatch.solidBase : swatch.fillBase)
+                    .fill(checked ? swatch.solidBase : onSelected ? swatch.fillOnSelected : swatch.fillBase)
                     .scaleEffect(frame.boxScale)
                     .rotationEffect(.degrees(frame.boxTurn))
                 if checked {
@@ -366,6 +368,8 @@ nonisolated struct RowRibbonShape: Shape {
 struct ThemeStar: View {
     let starred: Bool
     let swatch: Swatch
+    /// On a selected row (an iPad's open to-do), where an empty one is drawn a little stronger.
+    var onSelected = false
     /// The row's height (the ribbon hangs from its top; the plain star is centred in it).
     var height: CGFloat = 48
     var start: Date? = nil
@@ -393,9 +397,10 @@ struct ThemeStar: View {
         } else {
             let side = RibbonPath.rowPlainStar
             let star = StarIn(rect: CGRect(x: (w - side) / 2, y: (height - side) / 2, width: side, height: side))
+            let color = onSelected ? swatch.fillOnSelected : swatch.fillBase
             ZStack {
-                star.fill(swatch.fillBase)
-                star.stroke(swatch.fillBase, style: StrokeStyle(lineWidth: RibbonPath.rowPlainStroke, lineCap: .round, lineJoin: .round))
+                star.fill(color)
+                star.stroke(color, style: StrokeStyle(lineWidth: RibbonPath.rowPlainStroke, lineCap: .round, lineJoin: .round))
             }
             .frame(width: w, height: height)
         }
@@ -440,7 +445,7 @@ struct RuledLines: View {
             var y = from + Self.pitch
             while y < size.height + Self.pitch {
                 let line = CGRect(x: 24, y: y - 0.75, width: size.width - 48, height: 1.5)
-                context.fill(Capsule().path(in: line), with: .color(swatch.borderSubtle))
+                context.fill(Capsule().path(in: line), with: .color(swatch.emptyRule))
                 y += Self.pitch
             }
         }
@@ -457,6 +462,8 @@ struct CountChipView: View {
     let symbol: String
     let text: String
     let color: Color
+    /// The number's colour, where it isn't the icon's.
+    var textColor: Color? = nil
     var bold = false
 
     var body: some View {
@@ -468,6 +475,7 @@ struct CountChipView: View {
                 Text(text)
                     .font(.caption.weight(bold ? .bold : .semibold))
                     .monospacedDigit()
+                    .foregroundStyle(textColor ?? color)
             }
         }
         .foregroundStyle(color)

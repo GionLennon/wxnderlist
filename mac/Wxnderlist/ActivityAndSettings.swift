@@ -828,6 +828,7 @@ final class SettingsWindowController: NSWindowController {
     /// Lists: each smart list's icon, in the sidebar's colour.
     var smartIcons: [NSImageView] = []
     lazy var themeGrid = ThemeGrid(model: model)
+    lazy var appIcons = AppIconRow(model: model)
     // Settings ▸ Agents: its own pane (AgentsPaneController), drawn from Agents' state and this window's session.
     lazy var agentsPane = AgentsPaneController(model: model)
     /// Notifications ▸ Push notifications: this Mac's state and the one thing to do about it (PushSetting).
@@ -882,14 +883,13 @@ final class SettingsWindowController: NSWindowController {
         do {
             let item = NSTabViewItem(viewController: agentsPane)
             item.label = String(localized: "Agents")
-            item.image = NSImage.settingsTab("link", item.label)
+            item.image = NSImage.settingsTab("hexagon", item.label)
             tabs.addTabViewItem(item)
         }
         add(accountPane(), String(localized: "Account"), "person.crop.circle")
         addTipJarPaneIfEnabled(to: tabs)
         window.center()
         NotificationCenter.default.addObserver(self, selector: #selector(reload), name: .storeDidChange, object: model)
-        NotificationCenter.default.addObserver(self, selector: #selector(reload), name: .localPaletteChanged, object: model)
         NotificationCenter.default.addObserver(self, selector: #selector(agentsReload), name: Agents.didChange, object: nil)
         // A device signed in or out, an email added: not in the store, so the server says so.
         accountChanged = NotificationCenter.default.addObserver(forName: .wxAccountChanged, object: nil, queue: .main) { [weak self] _ in
@@ -938,6 +938,7 @@ final class SettingsWindowController: NSWindowController {
         }
         refreshPush()
         themeGrid.draw(selected: model.palette.appearance.theme.name, dark: model.palette.dark, fontChoice: model.palette.appearance.fontChoice)
+        appIcons.draw(AppIcon.choice, theme: model.palette.appearance.theme, dark: model.palette.dark)
         for icon in smartIcons { icon.contentTintColor = model.palette.navIcon }
     }
 

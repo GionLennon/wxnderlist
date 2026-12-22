@@ -28,6 +28,8 @@ defmodule Wx.Alerts do
      200 queries in that minute (`@queue_min_queries`).
   4. **A machine low on memory or overloaded**: more than 3,000 MB (`@memory_mb`), or more
      than 200 processes waiting to run (`@run_queue_max`).
+  5. **Rate limits counted per machine**: the shared Mnesia table can't be used, so a machine
+     counts on its own (`Wx.Rates.fallback?/0`) until it can.
 
   Counts are kept per minute in ETS on each machine (from the `[:wx, :email, :sent]` and
   `[:wx, :errors]` telemetry events), for the last hour; a restart starts them empty.
@@ -124,7 +126,8 @@ defmodule Wx.Alerts do
       errors: sum(:errors, minute, @errors_minutes),
       queue_p95_ms: queue_p95(),
       memory_mb: div(:erlang.memory(:total), 1_048_576),
-      run_queue: :erlang.statistics(:total_run_queue_lengths)
+      run_queue: :erlang.statistics(:total_run_queue_lengths),
+      rates_alone: Wx.Rates.fallback?()
     }
   end
 
@@ -186,7 +189,8 @@ defmodule Wx.Alerts do
         errors > limits.errors_max && "errors: #{errors} in the last #{limits.errors_minutes} minutes",
         p95 > limits.queue_p95_ms && "database waiting: p95 queue #{round(p95)} ms",
         Enum.any?(known, &((&1[:memory_mb] || 0) > limits.memory_mb)) && "a machine is low on memory",
-        Enum.any?(known, &((&1[:run_queue] || 0) > limits.run_queue_max)) && "a machine is overloaded"
+        Enum.any?(known, &((&1[:run_queue] || 0) > limits.run_queue_max)) && "a machine is overloaded",
+        Enum.any?(known, &(&1[:rates_alone] == true)) && "rate limits counted per machine (their shared table is down)"
       ]
       |> Enum.filter(&is_binary/1)
 

@@ -83,11 +83,23 @@ flowchart LR
   walk["sync walk, live update,<br/>local write, failed write,<br/>minute or day tick"] -. "Mac: .storeDidChange<br/>iPhone: Session.version += 1<br/>web: {:wx_change} → load/1" .-> values
 ```
 
+### What a change redraws
+
+Each commit to the Mac's and iPhone's store says what it can show (`StoreChange`, `core/Sources/WxCore/StoreChange.swift`), so typing on a page doesn't redraw the lists on every save:
+
+| `StoreChange` | What was written | Mac | iPhone |
+|---|---|---|---|
+| `bookkeeping` | sync's notes only: revisions, what waits to be sent | `.pagesDidChange` | nothing redraws |
+| `pages` | the writing on a to-do's, link's or file's page too | `.pagesDidChange` | `Session.pagesVersion` |
+| `everything` | anything else, and a page item's writing (its row shows it) | `.storeDidChange` | `Session.version` |
+
+The open page draws from both signals, and so does the Mac's History (it follows revisions). While a search is open, `pages` counts as `everything`: search looks in pages' text. Something new outside the page that shows a page's writing has to follow `.pagesDidChange` and `pagesVersion` too, or its kind has to count as `everything`.
+
 Where each piece lives:
 
 | Piece | Mac (AppKit) | iPhone (SwiftUI) | Web (LiveView) |
 |---|---|---|---|
-| Change signal | `Notification.Name.storeDidChange` (`mac/Wxnderlist/AppModel.swift`) | `Session.version` (`ios/Wxnderlist/AppState.swift`) | `{:wx_change, …}` → `queue_refresh/1` → `load/1` (`server/lib/wx_web/live/app_live.ex`) |
+| Change signal | `Notification.Name.storeDidChange`, `.pagesDidChange` (`mac/Wxnderlist/AppModel.swift`) | `Session.version`, `pagesVersion` (`ios/Wxnderlist/AppState.swift`) | `{:wx_change, …}` → `queue_refresh/1` → `load/1` (`server/lib/wx_web/live/app_live.ex`) |
 | Row value | `TaskRowContent` (`core/Sources/WxCore/RowContent.swift`) | same, built in `Session` (`AppState.swift`) | `Wx.Web.row_meta/1` and `@today` in `load/1` |
 | Pending ticks | `AppModel.pendingCompletions` (`AppModel.swift`) | `Session.pendingCompletions` (`AppState.swift`) | none (ticks write at once) |
 | A failed write redraws | posts `.storeDidChange` | bumps `version` | `write/2` bumps `epoch`, part of the affected controls' ids (`app_live.ex`) |
@@ -128,12 +140,13 @@ The Mac detail page (`mac/Wxnderlist/PageEditor.swift`) follows the same rule fo
 - Only one save runs at a time, and each one starts from what the last one wrote.
 - Opening a to-do never writes anything.
 
-The iPhone detail page draws the page's blocks (`PageText.draw`, passing `fixtures/pages.json`): a field per text block, a row per subtask, file, link or divider. The same rule holds:
+The iPhone detail page draws the page's blocks (`PageText.draw`, passing `fixtures/pages.json`) in one text view, with subtask boxes, tiles and dividers over it. The same rule holds:
 - The first change notes the page as stored (`PageBase`), and my draft starts from it.
 - A save writes the edits from that base to my draft (`PageText.edits(from:to:)`, then `SyncEngine.editPage(taskID:from:_:)`), merged into the stored page. The next save starts from what that one wrote, so nothing is added twice.
 - Until the last save is written (and while there's typing not yet saved), the page draws my draft; then it draws from the store. `PageEditing` in `ios/Wxnderlist/PageView.swift`.
+- The text view gets the page's lines with a count of the changes made when they were read. Lines older than what's been typed since aren't drawn, so they can't put typed letters back.
 
-A page is a list of blocks ([architecture.md](architecture.md#page)), drawn by the same rules everywhere (`fixtures/pages.json`, `draws`; the server's `Wx.PageBlocks.draw/2`). The web detail page edits each text block as its own field (the iPhone's does too, above), keyed by the block's id; subtasks, files, links and dividers are objects between them. Edits are page ops (`fixtures/pages.json`, `edits`; the server runs them in its NIF, `Wx.Automerge.page_apply/2`). The same rule holds:
+A page is a list of blocks ([architecture.md](architecture.md#page)), drawn by the same rules everywhere (`fixtures/pages.json`, `draws`; the server's `Wx.PageBlocks.draw/2`). The web detail page edits each text block as its own field, keyed by the block's id; subtasks, files, links and dividers are objects between them. Edits are page ops (`fixtures/pages.json`, `edits`; the server runs them in its NIF, `Wx.Automerge.page_apply/2`). The same rule holds:
 - Beginning to type notes the page as stored (`PageBase`; the web's `begin_page`).
 - A save applies my ops (`set_text` for typing; `split`, `insert`, `remove`, `set_style`… for a line that became a subtask, a heading, a divider or a link) to the page as it was then, and merges that document into the stored one (`SyncEngine.editPage`, `Wx.Pages.write_from`). The next save starts from my document, so nothing is added twice.
 - While typing, and until the last save is written, the field shows what was typed; then it draws from the store. A change of the page's shape redraws the whole page from state (a new `epoch`), and the reply puts the caret back. Web: the textareas hold the typing, the / menu and a block selected by Backspace (`server/assets/js/page.js`); the server draws everything else.

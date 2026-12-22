@@ -629,11 +629,7 @@ struct HomeView: View {
                 }
                 .sharedBackgroundVisibility(.hidden)
                 // Syncing (the first sign-in too), Offline, or the server limiting: beside Settings, as the Mac's is beside your name.
-                if let sync = session.syncIndicator {
-                    // Just the icon: no glass behind it, as your picture beside it.
-                    ToolbarItem(placement: .topBarLeading) { SyncIndicatorView(indicator: sync, color: session.swatch.fgSecondary) }
-                        .sharedBackgroundVisibility(.hidden)
-                }
+                SyncToolbarItem(session: session)
                 ToolbarItem {
                     let unread = (try? session.store.unreadActivityCount()) ?? 0
                     Button { session.showActivity = true } label: {
@@ -813,11 +809,11 @@ struct HomeView: View {
                         switch row {
                         case .item(let item): sidebarItem(item, first: first, last: last)
                         case .child(let l, let folder, _):
-                            NavigationLink(value: Destination.list(l.id)) { Row(symbol: l.symbol, title: l.sidebarName, count: session.openCount(l.id), shared: session.isShared(l.id), emoji: l.emoji, icon: l.icon, color: l.color, share: { session.sharing = .list(l.id) }).padding(.leading, FolderRow.childIndent) }
+                            NavigationLink(value: Destination.list(l.id)) { Row(symbol: l.symbol, title: l.sidebarName, count: session.openCount(l.id), shared: session.shareMark(l.id), emoji: l.emoji, icon: l.icon, color: l.color, share: { session.sharing = .list(l.id) }).padding(.leading, FolderRow.childIndent) }
                                 .modifier(HomeRowBack(pane: pane, open: session.path.first == .list(l.id), first: first, last: last))
                                 .contextMenu { LazyMenu { listMenu(l, inFolder: folder) } }
                         case .sub(let f, let count, let depth):
-                            FolderRow(title: f.title, icon: f.icon, color: f.color, count: count, open: openFolders.contains("folder:" + f.id), shared: false, toggle: { toggleFolder("folder:" + f.id) },
+                            FolderRow(title: f.title, icon: f.icon, color: f.color, count: count, open: openFolders.contains("folder:" + f.id), shared: nil, toggle: { toggleFolder("folder:" + f.id) },
                                       add: { newListIn = ("private", f.id, "folder:" + f.id) })
                                 .padding(.leading, FolderRow.levelIndent * CGFloat(depth - 1))
                                 .homeRowCard(session.swatch.bgRaised, first: first, last: last)
@@ -825,13 +821,13 @@ struct HomeView: View {
                         case .sharedSub(let s, let folder, let count, let depth):
                             let item = "folder:" + s.id
                             let canAdd = (try? session.store.canFill(sharedFolder: folder.id)) ?? false
-                            FolderRow(title: s.title, icon: s.icon, color: s.color, count: count, open: openFolders.contains(item), shared: false, toggle: { toggleFolder(item) },
+                            FolderRow(title: s.title, icon: s.icon, color: s.color, count: count, open: openFolders.contains(item), shared: nil, toggle: { toggleFolder(item) },
                                       add: canAdd ? { newListIn = ("sub", s.id, item) } : nil)
                                 .padding(.leading, FolderRow.levelIndent * CGFloat(depth - 1))
                                 .homeRowCard(session.swatch.bgRaised, first: first, last: last)
                                 .contextMenu { if canAdd { sharedSubfolderMenu(s, in: folder, item: item) } }
                         case .deepChild(let l, let folder, let depth), .sharedDeepChild(let l, let folder, _, let depth):
-                            NavigationLink(value: Destination.list(l.id)) { Row(symbol: l.symbol, title: l.sidebarName, count: session.openCount(l.id), shared: session.isShared(l.id), emoji: l.emoji, icon: l.icon, color: l.color, share: { session.sharing = .list(l.id) }).padding(.leading, FolderRow.childIndent + FolderRow.levelIndent * CGFloat(depth - 1)) }
+                            NavigationLink(value: Destination.list(l.id)) { Row(symbol: l.symbol, title: l.sidebarName, count: session.openCount(l.id), shared: session.shareMark(l.id), emoji: l.emoji, icon: l.icon, color: l.color, share: { session.sharing = .list(l.id) }).padding(.leading, FolderRow.childIndent + FolderRow.levelIndent * CGFloat(depth - 1)) }
                                 .homeRowCard(session.swatch.bgRaised, first: first, last: last)
                                 .contextMenu { LazyMenu { listMenu(l, inFolder: l.sharedFolderID == nil ? folder : nil) } }
                         }
@@ -1029,18 +1025,18 @@ struct HomeView: View {
     @ViewBuilder func sidebarItem(_ item: Store.SidebarItem, first: Bool, last: Bool) -> some View {
         switch item {
         case .list(let l, let m) where !l.isInbox:
-            NavigationLink(value: Destination.list(l.id)) { Row(symbol: l.symbol, title: l.sidebarName, count: session.openCount(l.id), shared: session.isShared(l.id), emoji: l.emoji, icon: l.icon, color: l.color, share: { session.sharing = .list(l.id) }) }
+            NavigationLink(value: Destination.list(l.id)) { Row(symbol: l.symbol, title: l.sidebarName, count: session.openCount(l.id), shared: session.shareMark(l.id), emoji: l.emoji, icon: l.icon, color: l.color, share: { session.sharing = .list(l.id) }) }
                 .modifier(HomeRowBack(pane: pane, open: session.path.first == .list(l.id), first: first, last: last))
                 .contextMenu { LazyMenu { listMenu(l, inFolder: m.privateFolderID) } }
         case .privateFolder(let f, let lists):
-            FolderRow(title: f.title, icon: f.icon, color: f.color, count: lists.count, open: openFolders.contains(item.id), shared: false, toggle: { toggleFolder(item.id) },
+            FolderRow(title: f.title, icon: f.icon, color: f.color, count: lists.count, open: openFolders.contains(item.id), shared: nil, toggle: { toggleFolder(item.id) },
                       add: { newListIn = ("private", f.id, item.id) })
                     .modifier(HomeRowBack(pane: pane, open: false, first: first, last: last))
                     .contextMenu { privateFolderMenu(f, item: item.id) }
         case .sharedFolder(let f, let fm, let lists):
             // Adding a list to a shared folder takes write access to it (the server's rule).
             let canAdd = Roles.can(fm.role, accepted: fm.isAccepted, "write_tasks")
-            FolderRow(title: f.title, icon: f.icon, color: f.color, count: lists.count, open: openFolders.contains(item.id), shared: true, toggle: { toggleFolder(item.id) },
+            FolderRow(title: f.title, icon: f.icon, color: f.color, count: lists.count, open: openFolders.contains(item.id), shared: session.shareMark(f.id) ?? .people, toggle: { toggleFolder(item.id) },
                       share: { session.sharing = .folder(f.id) },
                       add: canAdd ? { newListIn = ("shared", f.id, item.id) } : nil)
                     .modifier(HomeRowBack(pane: pane, open: false, first: first, last: last))
@@ -1187,13 +1183,14 @@ struct HomeIcon: View {
 
 struct Row: View {
     @CurrentSession var session
+    @Environment(\.homeRowOpen) private var open
     let symbol: String
     let title: String
     let count: Int
     /// An invitation you haven't answered: a dot instead of a count.
     var isNew = false
-    /// Shared with others: the people icon before the count, as on the Mac.
-    var shared = false
+    /// Who it's shared with: people, agents or both, before the count, as on the Mac (nil: only you).
+    var shared: ShareMark?
     /// A list titled with an emoji first: that emoji instead of the symbol (`ListRecord.emoji`).
     var emoji: String? = nil
     /// The icon and colour it was given (`ListIcons`); the icon comes before the title's emoji.
@@ -1209,19 +1206,19 @@ struct Row: View {
         let swatch = session.swatch
         HStack {
             Label {
-                Text(title).foregroundStyle(swatch.fgPrimary).fontWeight(.medium)
+                Text(title).foregroundStyle(open ? swatch.navText : swatch.fgPrimary).fontWeight(.medium)
             } icon: {
-                if let icon, ListIcons.icon(named: icon) != nil { ListIconView(name: icon, color: Color.listColor(color) ?? swatch.navIcon, size: 22) }
-                else if let emoji { Text(emoji) } else { HomeIcon(symbol: symbol).foregroundStyle(Color.listColor(color) ?? swatch.navIcon) }
+                if let icon, ListIcons.icon(named: icon) != nil { ListIconView(name: icon, color: Color.listColor(color) ?? (open ? swatch.navText : swatch.navIcon), size: 22) }
+                else if let emoji { Text(emoji) } else { HomeIcon(symbol: symbol).foregroundStyle(Color.listColor(color) ?? (open ? swatch.navText : swatch.navIcon)) }
             }
             Spacer()
-            if shared { SharedMark(share: share) }
+            if let shared { SharedMark(mark: shared, share: share) }
             if isNew {
-                Circle().fill(swatch.link).frame(width: 8, height: 8)
+                Circle().fill(open ? swatch.navText : swatch.link).frame(width: 8, height: 8)
                     .accessibilityLabel("New invitation")
             } else if count > 0 {
                 Text("\(count)")
-                    .foregroundStyle(swatch.fgSecondary)
+                    .foregroundStyle(open ? swatch.navCount : swatch.fgSecondary)
                     .monospacedDigit()
                     .contentTransition(.numericText(value: Double(count)))
                     .animation(.snappy, value: count)
@@ -1232,9 +1229,10 @@ struct Row: View {
 }
 
 /// A menu made only when it opens. A context menu's items are made with its row (as the
-/// row scrolls into view), and a list's read the store (its folders, its people) every time.
+/// row scrolls into view), and a list's read the store (its folders, its people) every time;
+/// a page's blocks' read the page.
 struct LazyMenu<Content: View>: View {
-    let content: () -> Content
+    @ViewBuilder let content: () -> Content
     var body: some View { content() }
 }
 
@@ -1269,7 +1267,7 @@ struct FolderRow: View {
     /// How many lists it holds: shown while it's closed, as on the Mac (none while open).
     var count = 0
     let open: Bool
-    var shared = false
+    var shared: ShareMark?
     let toggle: () -> Void
     /// Tapping the people icon opens the folder's Share sheet.
     var share: (() -> Void)? = nil
@@ -1302,7 +1300,7 @@ struct FolderRow: View {
                         .rotationEffect(.degrees(open ? 90 : 0))
                 }
                 Spacer()
-                if shared { SharedMark(share: share) }
+                if let shared { SharedMark(mark: shared, share: share) }
                 if open, let add {
                     Button(action: add) {
                         HomeIcon(symbol: "plus").foregroundStyle(swatch.fgSecondary)
@@ -1523,7 +1521,7 @@ struct TasksView: View {
                         .contentShape(Rectangle())
                 }
                     .buttonStyle(.plain)
-                    .font(.footnote.weight(.bold))
+                    .font(.footnote.weight(.semibold))
                     // On the button itself (a wrapping element would hide it from VoiceOver and the touch tests as a button).
                     .accessibilityLabel("Completed")
                     .accessibilityValue(showCompleted ? "Shown" : "Hidden")
@@ -2543,10 +2541,13 @@ struct TaskRow: View {
 
     func toggleStar() { session.toggleStar(task) }
 
+    /// Open beside the list (an iPad).
+    private var selected: Bool { beside && session.path.contains(.task(task.id)) }
+
     var body: some View {
         // The design's card: 44 points as on the Mac, radius 12, drawn here (the system clips a
         // list cell to its own, much rounder shape), no disclosure chevron.
-        let fill = beside && session.path.contains(.task(task.id)) ? session.swatch.bgSelected
+        let fill = selected ? session.swatch.bgSelected
             : (task.completed ? session.swatch.rowDone : session.swatch.bgRaised)
         // A tap opens the to-do. Not a Button: a Button would take taps meant for
         // the #tag links in the title (a tag searches for its to-dos).
@@ -2635,7 +2636,7 @@ struct TaskRow: View {
                         .padding(.trailing, PhoneRow.markToTitle)
                 } else {
                 Button(action: toggleComplete) {
-                    ThemeCheckbox(checked: state.checked, swatch: swatch, start: session.actionStart(.check(task.id)))
+                    ThemeCheckbox(checked: state.checked, swatch: swatch, onSelected: selected, start: session.actionStart(.check(task.id)))
                         .frame(width: 28, height: 32)
                         .contentShape(Rectangle())
                 }
@@ -2764,7 +2765,8 @@ struct TaskRow: View {
         case .comments:
             // New comments: a filled bubble in the link colour (it stays, as an icon, when there's no room).
             CountChipView(symbol: content.unreadComments > 0 ? "bubble.left.fill" : "bubble.left", text: form == .full ? "\(content.comments)" : "",
-                          color: content.unreadComments > 0 ? swatch.link : swatch.fgSecondary, bold: content.unreadComments > 0)
+                          color: content.unreadComments > 0 ? swatch.link : swatch.fgSecondary,
+                          textColor: content.unreadComments > 0 ? swatch.unreadCount : nil, bold: content.unreadComments > 0)
                 .fixedSize()  // whole: the title wraps first
                 .accessibilityLabel(content.unreadComments > 0 ? "\(content.comments) comments, \(content.unreadComments) new" : "\(content.comments) comments")
         }
@@ -2775,7 +2777,7 @@ struct TaskRow: View {
     /// centred in the first 44). The tap reaches 10 past either side.
     var star: some View {
         Button(action: toggleStar) {
-            ThemeStar(starred: task.starred, swatch: session.swatch, height: PhoneRow.card, start: session.actionStart(.star(task.id)))
+            ThemeStar(starred: task.starred, swatch: session.swatch, onSelected: selected, height: PhoneRow.card, start: session.actionStart(.star(task.id)))
                 .padding(.horizontal, 10)
                 .contentShape(Rectangle())
         }
@@ -2904,6 +2906,11 @@ struct HomeListStyle: ViewModifier {
     }
 }
 
+extension EnvironmentValues {
+    /// Whether this Home screen row is the open one in an iPad's pane (its words and icon are on a tint).
+    @Entry var homeRowOpen = false
+}
+
 /// What's behind a Home screen row: its group's card, or in an iPad's pane nothing, and a rounded tint
 /// behind the open one (the Mac's: radius 8, 10 in from the pane's edges, 2 between rows).
 struct HomeRowBack: ViewModifier {
@@ -2917,10 +2924,11 @@ struct HomeRowBack: ViewModifier {
         if pane {
             content
                 .listRowBackground(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(open ? session.swatch.navSelected : .clear).padding(.horizontal, 10).padding(.vertical, 1))
+                    .fill(open ? session.swatch.navFill : .clear).padding(.horizontal, 10).padding(.vertical, 1))
                 .listRowSeparator(.hidden)
                 // One line each, as the Mac's.
                 .lineLimit(1)
+                .environment(\.homeRowOpen, open)
                 .accessibilityAddTraits(open ? .isSelected : [])
         } else if lifts {
             content.homeRowCard(session.swatch.bgRaised, first: first, last: last).cardEdges(first: first, last: last)
@@ -3086,6 +3094,20 @@ struct Draws: View {
 }
 #endif
 
+/// The home bar's sync indicator. It reads the sync itself, so a sync (each save starts one) draws this again
+/// and not the whole home screen.
+struct SyncToolbarItem: ToolbarContent {
+    let session: Session
+
+    var body: some ToolbarContent {
+        if let sync = session.syncIndicator {
+            // Just the icon: no glass behind it, as your picture beside it.
+            ToolbarItem(placement: .topBarLeading) { SyncIndicatorView(indicator: sync, color: session.swatch.fgSecondary) }
+                .sharedBackgroundVisibility(.hidden)
+        }
+    }
+}
+
 /// The home bar's sync status: arrows turning while it syncs; Offline (only when the server
 /// can't be reached), Couldn't sync, or the server's limit, its reason on a tap.
 struct SyncIndicatorView: View {
@@ -3169,21 +3191,32 @@ struct AddLinkCard: View {
     }
 }
 
-/// A shared list's or folder's people icon in the sidebar: tapping it opens the Share sheet
+/// A shared list's or folder's person, agent or both in the sidebar: tapping it opens the Share sheet
 /// (its own button, so the row around it still opens the list).
 struct SharedMark: View {
     @CurrentSession var session
+    @Environment(\.homeRowOpen) private var open
+    let mark: ShareMark
     let share: (() -> Void)?
 
     var body: some View {
-        let icon = HomeIcon(symbol: "person.crop.circle.16", size: .iconMeta).foregroundStyle(session.swatch.fgSecondary)
+        let icon = Image(WxIcon.asset(mark.symbol) ?? "").resizable().frame(width: mark.width, height: .iconMeta).foregroundStyle(open ? session.swatch.navCount : session.swatch.fgSecondary)
         if let share {
-            Button(action: share) { icon.frame(width: 32, height: 32).contentShape(Rectangle()) }
+            Button(action: share) { icon.frame(width: mark.width + 16, height: 32).contentShape(Rectangle()) }
                 .buttonStyle(.borderless)
                 .padding(.vertical, -6)
                 .accessibilityLabel("Share")
+                .accessibilityValue(label)
         } else {
-            icon.accessibilityLabel("Shared")
+            icon.accessibilityLabel(label)
+        }
+    }
+
+    private var label: Text {
+        switch mark {
+        case .people: Text("Shared with people")
+        case .agents: Text("Shared with agents")
+        case .both: Text("Shared with people and agents")
         }
     }
 }

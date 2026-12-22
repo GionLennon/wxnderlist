@@ -398,7 +398,6 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
     override func viewDidLoad() {
         super.viewDidLoad()
         NotificationCenter.default.addObserver(self, selector: #selector(reload), name: .storeDidChange, object: model)
-        NotificationCenter.default.addObserver(self, selector: #selector(reload), name: .localPaletteChanged, object: model)
         NotificationCenter.default.addObserver(self, selector: #selector(pendingCompletionsChanged), name: .pendingCompletionsDidChange, object: model)
         NotificationCenter.default.addObserver(self, selector: #selector(selectionChanged), name: .selectionDidChange, object: model)
         NotificationCenter.default.addObserver(self, selector: #selector(applyModelTaskSelection), name: .taskSelectionDidChange, object: model)
@@ -457,7 +456,7 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
         titleLabel.font = palette.font(30, .bold)
         titleLabel.textColor = palette.title
         titleLabel.shadow = nil
-        table.ruleColor = palette.borderSubtle.withAlphaComponent(0.6)
+        table.ruleColor = palette.emptyRule
         addField.font = palette.font(15)
         addField.textColor = palette.fgPrimary
         micButton.contentTintColor = palette.fgSecondary
@@ -1324,7 +1323,7 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
             // A heading with a chevron: right while they're hidden, down while they show.
             // The chevron has a slot of its own, so the word stays put as it turns.
             let palette = model.palette
-            let chevron = NSButton(image: NSImage.icon(shown ? "chevron.down" : "chevron.right", pointSize: 11, weight: .bold)!, target: self, action: #selector(toggleShowCompleted))
+            let chevron = NSButton(image: NSImage.icon(shown ? "chevron.down" : "chevron.right", pointSize: 11, weight: .semibold)!, target: self, action: #selector(toggleShowCompleted))
             chevron.isBordered = false
             chevron.imagePosition = .imageOnly
             chevron.contentTintColor = palette.buttons
@@ -1333,7 +1332,7 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
             chevron.cell?.setAccessibilityElement(false)
             let button = NSButton(title: String(localized: "Completed"), target: self, action: #selector(toggleShowCompleted))
             button.isBordered = false
-            button.attributedTitle = NSAttributedString(string: button.title, attributes: [.foregroundColor: palette.buttons, .font: palette.font(13, .bold)])
+            button.attributedTitle = NSAttributedString(string: button.title, attributes: [.foregroundColor: palette.buttons, .font: palette.font(13, .semibold)])
             button.setAccessibilityLabel(String(localized: "Completed"))
             button.setAccessibilityValue(shown ? String(localized: "Shown") : String(localized: "Hidden"))
             button.setAccessibilityIdentifier("completed-toggle")
@@ -1643,6 +1642,12 @@ final class TaskRowView: NSTableRowView {
     var hovering = false {
         didSet { if hovering != oldValue { needsDisplay = true } }
     }
+    override var isSelected: Bool {
+        didSet {
+            guard isSelected != oldValue else { return }
+            for case let cell as TaskCell in subviews { cell.drawEmptyControls() }
+        }
+    }
     /// Right-clicked with nothing selected: its menu is open, and it acts on this row alone.
     var menuTarget = false {
         didSet { if menuTarget != oldValue { needsDisplay = true } }
@@ -1928,7 +1933,6 @@ final class TaskCell: NSTableCellView, ThemeDrawn {
         let palette = model.palette
         drawnTheme = palette.signature
         let task = content.task, state = content.state
-        check.empty = palette.emptyCheckbox
         check.fill = palette.solidBase
         check.tick = palette.onSolid
         check.state = state.checked ? .on : .off
@@ -1976,7 +1980,7 @@ final class TaskCell: NSTableCellView, ThemeDrawn {
         let staying = capsule?.viewers.filter { $0.left == nil || $0.left == capsule?.vanished } ?? []
         let hereLabel = PresenceCapsule.label(names: staying.map { model.userName($0.user) })
         hereCapsule.isHidden = capsule == nil
-        hereCapsule.fill = palette.emptyCheckbox
+        hereCapsule.fill = palette.fillBase
         hereCapsule.colors = PresenceCapsule.colors(palette.colors)
         hereCapsule.capsule = capsule
         hereCapsule.toolTip = hereLabel
@@ -1994,6 +1998,7 @@ final class TaskCell: NSTableCellView, ThemeDrawn {
         comments.text = "\(content.comments)"
         comments.font = palette.font(12, content.unreadComments > 0 ? .bold : .semibold)
         comments.ink = content.unreadComments > 0 ? palette.link : palette.fgSecondary
+        comments.textInk = content.unreadComments > 0 ? palette.unreadCount : nil
         comments.fill = .clear
         comments.setAccessibilityLabel(content.unreadComments > 0 ? "\(content.comments) comments, \(content.unreadComments) new" : "\(content.comments) comments")
         metaSteps = PresenceCapsule.steps(RowMeta.steps(content, here: capsule != nil), viewers: staying.count)
@@ -2025,14 +2030,33 @@ final class TaskCell: NSTableCellView, ThemeDrawn {
             date.isHidden = true
         }
         // Hovering previews the click: an empty star takes the primary colour, a ribbon lightens.
-        star.set(task.starred ? StarImage.ribbon(palette.ribbon, star: palette.onRibbon) : StarImage.plain(palette.fillBase),
-                 hover: task.starred ? StarImage.ribbon(palette.ribbon.withAlphaComponent(0.75), star: palette.onRibbon) : StarImage.plain(palette.fillHover))
+        if task.starred {
+            star.set(StarImage.ribbon(palette.ribbon, star: palette.onRibbon),
+                     hover: StarImage.ribbon(palette.ribbon.withAlphaComponent(0.75), star: palette.onRibbon))
+        }
+        drawEmptyControls()
         star.animate(from: task.starred ? model.starStart(task.id) : nil) { frame in
             StarImage.ribbon(palette.ribbon, star: palette.onRibbon, motion: frame)
         }
         star.toolTip = task.starred ? String(localized: "Unstar (⌘S)") : String(localized: "Star (⌘S)")
         check.toolTip = String(localized: String.LocalizationValue(state.actionTitle)) + " (⌘D)"
         check.setAccessibilityLabel(String(localized: String.LocalizationValue(state.actionTitle)))
+    }
+
+    /// The empty checkbox and star, for the row they're on: a selected one is lighter (or darker), so
+    /// they are too. Read from the row, which calls this when its selection changes.
+    func drawEmptyControls() {
+        guard let content else { return }
+        let palette = model.palette, selected = (superview as? NSTableRowView)?.isSelected ?? false
+        check.empty = selected ? palette.fillOnSelected : palette.fillBase
+        guard !content.task.starred else { return }
+        star.set(StarImage.plain(selected ? palette.fillOnSelected : palette.fillBase),
+                 hover: StarImage.plain(selected ? palette.fillHoverOnSelected : palette.fillHover))
+    }
+
+    override func viewDidMoveToSuperview() {
+        super.viewDidMoveToSuperview()
+        drawEmptyControls()
     }
 
     /// The date's place: the due label (if any), then each mark's icon: `RowMeta.markGap` after the label, `RowMeta.markIconGap` between icons.
@@ -2172,7 +2196,7 @@ final class KindTile: NSView {
               loaded: @escaping @MainActor () -> Void) {
         layer?.backgroundColor = palette.bgSelected.cgColor
         ink = palette.buttons
-        lines = palette.emptyCheckbox
+        lines = palette.fillBase
         pageInk = palette.fgPrimary
         preview = []
         glyph = .none

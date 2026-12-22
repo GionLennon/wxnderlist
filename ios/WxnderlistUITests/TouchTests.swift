@@ -1151,13 +1151,11 @@ final class TouchTests: XCTestCase {
         expectation(for: NSPredicate(format: "value == 'selected'"), evaluatedWith: block)
         waitForExpectations(timeout: 5)
         app.typeText("\n")
-        let above = app.textViews.matching(identifier: "page-text").firstMatch
-        XCTAssert(above.waitForExistence(timeout: 5), "Return with the link selected made no line:\n\(app.debugDescription)")
         app.typeText("Above")
-        XCTAssertEqual(pageLines(app).0, ["text:Above", "block:Example"])
+        expectLines(app, ["text:Above", "block:Example"], "the page isn\'t as written")
         element(app, "page-end").tap()
         app.typeText("Below")
-        XCTAssertEqual(pageLines(app).0, ["text:Above", "block:Example", "text:Below"])
+        expectLines(app, ["text:Above", "block:Example", "text:Below"], "the page isn\'t as written")
         shot("attachment-between")
         block.press(forDuration: 1)
         let item = app.buttons["Write Above"]
@@ -1166,7 +1164,7 @@ final class TouchTests: XCTestCase {
         item.tap()
         XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 5), "no keyboard after Write Above")
         app.typeText("More")
-        XCTAssertEqual(pageLines(app).0, ["text:Above", "text:More", "block:Example", "text:Below"])
+        expectLines(app, ["text:Above", "text:More", "block:Example", "text:Below"], "the page isn\'t as written")
     }
 
     /// The bar above the keyboard turns the line into a block: Heading styles the line written,
@@ -1182,15 +1180,11 @@ final class TouchTests: XCTestCase {
         let heading = app.buttons["bar:Heading"].firstMatch
         XCTAssert(heading.waitForExistence(timeout: 5), "no bar above the keyboard:\n\(app.debugDescription)")
         heading.tap()
-        let text = element(app, "page-text")
-        XCTAssert(text.waitForExistence(timeout: 5), "no writing on the page:\n\(app.debugDescription)")
-        XCTAssertEqual(text.label, "Heading", "the line isn't a heading:\n\(app.debugDescription)")
-        XCTAssertEqual(text.value as? String, "Plans")
+        expectLines(app, ["heading:Plans"], "the line isn't a heading")
         app.typeText("\nBuy stamps")
         app.buttons["bar:Subtask"].firstMatch.tap()
         XCTAssert(element(app, "page-block:Buy stamps").waitForExistence(timeout: 10), "no subtask from the bar:\n\(app.debugDescription)")
-        XCTAssertEqual(text.label, "Heading", "the heading went")
-        XCTAssertEqual(text.value as? String, "Plans", "the heading's words changed")
+        expectLines(app, ["heading:Plans", "subtask:[ ] Buy stamps"], "the heading changed")
     }
 
     /// "/" and a name, then Return, turns the line into that block (the first that matches).
@@ -1202,10 +1196,7 @@ final class TouchTests: XCTestCase {
         end.tap()
         XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 5), "no keyboard for the page")
         app.typeText("/head\nPlans")
-        let text = element(app, "page-text")
-        XCTAssert(text.waitForExistence(timeout: 5), "no writing on the page:\n\(app.debugDescription)")
-        XCTAssertEqual(text.label, "Heading", "the line isn't a heading:\n\(app.debugDescription)")
-        XCTAssertEqual(text.value as? String, "Plans")
+        expectLines(app, ["heading:Plans"], "the line isn't a heading")
     }
 
     /// An address written on a page is a link: not writing, a tap on it opens it (Safari);
@@ -1222,7 +1213,7 @@ final class TouchTests: XCTestCase {
         XCTAssert(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "the keyboard stayed")
         let text = element(app, "page-text")
         XCTAssert(text.waitForExistence(timeout: 5), "no writing on the page:\n\(app.debugDescription)")
-        text.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.5)).tap()
+        pageLine(app, "https://example.com/wx and more words").coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.5)).tap()
         let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
         XCTAssert(safari.wait(for: .runningForeground, timeout: 10), "a tap on the link didn't open it")
         app.activate()
@@ -1669,28 +1660,101 @@ final class TouchTests: XCTestCase {
         return app
     }
 
+    /// A line of the page, by its words.
+    @MainActor func pageLine(_ app: XCUIApplication, _ words: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'page-line' AND label == %@", words)).firstMatch
+    }
+
+    /// Taps just after a line's words: the caret goes at its end.
+    @MainActor func tapEnd(of line: XCUIElement) {
+        line.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5)).withOffset(CGVector(dx: 8, dy: 0)).tap()
+    }
+
+    /// Waits for the page to have these lines.
+    @MainActor func expectLines(_ app: XCUIApplication, _ lines: [String], _ what: String, file: StaticString = #filePath, line: UInt = #line) {
+        let deadline = Date().addingTimeInterval(5)
+        while pageLines(app).lines != lines, Date() < deadline { usleep(200_000) }
+        XCTAssertEqual(pageLines(app).lines, lines, what, file: file, line: line)
+    }
+
     @MainActor func subtaskBlock(_ app: XCUIApplication) -> XCUIElement { element(app, "page-block:Buy milk") }
+
+    /// A selection runs across the page's blocks: Select All takes the whole page, a handle dragged
+    /// carries it over the subtask; Copy (as Markdown) and Paste make its blocks again, Backspace
+    /// deletes it all at once, typing goes over it.
+    @MainActor func testASelectionAcrossBlocks() {
+        let app = openPage()
+        func selection() -> String { (element(app, "page-end").value as? String) ?? "" }
+        func menu(_ name: String, _ line: UInt = #line) {
+            let item = app.menuItems[name].firstMatch
+            XCTAssert(item.waitForExistence(timeout: 5), "no \(name) in the menu:\n\(app.debugDescription)", line: line)
+            item.tap()
+        }
+        func expectSelection(_ want: String, _ what: String, _ line: UInt = #line) {
+            let deadline = Date().addingTimeInterval(5)
+            while selection() != want, Date() < deadline { usleep(200_000) }
+            XCTAssertEqual(selection(), want, what, line: line)
+        }
+        let page = ["text:Before", "subtask:[ ] Buy milk", "text:After"]
+        expectLines(app, page, "the page to start with")
+        tapEnd(of: pageLine(app, "After"))
+        XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 5), "no keyboard")
+        expectSelection("21,0", "the caret isn't at the page's end")
+        sleep(1)
+        tapEnd(of: pageLine(app, "After"))
+        menu("Select All")
+        expectSelection("0,21", "Select All didn't take the whole page")
+        menu("Copy")
+        app.typeKey(.rightArrow, modifierFlags: [])
+        app.typeText("\n")
+        app.typeKey("v", modifierFlags: .command)
+        expectLines(app, page + page, "the page pasted after itself")
+        // From the end up over the subtask: it goes, and the writing on both sides joins.
+        for _ in 0..<2 { app.typeKey(.upArrow, modifierFlags: .shift) }
+        app.typeText(XCUIKeyboardKey.delete.rawValue)
+        app.typeText("^")
+        let deadline = Date().addingTimeInterval(5)
+        while pageLines(app).lines.count != 4, Date() < deadline { usleep(200_000) }
+        let left = pageLines(app).lines
+        XCTAssertEqual(Array(left.prefix(3)), page, "the lines above the selection changed")
+        XCTAssert(left.count == 4 && left[3].hasPrefix("text:Be") && left[3].hasSuffix("^"), "the selection didn't go: \(left)")
+        // (The selection ends about two lines above the finger.)
+        // A word, then its end handle dragged down past the subtask, into the writing after it.
+        let before = pageLine(app, "Before"), after = pageLine(app, "After")
+        before.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).doubleTap()
+        expectSelection("0,6", "a double tap didn't take the word")
+        before.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 1)).withOffset(CGVector(dx: 0, dy: 6))
+            .press(forDuration: 0.3, thenDragTo: after.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 1)).withOffset(CGVector(dx: 30, dy: 45)),
+                   withVelocity: .slow, thenHoldForDuration: 0.3)
+        expectSelection("0,21", "the handle didn't carry the selection over the subtask")
+        if let dir = ProcessInfo.processInfo.environment["WX_TOUCH_SHOTS"] {
+            try? app.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent("page-selection.png"))
+        }
+        app.typeText("New")
+        expectLines(app, ["text:New"] + left.suffix(1), "typing didn't go over the selection")
+    }
 
     /// Swiping a subtask's block left shows Delete; it deletes the subtask and its block.
     @MainActor func testSwipeToDeleteASubtaskBlock() {
         let app = openPage()
         let block = subtaskBlock(app)
-        block.swipeLeft()
+        // Across its row, from the page's right.
+        let row = pageLine(app, "Buy milk").coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+        row.withOffset(CGVector(dx: 260, dy: 0)).press(forDuration: 0.05, thenDragTo: row.withOffset(CGVector(dx: 140, dy: 0)))
         let delete = app.buttons["Delete"].firstMatch
         if delete.waitForExistence(timeout: 2) { delete.tap() }
         XCTAssert(block.waitForNonExistence(timeout: 5), "the subtask is still on the page:\n\(app.debugDescription)")
         // The writing either side joins.
-        XCTAssert(app.textViews.matching(NSPredicate(format: "value == %@", "Before\nAfter")).firstMatch.waitForExistence(timeout: 5),
-                  "the writing didn't join:\n\(app.debugDescription)")
+        expectLines(app, ["text:Before", "text:After"], "the writing isn't as it was")
     }
 
     /// "[] " on an empty line makes the subtask's block at once (its box, the caret in its
     /// title), with no "[ ]" left in the writing; Return after a title starts the next one.
     @MainActor func testTypingASubtaskPrefixMakesTheBlockAtOnce() {
         let app = openPage()
-        let after = app.textViews.matching(NSPredicate(format: "value BEGINSWITH 'After'")).firstMatch
+        let after = pageLine(app, "After")
         XCTAssert(after.waitForExistence(timeout: 5), "no writing after the subtask:\n\(app.debugDescription)")
-        after.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        tapEnd(of: after)
         app.typeText("\n[] ")
         let untitled = element(app, "page-block:")
         XCTAssert(untitled.waitForExistence(timeout: 5), "no subtask block after \"[] \":\n\(app.debugDescription)")
@@ -1702,16 +1766,16 @@ final class TouchTests: XCTestCase {
         XCTAssert(element(app, "page-block:").waitForExistence(timeout: 5), "Return after a title didn't start the next subtask:\n\(app.debugDescription)")
         // Its title field has the caret (its row's name follows when the title is written).
         app.typeText("Envelopes")
-        XCTAssert(app.textViews.matching(NSPredicate(format: "value == 'Envelopes'")).firstMatch.waitForExistence(timeout: 5),
+        XCTAssert(pageLine(app, "Envelopes").waitForExistence(timeout: 5),
                   "the next subtask didn't take its title:\n\(app.debugDescription)")
     }
 
     /// Return after a subtask's title starts the next one with the keyboard staying up.
     @MainActor func testReturnInASubtaskKeepsTheKeyboard() {
         let app = openPage()
-        let after = app.textViews.matching(NSPredicate(format: "value BEGINSWITH 'After'")).firstMatch
+        let after = pageLine(app, "After")
         XCTAssert(after.waitForExistence(timeout: 5), "no writing after the subtask:\n\(app.debugDescription)")
-        after.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        tapEnd(of: after)
         app.typeText("\n[] ")
         XCTAssert(element(app, "page-block:").waitForExistence(timeout: 5), "no subtask block after \"[] \":\n\(app.debugDescription)")
         let hides = element(app, "keyboard-hides")
@@ -1722,7 +1786,7 @@ final class TouchTests: XCTestCase {
         app.typeText("Envelopes\n")
         XCTAssert(element(app, "page-block:Envelopes").waitForExistence(timeout: 5), "the next subtask didn't take its title:\n\(app.debugDescription)")
         app.typeText("Glue")
-        XCTAssert(app.textViews.matching(NSPredicate(format: "value == 'Glue'")).firstMatch.waitForExistence(timeout: 5),
+        XCTAssert(pageLine(app, "Glue").waitForExistence(timeout: 5),
                   "the third subtask didn't take its title:\n\(app.debugDescription)")
         XCTAssertEqual(hides.value as? String, before, "the keyboard went down (and came back) on Return")
     }
@@ -1748,13 +1812,13 @@ final class TouchTests: XCTestCase {
             _ = row.waitForExistence(timeout: 2)
         }
         row.tap()
-        let title = app.textViews.matching(NSPredicate(format: "value == 'Buy milk'")).firstMatch
+        let title = pageLine(app, "Buy milk")
         XCTAssert(title.waitForExistence(timeout: 30), "no subtask on the page:\n\(app.debugDescription)")
         func shot(_ name: String) {
             guard let folder = ProcessInfo.processInfo.environment["WX_TOUCH_SHOTS"] else { return }
             try? app.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: folder).appendingPathComponent(name + ".png"))
         }
-        title.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        tapEnd(of: title)
         XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 5), "no keyboard:\n\(app.debugDescription)")
         shot("subtask-return-before")
         let hides = element(app, "keyboard-hides")
@@ -1762,11 +1826,11 @@ final class TouchTests: XCTestCase {
         app.typeText("\n")
         XCTAssert(element(app, "page-block:").waitForExistence(timeout: 5), "Return didn't start the next subtask:\n\(app.debugDescription)")
         app.typeText("Eggs")
-        XCTAssert(app.textViews.matching(NSPredicate(format: "value == 'Eggs'")).firstMatch.waitForExistence(timeout: 5),
+        XCTAssert(pageLine(app, "Eggs").waitForExistence(timeout: 5),
                   "the next subtask didn't take its title:\n\(app.debugDescription)")
         shot("subtask-return-after")
         XCTAssertEqual(hides.value as? String, before, "the keyboard went down on Return")
-        XCTAssert(app.textViews.matching(NSPredicate(format: "value == 'Buy milk'")).firstMatch.exists, "the first subtask lost its title")
+        XCTAssert(pageLine(app, "Buy milk").exists, "the first subtask lost its title")
     }
 
     /// Long-press a block: its menu's Delete deletes it.
@@ -1774,7 +1838,7 @@ final class TouchTests: XCTestCase {
         let app = openPage()
         let block = subtaskBlock(app)
         // On the box's side of the row (holding the title would select its words).
-        block.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.5)).press(forDuration: 1.2)
+        block.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1.2)
         let delete = app.buttons["Delete"].firstMatch
         XCTAssert(delete.waitForExistence(timeout: 5), "no menu:\n\(app.debugDescription)")
         XCTAssert(app.buttons["Make a To-Do"].exists && app.buttons["Rename"].exists, "the subtask's menu is missing items:\n\(app.debugDescription)")
@@ -1787,10 +1851,10 @@ final class TouchTests: XCTestCase {
     @MainActor func testLongPressMenuMovesABlockUp() {
         let app = openPage()
         let block = subtaskBlock(app)
-        let before = app.textViews.matching(NSPredicate(format: "value BEGINSWITH 'Before'")).firstMatch
+        let before = pageLine(app, "Before")
         XCTAssert(before.waitForExistence(timeout: 5), "no writing before the subtask:\n\(app.debugDescription)")
         XCTAssert(block.frame.minY > before.frame.minY, "the subtask isn't below the writing to start with")
-        block.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.5)).press(forDuration: 1.2)
+        block.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1.2)
         let up = app.buttons["Move Up"].firstMatch
         XCTAssert(up.waitForExistence(timeout: 5), "no Move Up in the menu:\n\(app.debugDescription)")
         XCTAssert(app.buttons["Move Down"].exists, "no Move Down in the menu (there's writing below):\n\(app.debugDescription)")
@@ -1799,7 +1863,7 @@ final class TouchTests: XCTestCase {
         expectation(for: moved, evaluatedWith: nil)
         waitForExpectations(timeout: 5)
         // At the top now: no Move Up.
-        block.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.5)).press(forDuration: 1.2)
+        block.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1.2)
         XCTAssert(app.buttons["Move Down"].firstMatch.waitForExistence(timeout: 5), "no menu:\n\(app.debugDescription)")
         XCTAssertFalse(app.buttons["Move Up"].exists, "Move Up at the top")
     }
@@ -1810,12 +1874,15 @@ final class TouchTests: XCTestCase {
     @MainActor func testDraggingABlockMovesIt() {
         let app = openPage()
         let block = subtaskBlock(app)
-        let before = app.textViews.matching(NSPredicate(format: "value BEGINSWITH 'Before'")).firstMatch
+        let before = pageLine(app, "Before")
         XCTAssert(before.waitForExistence(timeout: 5), "no writing before the subtask:\n\(app.debugDescription)")
         XCTAssert(block.frame.minY > before.frame.minY, "the subtask isn't below the writing to start with")
-        let from = block.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.5))
-        let to = before.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.1))
-        from.press(forDuration: 0.8, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.8)
+        let from = block.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        // Well to the right of the words, on their line's top half: a long press turns into a drag
+        // only once the finger has moved a good way.
+        let to = before.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.1)).withOffset(CGVector(dx: 110, dy: 0))
+        // Moving as the block lifts: at 0.8 s the menu is just opening, and iOS sometimes keeps the finger for it.
+        from.press(forDuration: 0.6, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.8)
         let deadline = Date().addingTimeInterval(5)
         while !(block.exists && before.exists && block.frame.minY < before.frame.minY), Date() < deadline { usleep(200_000) }
         XCTAssert(block.exists && before.exists && block.frame.minY < before.frame.minY, "the block didn't move:\n\(app.debugDescription)")
@@ -1826,20 +1893,17 @@ final class TouchTests: XCTestCase {
     @MainActor func testBackspaceUnderASubtaskGoesToItsTitle() {
         // (A divider, link or file is selected by it instead: testThePageEditingRules.)
         let app = openPage()
-        let after = app.textViews.matching(NSPredicate(format: "value == 'After'")).firstMatch
+        let after = pageLine(app, "After")
         XCTAssert(after.waitForExistence(timeout: 5), "no writing after the subtask:\n\(app.debugDescription)")
         // The caret at the end of "After", then Backspace back to the line's start.
-        after.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        tapEnd(of: after)
         XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 5), "no keyboard")
         app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 5))
-        let block = subtaskBlock(app)
         // Backspace on the emptied line: the line goes, the caret at the end of the title (no ring).
         app.typeText(XCUIKeyboardKey.delete.rawValue)
         app.typeText("!")
-        let title = block.descendants(matching: .any).matching(identifier: "subtask-title").firstMatch
-        expectation(for: NSPredicate(format: "value == 'Buy milk!'"), evaluatedWith: title)
-        waitForExpectations(timeout: 5)
-        XCTAssertEqual(block.value as? String, "", "the subtask was selected")
+        expectLines(app, ["text:Before", "subtask:[ ] Buy milk!"], "the caret isn't at the end of the subtask's title")
+        XCTAssertEqual(pageLines(app).selected, "", "the subtask was selected")
         Thread.sleep(forTimeInterval: hold)
     }
 
@@ -1947,50 +2011,16 @@ final class TouchTests: XCTestCase {
     /// The page as drawn, a line per thing (as the Mac's check reports it): "text:…", "heading:…",
     /// "bullet:…" (the other styles too), "subtask:[ ] …", "divider", "block:<name>" (a link or a
     /// file); blank lines of writing left out. And the block selected (its ring), by name.
+    /// The page's lines as the app lists them for automation ("page-lines": "text:…", "bullet:…",
+    /// "subtask:[ ] …", "divider", "block:<name>"), and the block selected.
     @MainActor func pageLines(_ app: XCUIApplication) -> (lines: [String], selected: String) {
-        let styles = ["Heading": "heading", "Subheading": "subheading", "Bulleted List": "bullet", "Numbered List": "number", "Quote": "quote"]
-        var lines: [String] = []
-        var selected = ""
-        func value(_ s: XCUIElementSnapshot) -> String { (s.value as? String) ?? "" }
-        func find(_ s: XCUIElementSnapshot, _ id: String) -> XCUIElementSnapshot? {
-            if s.identifier == id { return s }
-            for c in s.children { if let f = find(c, id) { return f } }
-            return nil
-        }
-        func walk(_ s: XCUIElementSnapshot) {
-            if s.identifier == "page-text" || s.identifier == "page-end" {
-                let style = styles[s.label] ?? "text"
-                for line in value(s).components(separatedBy: "\n") where !line.trimmingCharacters(in: .whitespaces).isEmpty {
-                    lines.append(style + ":" + line)
-                }
-                return
-            }
-            if s.identifier == "page-divider" {
-                lines.append("divider")
-                if value(s) == "selected" { selected = "divider" }
-                return
-            }
-            if s.identifier.hasPrefix("page-block:") {
-                let name = String(s.identifier.dropFirst("page-block:".count))
-                if let title = find(s, "subtask-title") {
-                    func box(_ s: XCUIElementSnapshot) -> XCUIElementSnapshot? {
-                        if s.label.hasPrefix("Toggle") { return s }
-                        for c in s.children { if let f = box(c) { return f } }
-                        return nil
-                    }
-                    let done = box(s).map { value($0) == "checked" } ?? false
-                    lines.append("subtask:" + (done ? "[x] " : "[ ] ") + value(title))
-                } else {
-                    lines.append("block:" + name)
-                }
-                if value(s) == "selected" { selected = name }
-                return
-            }
-            for c in s.children { walk(c) }
-        }
-        if let root = try? app.snapshot() { walk(root) }
+        let dump = (element(app, "page-lines").value as? String) ?? ""
+        var lines = dump.components(separatedBy: "\n")
+        let selected = lines.last.map { String($0.dropFirst("selected=".count)) } ?? ""
+        lines.removeLast()
         return (lines, selected)
     }
+
 
     /// The editing rules (docs/architecture.md, "Writing on the page"; WxCore's PageKeys and
     /// fixtures/pages.json `keys` prove each one): here, that the iPhone's keys reach them, typed
@@ -2058,14 +2088,10 @@ final class TouchTests: XCTestCase {
                     // A tap at the start (or the end) of the line of writing that reads so.
                     let atEnd = key.hasPrefix("@end:")
                     let line = String(key.drop { $0 != ":" }.dropFirst())
-                    let fields = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'page-text'")).allElementsBoundByIndex
-                    guard let field = fields.first(where: { (($0.value as? String) ?? "").components(separatedBy: "\n").contains(line) }) else {
-                        failed.append("\(name): no line \(line)"); continue
-                    }
-                    let all = ((field.value as? String) ?? "").components(separatedBy: "\n")
-                    let index = all.firstIndex(of: line) ?? 0
-                    let dy = (CGFloat(index) + 0.5) / CGFloat(all.count)
-                    field.coordinate(withNormalizedOffset: CGVector(dx: atEnd ? 0.97 : 0, dy: dy)).tap()
+                    let found = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'page-line' AND label == %@", line)).firstMatch
+                    guard found.exists else { failed.append("\(name): no line \(line)"); continue }
+                    // The line's words start at its left: a tap just inside them (or after the last one).
+                    found.coordinate(withNormalizedOffset: CGVector(dx: atEnd ? 1 : 0, dy: 0.5)).withOffset(CGVector(dx: atEnd ? 8 : 1, dy: 0)).tap()
                 } else {
                     app.typeText(key)
                 }
