@@ -140,12 +140,13 @@ The Mac detail page (`mac/Wxnderlist/PageEditor.swift`) follows the same rule fo
 - Only one save runs at a time, and each one starts from what the last one wrote.
 - Opening a to-do never writes anything.
 
-The iPhone detail page draws the page's blocks (`PageText.draw`, passing `fixtures/pages.json`): a field per text block, a row per subtask, file, link or divider. The same rule holds:
+The iPhone detail page draws the page's blocks (`PageText.draw`, passing `fixtures/pages.json`) in one text view, with subtask boxes, tiles and dividers over it. The same rule holds:
 - The first change notes the page as stored (`PageBase`), and my draft starts from it.
 - A save writes the edits from that base to my draft (`PageText.edits(from:to:)`, then `SyncEngine.editPage(taskID:from:_:)`), merged into the stored page. The next save starts from what that one wrote, so nothing is added twice.
 - Until the last save is written (and while there's typing not yet saved), the page draws my draft; then it draws from the store. `PageEditing` in `ios/Wxnderlist/PageView.swift`.
+- The text view gets the page's lines with a count of the changes made when they were read. Lines older than what's been typed since aren't drawn, so they can't put typed letters back.
 
-A page is a list of blocks ([architecture.md](architecture.md#page)), drawn by the same rules everywhere (`fixtures/pages.json`, `draws`; the server's `Wx.PageBlocks.draw/2`). The web detail page edits each text block as its own field (the iPhone's does too, above), keyed by the block's id; subtasks, files, links and dividers are objects between them. Edits are page ops (`fixtures/pages.json`, `edits`; the server runs them in its NIF, `Wx.Automerge.page_apply/2`). The same rule holds:
+A page is a list of blocks ([architecture.md](architecture.md#page)), drawn by the same rules everywhere (`fixtures/pages.json`, `draws`; the server's `Wx.PageBlocks.draw/2`). The web detail page edits each text block as its own field, keyed by the block's id; subtasks, files, links and dividers are objects between them. Edits are page ops (`fixtures/pages.json`, `edits`; the server runs them in its NIF, `Wx.Automerge.page_apply/2`). The same rule holds:
 - Beginning to type notes the page as stored (`PageBase`; the web's `begin_page`).
 - A save applies my ops (`set_text` for typing; `split`, `insert`, `remove`, `set_style`… for a line that became a subtask, a heading, a divider or a link) to the page as it was then, and merges that document into the stored one (`SyncEngine.editPage`, `Wx.Pages.write_from`). The next save starts from my document, so nothing is added twice.
 - While typing, and until the last save is written, the field shows what was typed; then it draws from the store. A change of the page's shape redraws the whole page from state (a new `epoch`), and the reply puts the caret back. Web: the textareas hold the typing, the / menu and a block selected by Backspace (`server/assets/js/page.js`); the server draws everything else.

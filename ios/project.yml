@@ -75,7 +75,7 @@ targets:
         # so it's current when opened. The identifier is the bundle ID's, whatever it is.
         UIBackgroundModes: [fetch]
         BGTaskSchedulerPermittedIdentifiers: ["$(PRODUCT_BUNDLE_IDENTIFIER).refresh"]
-        # A page block being dragged on the page (PageView's BlockDrag): its own type, so text fields don't take it.
+        # A page block being dragged on the page (PagePickup): its own type, so text fields don't take it.
         UTExportedTypeDeclarations:
           - UTTypeIdentifier: app.wxnderlist.page-block
             UTTypeDescription: Wxnderlist page block
