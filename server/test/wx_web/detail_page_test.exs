@@ -52,6 +52,21 @@ defmodule WxWeb.DetailPageTest do
     assert has_element?(view, "#when-chip #when-popover #when-grid")
   end
 
+  test "a link turned into a to-do or a page keeps its preview", %{conn: conn, ann: ann, list: list} do
+    url = "https://example.com/lisbon-guide"
+    Wx.LinkPreview.put(url, %{title: "Lisbon guide", image: "https://cdn.example.com/lisbon.jpg", description: nil, icon: nil})
+    link = api!(ann, "POST", "tasks", %{"id" => Wx.UUIDv7.generate(), "list_id" => list.id, "title" => "Guide", "kind" => "link", "url" => url}).object
+    {:ok, view, _} = live(conn, "/app/lists/#{list.id}?task=#{link.id}")
+    assert has_element?(view, ~s(a.wx-link-preview img[src="https://cdn.example.com/lisbon.jpg"]))
+
+    for kind <- ["todo", "page"] do
+      render_hook(view, "turn_into_#{kind}", %{"id" => link.id})
+      {:ok, view, _} = live(conn, "/app/lists/#{list.id}?task=#{link.id}")
+      assert has_element?(view, ~s(a.wx-link-preview img[src="https://cdn.example.com/lisbon.jpg"]))
+      assert has_element?(view, ".wx-prop-link a", "Open example.com")
+    end
+  end
+
   test "⋯ has Download All once several files have finished uploading", %{conn: conn, ann: ann, list: list, task: task, path: path} do
     file = fn name, state ->
       Repo.insert!(%Wx.Attachment{id: Wx.UUIDv7.generate(), task_id: task.id, list_id: list.id, uploader_id: ann.id, name: name, content_type: "application/pdf", byte_size: 3, storage_key: "files/#{name}", state: state})

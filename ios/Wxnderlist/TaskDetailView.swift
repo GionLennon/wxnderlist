@@ -368,8 +368,9 @@ struct TaskDetailView: View {
     /// Look). Nothing for a to-do or a page item.
     @ViewBuilder func top(_ task: TaskRecord, swatch: Swatch) -> some View {
         switch task.kind {
-        case .link:
-            if let address = task.url, URL(string: address) != nil {
+        case .link, .todo, .page:
+            // A link's preview, kept when it's turned into a to-do or a page.
+            if let address = task.previewAddress, URL(string: address) != nil {
                 LinkTile(address: address, name: nil, height: D.previewHeight)
                     .measured("preview")
                     .padding(.bottom, D.previewBottom)
@@ -380,8 +381,6 @@ struct TaskDetailView: View {
                     .measured("preview")
                     .padding(.bottom, D.previewBottom)
             }
-        case .todo, .page:
-            EmptyView()
         }
     }
 
