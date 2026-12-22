@@ -112,8 +112,23 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
     /// drag began until it ends, then draws the store as it is then. NSTableView can't take rows
     /// inserted, removed or moved while its dragged rows are hidden and its gap is open.
     var draggingFromList = false
+    /// A drag from the list has just ended (TaskActions.draggingEnded): its rows are drawn at once,
+    /// where they are now. The gap was already there; sliding them in would show each title twice.
+    var drawsAtOnce = false
     /// Where the pointer was as the drag began, in the table's coordinates (TaskActions).
     var dragStart: NSPoint?
+    /// When the drag began: its rows catch up with the pointer from there (DragLook.lifted),
+    /// each in a layer of its own until then, by to-do.
+    var dragBeganAt: CFTimeInterval = 0
+    var liftLayers: [String: CALayer] = [:]
+    /// The drag's own pictures have taken over from those layers.
+    var lifted = false
+    /// How far the pointer had moved at the last tick of the drag.
+    var lastMoved = CGVector.zero
+    /// Dropped to-dos on their way to their rows (TaskActions.beginLanding).
+    var landing: Landing?
+    /// The list's picture over it, from a drop until its rows are drawn in their new order (TaskActions.holdPicture).
+    var heldPicture: CALayer?
     /// The look the dragged to-dos are heading for (DragLook.nextPlace), and how far the morph
     /// there has come (0: rows, 1: cards).
     var dragPlace: DragLook.Place = .list
@@ -1000,7 +1015,9 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
             drawnHere = model.here
             if new == drawn { table.reloadData(); reselect() }
         }
-        if new != drawn {
+        // After a drag, drawn anew even when nothing changed: a table whose gap closes over the row
+        // it opened for (let go where it was, or outside the list) leaves out the row after it.
+        if new != drawn || drawsAtOnce {
             let selected = model.selectedTaskIDs
             let old = rows
             drawn = new
@@ -1011,6 +1028,7 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
         }
         // No drag under way: every row shows (a row left hidden would hide the to-do now in its place).
         if !table.hiddenRowIndexes.isEmpty { table.unhideRows(at: table.hiddenRowIndexes, withAnimation: []) }
+        drawLanding()
         let bottom = Self.bottomSpace(after: new)
         if let scroll = table.enclosingScrollView, scroll.contentInsets.bottom != bottom { scroll.contentInsets.bottom = bottom }
         keepScrolledWithinRows()
@@ -1058,7 +1076,7 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
         // Animate only where someone's looking: row animations in a window that
         // isn't key (a change from another device arriving in the background)
         // could leave a row drawn out of place (mac-check, mixed-off scenario).
-        guard Motion.animates(in: table.window), !switchingLists else {
+        guard Motion.animates(in: table.window), !switchingLists, !drawsAtOnce, landing == nil else {
             table.reloadData()
             return
         }
@@ -1491,6 +1509,11 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
         return view
     }
 
+    /// The table makes a row's view anew whenever it draws it again: one still landing stays unseen.
+    func tableView(_ tableView: NSTableView, didAdd rowView: NSTableRowView, forRow row: Int) {
+        if landing != nil, landingRows().values.contains(row) { rowView.alphaValue = 0 }
+    }
+
     func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
         if rows.indices.contains(row), case .task = rows[row] { true } else { false }
     }
@@ -1705,6 +1728,16 @@ final class TaskRowView: NSTableRowView {
 
     /// The card in the table's coordinates (clicks outside it are empty space).
     func cardFrame(in table: NSView) -> NSRect { convert(card, to: table) }
+
+    /// The cell is always as tall as its row. Resized by the difference (AppKit's own way), a cell
+    /// put in while its row grows out of a closing gap (a drop) would end up a row too tall, its
+    /// title half under the next row.
+    override func resizeSubviews(withOldSize oldSize: NSSize) {
+        super.resizeSubviews(withOldSize: oldSize)
+        for case let cell as NSTableCellView in subviews where cell.frame.minY != 0 || cell.frame.height != bounds.height {
+            cell.frame = NSRect(x: cell.frame.minX, y: 0, width: cell.frame.width, height: bounds.height)
+        }
+    }
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()

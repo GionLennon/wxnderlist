@@ -550,6 +550,8 @@ final class SidebarViewController: NSViewController, NSTextFieldDelegate, NSOutl
 
     func outlineView(_ outlineView: NSOutlineView, acceptDrop info: NSDraggingInfo, item: Any?, childIndex index: Int) -> Bool {
         let target = item as? SidebarNode
+        // The list they came from stays as it looks until they've moved: its table shows their rows again first.
+        ((info.draggingSource as? TaskTableView)?.delegate as? TaskListViewController)?.holdPicture()
         if let ids = info.draggingPasteboard.pasteboardItems?.compactMap({ $0.string(forType: .wxTasks) }), !ids.isEmpty,
             case .smart(let kind)? = target?.kind, Self.applies(kind)
         {
