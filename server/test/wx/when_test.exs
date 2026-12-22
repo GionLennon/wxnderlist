@@ -29,6 +29,18 @@ defmodule Wx.WhenTest do
     end
   end
 
+  test "repeat labels" do
+    for c <- @fixture["repeat_labels"] do
+      assert When.repeat_label(c["type"], c["interval"], c["days"]) == c["label"], inspect(c)
+    end
+  end
+
+  test "a repeat's next due date" do
+    for c <- @fixture["next_dates"] do
+      assert Wx.Repeat.next_date(date(c["from"]), c["type"], c["interval"], c["days"]) == date(c["next"]), c["name"]
+    end
+  end
+
   test "relative reminders resolve in the named zone (DST gaps and repeats)" do
     for c <- @fixture["reminder_rules"] do
       at = ReminderRule.resolve(date(c["due"]), c["day_offset"], time(c["local_time"]), c["time_zone"])

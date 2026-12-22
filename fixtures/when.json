@@ -1,5 +1,5 @@
 {
-  "description": "The When editor, shared by WxCore (WxCore.When, WxCore.ReminderRule) and the server (Wx.When, Wx.ReminderRule). shortcuts: Today, Tomorrow and Next week (the next Monday strictly after today) for a local today. months: the first day a month's calendar shows and how many weeks it needs, for the account's start_week. reminder_rules: when a relative reminder (day_offset days from the due date at local_time in time_zone) fires; a local time skipped by DST is the first valid time after the gap, a repeated one the first. carry: a reminder on a repeat's next to-do (relative from the new due date; fixed advanced by the interval at the same wall time in its zone). summaries: the collapsed Remind me value in English, 24-hour (the weekday wording only for a weekly-every-1 repeat). switch_on: the reminder Remind me's switch makes, from the due date, the local today and the local time now: a future due date, on due date at 09:00; due today, 09:00 or the next whole hour (after 22:00, tomorrow at 09:00, fixed); no due date or an overdue one, tomorrow at 09:00 (fixed).",
+  "description": "The When editor, shared by WxCore (WxCore.When, WxCore.ReminderRule) and the server (Wx.When, Wx.ReminderRule). shortcuts: Today, Tomorrow and Next week (the next Monday strictly after today) for a local today. months: the first day a month's calendar shows and how many weeks it needs, for the account's start_week. reminder_rules: when a relative reminder (day_offset days from the due date at local_time in time_zone) fires; a local time skipped by DST is the first valid time after the gap, a repeated one the first. carry: a reminder on a repeat's next to-do (relative from the new due date; fixed advanced by the interval at the same wall time in its zone). summaries: the collapsed Remind me value in English, 24-hour (the weekday wording only for a weekly-every-1 repeat). switch_on: the reminder Remind me's switch makes, from the due date, the local today and the local time now: a future due date, on due date at 09:00; due today, 09:00 or the next whole hour (after 22:00, tomorrow at 09:00, fixed); no due date or an overdue one, tomorrow at 09:00 (fixed). repeat_labels: the Repeat value for a repeat (type, interval, days: ISO weekdays, Monday 1; days only for weeks). next_dates: a repeat's next due date after `from` (the server makes the next to-do); with days, the next of those days after `from` in its week (weeks start on Monday), else the first of them `interval` weeks on.",
   "shortcuts": [
     {
       "name": "Saturday, the frozen example",
@@ -442,6 +442,261 @@
         "local_date": "2027-01-01",
         "local_time": "09:00"
       }
+    }
+  ],
+  "repeat_labels": [
+    {
+      "type": null,
+      "interval": null,
+      "days": null,
+      "label": "Never"
+    },
+    {
+      "type": "day",
+      "interval": 1,
+      "days": null,
+      "label": "Daily"
+    },
+    {
+      "type": "week",
+      "interval": 1,
+      "days": null,
+      "label": "Weekly"
+    },
+    {
+      "type": "week",
+      "interval": 2,
+      "days": null,
+      "label": "Every 2 weeks"
+    },
+    {
+      "type": "month",
+      "interval": 1,
+      "days": null,
+      "label": "Monthly"
+    },
+    {
+      "type": "year",
+      "interval": 1,
+      "days": null,
+      "label": "Yearly"
+    },
+    {
+      "type": "month",
+      "interval": 3,
+      "days": null,
+      "label": "Every 3 months"
+    },
+    {
+      "type": "day",
+      "interval": 10,
+      "days": null,
+      "label": "Every 10 days"
+    },
+    {
+      "type": "year",
+      "interval": 2,
+      "days": null,
+      "label": "Every 2 years"
+    },
+    {
+      "type": "week",
+      "interval": 1,
+      "days": [
+        1,
+        4
+      ],
+      "label": "Every week on Mon, Thu"
+    },
+    {
+      "type": "week",
+      "interval": 2,
+      "days": [
+        1
+      ],
+      "label": "Every 2 weeks on Mon"
+    },
+    {
+      "type": "week",
+      "interval": 1,
+      "days": [
+        6,
+        7
+      ],
+      "label": "Every week on Sat, Sun"
+    },
+    {
+      "type": "week",
+      "interval": 1,
+      "days": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "label": "Every week on Mon, Tue, Wed, Thu, Fri, Sat, Sun"
+    },
+    {
+      "type": "week",
+      "interval": 3,
+      "days": [
+        7,
+        3
+      ],
+      "label": "Every 3 weeks on Wed, Sun"
+    }
+  ],
+  "next_dates": [
+    {
+      "name": "Daily",
+      "from": "2026-12-22",
+      "type": "day",
+      "interval": 1,
+      "days": null,
+      "next": "2026-12-23"
+    },
+    {
+      "name": "Every 10 days",
+      "from": "2026-12-22",
+      "type": "day",
+      "interval": 10,
+      "days": null,
+      "next": "2027-01-01"
+    },
+    {
+      "name": "Weekly",
+      "from": "2026-12-22",
+      "type": "week",
+      "interval": 1,
+      "days": null,
+      "next": "2026-12-29"
+    },
+    {
+      "name": "Every 3 months from the 31st",
+      "from": "2026-10-31",
+      "type": "month",
+      "interval": 3,
+      "days": null,
+      "next": "2027-01-31"
+    },
+    {
+      "name": "Monthly from Jan 31",
+      "from": "2027-01-31",
+      "type": "month",
+      "interval": 1,
+      "days": null,
+      "next": "2027-02-28"
+    },
+    {
+      "name": "Mon and Thu, from a Monday: Thursday",
+      "from": "2026-12-21",
+      "type": "week",
+      "interval": 1,
+      "days": [
+        1,
+        4
+      ],
+      "next": "2026-12-24"
+    },
+    {
+      "name": "Mon and Thu, from a Thursday: next Monday",
+      "from": "2026-12-24",
+      "type": "week",
+      "interval": 1,
+      "days": [
+        1,
+        4
+      ],
+      "next": "2026-12-28"
+    },
+    {
+      "name": "Mon and Thu, from a Tuesday: Thursday",
+      "from": "2026-12-22",
+      "type": "week",
+      "interval": 1,
+      "days": [
+        1,
+        4
+      ],
+      "next": "2026-12-24"
+    },
+    {
+      "name": "Mon and Thu, from a Friday: next Monday",
+      "from": "2026-12-25",
+      "type": "week",
+      "interval": 1,
+      "days": [
+        1,
+        4
+      ],
+      "next": "2026-12-28"
+    },
+    {
+      "name": "Every 2 weeks on Mon and Thu, from a Thursday: Monday two weeks on",
+      "from": "2026-12-24",
+      "type": "week",
+      "interval": 2,
+      "days": [
+        1,
+        4
+      ],
+      "next": "2027-01-04"
+    },
+    {
+      "name": "Every 2 weeks on Mon and Thu, from a Monday: that Thursday",
+      "from": "2026-12-21",
+      "type": "week",
+      "interval": 2,
+      "days": [
+        1,
+        4
+      ],
+      "next": "2026-12-24"
+    },
+    {
+      "name": "Sundays end the week: from a Saturday, Sunday",
+      "from": "2026-12-26",
+      "type": "week",
+      "interval": 1,
+      "days": [
+        1,
+        7
+      ],
+      "next": "2026-12-27"
+    },
+    {
+      "name": "From a Sunday, Monday",
+      "from": "2026-12-27",
+      "type": "week",
+      "interval": 1,
+      "days": [
+        1,
+        7
+      ],
+      "next": "2026-12-28"
+    },
+    {
+      "name": "One day, as weekly: from a Wednesday on Wednesdays",
+      "from": "2026-12-23",
+      "type": "week",
+      "interval": 1,
+      "days": [
+        3
+      ],
+      "next": "2026-12-30"
+    },
+    {
+      "name": "Across a year: every 3 weeks on Wed from Dec 31",
+      "from": "2026-12-31",
+      "type": "week",
+      "interval": 3,
+      "days": [
+        3
+      ],
+      "next": "2027-01-20"
     }
   ]
 }

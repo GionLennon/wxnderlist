@@ -391,7 +391,7 @@ defmodule Wx.Backup do
           params =
             %{"id" => id.(t["id"]), "list_id" => id.(t["list_id"]), "title" => t["title"], "position" => t["position"],
               "starred" => t["starred"] == true, "kind" => t["kind"] || "todo", "url" => t["url"], "due_date" => t["due_date"]}
-            |> Map.merge(if completed, do: %{}, else: %{"recurrence_type" => t["recurrence_type"], "recurrence_interval" => t["recurrence_interval"]})
+            |> Map.merge(if completed, do: %{}, else: %{"recurrence_type" => t["recurrence_type"], "recurrence_interval" => t["recurrence_interval"], "recurrence_days" => t["recurrence_days"]})
             |> put_present("assignee_id", if(t["assignee_id"] == me, do: user.id))
 
           result = post.("tasks", params)

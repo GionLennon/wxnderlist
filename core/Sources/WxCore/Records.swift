@@ -187,7 +187,7 @@ public struct TaskRecord: SyncRecord {
     public static let isLeaf = true
     public static let editableFields = [
         "list_id", "title", "position", "starred", "due_date", "recurrence_type", "recurrence_interval",
-        "completed", "assignee_id", "kind", "url",
+        "recurrence_days", "completed", "assignee_id", "kind", "url",
     ]
     public var id: String
     public var revision: Int
@@ -202,6 +202,8 @@ public struct TaskRecord: SyncRecord {
     public var dueDate: String?
     public var recurrenceType: String?
     public var recurrenceInterval: Int?
+    /// A weekly repeat's weekdays (ISO: Monday 1 … Sunday 7), sorted; nil repeats on the due date's day.
+    public var recurrenceDays: [Int]?
     public var completed: Bool
     public var completedAt: String?
     public var completedByID: String?
@@ -300,6 +302,7 @@ public struct TaskRecord: SyncRecord {
         case dueDate = "due_date"
         case recurrenceType = "recurrence_type"
         case recurrenceInterval = "recurrence_interval"
+        case recurrenceDays = "recurrence_days"
         case completedAt = "completed_at"
         case completedByID = "completed_by_id"
         case createdVia = "created_via"

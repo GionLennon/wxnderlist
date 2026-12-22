@@ -1192,7 +1192,7 @@ defmodule Wx.MCP do
       due_today: not t.completed and t.due_date != nil and Date.compare(t.due_date, ctx.today) == :eq,
       overdue: not t.completed and t.due_date != nil and Date.compare(t.due_date, ctx.today) == :lt,
       time_zone: ctx.time_zone,
-      repeats: t.recurrence_type && "every #{t.recurrence_interval || 1} #{t.recurrence_type}",
+      repeats: t.recurrence_type && "every #{t.recurrence_interval || 1} #{t.recurrence_type}" <> Wx.When.on_days(t.recurrence_days),
       reminder: iso(ctx.reminders[t.id]),
       agent_status: ctx.statuses[t.id],
       assigned_to: person(ctx, t.assignee_id),

@@ -78,8 +78,22 @@ defmodule Wx.When do
   def heading(%Date{} = due, %Date{} = today, _) when due == today, do: "Due Today"
   def heading(%Date{} = due, today, _), do: "Due " <> short_date(due, today)
 
-  @doc "The Repeat to-do value: Never, Daily, Weekly, Every 2 weeks, Monthly, Yearly, or Every n units."
+  @doc """
+  The Repeat to-do value: Never, Daily, Weekly, Every 2 weeks, Monthly, Yearly, Every n units,
+  or with weekdays "Every week on Mon, Thu" (fixtures/when.json repeat_labels).
+  """
+  def repeat_label(type, n, days)
+  def repeat_label("week", n, [_ | _] = days), do: if(n in [nil, 1], do: "Every week", else: "Every #{n} weeks") <> on_days(days)
+
+  def repeat_label(type, n, _days), do: repeat_label(type, n)
+
   def repeat_label(nil, _), do: "Never"
+
+  @doc "\" on Mon, Thu\" for a weekly repeat's weekdays (ISO, Monday 1), \"\" for none."
+  def on_days(days) when is_list(days) and days != [],
+    do: " on " <> (days |> Enum.sort() |> Enum.map_join(", ", &Enum.at(~w(Mon Tue Wed Thu Fri Sat Sun), &1 - 1)))
+
+  def on_days(_), do: ""
   def repeat_label(type, n) when n in [nil, 1], do: Map.fetch!(%{"day" => "Daily", "week" => "Weekly", "month" => "Monthly", "year" => "Yearly"}, type)
   def repeat_label(type, n), do: "Every #{n} #{type}s"
 

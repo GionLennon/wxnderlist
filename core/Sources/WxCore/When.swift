@@ -63,10 +63,21 @@ public enum When {
         .init(label: "Monthly", type: "month", interval: 1), .init(label: "Yearly", type: "year", interval: 1),
     ]
 
-    /// The Repeat to-do value: Never, Daily, Weekly, Every 2 weeks, Monthly, Yearly, or "Every 3 months" for another interval.
-    public static func repeatLabel(type: String?, interval: Int?) -> String {
+    /// Weekdays' short names, ISO order (Monday 1). English, as the fixtures.
+    public static let weekdayShort = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+
+    /// " on Mon, Thu" for a weekly repeat's weekdays, "" for none.
+    public static func onDays(_ days: [Int]?) -> String {
+        let names = (days ?? []).sorted().compactMap { (1...7).contains($0) ? weekdayShort[$0 - 1] : nil }
+        return names.isEmpty ? "" : " on " + names.joined(separator: ", ")
+    }
+
+    /// The Repeat to-do value: Never, Daily, Weekly, Every 2 weeks, Monthly, Yearly, "Every 3 months"
+    /// for another interval, or with weekdays "Every week on Mon, Thu" (fixtures/when.json repeat_labels).
+    public static func repeatLabel(type: String?, interval: Int?, days: [Int]? = nil) -> String {
         guard let type else { return "Never" }
         let n = interval ?? 1
+        if type == "week", !onDays(days).isEmpty { return (n == 1 ? "Every week" : "Every \(n) weeks") + onDays(days) }
         if let choice = repeatChoices.first(where: { $0.type == type && $0.interval == n }) { return choice.label }
         return "Every \(n) \(type)s"
     }
@@ -130,8 +141,9 @@ public enum When {
 
     /// The collapsed Remind me value: Off, "1 day before at 18:00", "Every Sunday at 18:00"
     /// (the weekday wording only for a weekly, every-1 repeat), or "Sun, Dec 13 at 18:00".
-    public static func summary(_ s: Summary, due: String?, recurrenceType: String?, recurrenceInterval: Int?, today: String) -> String {
-        let weekly = recurrenceType == "week" && (recurrenceInterval ?? 1) == 1
+    public static func summary(_ s: Summary, due: String?, recurrenceType: String?, recurrenceInterval: Int?, recurrenceDays: [Int]? = nil, today: String) -> String {
+        // (On weekdays the reminder's day changes from one to-do to the next: no one weekday to name.)
+        let weekly = recurrenceType == "week" && (recurrenceInterval ?? 1) == 1 && (recurrenceDays ?? []).isEmpty
         switch s {
         case .off: return "Off"
         case let .relative(offset, time):

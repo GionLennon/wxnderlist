@@ -164,6 +164,8 @@ defmodule Wx.Task do
     field :due_date, :date
     field :recurrence_type, :string
     field :recurrence_interval, :integer
+    # A weekly repeat's weekdays (ISO: Monday 1 … Sunday 7), sorted; nil: the due date's day.
+    field :recurrence_days, {:array, :integer}
     field :completed, :boolean, default: false
     field :completed_at, :utc_datetime_usec
     field :completed_by_id, :binary_id
@@ -181,7 +183,7 @@ defmodule Wx.Task do
     synced_fields()
   end
 
-  @editable ~w(list_id title position starred due_date recurrence_type recurrence_interval completed assignee_id kind url)a
+  @editable ~w(list_id title position starred due_date recurrence_type recurrence_interval recurrence_days completed assignee_id kind url)a
   @max_title 255
 
   def editable_fields, do: @editable
@@ -226,6 +228,7 @@ defmodule Wx.Task do
     |> validate_required([:list_id, :title, :position])
     |> validate_inclusion(:recurrence_type, @recurrence_types)
     |> validate_number(:recurrence_interval, greater_than: 0)
+    |> recurrence_days()
     |> validate_inclusion(:kind, @kinds)
     # A title is one line in a row: 255 characters at most. Checked only when
     # the title changes, so an older, longer title can still be completed or moved.
@@ -233,6 +236,19 @@ defmodule Wx.Task do
     |> validate_length(:url, max: 4000)
     |> only_todos_complete()
     |> Wx.Schema.Validations.validate_position(:position)
+  end
+
+  # Days only for weekly repeats: changed to another repeat (an older app's menu) or none, they go.
+  # Kept sorted, each once; an empty list is none.
+  defp recurrence_days(changeset) do
+    days = get_field(changeset, :recurrence_days)
+
+    cond do
+      is_nil(days) -> changeset
+      get_field(changeset, :recurrence_type) != "week" or days == [] -> put_change(changeset, :recurrence_days, nil)
+      Enum.all?(days, &(&1 in 1..7)) -> put_change(changeset, :recurrence_days, days |> Enum.uniq() |> Enum.sort())
+      true -> add_error(changeset, :recurrence_days, "must be weekdays, 1 (Monday) to 7 (Sunday)")
+    end
   end
 
   # A page item was called a note: older apps still send "note", stored as "page".

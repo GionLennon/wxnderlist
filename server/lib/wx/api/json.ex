@@ -51,6 +51,7 @@ defmodule Wx.Api.Json do
       due_date: t.due_date && Date.to_iso8601(t.due_date),
       recurrence_type: t.recurrence_type,
       recurrence_interval: t.recurrence_interval,
+      recurrence_days: t.recurrence_days,
       completed: t.completed,
       completed_at: datetime(t.completed_at),
       completed_by_id: t.completed_by_id,

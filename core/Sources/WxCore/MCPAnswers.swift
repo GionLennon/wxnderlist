@@ -334,7 +334,7 @@ public struct MCPAnswers {
             "due_today": .bool(!t.completed && t.dueDate.map { $0 == today } == true),
             "overdue": .bool(!t.completed && t.dueDate.map { $0 < today } == true),
             "time_zone": .string(timeZone.identifier),
-            "repeats": t.recurrenceType.map { .string("every \(t.recurrenceInterval ?? 1) \($0)") } ?? .null,
+            "repeats": t.recurrenceType.map { .string("every \(t.recurrenceInterval ?? 1) \($0)" + When.onDays(t.recurrenceDays)) } ?? .null,
             "reminder": Self.iso(reminder),
             "agent_status": try store.agentStatus(for: t).map { .string($0.rawValue) } ?? .null,
             "assigned_to": person(t.assigneeID),

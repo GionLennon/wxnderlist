@@ -195,6 +195,7 @@ Enforced in the database (trigger) and in permission tests: a list with `shared_
 | `starred` | |
 | `due_date` | Date only. |
 | `recurrence_type`, `recurrence_interval` | day / week / month / year, every N. |
+| `recurrence_days` | A weekly repeat's weekdays (1 Monday … 7 Sunday), or null for the due date's day. Only with `week`: another repeat, or none, drops them. The next to-do is due on the next of them after the due date in its week, else the first of them N weeks on. |
 | `completed`, `completed_at`, `completed_by_id` | |
 | `next_occurrence_id` | Set by the server when completing a repeating task creates the next one. |
 | `assignee_id`, `assigned_by_id`, `assigned_at` | Shared lists only. |
