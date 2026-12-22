@@ -1,0 +1,54 @@
+#!/usr/bin/python3 -I
+"""Selecting across blocks on a to-do's page on the web, in headless Chrome against a real server,
+with real keys and a real mouse: ⌘A twice selects the whole page, Shift and the arrows and a drag
+carry a selection out of a field across subtasks, links and dividers, ⌘C copies it as Markdown,
+and ⌘X, Backspace and typing take it all out at once (the rows too).
+server/assets/scripts/select-check.mjs is the part in the browser.
+
+  make build-core && bin/test-server start && bin/web-select-check [server]
+"""
+import http.cookiejar, json, os, re, subprocess, sys, tempfile, urllib.parse, urllib.request, uuid
+
+repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+server = sys.argv[1] if len(sys.argv) > 1 else subprocess.check_output([repo + "/bin/test-server", "url"], text=True).strip()
+wx = repo + "/core/.build/debug/wx"
+home = tempfile.mkdtemp(prefix="wx-web-select-")
+env = {**os.environ, "WX_HOME": home}
+for key in ("WX_PROFILE", "WX_SERVER_URL"): env.pop(key, None)
+out = os.environ.get("WX_CHECK_OUT", tempfile.mkdtemp(prefix="wx-web-select-out-"))
+
+def run(*args):
+    done = subprocess.run([wx, *args], env=env, capture_output=True, text=True, timeout=60)
+    if done.returncode: sys.exit(f"wx {' '.join(args)}: {done.stdout}{done.stderr}")
+    return done.stdout.strip()
+
+jar = http.cookiejar.CookieJar()
+opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+def get(path):
+    with opener.open(server + path, timeout=20) as r: return r.read().decode()
+def post(path, page, **fields):
+    fields["_csrf_token"] = re.search(r'name="_csrf_token"[^>]*value="([^"]+)"', page)[1]
+    with opener.open(server + path, urllib.parse.urlencode(fields).encode(), timeout=20) as r: return r.read().decode()
+
+email = f"web-select-{uuid.uuid4().hex[:8]}@example.com"
+run("login", "--dev", "--server", server, "--email", email, "--name", "Ann Avery")
+
+def task(title, markdown):
+    id = run("add", "Inbox", title, "--print-id")
+    run("page", "write", id, "--text", markdown)
+    return id
+
+seeded = {
+    "server": server, "wx": wx, "home": home, "out": out,
+    "all": task("Packing", "Intro words\n\n[ ] Pack bags\n\n---\n\nAfter text"),
+    "keys": task("Trip", "Intro words\n\n[ ] Pack bags\n\n---\n\nAfter text"),
+    "mouse": task("Notes", "Hello there\n\n[ ] Pack bags\nhttps://example.com/gate\n\nLast line here"),
+}
+page = post("/sign_in", get("/sign_in"), email=email)
+code = re.search(r"\b(\d{6})\b", re.sub(r"<[^>]+>", " ", page.split("<main")[1]))[1]
+post("/sign_in/verify", page, email=email, code=code)
+seeded["cookie"] = next(f"{c.name}={c.value}" for c in jar if c.name == "_wx_key")
+
+status = subprocess.run(["node", repo + "/server/assets/scripts/select-check.mjs", json.dumps(seeded)], env=env).returncode
+print(f"screenshots in {out}")
+sys.exit(status)

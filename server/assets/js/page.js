@@ -29,6 +29,7 @@
 // A write that fails draws the page from state, without them.
 
 import {onTop} from "./phone"
+import {attach} from "./page_select"
 
 const subtaskPrefix = /^\s*(?:-\s*)?\[( |x|X)?\] $/
 const subtaskLine = /^\s*(?:-\s*)?\[( |x|X)?\]\s+\S/
@@ -576,6 +577,8 @@ function blankSubtask(row) {
 // its start, turns it back into writing.
 export const Page = {
   mounted() {
+    // A selection across blocks (page_select.js).
+    attach(this)
     // Drafts waiting for their real field: {el: the draft's field, id: the real field's id, start}.
     this.drafts = []
     this.el.addEventListener("wx:page-push", e => this.push(e.detail))
@@ -607,6 +610,14 @@ export const Page = {
     block.after(next)
     this.push({event: "page_subtask_return", payload: {id: el.dataset.id, title: el.value, next: row}, drafts: [{el: title, id: "page-sub-title-" + row}]})
     title.focus()
+  },
+
+  updated() {
+    this.redrawRange()
+  },
+
+  destroyed() {
+    this.detach()
   },
 
   push({event, payload, drafts = [], focus = false}) {

@@ -1394,6 +1394,48 @@ defmodule WxWeb.AppLive do
     end
   end
 
+  # A selection that spans blocks (assets/js/page_select.js): `from` and `to`
+  # are places on the page, `%{"kind", "id", "offset"}` (a text block's id and
+  # an offset in its whole text, a subtask's row and an offset in its title, a
+  # divider's block or a link's or file's row and 0 or 1, before or after it).
+  # Copy: the reply has it as Markdown (Wx.PageKeys.markdown/4).
+  def handle_event("page_copy_range", %{"from" => from, "to" => to}, socket) do
+    case page_range(socket, page_edit(socket), from, to) do
+      {lines, _prep, children, a, b} -> {:reply, %{markdown: Wx.PageKeys.markdown(lines, a, b, children)}, socket}
+      nil -> {:reply, %{markdown: ""}, socket}
+    end
+  end
+
+  # Delete, Backspace, Cut, or typing over it (`text`, as a text field types
+  # it): everything in it goes at once, as one write, with the rows of the
+  # subtasks, links and files wholly in it (Wx.PageKeys.replace/4, the rule
+  # WxCore's PageKeys.deleting follows). `copy`: the reply has what it was, as
+  # Markdown, too (Cut).
+  def handle_event("page_delete_range", %{"from" => from, "to" => to} = params, socket) do
+    edit = page_edit(socket)
+    text = if is_binary(params["text"]) and byte_size(params["text"]) <= 200_000, do: params["text"], else: ""
+
+    case page_range(socket, edit, from, to) do
+      {lines, prep, children, a, b} ->
+        copied = if params["copy"] in [true, "1"], do: %{markdown: Wx.PageKeys.markdown(lines, a, b, children)}, else: %{}
+        {after_lines, caret} = Wx.PageKeys.replace(lines, a, b, text)
+        ops = prep ++ range_ops(edit.blocks ++ Enum.flat_map(prep, & &1["blocks"]), Wx.PageKeys.blocks(after_lines))
+        user = socket.assigns.current_user
+
+        with {:ok, _} <- Wx.Pages.write_from(user, socket.assigns.task_id, edit.base, ops),
+             :ok <- range_rows(socket, lines, after_lines) do
+          reply = Map.merge(copied, focus_reply(range_focus(after_lines, caret)))
+          {:reply, reply, socket |> assign(page_edit: nil, error: nil, epoch: socket.assigns.epoch + 1) |> push_event("written", %{ok: true}) |> load()}
+        else
+          {:error, message} -> socket |> assign(page_edit: nil) |> write({:error, message})
+          error -> socket |> assign(page_edit: nil) |> write(error)
+        end
+
+      nil ->
+        {:reply, %{}, socket}
+    end
+  end
+
   # ── Subtasks ──
   def handle_event("toggle_subtask", %{"id" => id}, socket) do
     case Wx.Repo.get(Wx.Subtask, id) do
@@ -2042,6 +2084,119 @@ defmodule WxWeb.AppLive do
         end
     end
     |> then(fn {b, ops} -> {b && b["kind"] == kind && b["id"], ops} end)
+  end
+
+  # A selection on the page as Wx.PageKeys has it: the page's lines (with
+  # blocks for the children no block places yet, and `prep`, the ops that
+  # place them), the children, and its two ends in order. Nil when its start
+  # isn't on the page; an end that isn't (the end field, not written yet) is
+  # the end of the page.
+  defp page_range(socket, edit, from, to) do
+    children = hide_own_file(Wx.Pages.children(socket.assigns.task_id), socket.assigns.detail && socket.assigns.detail.task)
+    placed = placing(socket, edit)
+    prep = if placed == [], do: [], else: [%{"op" => "append", "blocks" => placed}]
+    lines = Wx.PageKeys.lines(edit.blocks ++ placed, children)
+    last = length(lines) - 1
+    finish = if last >= 0, do: {last, Wx.PageKeys.line_length(Enum.at(lines, last))}
+
+    case {range_point(lines, from), range_point(lines, to) || finish} do
+      {a, b} when is_tuple(a) and is_tuple(b) -> {lines, prep, children, min(a, b), max(a, b)}
+      _ -> nil
+    end
+  end
+
+  defp range_point(lines, %{"kind" => kind, "id" => id, "offset" => offset}) when is_binary(id) and is_integer(offset) do
+    id = String.downcase(id)
+    same = &(is_binary(&1) and String.downcase(&1) == id)
+
+    case kind do
+      "text" ->
+        Wx.PageKeys.caret(lines, id, offset) || Enum.find_value(lines, &(same.(&1.block) && Wx.PageKeys.caret(lines, &1.block, offset)))
+
+      "divider" ->
+        lines |> Enum.find_index(&(&1.kind == "divider" and same.(&1.block))) |> range_at(lines, offset)
+
+      kind when kind in ~w(subtask link file) ->
+        lines |> Enum.find_index(&(&1.kind == kind and same.(&1.ref))) |> range_at(lines, offset)
+
+      _ ->
+        nil
+    end
+  end
+
+  defp range_point(_lines, _point), do: nil
+
+  defp range_at(nil, _lines, _offset), do: nil
+  defp range_at(i, lines, offset), do: {i, offset |> max(0) |> min(Wx.PageKeys.line_length(Enum.at(lines, i)))}
+
+  # The ops that make the page's blocks `new` from `old`: words changed (with
+  # the marks the new words have), styles, blocks gone (writing first, so the
+  # writing a removed object leaves side by side joins as WxCore's rule
+  # joins it), and a block made (an emptied page's first line).
+  defp range_ops(old, new) do
+    old_ids = MapSet.new(old, & &1["id"])
+    new_ids = MapSet.new(new, & &1["id"])
+    by_id = Map.new(old, &{&1["id"], &1})
+
+    changed =
+      for %{"kind" => "text", "id" => id} = b <- new, was = by_id[id], was do
+        words = if was["text"] != b["text"], do: [%{"op" => "set_text", "block" => id, "text" => b["text"]}], else: []
+        style = if was["style"] != b["style"], do: [%{"op" => "set_style", "block" => id, "style" => b["style"]}], else: []
+
+        marks =
+          if words == [],
+            do: [],
+            else: for(m <- b["marks"] || [], do: %{"op" => "mark", "block" => id, "name" => m["name"], "start" => m["start"], "end" => m["end"], "on" => true})
+
+        words ++ style ++ marks
+      end
+
+    {gone_text, gone_other} = old |> Enum.reject(&MapSet.member?(new_ids, &1["id"])) |> Enum.split_with(&(&1["kind"] == "text"))
+    removes = for b <- gone_text ++ gone_other, do: %{"op" => "remove", "block" => b["id"]}
+
+    {made, _} =
+      Enum.flat_map_reduce(new, nil, fn b, prev ->
+        if MapSet.member?(old_ids, b["id"]),
+          do: {[], b["id"]},
+          else: {[%{"op" => "insert", "after" => prev, "block" => b}], b["id"]}
+      end)
+
+    List.flatten(changed) ++ removes ++ made
+  end
+
+  # The rows a selection took off the page are deleted (undoably), and the
+  # subtasks whose titles it cut are renamed.
+  defp range_rows(socket, old, new) do
+    user = socket.assigns.current_user
+    titles = Map.new(for %{kind: "subtask", ref: ref, text: t} <- old, do: {String.downcase(ref), t})
+
+    for %{kind: "subtask", ref: ref, text: t} <- new, titles[String.downcase(ref)] not in [nil, t], String.trim(t) != "",
+        do: rename_subtask_now(socket, ref, t)
+
+    Enum.reduce_while(Wx.PageKeys.removed_rows(old, new), :ok, fn {kind, id}, :ok ->
+      {schema, path} = row_api(kind)
+
+      case Web.delete(user, schema, path, id) do
+        {:ok, _} -> {:cont, :ok}
+        {:error, message} -> {:halt, {:error, message}}
+        _ -> {:halt, {:error, "Couldn't delete everything selected."}}
+      end
+    end)
+  end
+
+  # Where the caret goes after a change to a selection: a text block's field, or a subtask's title.
+  defp range_focus(lines, {l, o} = caret) do
+    case Enum.at(lines, l) do
+      %{kind: "text"} ->
+        {block, offset} = Wx.PageKeys.offset(lines, caret)
+        %{dom: "page-text-" <> block, caret: offset}
+
+      %{kind: "subtask", ref: ref} ->
+        %{dom: "page-sub-title-" <> ref, caret: o}
+
+      _ ->
+        nil
+    end
   end
 
   # What a line turns into (`page_line`): `{:ok, block, focus}`, nil if it can't.
@@ -3506,7 +3661,9 @@ defmodule WxWeb.AppLive do
         </ul>
 
         <%!-- The page: the item's blocks in order, writing between its subtasks, files, links and dividers (assets/js/page.js). --%>
-        <div class="wx-page" id={"page-#{@detail.task.id}"} phx-hook="Page">
+        <div class="wx-page" id={"page-#{@detail.task.id}"} phx-hook="Page" tabindex="-1">
+          <%!-- A selection across blocks is drawn here (assets/js/page_select.js). --%>
+          <div class="wx-page-range-layer" id={"page-range-#{@detail.task.id}"} phx-update="ignore" aria-hidden="true"></div>
           <%= for item <- @page.items do %>
             <%= case item do %>
               <% {:text, t} -> %>
@@ -4088,7 +4245,7 @@ defmodule WxWeb.AppLive do
 
   def page_divider(assigns) do
     ~H"""
-    <div class="wx-page-block wx-page-divider" id={"page-divider-#{@block}"} phx-hook="PageBlock" role="separator">
+    <div class="wx-page-block wx-page-divider" id={"page-divider-#{@block}"} phx-hook="PageBlock" role="separator" data-page-kind="divider" data-page-id={@block}>
       <hr />
       <button class="wx-quiet wx-page-x" phx-click="page_delete" phx-value-kind="divider" phx-value-id={@block} aria-label="Remove the divider" title="Remove"><.icon name="icon-hero-x-mark" /></button>
       <.page_menu dom={"page-divider-#{@block}"}>
@@ -4173,7 +4330,7 @@ defmodule WxWeb.AppLive do
 
   def page_block(%{kind: "subtask"} = assigns) do
     ~H"""
-    <div class={["wx-page-block wx-subtask", @row.completed && "wx-done"]} id={"page-sub-#{@row.id}"} phx-hook="PageBlock" data-row={@row.id}>
+    <div class={["wx-page-block wx-subtask", @row.completed && "wx-done"]} id={"page-sub-#{@row.id}"} phx-hook="PageBlock" data-row={@row.id} data-page-kind="subtask" data-page-id={@row.id}>
       <input type="checkbox" checked={@row.completed} phx-click="toggle_subtask" phx-value-id={@row.id} aria-label={"Toggle #{@row.title}"} />
       <form phx-submit="rename_subtask" class="wx-grow" id={"page-sub-form-#{@row.id}-#{@row.revision}"}>
         <input type="hidden" name="subtask_id" value={@row.id} />
@@ -4195,7 +4352,7 @@ defmodule WxWeb.AppLive do
 
   def page_block(%{kind: "file"} = assigns) do
     ~H"""
-    <div class="wx-page-block wx-page-file" id={"page-file-#{@row.id}"} phx-hook="PageBlock">
+    <div class="wx-page-block wx-page-file" id={"page-file-#{@row.id}"} phx-hook="PageBlock" data-page-kind="file" data-page-id={@row.id}>
       <a :if={String.starts_with?(@row.content_type || "", "image/") and @row.state == "ready"} href={"/files/#{@row.id}"} target="_blank"><img class="wx-thumb" src={"/files/#{@row.id}"} alt={@row.name} loading="lazy" /></a>
       <span :if={not (String.starts_with?(@row.content_type || "", "image/") and @row.state == "ready")} class="wx-kind" aria-hidden="true"><.icon name="icon-doc" class="wx-line-icon" /></span>
       <a href={"/files/#{@row.id}"} target="_blank" class="wx-grow">{@row.name}</a>
@@ -4212,7 +4369,7 @@ defmodule WxWeb.AppLive do
 
   def page_block(%{kind: "link"} = assigns) do
     ~H"""
-    <div class="wx-page-block wx-page-link" id={"page-link-#{@row.id}"} phx-hook="PageBlock">
+    <div class="wx-page-block wx-page-link" id={"page-link-#{@row.id}"} phx-hook="PageBlock" data-page-kind="link" data-page-id={@row.id}>
       <span class="wx-kind" aria-hidden="true">{link_mark(@row.url)}<.icon :if={!link_mark(@row.url)} name="icon-link-16" class="wx-line-icon" /></span>
       <a href={@row.url} target="_blank" rel="noopener noreferrer" title={@row.url} class="wx-grow">{link_label(@row)}</a>
       <span :if={@row.title} class="wx-quiet">{link_place(@row)}</span>

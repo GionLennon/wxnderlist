@@ -1019,7 +1019,14 @@ html[data-platform=mac] .wx-mod-other, html:not([data-platform=mac]) .wx-mod-mac
 .wx-app .wx-unlink:hover .wx-unlink-broken, .wx-app .wx-unlink:focus-visible .wx-unlink-broken { display: inline-block; }
 
 /* The page: 14/21 writing, headings, lists, quotes, dividers; subtasks and attached things as blocks. */
-.wx-app .wx-page { display: flex; flex-direction: column; min-height: 96px; margin-bottom: 24px; }
+.wx-app .wx-page { display: flex; flex-direction: column; min-height: 96px; margin-bottom: 24px; position: relative; outline: none; }
+/* A selection across blocks (assets/js/page_select.js): the words in it marked over each field, the blocks in it shaded; the fields' own selection hidden meanwhile. */
+.wx-app .wx-page-range-layer { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
+.wx-app .wx-range-text { pointer-events: none; }
+.wx-app .wx-range-mark { background: var(--range, rgba(0, 122, 255, .25)); border-radius: 2px; }
+.wx-app .wx-page-block.wx-in-range { background: var(--range, rgba(0, 122, 255, .25)); }
+.wx-app .wx-page-divider.wx-in-range hr { border-top: 4px solid var(--range, rgba(0, 122, 255, .25)); }
+.wx-page-ranging .wx-app .wx-page :is(textarea, input)::selection { background: transparent; }
 .wx-app .wx-page-textwrap { position: relative; display: flex; }
 .wx-app .wx-page-text { width: 100%; min-height: 29px; margin: 0; padding: 4px 2px 4px 7px; border: none; outline: none; resize: none; overflow: hidden; background: transparent; color: var(--fg-primary); font: inherit; font-size: 14px; line-height: 21px; caret-color: var(--link); }
 .wx-app .wx-page-text::placeholder { color: var(--fg-tertiary); }
