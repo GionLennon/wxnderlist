@@ -27,6 +27,12 @@ import WxCore
     var endRect: CGRect = .zero
     /// The selection (automation reads it).
     var selection = NSRange(location: 0, length: 0)
+    /// Whether "Write something here" is drawn (automation reads it).
+    var hint = false
+    #if DEBUG
+    /// Where the caret is drawn and where it belongs, read when asked ("page-caret").
+    @ObservationIgnored var caretProbe: (() -> String)?
+    #endif
     /// The line the / menu goes under.
     var slashLine: CGRect?
     /// The blocks inside the selection (their tiles and boxes show they're in it).
@@ -243,6 +249,25 @@ nonisolated final class PageOneLayoutManager: NSLayoutManager, NSLayoutManagerDe
     private var slots: [String: AttachmentGrid.Slot] = [:]
     private var titleSave: Task<Void, Never>?
 
+    #if DEBUG
+    /// "drawn,belongs": the x of the caret UIKit draws, and of the caret rect for the selection
+    /// now (both in the text view), or "none" with no caret showing.
+    func caretProbe() -> String {
+        guard textView.isFirstResponder, let end = textView.selectedTextRange?.end else { return "none" }
+        func find(_ v: UIView) -> UIView? {
+            for s in v.subviews {
+                if NSStringFromClass(type(of: s)).contains("CursorView"), !s.isHidden, s.alpha > 0 || s.layer.animationKeys() != nil { return s }
+                if let f = find(s) { return f }
+            }
+            return nil
+        }
+        guard let cursor = find(textView) else { return "none" }
+        let drawn = cursor.convert(cursor.bounds, to: textView).midX
+        let belongs = textView.caretRect(for: end).midX
+        return "\(Int(drawn.rounded())),\(Int(belongs.rounded()))"
+    }
+    #endif
+
     init(editing: PageEditing, layout: PageOneLayout, swatch: Swatch) {
         self.editing = editing
         self.layout = layout
@@ -270,6 +295,9 @@ nonisolated final class PageOneLayoutManager: NSLayoutManager, NSLayoutManagerDe
         textView.onPaste = { [weak self] pasteboard in self?.paste(pasteboard) ?? false }
         textView.onBlock = { [weak self] item, _ in self?.chooseBlock(item) }
         layout.heightsChanged = { [weak self] in self?.relayout() }
+        #if DEBUG
+        layout.caretProbe = { [weak self] in self?.caretProbe() ?? "none" }
+        #endif
     }
 
     // MARK: Lines
@@ -596,9 +624,27 @@ nonisolated final class PageOneLayoutManager: NSLayoutManager, NSLayoutManagerDe
         }
     }
 
+    /// Whether "Write something here" shows: on the last line while nothing is written.
+    var hintShows: Bool {
+        guard showsHint, let last = lines.last, last.isWriting, last.text.isEmpty, last.style == nil else { return false }
+        return textView.markedTextRange == nil
+    }
+    /// Whether the text view last drew the hint: typing doesn't draw the view again, so the hint
+    /// is redrawn when it should come or go.
+    private var hintDrawn = false
+
+    func updateHint() {
+        if hintShows != hintDrawn { textView.setNeedsDisplay() }
+    }
+
     /// "Write something here" on the last line while nothing is written.
     func drawHint() {
-        guard showsHint, let last = lines.last, last.isWriting, last.text.isEmpty, last.style == nil, textView.markedTextRange == nil else { return }
+        hintDrawn = hintShows
+        #if DEBUG
+        let drawn = hintDrawn
+        DispatchQueue.main.async { [layout] in if layout.hint != drawn { layout.hint = drawn } }
+        #endif
+        guard hintDrawn, let last = lines.last, last.isWriting else { return }
         let r = firstLineRect(at: PageFlat.starts(lines)[lines.count - 1])
         let attrs: [NSAttributedString.Key: Any] = [.font: PageStyle.font(nil, design: swatch.appearance.font.systemDesign), .foregroundColor: UIColor(swatch.fgTertiary)]
         (PageView.placeholder as NSString).draw(at: CGPoint(x: D.paragraphInset, y: r.minY), withAttributes: attrs)
@@ -669,6 +715,7 @@ nonisolated final class PageOneLayoutManager: NSLayoutManager, NSLayoutManagerDe
         textView.setNeedsLayout()
         updateSlash()
         scheduleTitles()
+        updateHint()
     }
 
     /// What the text view changed without asking (another language's keyboard, dictation,
