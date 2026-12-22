@@ -87,8 +87,8 @@ final class SidebarNode: Hashable {
         }
     }
 
-    /// Shared with others (lists show the people icon, as in the design).
-    var shared = false
+    /// Who it's shared with: people, agents or both (nil: only you).
+    var shared: ShareMark?
     /// The gap between the smart lists and yours (no title), not selectable.
     var isHeader: Bool { if case .header = kind { true } else { false } }
 
@@ -249,7 +249,6 @@ final class SidebarViewController: NSViewController, NSTextFieldDelegate, NSOutl
     override func viewDidLoad() {
         super.viewDidLoad()
         NotificationCenter.default.addObserver(self, selector: #selector(reload), name: .storeDidChange, object: model)
-        NotificationCenter.default.addObserver(self, selector: #selector(reload), name: .localPaletteChanged, object: model)
         NotificationCenter.default.addObserver(self, selector: #selector(selectionMoved), name: .selectionDidChange, object: model)
         reload()
     }
@@ -286,13 +285,13 @@ final class SidebarViewController: NSViewController, NSTextFieldDelegate, NSOutl
 
     func buildNodes() -> [SidebarNode] {
         let store = model.store
-        // Two grouped queries for every list's count and shared mark.
+        // Grouped queries for every list's count, and every list's and folder's shared mark.
         let openCounts = (try? store.openCounts()) ?? [:]
-        let memberCounts = (try? store.memberCounts()) ?? [:]
+        let marks = (try? store.shareMarks()) ?? [:]
         func open(_ listID: String) -> Int { openCounts[listID] ?? 0 }
         func listNode(_ l: ListRecord) -> SidebarNode {
             let node = SidebarNode(.list(l), title: l.sidebarName, count: open(l.id))
-            node.shared = (memberCounts[l.id] ?? 0) > 1
+            node.shared = marks[l.id]
             return node
         }
 
@@ -330,7 +329,7 @@ final class SidebarViewController: NSViewController, NSTextFieldDelegate, NSOutl
                 let children = lists.map(listNode)
                 // A shared folder always shows the shared mark (as on the iPhone).
                 let node = SidebarNode(.sharedFolder(f), title: f.title, count: children.count, children: children)
-                node.shared = true
+                node.shared = marks[f.id] ?? .people
                 result.append(node)
             default: break
             }
@@ -368,7 +367,7 @@ final class SidebarViewController: NSViewController, NSTextFieldDelegate, NSOutl
             cell.configure(node, palette: palette, current: node.selection != nil && node.selection == model.selection,
                            hideCount: node.isFolder && expanded.contains(node.id), canAdd: canAddList(to: node))
             if let rowView = outline.rowView(atRow: i, makeIfNecessary: false) as? SidebarRowView {
-                rowView.tint = palette.navSelected
+                rowView.tint = palette.navFill
                 rowView.ring = palette.borderSelected
                 rowView.menuTarget = node.id == menuRingID
             }
@@ -429,7 +428,7 @@ final class SidebarViewController: NSViewController, NSTextFieldDelegate, NSOutl
 
     func outlineView(_ outlineView: NSOutlineView, rowViewForItem item: Any) -> NSTableRowView? {
         let row = SidebarRowView()
-        row.tint = model.palette.navSelected
+        row.tint = model.palette.navFill
         row.ring = model.palette.borderSelected
         row.menuTarget = (item as? SidebarNode)?.id == menuRingID
         return row
@@ -766,8 +765,10 @@ final class SidebarViewController: NSViewController, NSTextFieldDelegate, NSOutl
 final class SidebarCell: NSTableCellView, ThemeDrawn {
     var drawnTheme: String?
     let count = NSTextField(labelWithString: "")
-    /// The people icon of a shared list or folder: clicking it opens the Share sheet.
+    /// The person, agent or both of a shared list or folder: clicking it opens the Share sheet.
     let sharedMark = NSButton()
+    /// 2 clear on each side of the drawing.
+    lazy var markWidth = sharedMark.widthAnchor.constraint(equalToConstant: 20)
     /// A folder's +: a new list in it. Shows while the folder is open, if you can add lists to it.
     let addButton = NSButton()
     var node: SidebarNode?
@@ -803,10 +804,8 @@ final class SidebarCell: NSTableCellView, ThemeDrawn {
         text.cell?.usesSingleLineMode = true
         text.cell?.wraps = false
         count.alignment = .right
-        sharedMark.image = Self.icon("person.crop.circle.16", String(localized: "Share…"))
         sharedMark.isBordered = false
         sharedMark.imagePosition = .imageOnly
-        sharedMark.toolTip = String(localized: "Share…")
         sharedMark.action = #selector(SidebarViewController.shareFromMark(_:))
         addButton.image = Self.icon("plus", String(localized: "New List in Folder"))
         addButton.imagePosition = .imageOnly
@@ -831,7 +830,7 @@ final class SidebarCell: NSTableCellView, ThemeDrawn {
             textBaseline,
             sharedMark.leadingAnchor.constraint(greaterThanOrEqualTo: text.trailingAnchor, constant: 4),
             sharedMark.centerYAnchor.constraint(equalTo: centerYAnchor),
-            sharedMark.widthAnchor.constraint(equalToConstant: 20),
+            markWidth,
             sharedMark.heightAnchor.constraint(equalToConstant: 20),
             countAfterMark,
             count.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -20),
@@ -853,6 +852,21 @@ final class SidebarCell: NSTableCellView, ThemeDrawn {
     /// One of our own icons at its own size, 20 by 20 (16 for the shared mark); Today and the other smart lists have their own.
     static func icon(_ name: String, _ description: String? = nil) -> NSImage? {
         NSImage.icon(name, description, side: name.hasSuffix(".16") ? 16 : nil, smartList: true)
+    }
+
+    /// The shared mark's drawing. The button is named for what a click does; its tooltip says who.
+    static func markImage(_ mark: ShareMark) -> NSImage? {
+        let image = icon(mark.symbol, String(localized: "Share…"))
+        image?.size = NSSize(width: mark.width, height: 16)
+        return image
+    }
+
+    static func markLabel(_ mark: ShareMark) -> String {
+        switch mark {
+        case .people: String(localized: "Shared with people")
+        case .agents: String(localized: "Shared with agents")
+        case .both: String(localized: "Shared with people and agents")
+        }
     }
 
     /// An emoji as an icon, the size of the symbols beside it.
@@ -898,25 +912,30 @@ final class SidebarCell: NSTableCellView, ThemeDrawn {
         } else {
             imageView?.image = Self.icon(node.symbol)
         }
-        imageView?.contentTintColor = current ? palette.navActive : palette.navIcon
+        imageView?.contentTintColor = current ? palette.navText : palette.navIcon
         // An attributed string's own paragraph style wins over the field's line break mode: without
         // one, a long name is clipped mid-letter with no ellipsis.
         textField?.attributedStringValue = NSAttributedString(string: node.title, attributes: [
-            .font: titleFont, .foregroundColor: current ? palette.navActive : palette.fgPrimary,
+            .font: titleFont, .foregroundColor: current ? palette.navText : palette.fgPrimary,
             .paragraphStyle: Self.truncatingTail,
         ])
         if case .invitation = node.kind {
             // New: a dot in the theme's colour instead of a count.
-            count.attributedStringValue = NSAttributedString(string: "●", attributes: [.font: palette.font(10, .medium), .foregroundColor: palette.link])
+            count.attributedStringValue = NSAttributedString(string: "●", attributes: [.font: palette.font(10, .medium), .foregroundColor: current ? palette.navText : palette.link])
             count.setAccessibilityLabel(String(localized: "New invitation"))
         } else {
             count.attributedStringValue = NSAttributedString(string: self.canAdd ? "0" : node.count > 0 && !hideCount ? "\(node.count)" : "", attributes: [
-                .font: palette.font(13, .medium), .foregroundColor: palette.fgSecondary,
+                .font: palette.font(13, .medium), .foregroundColor: current ? palette.navCount : palette.fgSecondary,
             ])
             count.setAccessibilityLabel(nil)
         }
-        sharedMark.isHidden = !node.shared
-        sharedMark.contentTintColor = palette.fgSecondary
+        sharedMark.isHidden = node.shared == nil
+        if let shared = node.shared {
+            sharedMark.image = Self.markImage(shared)
+            sharedMark.toolTip = Self.markLabel(shared)
+            markWidth.constant = shared.width + 4
+        }
+        sharedMark.contentTintColor = current ? palette.navCount : palette.fgSecondary
     }
 }
 
@@ -951,6 +970,7 @@ final class SidebarRowView: NSTableRowView {
 /// Small modal prompts until each gets a proper sheet.
 enum Prompt {
     static func text(_ title: String, message: String, placeholder: String = "", initial: String = "") -> String? {
+        if let automatedText { automatedAsked.append(title); return automatedText.isEmpty ? nil : automatedText }
         let alert = NSAlert()
         alert.messageText = title
         alert.informativeText = message
@@ -969,6 +989,8 @@ enum Prompt {
     /// Automation (mac-check): answers the next confirmations without an alert, and keeps what they asked.
     static var automatedAnswer: Bool?
     static var automatedAsked: [String] = []
+    /// Automation (mac-check): what the next text prompts are answered with ("": cancelled).
+    static var automatedText: String?
 
     static func confirm(_ title: String, message: String, button: String) -> Bool {
         if let automatedAnswer { automatedAsked.append(title); return automatedAnswer }

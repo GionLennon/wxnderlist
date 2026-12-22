@@ -120,6 +120,13 @@ extension Store {
         }
     }
 
+    /// The to-do's page as Markdown (Copy Page as Markdown, `PageText.markdown`); "" when it has nothing to copy.
+    public func pageMarkdown(taskID: String) throws -> String {
+        try read { db in
+            PageText.markdown(try Self.page(db, forTask: taskID)?.blocks ?? [], try Self.pageChildren(db, forTask: taskID))
+        }
+    }
+
     /// Writing `text` at the end of the to-do's page, as typing it would turn
     /// out (`PageText.writing`): the edits, and the subtasks and links to make
     /// for the blocks that place them. No page yet: the same edits make one.

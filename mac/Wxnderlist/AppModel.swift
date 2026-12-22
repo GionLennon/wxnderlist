@@ -4,6 +4,9 @@ import WxCore
 extension Notification.Name {
     /// The store changed (local edit, live update, or walk). Views reload.
     static let storeDidChange = Notification.Name("WxStoreDidChange")
+    /// Only the writing on to-dos' pages, or sync's own notes, changed (`StoreChange`): nothing but the open
+    /// page, History and the checks' waiting listens. Any other change posts `storeDidChange` instead.
+    static let pagesDidChange = Notification.Name("WxPagesDidChange")
     /// A to-do was ticked or unticked before its write (AppModel.pendingCompletions).
     static let pendingCompletionsDidChange = Notification.Name("WxPendingCompletionsDidChange")
     /// The sidebar selection changed.
@@ -34,9 +37,9 @@ final class AppModel {
     let transport: SocketTransport
     let coordinator: SyncCoordinator
     private var observer: StoreObserver?
-    private var changePosted = false
+    /// What the next post says changed (nil: none is on its way).
+    private var changeToPost: StoreChange?
     /// The palette drawn with until the store changes (see `palette`).
-    let localThemes: LocalThemes
     var paletteCache: Palette?
     /// Agents' statuses said to VoiceOver, once per change on each to-do.
     var agentAnnouncements = AgentAnnouncements()
@@ -191,13 +194,13 @@ final class AppModel {
     /// Tells the list's other copies what this one has open.
     func tellPresence() {
         let listID: String? = { if case .list(let id) = selection { id } else { nil } }()
+        here = here.opened(listID: listID, at: PresenceCapsuleView.now)
         let taskID = selectedTaskIDs.count == 1 ? selectedTaskIDs[0] : nil
         let presence = presence
         Task { await presence?.open(listID: listID, taskID: taskID) }
     }
 
     init(account: Account) throws {
-        localThemes = LocalThemes(directory: Account.directory)
         self.account = account
         store = try Store(path: Account.storePath)
         transport = SocketTransport(baseURL: URL(string: account.server)!, token: account.token, userID: account.userID)
@@ -221,8 +224,8 @@ final class AppModel {
             Task { await engine.setLogger { NSLog("sync %@", $0) } }
         }
         #endif
-        observer = try store.observe { [weak self] in
-            DispatchQueue.main.async { self?.storeChanged() }
+        observer = store.observeChanges { [weak self] change in
+            DispatchQueue.main.async { self?.storeChanged(change) }
         }
         presence = ListPresence(transport: transport, me: account.userID) { [weak self] people in
             DispatchQueue.main.async { self?.present = people }
@@ -257,15 +260,14 @@ final class AppModel {
     /// Another window's model: the same account, store, engine and sync (and the
     /// same presence), with its own selection, filter and completions in progress.
     init(windowOf primary: AppModel) {
-        localThemes = primary.localThemes
         account = primary.account
         store = primary.store
         transport = primary.transport
         engine = primary.engine
         coordinator = primary.coordinator
         self.primary = primary
-        observer = try? store.observe { [weak self] in
-            DispatchQueue.main.async { self?.storeChanged() }
+        observer = store.observeChanges { [weak self] change in
+            DispatchQueue.main.async { self?.storeChanged(change) }
         }
         presence = primary.presence
         present = primary.present
@@ -347,14 +349,23 @@ final class AppModel {
     }
 
     /// Coalesces bursts of commits (a walk writes many) into one reload per run loop turn.
-    func storeChanged() {
-        guard !changePosted else { return }
-        changePosted = true
+    func storeChanged(_ change: StoreChange = .everything) {
+        let queued = changeToPost != nil
+        changeToPost = max(changeToPost ?? change, change)
+        guard !queued else { return }
         DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            changePosted = false
+            guard let self, let change = changeToPost else { return }
+            changeToPost = nil
+            // Search looks in pages' text, so its results can change with it.
+            var searching = false
+            if case .search? = selection { searching = true }
+            if change < .everything, !(searching && change == .pages) {
+                NotificationCenter.default.post(name: .pagesDidChange, object: self)
+                return
+            }
             applyAppAppearance()
             paletteCache = nil
+            AppIcon.draw(palette)
             repairSelection()
             Latency.start("redraw")
             NotificationCenter.default.post(name: .storeDidChange, object: self)

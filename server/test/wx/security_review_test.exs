@@ -190,6 +190,17 @@ defmodule Wx.SecurityReviewTest do
       Wx.Storage.Deletions.run([first])
       assert Wx.Storage.Memory.get(first) == nil and Wx.Storage.Memory.get(second) == "two"
     end
+
+    test "removing it leaves none and sends its bytes to be deleted" do
+      ann = user!("ann")
+      {:ok, %{key: key}} = Accounts.avatar_upload(ann, ann.id, "image/png", 3)
+      Wx.Storage.Memory.put(key, "one")
+      {:ok, _} = Accounts.update_profile(ann, ann.id, %{"revision" => reload(ann).revision, "avatar_key" => key})
+      {:ok, %{value: updated}} = Accounts.update_profile(ann, ann.id, %{"revision" => reload(ann).revision, "avatar_key" => nil})
+
+      assert updated.avatar_key == nil
+      assert Repo.get(Wx.Storage.Deletions, key)
+    end
   end
 
   describe "an agent's list for someone" do

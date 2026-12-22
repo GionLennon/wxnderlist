@@ -23,7 +23,7 @@ defmodule WxWeb.SettingsPage do
        {:lists, :settings, "/lists", "Smart lists", "icon-list-bullet"},
        {:appearance, :settings, "/appearance", "Appearance", "icon-themes"},
        {:notifications, :settings, "/notifications", "Notifications", "icon-bell"},
-       {:agents, :agents, "/agents", "Agents", "icon-link"},
+       {:agents, :agents, "/agents", "Agents", "icon-agents-outline"},
        {:account, :settings, "/account", "Account", "icon-person-crop-circle"},
        {:tip_jar, :settings, "/tip-jar", "Tip Jar", "icon-heart"}
      ]},

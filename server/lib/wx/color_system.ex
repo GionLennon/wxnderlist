@@ -81,19 +81,29 @@ defmodule Wx.ColorSystem do
     on = &mark_on(v, &1)
     auto = not Map.has_key?(set, "buttons")
     auto_filter = auto and not Map.has_key?(set, "filters")
-    filter_on = if auto_filter, do: v["fg.secondary"], else: v["filters"]
+    # A bright accent fills the selected filter itself, unless the theme sets `filters`.
+    bright = bright?(v)
+    bright_filter = bright and not Map.has_key?(set, "filters")
+
+    filter_on =
+      cond do
+        bright_filter -> bright_fill(v["link"])
+        auto_filter -> v["fg.secondary"]
+        true -> v["filters"]
+      end
+
     raised = v["bg.raised"]
     on_btn = if(auto, do: v["fg.secondary"], else: on.(v["buttons"]))
 
     %{
       "buttonStyle" => if(auto, do: "neutral", else: "accent"),
-      "filterStyle" => if(auto_filter, do: "neutral", else: "accent"),
+      "filterStyle" => if(auto_filter and not bright_filter, do: "neutral", else: "accent"),
       "btn" => if(auto, do: v["fill.base"], else: v["buttons"]),
       "onBtn" => on_btn,
       "btnOn" => if(auto, do: v["fill.pressed"], else: v["buttons"]),
       "onBtnOn" => on_btn,
       "filterOn" => filter_on,
-      "onFilterOn" => on.(filter_on),
+      "onFilterOn" => if(bright_filter, do: readable(v["fg.primary"], filter_on, dark), else: on.(filter_on)),
       "onButtons" => on.(v["buttons"]),
       "onPills" => on.(v["pills"]),
       "onRibbon" => if(Map.has_key?(set, "ribbon"), do: set["on.ribbon"] || on.(v["ribbon"]), else: v["on.solid"]),
@@ -111,6 +121,112 @@ defmodule Wx.ColorSystem do
       "widgetBg" => mix(mix(v["bg.base"], raised, 0.45), v["buttons"], if(dark, do: 0.08, else: 0.05)),
       "pageRule" => rule(raised, v["fg.primary"], @page_rule_contrast)
     }
+    |> Map.merge(template(set, v, dark, bright))
+  end
+
+  # ── The contrast template ────────────────────────────────────────────────
+  # How strong each surface and its text are, worked out the same way for every theme, in OKLCH
+  # lightness (a point is 0.01). What each colour is for is with its name in WxCore's `ColorSet.Colors`,
+  # and why each rule is so in its `ColorTemplate`.
+
+  defp template(set, v, dark, bright) do
+    set_fill = set_fill(v, dark, bright)
+    late_fill = late_fill(v, dark)
+    own_nav = Map.has_key?(set, "navSelected")
+    nav_fill = if bright and not own_nav, do: faint_fill(v, "bg.base", 0.05, 0.10), else: v["navSelected"]
+    nav_ink = if bright or own_nav, do: accent_ink(v, nav_fill, dark, bright)
+
+    %{
+      "fillArea" => area(v),
+      "setFill" => set_fill,
+      "setText" => accent_ink(v, set_fill, dark, bright),
+      "lateFill" => late_fill,
+      "lateText" => readable(v["fg.danger"], late_fill, dark),
+      "emptyRule" => empty_rule(v, dark),
+      "fillOnSelected" => on_selected(v["fill.base"], v, dark),
+      "fillHoverOnSelected" => on_selected(v["fill.hover"], v, dark),
+      "navFill" => nav_fill,
+      "navText" => nav_ink || v["navActive"],
+      "navCount" => nav_ink || v["fg.secondary"],
+      "unreadCount" => if(bright, do: v["fg.primary"], else: v["link"])
+    }
+  end
+
+  defp area(v) do
+    {card, card_chroma, _} = oklch(v["bg.raised"])
+    {fill, fill_chroma, hue} = oklch(v["fill.base"])
+    chroma = if fill_chroma > card_chroma, do: card_chroma + (fill_chroma - card_chroma) * 5 / 8, else: fill_chroma
+    step = 0.05 - max(0.0, chroma - card_chroma) / 2
+    if abs(fill - card) > step, do: color(card + if(fill < card, do: -step, else: step), chroma, hue), else: v["fill.base"]
+  end
+
+  defp empty_rule(v, dark) do
+    {_, chroma, hue} = oklch(v["border.subtle"])
+    color(lightness(v["bg.base"]) + if(dark, do: 0.03, else: -0.02), chroma, hue)
+  end
+
+  defp on_selected(hex, v, dark) do
+    {l, chroma, hue} = oklch(hex)
+    least = lightness(v["bg.selected"]) + (lightness(v["fill.base"]) - lightness(v["bg.raised"]))
+    if (dark and l < least) or (not dark and l > least), do: color(least, chroma, hue), else: hex
+  end
+
+  defp bright?(v), do: contrast(v["link"], v["bg.raised"]) < 3
+
+  defp bright_fill(link) do
+    {l, _, hue} = oklch(link)
+    if l >= 0.8, do: link, else: color(0.83, 0.18, hue + 4)
+  end
+
+  defp faint_fill(v, ground, step, chroma) do
+    {_, _, hue} = oklch(bright_fill(v["link"]))
+    color(lightness(v[ground]) - step, chroma, max(81.0, hue))
+  end
+
+  defp accent(v), do: if(v["navActive"] == v["fg.secondary"], do: v["solid.base"], else: v["navActive"])
+  defp accent_ink(v, fill, dark, bright), do: readable(if(bright, do: v["fg.primary"], else: accent(v)), fill, dark)
+
+  defp set_fill(v, _dark, true), do: faint_fill(v, "bg.raised", 0.06, 0.07)
+
+  defp set_fill(v, dark, false) do
+    empty = area(v)
+    {_, fill_chroma, fill_hue} = oklch(v["fill.base"])
+    {_, ink_chroma, hue} = oklch(accent(v))
+    chroma = min(ink_chroma, 0.05 + min(0.0, fill_chroma * :math.cos((hue - fill_hue) * :math.pi() / 180)))
+    set_fill(lightness(empty), chroma, hue, empty, lightness(v["bg.raised"]), dark)
+  end
+
+  defp set_fill(l, chroma, hue, empty, card, dark) do
+    out = color(l, chroma, hue)
+
+    if apart(out, empty) < 0.045 and abs(l - card) < 0.07,
+      do: set_fill(l + if(dark, do: 0.002, else: -0.002), chroma, hue, empty, card, dark),
+      else: out
+  end
+
+  defp late_fill(v, dark) do
+    {_, chroma, hue} = oklch(v["fg.danger"])
+    color(lightness(v["bg.raised"]) + if(dark, do: 0.05, else: -0.05), min(chroma, 0.2) * if(dark, do: 0.25, else: 0.18), hue)
+  end
+
+  # How different two colours look: their distance in OKLab.
+  defp apart(a, b) do
+    {l, c, h} = oklch(a)
+    {m, d, i} = oklch(b)
+    between = c * c + d * d - 2 * c * d * :math.cos((h - i) * :math.pi() / 180)
+    :math.sqrt((l - m) * (l - m) + max(0.0, between))
+  end
+
+  # `col` with its lightness moved (hue and chroma kept) until it stands 4.5:1 from `bg`.
+  defp readable(col, bg, dark) do
+    {l, c, h} = oklch(col)
+    readable(col, l, c, h, bg, if(dark, do: 0.002, else: -0.002))
+  end
+
+  defp readable(out, l, c, h, bg, step) do
+    if contrast(out, bg) < 4.5 and l > 0 and l < 1,
+      do: readable(color(l + step, c, h), l + step, c, h, bg, step),
+      else: out
   end
 
   # ── Text on colour ───────────────────────────────────────────────────────
@@ -211,6 +327,16 @@ defmodule Wx.ColorSystem do
       0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s
     ]
   end
+
+  # OKLCH, the hue in degrees (0 for a grey).
+  defp oklch(h) do
+    [l, a, b] = lab(h)
+    c = :math.sqrt(a * a + b * b)
+    hue = if c > 0.000001, do: :math.atan2(b, a) * 180 / :math.pi(), else: 0.0
+    {l, if(c > 0.000001, do: c, else: 0.0), if(hue < 0, do: hue + 360, else: hue)}
+  end
+
+  defp lightness(h), do: h |> oklch() |> elem(0)
 
   defp linear(l_, c_, h_) do
     a = c_ * :math.cos(h_ * :math.pi() / 180)

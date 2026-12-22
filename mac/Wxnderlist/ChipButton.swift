@@ -2,9 +2,10 @@ import AppKit
 import WxCore
 
 /// A pill under the detail's title ("When", "Who"), 28 tall (at least
-/// 28 wide), rounded 8, its icon 6 from its text (13). Set, it's the row tinted toward the primary
-/// colour; empty, the sub-row colour. Who, set, shows the person's 18 avatar and name.
-/// Under the pointer it darkens a little (brightness 0.97).
+/// 28 wide), rounded 8, its icon 6 from its text (13). Set, it's the accent, subtle
+/// (`accent.fill.base`, `accent.text`; an overdue date the same in `fg.danger`); empty, a neutral
+/// fill (`fill.area`, `fill.base` under the pointer). Who, set, shows the person's 18 avatar and name.
+/// A set one darkens a little under the pointer (brightness 0.97).
 final class ChipButton: NSButton {
     private var isDate = false
     private let icon = NSImageView()
@@ -12,6 +13,7 @@ final class ChipButton: NSButton {
     private var avatar: AvatarView?
     private let stack = NSStackView()
     private var fill: NSColor = .clear
+    private var hoverFill: NSColor?
     private var hovering = false { didSet { if hovering != oldValue { needsDisplay = true } } }
     static let height = DetailLayout.pillHeight
 
@@ -31,6 +33,7 @@ final class ChipButton: NSButton {
         // panes' widths at 260, so a pill holding out at 750 would move the divider.
         label.lineBreakMode = .byTruncatingTail
         label.cell?.truncatesLastVisibleLine = true
+        label.maximumNumberOfLines = 1
         // In order: a name gives way first, then the date, before the row around it clips (200).
         label.setContentCompressionResistancePriority(.init(100), for: .horizontal)
         setContentCompressionResistancePriority(.init(isDate ? 180 : 150), for: .horizontal)
@@ -63,22 +66,24 @@ final class ChipButton: NSButton {
     /// `avatar`: whose picture leads a set Who (the model draws it). `member`: a set Who's name
     /// as drawn (an agent's with whose it is after it, dimmer), in place of `text`.
     func set(_ text: String, isSet: Bool, warning: Bool, palette: Palette, avatar who: (AppModel, String)? = nil, member: MemberName? = nil) {
-        fill = isSet ? palette.pillsTint : palette.bgBase
-        var ink = palette.pills
-        if isDate {
-            if isSet {
-                fill = palette.localColor(warning ? "dateLateFill" : "dateFill", fallback: palette.colors.pillsTint)
-            }
-            ink = palette.localColor(isSet ? "dateInk" : "dateEmpty", fallback: palette.colors.pills)
-        }
-        // A set Who reads as a name (the text colour); the rest are actions (the primary colour, or the date's own).
-        let color: NSColor = warning ? palette.fgDanger : (who != nil ? palette.fgPrimary : ink)
-        label.attributedStringValue = member?.attributed(font: palette.font(13, .semibold), color: color, ownerColor: palette.fgSecondary, ownerFont: palette.font(13))
+        fill = isSet ? (warning ? palette.lateFill : palette.setFill) : palette.fillArea
+        hoverFill = isSet ? nil : palette.fillBase
+        // A date that's set has the filled calendar.
+        if isDate { icon.image = NSImage.icon(isSet ? "calendar.fill" : "calendar", side: 16) }
+        let ink = isSet ? (warning ? palette.lateText : palette.setText) : palette.pills
+        // Set, everything on the tinted fill is its ink; empty, the action colour.
+        let color: NSColor = ink
+        let words = NSMutableAttributedString(attributedString: member?.attributed(font: palette.font(13, .semibold), color: color, ownerColor: color, ownerFont: palette.font(13))
             // The ↻ of a repeating one is our icon.
             ?? (isDate ? .keys(text, font: palette.font(13, isSet ? .semibold : .regular), color: color, side: 16)
-                : NSAttributedString(string: text, attributes: [.foregroundColor: color, .font: palette.font(13, isSet ? .semibold : .regular)]))
+                : NSAttributedString(string: text, attributes: [.foregroundColor: color, .font: palette.font(13, isSet ? .semibold : .regular)])))
+        // Styled words bring their own line breaking (by word): one line, cut short with "…".
+        let line = NSMutableParagraphStyle()
+        line.lineBreakMode = .byTruncatingTail
+        words.addAttribute(.paragraphStyle, value: line, range: NSRange(location: 0, length: words.length))
+        label.attributedStringValue = words
         self.text = isDate ? text : label.stringValue
-        icon.contentTintColor = warning ? palette.fgDanger : ink
+        icon.contentTintColor = ink
         if let (model, id) = who {
             if avatar == nil {
                 let view = AvatarView(model: model, size: 18)
@@ -104,7 +109,7 @@ final class ChipButton: NSButton {
 
     override func draw(_ dirtyRect: NSRect) {
         let path = NSBezierPath(roundedRect: bounds, xRadius: DetailLayout.pillRadius, yRadius: DetailLayout.pillRadius)
-        (hovering ? fill.blended(withFraction: 0.03, of: .black) ?? fill : fill).setFill()
+        (hovering ? hoverFill ?? fill.blended(withFraction: 0.03, of: .black) ?? fill : fill).setFill()
         path.fill()
     }
 

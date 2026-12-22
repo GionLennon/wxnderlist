@@ -38,11 +38,16 @@ defmodule WxWeb.AppLiveMoreTest do
     refute has_element?(view, "#list-title.wx-renamable")
   end
 
-  test "a shared list has the shared icon in the sidebar; one only you are in doesn't", %{conn: conn, ann: ann, list: list} do
-    alone = list!(ann, "Alone")
-    share!(ann, list, user!("bob"))
+  test "a list's row shows who it's shared with: people, agents or both; one only you are in shows nothing", %{conn: conn, ann: ann, list: list} do
+    [alone, helped, both] = for title <- ["Alone", "Helped", "Both"], do: list!(ann, title)
+    {:ok, agent} = Wx.Agents.create_identity(ann, "Helper", nil)
+    bob = user!("bob")
+    for l <- [list, both], do: share!(ann, l, bob)
+    for l <- [helped, both], do: {:ok, _} = Wx.Memberships.invite(ann, %{"id" => Wx.UUIDv7.generate(), "list_id" => l.id, "agent_id" => agent.id, "role" => "editor"})
     {:ok, view, _} = live(conn, "/app/lists/#{list.id}")
-    assert has_element?(view, "#nav-#{list.id} .wx-shared-mark")
+    assert has_element?(view, "#nav-#{list.id} [aria-label='Shared with people'] .icon-person-crop-circle-16")
+    assert has_element?(view, "#nav-#{helped.id} [aria-label='Shared with agents'] .icon-agents-outline-16")
+    assert has_element?(view, "#nav-#{both.id} [aria-label='Shared with people and agents'] .icon-person-agents-16")
     refute has_element?(view, "#nav-#{alone.id} .wx-shared-mark")
   end
 
@@ -404,6 +409,17 @@ defmodule WxWeb.AppLiveMoreTest do
     render_click(view, "open_from_activity", %{"task" => b.id, "list" => list.id})
     refute has_element?(view, "#history")
     assert_patch(view, "/app/lists/#{list.id}?task=#{b.id}")
+  end
+
+  test "the detail's ⋯ has Copy Page as Markdown when the page has something: what was written comes back", %{conn: conn, ann: ann, list: list, tasks: [a, b | _]} do
+    text = "# Trip\n\nPack **light**\n\n[ ] Book flights\nhttps://example.com/hotel\n\n- Socks\n- Shirts"
+    {:ok, _} = Wx.Pages.write_at_end(ann, a.id, text)
+    {:ok, view, _} = live(conn, "/app/lists/#{list.id}?task=#{a.id}")
+    # (Nothing in it needs escaping in HTML.)
+    assert view |> element("#copy-page-markdown") |> render() =~ ~s(data-copy="#{text}")
+
+    {:ok, view, _} = live(conn, "/app/lists/#{list.id}?task=#{b.id}")
+    refute has_element?(view, "#copy-page-markdown")
   end
 
   test "the detail's ⋯ has Copy Link: this server's address for the to-do, which opens it in its list", %{conn: conn, list: list, tasks: [a | _]} do

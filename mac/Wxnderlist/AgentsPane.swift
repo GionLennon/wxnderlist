@@ -2,7 +2,7 @@ import AppKit
 import WxCore
 
 /// Settings ▸ Agents, the same page as on the web and the iPhone (docs/your-claude.md): down the
-/// left "Connected apps" (signed in as you) and Connect App, then "Agents" (yours) and Add Agent;
+/// left "Apps acting as you" (signed in as you) and Connect App, then "Agents" (yours) and Add Agent;
 /// beside it the one chosen. Drawn from `Agents` (the server's answer), this window's `AgentsPaneSession`
 /// (what's chosen, shown once, confirmations in place, errors) and `AgentsDirectory`'s rules.
 /// No alerts or sheets: everything happens in the pane.

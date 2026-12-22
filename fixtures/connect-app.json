@@ -1,7 +1,7 @@
 {
   "comment": "Settings ▸ Agents ▸ Connect App, word for word on the Mac, the iPhone and the web (ConnectAssistant in WxCore, WxWeb.ConnectApp).",
   "title": "Connect an app",
-  "note": "Connected apps act on your behalf in Wxnderlist.",
+  "note": "A connected app acts as you, with access to your whole account.",
   "apps": [
     {
       "id": "claude",
@@ -10,7 +10,7 @@
       "steps": [
         ["Copy the connector address", null],
         ["Add Wxnderlist in Claude", "Add a custom connector and paste the address."],
-        ["Choose “As me”", "Sign in to Wxnderlist and approve access. Claude will appear under Connected apps."]
+        ["Choose “As me”", "Sign in to Wxnderlist and approve access. Claude will appear under Apps acting as you."]
       ]
     },
     {
@@ -20,7 +20,7 @@
       "steps": [
         ["Copy the connector address", null],
         ["Add Wxnderlist in ChatGPT", "Add a custom MCP server and paste the address."],
-        ["Choose “As me”", "Sign in to Wxnderlist and approve access. ChatGPT will appear under Connected apps."]
+        ["Choose “As me”", "Sign in to Wxnderlist and approve access. ChatGPT will appear under Apps acting as you."]
       ]
     },
     {
@@ -30,7 +30,7 @@
       "steps": [
         ["Copy the connector address", null],
         ["Add Wxnderlist in your app", "Add a remote MCP server and paste the address."],
-        ["Choose “As me”", "Sign in to Wxnderlist and approve access. Your app will appear under Connected apps."]
+        ["Choose “As me”", "Sign in to Wxnderlist and approve access. Your app will appear under Apps acting as you."]
       ]
     }
   ]

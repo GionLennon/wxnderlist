@@ -36,25 +36,31 @@ struct AccountSettings: View {
     }
 }
 
-/// Your picture (tap to change it), name and email.
+/// Your picture (tap to change or remove it), name and email.
 struct AccountHeader: View {
     @CurrentSession var session
     @State private var picture: PhotosPickerItem?
+    @State private var choosing = false
 
     var body: some View {
         VStack(spacing: 8) {
-            PhotosPicker(selection: $picture, matching: .images) {
-                AvatarView(userID: session.me, size: 72)
-                    .overlay(alignment: .bottomTrailing) {
-                        WxImage("camera.fill", size: .iconMeta).foregroundStyle(Color(.label))
-                            .frame(width: 22, height: 22)
-                            .background(Color(.secondarySystemGroupedBackground), in: Circle())
-                            .overlay(Circle().stroke(Color(.separator), lineWidth: 0.5))
-                            .offset(x: 2, y: 2)
-                    }
+            // With a picture there's something to remove, so a tap asks which; without one it goes straight to Photos.
+            Group {
+                if hasPicture {
+                    Menu {
+                        Button { choosing = true } label: { Label("Change Picture", icon: "camera") }
+                        Button(role: .destructive) {
+                            session.perform { try await $0.removeAvatar() }
+                        } label: { Label("Remove Picture", icon: "trash") }
+                    } label: { face }
+                } else {
+                    Button { choosing = true } label: { face }
+                }
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Change Picture")
+            .accessibilityIdentifier("change-picture")
+            .photosPicker(isPresented: $choosing, selection: $picture, matching: .images)
             ProfileNameField()
             if !session.isGuest { Text(session.email).font(.footnote).foregroundStyle(.secondary) }
         }
@@ -70,6 +76,22 @@ struct AccountHeader: View {
                 picture = nil
             }
         }
+    }
+
+    private var hasPicture: Bool {
+        _ = session.version
+        return ((try? session.store.fetch(UserRecord.self, id: session.me)) ?? nil)?.avatarKey != nil
+    }
+
+    private var face: some View {
+        AvatarView(userID: session.me, size: 72)
+            .overlay(alignment: .bottomTrailing) {
+                WxImage("camera.fill", size: .iconMeta).foregroundStyle(Color(.label))
+                    .frame(width: 22, height: 22)
+                    .background(Color(.secondarySystemGroupedBackground), in: Circle())
+                    .overlay(Circle().stroke(Color(.separator), lineWidth: 0.5))
+                    .offset(x: 2, y: 2)
+            }
     }
 }
 

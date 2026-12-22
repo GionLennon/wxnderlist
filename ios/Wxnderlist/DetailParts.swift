@@ -130,7 +130,7 @@ struct DetailPill<Leading: View>: View {
     let text: String
     /// The repeat arrow at the end (when it repeats).
     var repeats = false
-    /// An agent's: whose it is, after the name in the secondary colour.
+    /// An agent's: whose it is, after the name.
     var owner: String? = nil
     var ownerColor: Color = .secondary
     let textColor: Color

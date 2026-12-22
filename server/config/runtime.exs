@@ -270,8 +270,6 @@ end
 if config_env() != :test do
   config :wxnderlist, :mcp_client_documents, System.get_env("MCP_CLIENT_DOCUMENTS") == "on"
 
-  config :wxnderlist, :mcp_legacy, (case System.get_env("MCP_LEGACY") do
-    "off" -> :off
-    _ -> :read
-  end)
+  # Off unless MCP_LEGACY=read (docs/mcp-oauth.md).
+  config :wxnderlist, :mcp_legacy, (if System.get_env("MCP_LEGACY") == "read", do: :read, else: :off)
 end

@@ -87,7 +87,7 @@ import Testing
         #expect(s.shown("a1") == .init() && s.confirming("a1") == nil && s.error(.name, "a1") == nil)
     }
 
-    // Settings ▸ Agents' one page: Connected apps, then Agents; the same on every client.
+    // Settings ▸ Agents' one page: Apps acting as you, then Agents; the same on every client.
 
     func connections() -> MCPConnections {
         MCPConnections(["url": "https://wx.example/mcp", "connections": [

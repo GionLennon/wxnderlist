@@ -30,7 +30,7 @@ defmodule Wx.ColorSystemTest do
     for {name, set, mode} <- modes() do
       assert CS.fallbacks(set) |> Map.drop(@added) == mode["fallbacks"], name
       r = CS.resolve(set)
-      assert {r["dueToday"], r["link"], r["navSelected"]} == {r["due"], r["buttons"], r["bg.sunken"]}, name
+      assert {r["dueToday"], r["link"], r["navSelected"]} == {r["due"], mode["set"]["link"] || r["buttons"], mode["set"]["navSelected"] || r["bg.sunken"]}, name
     end
   end
 

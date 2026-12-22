@@ -1,6 +1,6 @@
 defmodule WxWeb.AgentsPane do
   @moduledoc """
-  Settings ▸ Agents: everything that works in your lists for you. The section lists "Connected apps"
+  Settings ▸ Agents: everything that works in your lists for you. The section lists "Apps acting as you"
   (signed in as you: Claude, ChatGPT…) with Connect App, and "Agents" (the agents you own) with Add
   Agent; each has its own page. The same on the Mac and iPhone
   (docs/your-claude.md). Nothing here uses an alert or a modal: what's shown once (a token, a
@@ -229,7 +229,7 @@ defmodule WxWeb.AgentsPane do
       <%= case @selected do %>
         <% :index -> %>
           <section id="agents-list">
-            <SettingsPage.heading title="Connected apps" hint="Connected apps act on your behalf." />
+            <SettingsPage.heading title="Apps acting as you" hint="They act as you, with access to your whole account." />
             <.link :for={c <- @apps} patch={"/app/settings/agents/apps/#{c.id}"} id={"nav-app-" <> c.id} class="wx-agents-item">
               <.app_icon name={c.name} />
               <span><bdi>{c.name}</bdi><small>{access(c)}</small></span>

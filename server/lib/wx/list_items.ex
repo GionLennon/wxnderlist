@@ -212,6 +212,8 @@ defmodule Wx.Attachment do
     file
     |> cast(attrs, [:name, :content_type, :byte_size])
     |> validate_required([:name, :content_type, :byte_size])
+    |> validate_length(:name, max: 1000)
+    |> validate_length(:content_type, max: 255)
     |> validate_number(:byte_size, greater_than_or_equal_to: 0, less_than_or_equal_to: Wx.Limits.get(:file_bytes))
   end
 

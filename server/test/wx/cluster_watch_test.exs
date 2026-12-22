@@ -8,8 +8,9 @@ defmodule Wx.ClusterWatchTest do
   @new :"wx-production-01XYZ@fdaa::4"
 
   describe "settle/3" do
-    test "the first settle only learns the count" do
-      assert W.settle(nil, [@a, @b], true) == {2, nil}
+    test "the first settle (after a deploy or restart): the speaker says it's deployed" do
+      assert W.settle(nil, [@a, @b], true) == {2, {nil, 2}}
+      assert W.settle(nil, [@a, @b], false) == {2, nil}
     end
 
     test "a machine started or stopped: the speaker says so, with before and after" do
@@ -25,11 +26,11 @@ defmodule Wx.ClusterWatchTest do
       assert W.settle(2, [@a, @b], true) == {2, nil}
     end
 
-    test "a deploy (machines of two releases) says nothing, and its end isn't news either" do
+    test "a deploy (machines of two releases) says nothing until it's done" do
       assert W.settle(2, [@a, @new], true) == {2, nil}
       assert W.settle(2, [@a, @b, @new], true) == {3, nil}
-      # The new machines start counting afresh: the end of a deploy isn't news.
-      assert W.settle(nil, [@new, :"wx-production-01XYZ@fdaa::5"], true) == {2, nil}
+      # Once only the new machines are left, the speaker says how many.
+      assert W.settle(nil, [@new, :"wx-production-01XYZ@fdaa::5"], true) == {2, {nil, 2}}
       assert W.same_release?([@new, :"wx-production-01XYZ@fdaa::5"])
       refute W.same_release?([@a, @new])
     end
@@ -46,6 +47,9 @@ defmodule Wx.ClusterWatchTest do
              {"wx-production: 3 machines now (was 2)", "Sockets on each: 15,230 · 15,004 · 12."}
 
     assert W.message("wx-staging", 2, 1, [nil]) == {"wx-staging: 1 machine now (was 2)", "Sockets on each: ?."}
+    # After a deploy: which commit, and how many machines.
+    assert W.message("wx-staging", nil, 2, [3, 0], "aa4a6e6") == {"wx-staging: deployed aa4a6e6", "2 machines. Sockets on each: 3 · 0."}
+    assert W.message("wx-staging", nil, 1, [3]) == {"wx-staging: deployed", "1 machine. Sockets on each: 3."}
   end
 
   test "a server's short name" do

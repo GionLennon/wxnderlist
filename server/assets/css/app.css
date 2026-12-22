@@ -5,6 +5,7 @@
 @source "../css";
 @source "../js";
 @source "../../lib/wx_web";
+@source "../../lib/wx/share_mark.ex";
 
 /* A Tailwind plugin that makes "hero-#{ICON}" classes available.
    The heroicons installation itself is managed by your mix.exs */
@@ -250,7 +251,7 @@ dialog.wx-settings :is(.wx-quiet, .wx-hint, small) { color: var(--quiet); font-s
 .wx-settings details > summary { min-height: 56px; display: flex; align-items: center; gap: 10px; cursor: pointer; list-style: none; } .wx-settings summary::-webkit-details-marker { display: none; }
 .wx-settings details > summary::after { @apply icon-chevron-down-16; content: ""; margin-left: auto; background-color: var(--quiet); } .wx-settings details[open] > summary::after { transform: rotate(180deg); }
 .wx-settings details > :not(summary) { margin-bottom: 12px; } .wx-settings summary > .wx-nav-icon { width: 18px; height: 18px; color: var(--quiet); }
-.wx-account-head { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 2px 16px; } .wx-account-head #picture-form { grid-row: span 2; } .wx-account-head #primary-email { padding-left: 11px; } .wx-account-head:not(:has(#primary-email)) #picture-form { grid-row: auto; }
+.wx-account-head { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 2px 16px; } .wx-account-head #picture-form { grid-row: span 2; } .wx-account-head #primary-email { padding-left: 11px; } .wx-account-head #remove-picture { grid-column: 2; justify-self: start; padding-left: 11px; } .wx-account-head:not(:has(#primary-email)) #picture-form { grid-row: auto; }
 .wx-picture { position: relative; display: block; width: 76px; height: 76px; padding: 2px; cursor: pointer; border-radius: 50%; }
 .wx-picture-badge { position: absolute; right: 0; bottom: 0; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; background: var(--bg-raised); color: var(--fg-primary); border: 1px solid var(--field-line); } .wx-picture-badge > span { width: 13px; height: 13px; }
 .wx-settings .wx-hidden-words { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -412,10 +413,10 @@ dialog.wx-settings :is(.wx-quiet, .wx-hint, small) { color: var(--quiet); font-s
 .wx-header-actions button { color: var(--buttons); background: var(--bg-raised); }
 .wx-empty, .wx-group { color: var(--fg-secondary); text-shadow: none; }
 .wx-show-completed { background: transparent; color: var(--buttons); }
-.wx-show-completed { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; }
+.wx-show-completed { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
 .wx-app .wx-show-completed-chevron { width: 14px; height: 14px; stroke-width: 3; }
-.wx-nav.wx-active, .wx-nav.wx-drop-target { background: var(--nav-selected); color: var(--nav-active); }
-.wx-nav.wx-active .wx-count { color: var(--fg-secondary); }
+.wx-nav.wx-active, .wx-nav.wx-drop-target { background: var(--nav-fill); color: var(--nav-text); }
+.wx-nav.wx-active .wx-count { color: var(--nav-count); }
 .wx-settings button, .wx-button { background: var(--btn); color: var(--on-btn); }
 /* A selected tab is a selected choice (Wx.ColorSystem). */
 .wx-tabs .wx-on { background: var(--btn-on, #2c6fb7); color: var(--on-btn-on, white); }
@@ -427,8 +428,9 @@ dialog.wx-settings :is(.wx-quiet, .wx-hint, small) { color: var(--quiet); font-s
 .wx-app .wx-me { color: var(--fg-primary); font-size: 15px; }
 .wx-app .wx-nav { color: var(--fg-primary); font-weight: 500; min-height: 34px; align-items: center; border-radius: 8px; }
 .wx-app .wx-nav:hover { background: var(--fill-base); }
-.wx-app .wx-nav.wx-active, .wx-app .wx-nav.wx-drop-target { background: var(--nav-selected); color: var(--nav-active); font-weight: 600; }
-.wx-app .wx-count, .wx-app .wx-nav.wx-active .wx-count { color: var(--fg-secondary); font-size: 13px; }
+.wx-app .wx-nav.wx-active, .wx-app .wx-nav.wx-drop-target { background: var(--nav-fill); color: var(--nav-text); font-weight: 600; }
+.wx-app .wx-count { color: var(--fg-secondary); font-size: 13px; }
+.wx-app .wx-nav.wx-active .wx-count { color: var(--nav-count); }
 .wx-app .wx-folder { color: var(--fg-secondary); font-size: 11px; font-weight: 700; letter-spacing: .6px; }
 .wx-app .wx-divider { background: var(--border-subtle); }
 .wx-app .wx-search input, .wx-app .wx-new-list input:not([type=checkbox]) { background: var(--bg-sunken); border: none; color: var(--fg-primary); border-radius: 8px; padding: 7px 10px; }
@@ -468,11 +470,13 @@ dialog.wx-settings :is(.wx-quiet, .wx-hint, small) { color: var(--quiet); font-s
 /* The star: a soft star, or the ribbon hanging from the top of the row. */
 .wx-app .wx-star { color: var(--fill-base); background: none; width: 38px; height: 44px; flex: none; display: grid; place-items: center; padding: 0; border-radius: 0; }
 .wx-app .wx-star:hover { background: none; color: var(--fill-hover); }
+/* On a selected row an empty checkbox and star are a little stronger, to stand out as much. */
+.wx-app .wx-task:is(.wx-selected, .wx-multi) :is(input[type=checkbox], .wx-star) { --fill-base: var(--fill-on-selected); --fill-hover: var(--fill-hover-on-selected); }
 .wx-app .wx-task .wx-star.wx-on { align-self: flex-start; position: relative; }
 .wx-app .wx-star .wx-ribbon { position: absolute; left: auto; right: 2px; width: 24px; height: 39px; overflow: visible; }
 .wx-app .wx-star .wx-ribbon-star { stroke-width: .9885; }
 /* The ruled lines of an empty page, below the last row. */
-.wx-app #rows::after { content: ""; display: block; height: 70vh; margin: 2px 8px 0; background: repeating-linear-gradient(to bottom, transparent 0 44.5px, var(--border-subtle) 44.5px 46px); }
+.wx-app #rows::after { content: ""; display: block; height: 70vh; margin: 2px 8px 0; background: repeating-linear-gradient(to bottom, transparent 0 44.5px, var(--empty-rule) 44.5px 46px); }
 .wx-app.wx-app .wx-empty { padding: 14px; }
 .wx-app .wx-group { font-size: 13px; }
 /* Detail: a rounded card on the ground. */
@@ -689,7 +693,9 @@ html[data-platform=mac] .wx-mod-other, html:not([data-platform=mac]) .wx-mod-mac
 /* Our own icons are drawn at their own size, 20, never scaled; the words stay where they were. */
 .wx-app [class^="icon-"].wx-nav-icon { width: 20px; height: 20px; margin-left: -1px; opacity: 1; }
 .wx-app [class^="icon-"]:is(.wx-shared-mark, .wx-folder-shared) { margin-left: 0; color: var(--fg-secondary); -webkit-mask-size: 16px; mask-size: 16px; }
-.wx-app .wx-nav > span:has(> .wx-shared-mark) { display: inline-flex; }
+.wx-app .wx-nav.wx-active .wx-nav-icon { color: var(--nav-text); } .wx-app .wx-nav.wx-active [class^="icon-"].wx-shared-mark { color: var(--nav-count); }
+.wx-app [class^="icon-"].wx-nav-icon.wx-mark-both { width: 31px; -webkit-mask-size: 27px 16px; mask-size: 27px 16px; }
+.wx-app .wx-mark { display: inline-flex; flex: none; }
 .wx-app .wx-nav-emoji { display: inline-flex; align-items: center; justify-content: center; font-size: 15px; line-height: 1; opacity: 1; }
 /* A list in a folder: its icon under the folder name's first letter (12 in, the 19 icon, the 12 gap). */
 .wx-app .wx-indent { padding-left: calc(43px + var(--d, 0) * 14px); }
@@ -803,7 +809,7 @@ html[data-platform=mac] .wx-mod-other, html:not([data-platform=mac]) .wx-mod-mac
 .wx-app .wx-prop input:is(:not([value]), [value=""]):not(:focus)::-webkit-datetime-edit { color: transparent; }
 
 /* Unread comments on a row: the comment count bold, in the theme's colour (as in the apps). */
-.wx-app .wx-count.wx-unread { color: var(--link); font-weight: 700; opacity: 1; }
+.wx-app .wx-count.wx-unread { color: var(--unread-count); font-weight: 700; opacity: 1; } .wx-app .wx-count.wx-unread .wx-line-icon { color: var(--link); }
 /* Line icons (heroicons, outline) in a row's counts and a page's file and link blocks: in the text's colour. */
 .wx-app .wx-line-icon { width: 16px; height: 16px; vertical-align: -3px; }
 /* A link's ⋯ (Copy Address, Rename): small and quiet. */
@@ -902,15 +908,14 @@ html[data-platform=mac] .wx-mod-other, html:not([data-platform=mac]) .wx-mod-mac
 .wx-app .wx-detail-head.wx-item { padding-left: 6px; }
 .wx-app .wx-chips.wx-item { margin-left: 6px; }
 .wx-app .wx-chip { position: static; }
-.wx-app .wx-chip summary { list-style: none; display: inline-flex; align-items: center; gap: 6px; height: 28px; min-width: 28px; padding: 0 10px 0 6px; border-radius: 8px; background: var(--bg-base); color: var(--pills); font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; user-select: none; }
+.wx-app .wx-chip summary { list-style: none; display: inline-flex; align-items: center; gap: 6px; height: 28px; min-width: 28px; padding: 0 10px 0 6px; border-radius: 8px; background: var(--fill-area); color: var(--pills); font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; user-select: none; }
 .wx-app .wx-chip summary::-webkit-details-marker { display: none; }
 .wx-app .wx-chip summary:hover, .wx-app .wx-chip[open] summary { filter: brightness(.97); }
 .wx-app .wx-chip-icon { width: 16px; height: 16px; flex: none; }
 .wx-app .wx-chip-repeat { font-weight: 400; margin-left: -2px; }
-.wx-app .wx-chip-when.wx-chip-set summary { background: var(--pills-tint); }
-.wx-app .wx-chip-when.wx-chip-warn summary { color: var(--fg-danger); }
-.wx-app .wx-chip-where.wx-chip-set summary { background: var(--pills-tint); }
-.wx-app .wx-chip-who.wx-chip-set summary { padding: 0 10px 0 5px; color: var(--fg-primary); }
+.wx-app .wx-chip.wx-chip-set > summary { background: var(--set-fill); color: var(--set-text); }
+.wx-app .wx-chip-when.wx-chip-set.wx-chip-warn > summary { background: var(--late-fill); color: var(--late-text); }
+.wx-app .wx-chip-who.wx-chip-set summary { padding: 0 10px 0 5px; } .wx-app .wx-chip-set summary .wx-owner { color: inherit; opacity: 1; }
 .wx-app .wx-chip-who summary .wx-initials { font-size: 9.5px !important; font-weight: 700; }
 .wx-app .wx-chip-menu { position: absolute; left: 0; top: 34px; z-index: 6; display: flex; flex-direction: column; gap: 8px; width: 308px; padding: 10px; border-radius: 14px; background: var(--bg-raised); color: var(--fg-primary); border: .5px solid var(--border-subtle); box-shadow: 0 16px 40px rgba(0,0,0,.22); }
 .wx-app .wx-who-menu { width: 240px; padding: 6px; gap: 0; }
@@ -1018,7 +1023,14 @@ html[data-platform=mac] .wx-mod-other, html:not([data-platform=mac]) .wx-mod-mac
 .wx-app .wx-unlink:hover .wx-unlink-broken, .wx-app .wx-unlink:focus-visible .wx-unlink-broken { display: inline-block; }
 
 /* The page: 14/21 writing, headings, lists, quotes, dividers; subtasks and attached things as blocks. */
-.wx-app .wx-page { display: flex; flex-direction: column; min-height: 96px; margin-bottom: 24px; }
+.wx-app .wx-page { display: flex; flex-direction: column; min-height: 96px; margin-bottom: 24px; position: relative; outline: none; }
+/* A selection across blocks (assets/js/page_select.js): the words in it marked over each field, the blocks in it shaded; the fields' own selection hidden meanwhile. */
+.wx-app .wx-page-range-layer { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
+.wx-app .wx-range-text { pointer-events: none; }
+.wx-app .wx-range-mark { background: var(--range, rgba(0, 122, 255, .25)); border-radius: 2px; }
+.wx-app .wx-page-block.wx-in-range { background: var(--range, rgba(0, 122, 255, .25)); }
+.wx-app .wx-page-divider.wx-in-range hr { border-top: 4px solid var(--range, rgba(0, 122, 255, .25)); }
+.wx-page-ranging .wx-app .wx-page :is(textarea, input)::selection { background: transparent; }
 .wx-app .wx-page-textwrap { position: relative; display: flex; }
 .wx-app .wx-page-text { width: 100%; min-height: 29px; margin: 0; padding: 4px 2px 4px 7px; border: none; outline: none; resize: none; overflow: hidden; background: transparent; color: var(--fg-primary); font: inherit; font-size: 14px; line-height: 21px; caret-color: var(--link); }
 .wx-app .wx-page-text::placeholder { color: var(--fg-tertiary); }
@@ -1093,7 +1105,7 @@ html[data-platform=mac] .wx-mod-other, html:not([data-platform=mac]) .wx-mod-mac
 
 /* The controls row, pinned 10 under the scroll view: + · 12 · comment field · 12 · ⋯, each 40 tall. */
 .wx-app .wx-card-foot { position: relative; flex: none; display: flex; align-items: flex-end; gap: 12px; margin-top: 10px; padding: 0; }
-.wx-app .wx-card-foot .wx-ctl { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; min-width: 40px; padding: 0; border: none; border-radius: 10px; background: var(--bg-base); color: var(--detail-actions); box-shadow: none; list-style: none; cursor: pointer; }
+.wx-app .wx-card-foot .wx-ctl { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; min-width: 40px; padding: 0; border: none; border-radius: 10px; background: var(--fill-area); color: var(--detail-actions); box-shadow: none; list-style: none; cursor: pointer; }
 .wx-app .wx-card-foot .wx-ctl::-webkit-details-marker { display: none; }
 .wx-app .wx-card-foot .wx-ctl:hover, .wx-app .wx-card-foot details[open] > .wx-ctl { background: var(--fill-base); color: var(--fg-primary); }
 .wx-app .wx-card-foot .wx-ctl .icon-plus, .wx-app .wx-card-foot .wx-ctl .icon-hero-x-mark { width: 20px; height: 20px; }
@@ -1118,7 +1130,7 @@ html[data-platform=mac] .wx-mod-other, html:not([data-platform=mac]) .wx-mod-mac
 .wx-app .wx-link-others button { padding: 0; font-size: inherit; color: var(--link); font-weight: 600; }
 .wx-app .wx-move select { max-width: 120px; height: 28px; padding: 0 8px; border: none; border-radius: 8px; background: var(--bg-base); color: var(--fg-primary); font: inherit; font-size: 13px; }
 /* The comment field: 40 tall, radius 10, on the sub-row colour; it grows with what's typed. */
-.wx-app .wx-comment-form { display: flex; align-items: flex-end; gap: 4px; min-width: 0; min-height: 40px; padding: 0 6px 0 16px; border-radius: 10px; background: var(--bg-base); }
+.wx-app .wx-comment-form { display: flex; align-items: flex-end; gap: 4px; min-width: 0; min-height: 40px; padding: 0 6px 0 16px; border-radius: 10px; background: var(--fill-area); }
 .wx-app .wx-comment-form textarea { flex: 1; min-width: 0; min-height: 40px; max-height: 160px; padding: 10px 0; border: none; outline: none; resize: none; overflow-y: auto; background: transparent; color: var(--fg-primary); font: inherit; font-size: 14px; line-height: 20px; caret-color: var(--link); }
 .wx-app .wx-comment-form textarea::placeholder { color: var(--detail-actions); }
 /* @-mention choices: above the comment field, the picked one highlighted. */
@@ -1141,15 +1153,15 @@ html[data-platform=mac] .wx-mod-other, html:not([data-platform=mac]) .wx-mod-mac
 .wx-app .wx-card-foot:has(.wx-comment-form:focus-within) .wx-comment-close { display: inline-flex; }
 
 /* The newest comment's bubble, while the comments are below what's in view (DetailCard sets
-   data-comments): glass over a blur that fades into the card; a click scrolls to them. */
-.wx-app .wx-latest-comment { position: absolute; left: 0; right: 0; bottom: calc(100% + 10px); z-index: 5; display: none; align-items: center; gap: 10px; height: 46px; padding: 0 8px 0 11px; border-radius: 11px; border: .5px solid var(--border-subtle); background: var(--glass); -webkit-backdrop-filter: blur(20px) saturate(1.5); backdrop-filter: blur(20px) saturate(1.5); box-shadow: 0 4px 14px rgba(0,0,0,.08); color: var(--fg-primary); text-align: left; cursor: pointer; }
+   data-comments): `fill.area` over a blur that fades into the card; a click scrolls to them. */
+.wx-app .wx-latest-comment { position: absolute; left: 0; right: 0; bottom: calc(100% + 10px); z-index: 5; display: none; align-items: center; gap: 10px; height: 46px; padding: 0 8px 0 11px; border-radius: 11px; border: none; background: var(--fill-area); color: var(--fg-primary); text-align: left; cursor: pointer; }
 .wx-app .wx-card[data-comments=below] .wx-latest-comment { display: flex; }
 .wx-app .wx-card[data-comments=below] .wx-card-foot::before { content: ""; position: absolute; left: -12px; right: -12px; bottom: calc(100% + 10px); height: 76px; pointer-events: none;
   background: linear-gradient(to bottom, transparent, var(--bg-raised) 85%); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
   -webkit-mask-image: linear-gradient(to bottom, transparent, #000 55%); mask-image: linear-gradient(to bottom, transparent, #000 55%); }
 .wx-app .wx-latest-body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .wx-app .wx-latest-text { font-size: 13px; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.wx-app .wx-latest-who { font-size: 11px; line-height: 14px; color: var(--fg-tertiary); }
+.wx-app .wx-latest-who { font-size: 11px; line-height: 14px; color: var(--fg-secondary); }
 .wx-app .wx-latest-count { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 6px; background: var(--bg-base); color: var(--detail-actions); font-size: 11px; font-weight: 700; }
 
 @media (prefers-reduced-motion: reduce) {

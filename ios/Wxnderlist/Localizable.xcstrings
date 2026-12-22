@@ -21,6 +21,86 @@
         }
       }
     },
+    "App icon": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App-Icon"
+          }
+        }
+      }
+    },
+    "Copy Page as Markdown": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seite als Markdown kopieren"
+          }
+        }
+      }
+    },
+    "Edit Address": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adresse bearbeiten"
+          }
+        }
+      }
+    },
+    "Match theme": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passend zum Design"
+          }
+        }
+      }
+    },
+    "Remove Picture": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bild entfernen"
+          }
+        }
+      }
+    },
+    "Shared with agents": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit Agents geteilt"
+          }
+        }
+      }
+    },
+    "Shared with people": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit Personen geteilt"
+          }
+        }
+      }
+    },
+    "Shared with people and agents": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit Personen und Agents geteilt"
+          }
+        }
+      }
+    },
     "Shown": {
       "localizations": {
         "de": {

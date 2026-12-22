@@ -99,7 +99,8 @@ defmodule Wx.Web do
   `{:shared_folder, folder, [{list, open}]}` in the user's order (top level only: `subfolders` holds
   the private folders inside a private folder, by parent id, as `{:private_folder, folder, [{list, open}]}`,
   and a shared folder's subfolders as `{:shared_subfolder, %{id, title, …}, [{list, open}]}`). `shared` is
-  the ids of lists with someone else in them (they show the shared icon).
+  the ids of lists with someone else in them, `marks` who each list and shared
+  folder is shared with (`Wx.ShareMark`, the icon on its row).
   """
   def sidebar(%User{} = user) do
     memberships = Reads.memberships_for_user(user)
@@ -164,6 +165,7 @@ defmodule Wx.Web do
     %{
       inbox: inbox && with_count.(inbox),
       shared: shared_lists(user, Map.keys(lists)),
+      marks: Wx.ShareMark.marks(user, Map.keys(lists), Map.keys(folders)),
       # My own memberships, by list and by shared folder: what I own (Delete) or can only leave.
       mine: Map.new(memberships, &{&1.list_id, &1}),
       my_folders: Map.new(folder_memberships, &{&1.shared_folder_id, &1}),
@@ -820,7 +822,7 @@ defmodule Wx.Web do
 
   @doc "To-dos grouped by list, lists in a stable order: `[{list, tasks}]`."
   def grouped_by_list(%User{} = user, tasks) do
-    lists = user |> readable_lists() |> Enum.sort_by(&{not &1.is_inbox, String.downcase(&1.title)})
+    lists = user |> readable_lists() |> Enum.sort_by(&{not &1.is_inbox, Wx.ListSort.title_key(&1.title)})
     by_list = Enum.group_by(tasks, & &1.list_id)
     for l <- lists, ts = by_list[l.id], ts != nil, do: {l, ts}
   end

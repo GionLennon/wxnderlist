@@ -1,0 +1,90 @@
+#!/usr/bin/python3 -I
+"""Pasting on a to-do's page on the web, in headless Chrome against a real server: lines of Markdown
+(what Copy Page as Markdown gives) become their blocks, with their rows, the caret after them; plain
+lines go into the field as they are.
+
+  make build-core && bin/test-server start && bin/web-paste-check [server]
+"""
+import http.cookiejar, json, os, re, subprocess, sys, tempfile, urllib.parse, urllib.request, uuid
+
+repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+server = sys.argv[1] if len(sys.argv) > 1 else subprocess.check_output([repo + "/bin/test-server", "url"], text=True).strip()
+wx = repo + "/core/.build/debug/wx"
+home = tempfile.mkdtemp(prefix="wx-web-paste-")
+env = {**os.environ, "WX_HOME": home}
+for key in ("WX_PROFILE", "WX_SERVER_URL"): env.pop(key, None)
+out = os.environ.get("WX_CHECK_OUT", tempfile.mkdtemp(prefix="wx-web-paste-out-"))
+failed = []
+
+def check(what, ok, detail=""):
+    print(("ok    " if ok else "FAIL  ") + what + ("" if ok else f"\n      {detail}"), flush=True)
+    if not ok: failed.append(what)
+
+def run(*args):
+    done = subprocess.run([wx, *args], env=env, capture_output=True, text=True, timeout=60)
+    if done.returncode: sys.exit(f"wx {' '.join(args)}: {done.stdout}{done.stderr}")
+    return done.stdout.strip()
+
+jar = http.cookiejar.CookieJar()
+opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+def get(path):
+    with opener.open(server + path, timeout=20) as r: return r.read().decode()
+def post(path, page, **fields):
+    fields["_csrf_token"] = re.search(r'name="_csrf_token"[^>]*value="([^"]+)"', page)[1]
+    with opener.open(server + path, urllib.parse.urlencode(fields).encode(), timeout=20) as r: return r.read().decode()
+
+email = f"web-paste-{uuid.uuid4().hex[:8]}@example.com"
+run("login", "--dev", "--server", server, "--email", email, "--name", "Ann")
+task = run("add", "Inbox", "Trip", "--print-id")
+plain_task = run("add", "Inbox", "Notes", "--print-id")
+page = post("/sign_in", get("/sign_in"), email=email)
+code = re.search(r"\b(\d{6})\b", re.sub(r"<[^>]+>", " ", page.split("<main")[1]))[1]
+post("/sign_in/verify", page, email=email, code=code)
+cookie = next(f"{c.name}={c.value}" for c in jar if c.name == "_wx_key")
+
+# In the page: paste into the end field (a real paste event, as the browser sends it), wait for the
+# page to be drawn again, and read what it draws and where the caret is.
+PASTE = """(async () => {
+  const sleep = ms => new Promise(r => setTimeout(r, ms))
+  const field = document.querySelector("textarea.wx-page-text[data-end='1']")
+  field.focus()
+  const data = new DataTransfer()
+  data.setData("text/plain", TEXT)
+  const event = new ClipboardEvent("paste", {clipboardData: data, bubbles: true, cancelable: true})
+  field.dispatchEvent(event)
+  if (!event.defaultPrevented) field.setRangeText(TEXT, field.selectionStart, field.selectionEnd, "end")
+  for (let i = 0; i < 60 && !document.querySelector(".wx-page-link") && !PLAIN; i++) await sleep(50)
+  await sleep(1500)
+  const texts = [...document.querySelectorAll("textarea.wx-page-text")].map(t => [t.dataset.style || "", t.value, t.dataset.end === "1"])
+  const subtasks = [...document.querySelectorAll("input[data-page-sub]")].map(i => i.value)
+  return {prevented: event.defaultPrevented, texts, subtasks, links: document.querySelectorAll(".wx-page-link").length,
+          focus: document.activeElement && document.activeElement.id, caret: document.activeElement && document.activeElement.selectionStart,
+          value: document.activeElement && document.activeElement.value}
+})()"""
+
+def paste(name, task, text, plain):
+    shot = os.path.join(out, f"web-paste-{name}.png")
+    script = PASTE.replace("TEXT", json.dumps(text)).replace("PLAIN", "true" if plain else "false")
+    done = subprocess.run(["node", repo + "/server/assets/scripts/shot.mjs", f"{server}/app/tasks/{task}", shot, "3000", script],
+                          env={**os.environ, "WX_SHOT_COOKIE": cookie}, capture_output=True, text=True, timeout=90)
+    try: r = json.loads(done.stdout.strip().splitlines()[-1])
+    except Exception: sys.exit(f"no result from the page: {done.stdout}{done.stderr}")
+    if "texts" not in r: sys.exit(f"the page failed: {r}")
+    return r
+
+markdown = "# Trip\n\nPack **light** now\n\n[ ] Book flights\nhttps://example.com/hotel\n\n- Socks\n- Shirts"
+r = paste("markdown", task, markdown, False)
+written = [t for t in r["texts"] if not t[2]]
+check("Markdown: the page takes the paste", r["prevented"], r)
+check("Markdown: headings, writing and lists are blocks", written == [["heading", "Trip", False], ["", "Pack light now", False], ["bullet", "Socks\nShirts", False]], r)
+check("Markdown: the subtask and the link are drawn", r["subtasks"] == ["Book flights"] and r["links"] == 1, r)
+check("Markdown: the caret is at the end of what was pasted", r["value"] == "Socks\nShirts" and r["caret"] == len("Socks\nShirts"), r)
+stored = [json.loads(line) for line in run("page", "show", task, "--raw").splitlines() if line.strip()]
+kinds = [b["kind"] + ("." + b["style"] if b.get("style") else "") for b in stored]
+check("Markdown: written as its blocks", kinds == ["text.heading", "text", "subtask", "link", "text.bullet"], kinds)
+
+r = paste("plain", plain_task, "one\ntwo", True)
+check("plain lines: go into the field as they are", r["value"] == "one\ntwo" and r["subtasks"] == [] and r["links"] == 0, r)
+
+print(f"screenshots in {out}")
+sys.exit(1 if failed else 0)

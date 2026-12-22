@@ -29,6 +29,7 @@ errors: 42 in the last 5 minutes
 database waiting: p95 queue 400 ms
 a machine is low on memory
 a machine is overloaded
+rate limits counted per machine (their shared table is down)
 ```
 
 It speaks for every machine and needs no password, so it never names a person. The thresholds are in `Wx.Alerts`.
@@ -47,7 +48,7 @@ They share live changes, who's online, rate limit counts and background jobs. Tw
 
 In `fly.production.toml`, one machine always runs, and Fly starts another when it's busy (10,000 connections) or down. Make the others once, with `fly scale count 3`. When one stops again, its apps reconnect to the others by themselves. With one running, a deploy cuts people off for about 8 seconds, and a machine that stops for about 5; the apps keep what's changed meanwhile and send it after. For none of that, set `min_machines_running = 2`.
 
-Set `ALERT_USER_ID` to an account's id, and that person gets a push and an email when a machine starts or stops (`Wx.ClusterWatch`), with the server's name first.
+Set `ALERT_USER_ID` to an account's id, and that person gets a push and an email when a machine starts or stops, and "deployed" (with the commit and how many machines) after a deploy (`Wx.ClusterWatch`), with the server's name first.
 
 ## Database connections
 
@@ -62,3 +63,20 @@ For a database reached over the internet, set `DATABASE_CA_CERT` to its certific
 ```
 fly machine exec <id> "/app/bin/wxnderlist rpc 'IO.inspect(Node.list())'" -a <app>
 ```
+
+## A copy of the files
+
+Attached files live in one bucket (Tigris, `wx-production`). Every night a small scheduled machine on Fly (the app `wx-files-backup`, made from `files-backup/`) copies them to a bucket at another company (Cloudflare R2, `wx-production-files-backup`). The database has its own daily backups at DigitalOcean.
+
+- What's in production is in the copy under `current/`. A file deleted from production moves to `deleted/<date>/`, and a rule on the R2 bucket empties `deleted/` after 30 days.
+- If many files are gone at once, nothing moves: new files are still copied, and the run fails so someone looks. If it was meant, `bin/files-backup allow` lets it through once.
+- After each run it asks `HEARTBEAT_URL` (or `HEARTBEAT_URL/fail`), if that secret is set, so a missed or failed night raises an alert.
+
+Setting it up, once:
+
+1. In Cloudflare, make the private R2 bucket `wx-production-files-backup`, an R2 API token that can write to that bucket only, and a lifecycle rule that deletes objects under `deleted/` after 30 days.
+2. In Tigris, make an access key that can only read `wx-production`.
+3. `bin/files-backup keys` asks for the R2 endpoint and the four key values and gives them to Fly as secrets. Nothing is shown or saved on the computer.
+4. `bin/files-backup deploy` makes the nightly machine; `bin/files-backup now` runs it once and waits; `bin/files-backup verify` compares every file on both sides.
+
+`bin/files-backup status` shows the machine and what its last runs said. To change one side's key later: `bin/files-backup keys tigris` or `bin/files-backup keys r2`, then `bin/files-backup deploy` (the machine keeps the keys it was given until it's updated). A bucket made in R2's EU jurisdiction has `.eu.` in its endpoint (`https://<account id>.eu.r2.cloudflarestorage.com`).

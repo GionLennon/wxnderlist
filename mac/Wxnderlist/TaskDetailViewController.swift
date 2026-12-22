@@ -108,11 +108,6 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
         titleField.cell?.isScrollable = false
         titleField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         titleHeight.isActive = true
-        // The field gets its width after the pane lays out: measure again whenever its width changes.
-        titleField.postsFrameChangedNotifications = true
-        NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: titleField, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.fitTitle() }
-        }
         check.side = L.checkSide
         check.target = self
         check.action = #selector(toggleCompleted(_:))
@@ -263,7 +258,8 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
         // The header: the title (after a to-do's checkbox) and When/Who, on the card's colour.
         header.wantsLayer = true
         header.layer?.cornerRadius = L.cardRadius - 1
-        header.layer?.maskedCorners = [.layerMinXMaxYCorner, .layerMaxXMaxYCorner]
+        // The top corners (the header is flipped: its top is its least y).
+        header.layer?.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
         for v in [check, titleField, chipsRow] as [NSView] {
             v.translatesAutoresizingMaskIntoConstraints = false
             header.addSubview(v)
@@ -286,6 +282,8 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
             guard let page = self?.pageEditor else { return false }
             return PageDrop.perform(pasteboard, on: page, at: nil)
         }
+        // The title's height comes from the pane's width, so it's set before the pane lays out at it.
+        root.beforeLayout = { [weak self] in self?.fitTitle() }
         latestBubble.onClick = { [weak self] in self?.scrollToComments() }
         latestBubble.isHidden = true
         latestBubble.fade.isHidden = true
@@ -379,8 +377,9 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
 
     /// The scroll's room for the header (the title and pills sit over it).
     let headerRoom = NSView()
-    /// The title and pills, pinned at the scroll's top (the design's sticky title).
-    let header = NSView()
+    /// The title and pills, pinned at the scroll's top (the design's sticky title). Flipped: what's in
+    /// it is placed from its top, so the title and checkbox stay where they are as it grows a line.
+    let header = FlippedView()
     /// The title's (and so the pills') left edge: after a to-do's checkbox, or where it would be.
     lazy var titleLeft = titleField.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: DetailLayout.cardPadding + DetailLayout.titleLeft)
     lazy var titleCell = TitleFieldCell(textCell: "")
@@ -430,7 +429,7 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
         if fillsWindow { view.layer?.backgroundColor = palette.bgRaised.cgColor }
         header.layer?.backgroundColor = palette.bgRaised.cgColor
         header.layer?.cornerRadius = fillsWindow ? 0 : DetailLayout.cardRadius - 1
-        check.empty = palette.emptyCheckbox
+        check.empty = palette.fillBase
         check.fill = palette.solidBase
         check.tick = palette.onSolid
         titleField.font = palette.font(DetailLayout.titleSize, .bold)
@@ -442,13 +441,13 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
         var placeholder = titleAttributes(palette)
         placeholder[.foregroundColor] = palette.fgTertiary
         titleField.placeholderAttributedString = NSAttributedString(string: String(localized: "Title"), attributes: placeholder)
-        commentWell.fill = palette.bgBase
+        commentWell.fill = palette.fillArea
         commentField.textColor = palette.fgPrimary
         commentField.font = palette.font(14)
         commentField.placeholderAttributedString = NSAttributedString(string: String(localized: "Add a comment…"), attributes: [.foregroundColor: palette.detailActions, .font: palette.font(14)])
         micButton.contentTintColor = palette.detailActions
         drawSend()
-        for b in [plusButton, optionsButton] { b.glass = palette.bgBase; b.border = .clear; b.ink = palette.detailActions }
+        for b in [plusButton, optionsButton] { b.glass = palette.fillArea; b.border = .clear; b.ink = palette.detailActions }
         commentsRule.fillColor = palette.borderSubtle
         drawnPalette = palette
     }
@@ -501,7 +500,7 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
     }
 
     @objc func openLink() {
-        guard let url = task?.url.flatMap(URL.init(string:)), ["http", "https"].contains(url.scheme ?? "") else { return }
+        guard let url = task?.previewAddress.flatMap(URL.init(string:)), ["http", "https"].contains(url.scheme ?? "") else { return }
         NSWorkspace.shared.open(url)
     }
 
@@ -602,7 +601,7 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
             if let title = FileDownloads.menuTitle(files) {
                 menu.addItem(withTitle: title, action: #selector(downloadFiles), keyEquivalent: "").target = self
             }
-        } else if task?.kind == .link {
+        } else if task?.previewAddress != nil {
             menu.addItem(withTitle: String(localized: "Open"), action: #selector(openLink), keyEquivalent: "").target = self
         }
         if let task, task.kind != .todo {
@@ -611,6 +610,9 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
             menu.addItem(withTitle: String(localized: "Turn Into Page"), action: #selector(turnIntoPage), keyEquivalent: "").target = self
         }
         menu.addItem(withTitle: String(localized: "Copy Link"), action: #selector(copyLink(_:)), keyEquivalent: "").target = self
+        if let task, (try? model.store.pageMarkdown(taskID: task.id))?.isEmpty == false {
+            menu.addItem(withTitle: String(localized: "Copy Page as Markdown"), action: #selector(copyPageAsMarkdown(_:)), keyEquivalent: "").target = self
+        }
         menu.addItem(withTitle: String(localized: "History…"), action: #selector(showHistory(_:)), keyEquivalent: "").target = self
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: String(localized: "Delete"), action: Selector(("deleteTasks:")), keyEquivalent: "").drawnAsDanger(model.palette))
@@ -622,7 +624,7 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
     override func viewDidLoad() {
         super.viewDidLoad()
         NotificationCenter.default.addObserver(self, selector: #selector(reload), name: .storeDidChange, object: model)
-        NotificationCenter.default.addObserver(self, selector: #selector(reload), name: .localPaletteChanged, object: model)
+        NotificationCenter.default.addObserver(self, selector: #selector(pagesChanged), name: .pagesDidChange, object: model)
         NotificationCenter.default.addObserver(self, selector: #selector(reload), name: .pendingCompletionsDidChange, object: model)
         NotificationCenter.default.addObserver(self, selector: #selector(selectionChanged), name: .taskSelectionDidChange, object: model)
         NotificationCenter.default.addObserver(self, selector: #selector(editTitle), name: .editTaskTitle, object: model)
@@ -635,7 +637,8 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
     func drawPreview(_ task: TaskRecord, own: FileRecord?) {
         let palette = model.palette
         let id = task.id
-        if task.kind == .link, let address = task.url {
+        // A link's, kept when it's turned into a to-do or a page.
+        if let address = task.previewAddress {
             itemPreview.isHidden = false
             itemPreview.opensLink = true
             itemPreview.onClick = { [weak self] in self?.openLink() }
@@ -750,6 +753,10 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
         check.toolTip = state.actionTitle
         sendComment.isEnabled = !commentField.stringValue.trimmingCharacters(in: .whitespaces).isEmpty
         drawTheme(palette)
+        // Per kind: only to-dos have a checkbox; a page's, link's or file's title and pills take its room.
+        // (Before the title is drawn: its height is measured at the width this leaves it.)
+        check.isHidden = task.kind != .todo
+        titleLeft.constant = DetailLayout.cardPadding + DetailDesign.titleInset(for: task.kind)
         if titleField.currentEditor() == nil { drawTitle(task.title) }
         // The star: a ribbon hanging from the card's top edge, or a plain star level with the title.
         star.set(task.starred
@@ -765,9 +772,6 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
         let summary = DueLabel.summary(due: task.dueDate, reminder: remindAt, repeats: task.recurrenceType != nil, today: Store.localDate())
 
         relatedView.reload(taskID: task.id, palette: palette)
-        // Per kind: only to-dos have a checkbox; a page's, link's or file's title and pills take its room.
-        check.isHidden = task.kind != .todo
-        titleLeft.constant = DetailLayout.cardPadding + DetailDesign.titleInset(for: task.kind)
         // A file item: its file above the page (the page doesn't draw it again), as on the iPhone and the web.
         let own = (try? model.store.ownFile(of: task)) ?? nil
         drawPreview(task, own: own)
@@ -781,6 +785,9 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
         reloadPage(task)
         reloadComments(task)
     }
+
+    /// Only pages' writing changed: nothing else here shows it.
+    @objc func pagesChanged() { pageEditor?.pagesChanged() }
 
     /// The page for this to-do: kept while it's open (it holds what's being typed), drawn from the store.
     func reloadPage(_ task: TaskRecord) {
@@ -1012,6 +1019,14 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
         TaskLinks.copy([task], model: model)
     }
 
+    /// ⋯ ▸ Copy Page as Markdown: the page's writing, subtasks and links (PageText.markdown).
+    /// Pasted on a page, it becomes the same blocks again.
+    @objc func copyPageAsMarkdown(_ sender: Any?) {
+        guard let task, let text = try? model.store.pageMarkdown(taskID: task.id), !text.isEmpty else { return }
+        TaskLinks.pasteboard.clearContents()
+        TaskLinks.pasteboard.setString(text, forType: .string)
+    }
+
     @objc func showHistory(_ sender: Any?) {
         guard let task else { return }
         HistoryWindowController.show(model: model, .task(task.id), title: task.title)
@@ -1180,6 +1195,14 @@ final class FlippedStackView: NSStackView {
 /// Accepts files (and promised ones), links and Mail messages dropped anywhere on the detail pane.
 final class DropView: NSView {
     var onDrop: ((NSPasteboard) -> Bool)?
+    /// Told as each layout starts, at the size it's for: what depends on the width is set here, so it's
+    /// laid out with everything else.
+    var beforeLayout: (() -> Void)?
+
+    override func layout() {
+        beforeLayout?()
+        super.layout()
+    }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -1474,33 +1497,32 @@ extension TaskDetailViewController {
         let top = header.frame.height
         if scroll.scrollerInsets.top != top { scroll.scrollerInsets = NSEdgeInsets(top: top, left: 0, bottom: 0, right: 0) }
         fitCommentBox()
-        fitTitle()
         fitCommentsFold()
         drawLatestComment()
     }
 
-    /// The title takes as many lines as it needs: measured at the field's width (a text field
-    /// doesn't work out its own height from its width), at least one line.
+    /// The title field's width in a pane this wide: from the title's left edge (`titleLeft`) to
+    /// `titleRight` before the card's padding. Known before the pane lays out.
+    var titleWidth: CGFloat {
+        let L = DetailLayout.self
+        let card = view.bounds.width - (fillsWindow ? 0 : L.paneInset)
+        let width = card - titleLeft.constant - (L.cardPadding + L.titleRight)
+        // The constraints place the field's alignment rect; the field itself is a little wider.
+        return width > 0 ? titleField.frame(forAlignmentRect: NSRect(x: 0, y: 0, width: width, height: L.titleLine)).width : 0
+    }
+
+    /// The title takes as many lines as it needs (a text field doesn't work out its own height from
+    /// its width), at least one line. Measured from the pane's width as a layout starts, not from the
+    /// field after it: a height set after the layout shows for a frame at the old one.
     /// `now`: laid out at once (as a key is typed: not during a layout).
     func fitTitle(now: Bool = false) {
-        let width = titleField.bounds.width
+        let width = titleWidth
         guard width > 0 else { return }
         let text = titleField.currentEditor()?.string ?? titleField.stringValue
         let height = Self.titleHeight(text, width: width, attributes: titleCell.lineAttributes)
         guard titleHeight.constant != height else { return }
         titleHeight.constant = height
-        if now {
-            view.layoutSubtreeIfNeeded()
-            return
-        }
-        // Measured during a layout (its width just settled): lay out again, or the field keeps the
-        // height it was given at an earlier width.
-        DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            self.titleField.superview?.needsLayout = true
-            self.card.needsLayout = true
-            self.view.layoutSubtreeIfNeeded()
-        }
+        if now { view.layoutSubtreeIfNeeded() }
     }
 
     /// How tall the title is at a field's width: its lines (as TextKit wraps them inside the
@@ -1545,7 +1567,12 @@ extension TaskDetailViewController {
         window.makeFirstResponder((window.windowController as? MainWindowController)?.tasks.table)
     }
 
-    /// Return sends; Option-Return (or Control-Return) adds a line.
+    /// Return sends; Shift-Return adds a line (as on the web), and so do Option- and Control-Return,
+    /// which AppKit sends as their own commands. Shift-Return arrives as a plain Return.
+    static func returnAddsLine(_ flags: NSEvent.ModifierFlags) -> Bool {
+        flags.contains(.shift)
+    }
+
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
         if control === titleField {
             // Return or Esc leaves the title (what's typed is kept, as in the comment box).
@@ -1579,7 +1606,8 @@ extension TaskDetailViewController {
             leaveToList()
             return true
         }
-        if selector == #selector(NSResponder.insertLineBreak(_:)) || selector == #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)) {
+        if selector == #selector(NSResponder.insertLineBreak(_:)) || selector == #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:))
+            || (selector == #selector(NSResponder.insertNewline(_:)) && Self.returnAddsLine(NSApp.currentEvent?.modifierFlags ?? [])) {
             textView.insertNewlineIgnoringFieldEditor(nil)
             fitCommentBox()
             return true

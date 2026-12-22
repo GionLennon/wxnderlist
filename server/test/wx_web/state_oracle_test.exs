@@ -958,6 +958,27 @@ defmodule WxWeb.StateOracleTest do
       render_hook(view, "page_delete", %{"kind" => "subtask", "id" => s.id})
       refute assert_fresh(view, conn, path) =~ "Order samples"
     end
+
+    test "a selection across blocks typed over, then the rest cut, equals a fresh load", %{conn: conn, ann: ann, task: task, page_path: path} do
+      {:ok, %{object: s}} = Router.call("POST", "subtasks", %{"id" => Wx.UUIDv7.generate(), "task_id" => task.id, "title" => "Book flights", "position" => "a0"}, ann)
+      blocks = [
+        %{"id" => "b1", "kind" => "text", "text" => "Plan it"},
+        %{"id" => "b2", "kind" => "subtask", "ref" => s.id},
+        %{"id" => "b3", "kind" => "divider"},
+        %{"id" => "b4", "kind" => "text", "text" => "Pack\nLock up"}
+      ]
+      {:ok, _} = Wx.Pages.create(ann, task.id, blocks)
+      {:ok, view, _} = live(conn, path)
+      at = &%{"kind" => "text", "id" => &1, "offset" => &2}
+
+      render_hook(view, "page_delete_range", %{"from" => at.("b1", 5), "to" => at.("b4", 2), "text" => "x"})
+      html = assert_fresh(view, conn, path)
+      assert html =~ "Plan xck" and html =~ "Lock up"
+      refute html =~ "Book flights" or html =~ "page-divider-"
+
+      render_hook(view, "page_delete_range", %{"from" => at.("b1", 0), "to" => at.("b1", 16), "copy" => true})
+      refute assert_fresh(view, conn, path) =~ "Lock up"
+    end
   end
 
   # What a phone shows (data-screen: "home", "list" or "detail"; app.css draws that one alone):

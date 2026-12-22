@@ -27,14 +27,15 @@ A connection acting as you can read and change your settings, so you can ask it 
 
 * `settings` (Read) answers with every setting's value now (never-changed ones are the defaults; true/false ones as booleans), and the description tells the assistant what each means and allows.
 * `update_settings` (Write) changes the ones given, all or none. It's only offered with Write: a read-only connection doesn't list it, and calling it anyway gets a 403 asking for Write, like any write.
+* `remove_picture` (Write) removes your profile picture; your initials show instead.
 
-The settings are the ones you pick in Settings (the keys and values of `fixtures/settings.json`): `theme` (the eight built-in themes; choosing one keeps the font on screen, as in the apps), `appearance`, `font`, `smart_list.today|tomorrow|starred|assigned|all|completed` (show, auto or hide), `new_todo_position`, `smart_dates`, `sounds`, `badge`, `start_week`, `language` (`system`, `en` or `de`), `email_notifications` and `notify_reminders|comments|activity`. `time_zone` is read only (the apps write it from the device). Internal and retired keys (`activity_read_at`, `background_photo`, `background`, `detail_style`, `new_lists_mixed`) aren't there, nor is anything about your account (name, emails, sign-in, devices, connections, agents, deleting it).
+The settings are the ones you pick in Settings (the keys and values of `fixtures/settings.json`): `theme` (the eight built-in themes; choosing one keeps the font on screen, as in the apps), `appearance`, `font`, `smart_list.today|tomorrow|starred|assigned|all|completed` (show, auto or hide), `new_todo_position`, `smart_dates`, `sounds`, `badge`, `start_week`, `language` (`system`, `en` or `de`), `email_notifications` and `notify_reminders|comments|activity`. `time_zone` is read only (the apps write it from the device). Internal and retired keys (`activity_read_at`, `background_photo`, `background`, `detail_style`, `new_lists_mixed`) aren't there, nor is anything else about your account (name, emails, sign-in, devices, connections, agents, deleting it).
 
-Changes go through `PUT /settings` like an app's, so the server checks the same values, the rows sync the normal way (your user is bumped) and your other devices update live. `wx mcp` doesn't have these tools (they're not in `fixtures/mcp_tools.json`). `Wx.MCP.Settings` has them; `Wx.MCP.Scopes` maps `settings` to Read and `update_settings` to Write.
+Changes go through `PUT /settings` like an app's, so the server checks the same values, the rows sync the normal way (your user is bumped) and your other devices update live. `wx mcp` doesn't have these tools (they're not in `fixtures/mcp_tools.json`). `Wx.MCP.Settings` has them; `Wx.MCP.Scopes` maps `settings` to Read, `update_settings` and `remove_picture` to Write.
 
 ## Changing access or reconnecting
 
-Open **Settings ▸ Agents**: apps acting as you are listed under **Connected apps** (Access: read and write or read only; Disconnect App); what's signed in as an agent is under **Sign-in methods** on that agent's page, each with Disconnect. Web, Mac and iPhone show the same. You can remove Write or Sharing separately. The change applies to the next request, including requests made with an existing token. To remove Read, disconnect the app. Disconnecting invalidates access and refresh tokens and keeps the member, assignments, folder access and other connections.
+Open **Settings ▸ Agents**: apps you connected are listed under **Apps acting as you**, with access to your whole account (Access: read and write or read only; Disconnect App); what's signed in as an agent is under **Sign-in methods** on that agent's page, each with Disconnect. Web, Mac and iPhone show the same. You can remove Write or Sharing separately. The change applies to the next request, including requests made with an existing token. To remove Read, disconnect the app. Disconnecting invalidates access and refresh tokens and keeps the member, assignments, folder access and other connections.
 
 To add a permission, sign in again from the assistant. For the same client ID and identity, choose **Keep existing connections** or select the connection to replace. Match its date and six-character reference to Settings. Review the permission boxes before approving. If a client registers a new ID, the connection will be separate. Verify it works before disconnecting the old one.
 
@@ -62,8 +63,8 @@ Servers once issued long secret URLs (`/mcp/<secret>`), each acting as one agent
 
 | Value | What it does |
 |---|---|
-| `read` (the default) | Existing links work, with their original permissions. New ones aren't made. |
-| `off` | Every link answers HTTP 401 with the public URL. |
+| `off` (the default) | Every link answers HTTP 401 with the public URL. |
+| `read` | Existing links work, with their original permissions. New ones aren't made. |
 
 They show in Settings ▸ Agents as **Legacy link**, with when each was last used. To replace one, connect the assistant again with the public URL. With `off`, `Wx.McpUrls.purge_retired_links()` in the release console deletes their hashes for good. Calendar and mail links are separate.
 

@@ -24,10 +24,6 @@ struct Palette {
     static var systemDark: Bool { NSApp?.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua }
 
     var dark: Bool { colors.dark }
-    func localColor(_ key: String, fallback: String) -> NSColor {
-        Self.color(appearance.theme.set(dark: dark).values[key] ?? fallback)
-    }
-    var emptyCheckbox: NSColor { localColor("checkbox", fallback: colors.fillBase) }
 
     /// The app's own appearance (`NSApp.appearance`) for an Appearance setting: unset for System,
     /// to follow the Mac, else Light's or Dark's. Every window, panel, popover and sheet takes it
@@ -86,7 +82,7 @@ extension AppModel {
     /// (views ask for it constantly), refreshed when the store changes.
     var palette: Palette {
         if let cached = paletteCache { return cached }
-        let fresh = Palette(localThemes.appearance(store.appearance()))
+        let fresh = Palette(store.appearance())
         paletteCache = fresh
         return fresh
     }
@@ -94,7 +90,6 @@ extension AppModel {
     /// Redraws in the theme's other set when the Mac switches between Light
     /// and Dark (for the System appearance).
     func watchSystemAppearance() {
-        localThemes.windows.add(self)
         applyAppAppearance()
         systemAppearanceObserver = NSApp.observe(\.effectiveAppearance) { [weak self] _, _ in
             DispatchQueue.main.async { self?.storeChanged() }
@@ -105,7 +100,7 @@ extension AppModel {
     /// palette is read again: for System it asks the app's effective appearance, the Mac's only
     /// once the app's own is unset.
     func applyAppAppearance() {
-        let name = Palette.appAppearance(localThemes.mode(store.appearance()))
+        let name = Palette.appAppearance(store.appearance().mode)
         if NSApp.appearance?.name != name { NSApp.appearance = name.flatMap { NSAppearance(named: $0) } }
     }
 }

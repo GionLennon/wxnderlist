@@ -693,7 +693,7 @@ def detail_latest_layout():
     # A fresh install: the route waits for the first sync (syncNow waits out the launch's), and the
     # report waits until the detail has drawn every part this checks.
     parts = ("card,checkbox,title,ribbon,ribbon-star,pill-when,pill-who,control-back,control-plus,comment-field,control-more,"
-             "related,related-mark,related-title,subtask,subtask-box,page-text,bubble")
+             "related,related-mark,related-title,subtask-title,subtask-box,page-text,page-line,bubble")
     r = launch("layout", actions=f"route:task:Tiles; measured:{parts}", email=email, fresh=True)
     expect(r["automation_problems"] == [], f"the app couldn't: {r['automation_problems']}")
     expect(r["open_task"] == "Tiles", f"Tiles isn't open: {r['open_task']!r}")
@@ -739,20 +739,18 @@ def detail_latest_layout():
     related, rmark, rtitle = at("related"), at("related-mark"), at("related-title")
     near("related row x", related["x"], 18); near("related row height", related["h"], 48); near("related row width", related["w"], width - 36)
     near("related mark size", rmark["w"], 22); near("related mark x", rmark["x"], 32); near("related title x", rtitle["x"], 66)
-    subtask, sbox = at("subtask"), at("subtask-box")
-    # A subtask is set like a list item (no background): one line of writing, 25, with 12 and 4 around it (two in a group).
-    near("subtask row x", subtask["x"], 18); near("subtask row height", subtask["h"], 41); near("subtask row width", subtask["w"], width - 36)
+    subtask, sbox = at("subtask-title"), at("subtask-box")
+    # A subtask is set like a list item (no background): its box at the body's edge, its title 12 after, the
+    # box centred on the title's letters (the font's line, 20.2: the line's spacing below them doesn't count).
+    near("subtask title x", subtask["x"], 52)
     near("subtask box x", sbox["x"], 18); near("subtask box size", sbox["w"], 22)
-    # Two subtasks are a group: 8 between them, 12 at its edges (the first's top, the last's bottom), its box
-    # centred on its title's letters (the font's line, 20.2: the line's spacing below them doesn't count).
-    centre = sbox["y"] + 11 - subtask["y"]
-    expect(min(abs(centre - 22.1), abs(centre - 14.1)) <= 0.5, f"subtask box centred on its letters: {centre}, 22.1 (first) or 14.1 (last)")
-    near("page text x", at("page-text")["x"], 18)
+    near("subtask box centred on its letters", sbox["y"] + 11, subtask["y"] + 10.1)
+    near("page text x", at("page-text")["x"], 18); near("page text width", at("page-text")["w"], width - 36)
     bubble = at("bubble")
     near("the newest comment's bubble", bubble["h"], 52); near("bubble x", bubble["x"], 16); near("bubble width", bubble["w"], width - 32)
     near("the bubble 86 above the bottom", bubble["maxY"], bottom - 86)
     # One edge for the body's blocks, one column of box centres, one of the rows' words.
-    edges = {"related": related["x"], "subtask": subtask["x"]}
+    edges = {"related": related["x"], "subtask": sbox["x"], "page": at("page-text")["x"]}
     expect(all(abs(x - 18) <= 0.5 for x in edges.values()), f"the body's blocks share the wrapper's edge (18): {edges}")
     # A subtask's box under the title's checkbox (both 22, at the body's edge); a related row's mark
     # is 14 into its own row.

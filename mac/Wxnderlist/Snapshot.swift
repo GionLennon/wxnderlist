@@ -20,7 +20,7 @@ import WxCore
 
     init(model: AppModel) {
         self.model = model
-        for name in [Notification.Name.storeDidChange, .syncStatusDidChange] {
+        for name in [Notification.Name.storeDidChange, .pagesDidChange, .syncStatusDidChange] {
             observers.append(NotificationCenter.default.addObserver(forName: name, object: model, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
                     self?.changes += 1
@@ -151,6 +151,9 @@ enum Snapshot {
     nonisolated(unsafe) static var pointers: [String] = []
     /// The last "show" step: how the list it left went (the fade's seconds, the rows moving by themselves).
     nonisolated(unsafe) static var listSwitch: [String: Any] = [:]
+    /// Under a check (WX_SNAPSHOT): every frame a presence capsule draws, as [time, width, scale, opacity],
+    /// so a check can see it grow in and shrink away rather than only where it settles.
+    nonisolated(unsafe) static var capsuleFrames: [[Double]]? = ProcessInfo.processInfo.environment["WX_SNAPSHOT"] == nil ? nil : []
     /// Each "dropInGroup" step: the row the drop lands under, or "refused".
     nonisolated(unsafe) static var groupDrops: [String] = []
     /// The rows ringed each time a "rowMenu" step opened the row menu.
@@ -521,10 +524,10 @@ enum Snapshot {
                         }
                     }
                 case "keyComment":
-                    // return, tab, down or up as the keyboard sends it, to the comment box (through
-                    // the window, as a key press goes: anything that takes the key first, takes it).
+                    // return, shift-return, tab, down or up as the keyboard sends it, to the comment box (through
+                    // the app's queue and the window, as a key press goes: anything that takes the key first, takes it).
                     let keys: [String: (String, UInt16, NSEvent.ModifierFlags)] = [
-                        "return": ("\r", 36, []), "tab": ("\t", 48, []),
+                        "return": ("\r", 36, []), "shift-return": ("\r", 36, [.shift]), "tab": ("\t", 48, []),
                         "down": (String(UnicodeScalar(NSDownArrowFunctionKey)!), 125, [.numericPad, .function]),
                         "up": (String(UnicodeScalar(NSUpArrowFunctionKey)!), 126, [.numericPad, .function]),
                     ]
@@ -532,7 +535,9 @@ enum Snapshot {
                        let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
                                                     windowNumber: window.windowNumber, context: nil, characters: characters,
                                                     charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code) {
-                        window.sendEvent(event)
+                        // Posted to the queue, as the keyboard's are, so NSApp.currentEvent is this key
+                        // (Shift-Return is a plain Return to the field; only the event says Shift).
+                        NSApp.postEvent(event, atStart: false)
                     }
                 case "tabComment":
                     // Tab in the comment box (it takes the first @-mention offered).
@@ -1064,13 +1069,13 @@ enum Snapshot {
                 case "pageReturn":
                     ((controller.window?.firstResponder as? NSTextView) ?? controller.detail.pageEditor?.textView)?.doCommand(by: #selector(NSResponder.insertNewline(_:)))
                 case "pagePaste":
-                    // Pastes text into the page at the cursor (a lone address becomes a link).
+                    // Pastes text into the page at the cursor (a lone address becomes a link; \\n a new line).
                     if let page = controller.detail.pageEditor {
                         if controller.window?.firstResponder !== page.textView {
                             controller.window?.makeFirstResponder(page.textView)
                             page.textView.setSelectedRange(NSRange(location: page.storage.length, length: 0))
                         }
-                        page.paste(arg)
+                        page.paste(arg.replacingOccurrences(of: "\\n", with: "\n"))
                     }
                 case "pageDrop":
                     // Drops a file (a path) at the page's cursor, or its end.
@@ -1110,6 +1115,9 @@ enum Snapshot {
                 case "pageForwardDelete":
                     // The forward Delete key (fn-Delete) in the page.
                     controller.detail.pageEditor?.textView.doCommand(by: #selector(NSResponder.deleteForward(_:)))
+                case "promptText":
+                    // What the next text prompts (Rename…, Edit Address…) are answered with.
+                    Prompt.automatedText = arg
                 case "pageMenu":
                     // Picks an item from a block's right-click menu: "title|item".
                     let parts = arg.split(separator: "|", maxSplits: 1).map(String.init)
@@ -1644,6 +1652,7 @@ enum Snapshot {
                                                                    "unsettled_steps": Snapshot.unsettled,
                                                                    "group_drops": Snapshot.groupDrops,
                                                                    "list_switch": Snapshot.listSwitch,
+                                                                   "capsule_frames": Snapshot.capsuleFrames ?? [],
                                                                    "alerts_or_sheets": SnapshotDialogs.visibleAlertsOrSheets(),
                                                                    "alerts_or_sheets_seen": SnapshotDialogs.alertsOrSheetsSeen,
                                                                    "agents_pane": Self.agentsPane(),

@@ -27,7 +27,8 @@ defmodule Wx.Agents do
     end
   end
 
-  def legacy_mode, do: Application.get_env(:wxnderlist, :mcp_legacy, :read)
+  # Connector links from before OAuth: off unless the server says MCP_LEGACY=read (docs/mcp-oauth.md).
+  def legacy_mode, do: Application.get_env(:wxnderlist, :mcp_legacy, :off)
   defp connector(_agent), do: {:ok, %{url: Wx.MCP.OAuth.resource()}}
 
   def create_identity(%User{kind: "person"} = owner, name, assistant) do

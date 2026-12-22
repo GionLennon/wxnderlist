@@ -662,7 +662,7 @@ final class CommentTextField: NSTextField {
 }
 
 /// The newest comment over the controls, while the comments are scrolled out of view: a 46
-/// tall glass bubble (radius 11, a 0.5 hairline) with its writer's 24 avatar, the comment (13/16)
+/// tall bubble (radius 11, `fill.area`) with its writer's 24 avatar, the comment (13/16)
 /// and who (11/14), and how many more there are. A click scrolls to the comments. Above it the
 /// page fades into the card (the design's blur, as a fade to the row colour).
 final class LatestCommentBubble: NSView {
@@ -671,7 +671,7 @@ final class LatestCommentBubble: NSView {
     let who = NSTextField(labelWithString: "")
     let count = NSTextField(labelWithString: "")
     let countBox = NSView()
-    let glass = NSVisualEffectView()
+    let ground = NSView()
     let fade = FadeView()
     var onClick: (() -> Void)?
     var fill: NSColor = .clear
@@ -681,25 +681,20 @@ final class LatestCommentBubble: NSView {
         avatar = AvatarView(model: model, size: 24)
         super.init(frame: .zero)
         wantsLayer = true
-        glass.material = .popover
-        glass.blendingMode = .withinWindow
-        glass.state = .active
-        glass.wantsLayer = true
-        glass.layer?.cornerRadius = DetailLayout.bubbleRadius
-        glass.layer?.masksToBounds = true
-        glass.layer?.borderWidth = 0.5
+        ground.wantsLayer = true
+        ground.layer?.cornerRadius = DetailLayout.bubbleRadius
         countBox.wantsLayer = true
         countBox.layer?.cornerRadius = 6
         for l in [text, who, count] { l.lineBreakMode = .byTruncatingTail; l.maximumNumberOfLines = 1 }
         text.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         who.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        for v in [glass, avatar, text, who, countBox, count] as [NSView] {
+        for v in [ground, avatar, text, who, countBox, count] as [NSView] {
             v.translatesAutoresizingMaskIntoConstraints = false
             addSubview(v)
         }
         NSLayoutConstraint.activate([
-            glass.topAnchor.constraint(equalTo: topAnchor), glass.bottomAnchor.constraint(equalTo: bottomAnchor),
-            glass.leadingAnchor.constraint(equalTo: leadingAnchor), glass.trailingAnchor.constraint(equalTo: trailingAnchor),
+            ground.topAnchor.constraint(equalTo: topAnchor), ground.bottomAnchor.constraint(equalTo: bottomAnchor),
+            ground.leadingAnchor.constraint(equalTo: leadingAnchor), ground.trailingAnchor.constraint(equalTo: trailingAnchor),
             heightAnchor.constraint(equalToConstant: DetailLayout.bubbleHeight),
             avatar.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 11),
             avatar.centerYAnchor.constraint(equalTo: centerYAnchor),
@@ -734,17 +729,13 @@ final class LatestCommentBubble: NSView {
         let author = comment.isMine ? String(localized: "You") : comment.author
         let owner = comment.isMine ? nil : comment.authorOwner
         let whoText = NSMutableAttributedString(string: author + (owner.map { " " + $0 } ?? ""),
-                                                attributes: DetailLayout.attributes(palette.font(11), line: 14, color: palette.fgTertiary, wraps: false))
-        // An agent's: whose it is after its name, dimmer still.
-        if let owner { whoText.addAttribute(.foregroundColor, value: palette.fgTertiary.withAlphaComponent(0.7), range: NSRange(location: (author as NSString).length + 1, length: (owner as NSString).length)) }
+                                                attributes: DetailLayout.attributes(palette.font(11), line: 14, color: palette.fgSecondary, wraps: false))
         who.attributedStringValue = whoText
         count.attributedStringValue = NSAttributedString(string: "+\(more)", attributes: [.font: palette.font(11, .bold), .foregroundColor: palette.detailActions])
         countBox.isHidden = more == 0
         count.isHidden = more == 0
         countBox.layer?.backgroundColor = palette.bgBase.cgColor
-        glass.appearance = NSAppearance(named: palette.dark ? .darkAqua : .aqua)
-        glass.layer?.borderColor = palette.borderSubtle.cgColor
-        glass.layer?.backgroundColor = palette.bgRaised.withAlphaComponent(0.55).cgColor
+        ground.layer?.backgroundColor = palette.fillArea.cgColor
         fade.color = palette.bgRaised
         setAccessibilityLabel(String(localized: "Latest comment: \(plain)"))
     }
@@ -759,8 +750,8 @@ final class LatestCommentBubble: NSView {
 }
 
 /// The row colour fading in from clear over its top `height` (what scrolls under the bubble
-/// softens away), then solid down to its bottom: behind the bubble too, so its translucent glass
-/// and rounded corners show the card, not a picture's square corners scrolled under it.
+/// softens away), then solid down to its bottom: behind the bubble too, so its
+/// rounded corners show the card, not a picture's square corners scrolled under it.
 final class FadeView: NSView {
     static let height: CGFloat = 28
     var color: NSColor = .clear { didSet { needsDisplay = true } }

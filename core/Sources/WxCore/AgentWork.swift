@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import GRDB
 
 /// Where an agent (your Claude, say) is with a to-do assigned to it, worked
@@ -93,12 +94,16 @@ extension Store {
     }
 
     static func parseServerTime(_ s: String) -> Date? {
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let d = f.date(from: s) { return d }
-        f.formatOptions = [.withInternetDateTime]
-        return f.date(from: s)
+        serverTimes.withLock { $0.fractional.date(from: s) ?? $0.whole.date(from: s) }
     }
+
+    /// Made once: a list asks for each of its to-dos' days when it draws, and making a formatter costs far more than using it.
+    private static let serverTimes: Mutex<(fractional: ISO8601DateFormatter, whole: ISO8601DateFormatter)> = {
+        let fractional = ISO8601DateFormatter(), whole = ISO8601DateFormatter()
+        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        whole.formatOptions = [.withInternetDateTime]
+        return Mutex((fractional, whole))
+    }()
 }
 
 /// One thing waiting for an agent (from its work queue on the server).

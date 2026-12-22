@@ -150,6 +150,11 @@ final class Session {
     /// The socket (for push: how this copy is used, and its device).
     @ObservationIgnored let transport: SocketTransport
     var version = 0
+    /// Counts the changes to only the writing on to-dos' pages (`StoreChange.pages`): the open page reads
+    /// it beside `version`, so saving what's typed doesn't draw the screens behind it again.
+    private(set) var pagesVersion = 0
+    /// Counts every change to the store, sync's own notes too. For the checks' waiting: no screen reads it.
+    private(set) var changeCount = 0
     /// Whether the iPhone is in Dark Mode: the System appearance draws the theme's dark set then.
     /// Read from the window scenes, which the app's own Light or Dark (set on their windows) doesn't change.
     var systemDark = false
@@ -230,6 +235,7 @@ final class Session {
             }
         }
         presenceListID = listID
+        here = here.opened(listID: listID, at: PresenceCapsuleView.now)
         let presence = presence
         Task { await presence?.open(listID: listID, taskID: taskID) }
     }
@@ -365,7 +371,8 @@ final class Session {
         return SyncIndicator.look(status, lastStarted: syncStarted, minimumShown: Automation.noAnimations ? 0 : SyncIndicator.minimumShown)
     }
     @ObservationIgnored private var observer: StoreObserver?
-    @ObservationIgnored private var tickQueued = false
+    /// What the next tick says changed (nil: none is on its way).
+    @ObservationIgnored private var changeToTick: StoreChange?
 
     init(account: Account, storePath: String? = Account.storePath) throws {
         self.account = account
@@ -377,8 +384,8 @@ final class Session {
         presence = ListPresence(transport: transport, me: account.userID) { [weak self] people in
             DispatchQueue.main.async { self?.present = people }
         }
-        observer = try store.observe { [weak self] in
-            DispatchQueue.main.async { self?.tick() }
+        observer = store.observeChanges { [weak self] change in
+            DispatchQueue.main.async { self?.tick(change) }
         }
         // A change the server refused is put back as the server has it: say why, as the Mac
         // does, instead of it just jumping back.
@@ -470,14 +477,22 @@ final class Session {
         clock = timer
     }
 
-    private func tick() {
-        guard !tickQueued else { return }
-        tickQueued = true
+    private func tick(_ change: StoreChange = .everything) {
+        let queued = changeToTick != nil
+        changeToTick = max(changeToTick ?? change, change)
+        guard !queued else { return }
         DispatchQueue.main.async { [weak self] in
-            self?.tickQueued = false
-            self?.version += 1
-            Notifications.shared.reconcile()
-            self?.publishSoon()
+            guard let self, let change = changeToTick else { return }
+            changeToTick = nil
+            changeCount += 1
+            // Search looks in pages' text, so its results can change with it.
+            if change == .everything || change == .pages && !searchQuery.isEmpty {
+                version += 1
+                Notifications.shared.reconcile()
+                publishSoon()
+            } else if change == .pages {
+                pagesVersion += 1
+            }
         }
     }
 
@@ -865,19 +880,19 @@ final class Session {
 
     func openCount(_ listID: String) -> Int { sidebarCounts.open[listID] ?? 0 }
 
-    /// Shared with someone else (more than one person in it), as the Mac's sidebar marks it.
-    func isShared(_ listID: String) -> Bool { (sidebarCounts.members[listID] ?? 0) > 1 }
+    /// Who a list or shared folder is shared with (nil: only you), as the Mac's sidebar marks it.
+    func shareMark(_ id: String) -> ShareMark? { sidebarCounts.marks[id] }
 
-    /// Every list's open to-dos and members, in two queries, read once per change to the
+    /// Every list's open to-dos and shared mark, in a few queries, read once per change to the
     /// store (as the Mac's sidebar does). Each row asked the store for its own (all its
     /// to-dos, and every list's members) as it scrolled into view: the home screen hitched.
-    @ObservationIgnored private var sidebarCountsRead: (version: Int, open: [String: Int], members: [String: Int])?
-    private var sidebarCounts: (open: [String: Int], members: [String: Int]) {
+    @ObservationIgnored private var sidebarCountsRead: (version: Int, open: [String: Int], marks: [String: ShareMark])?
+    private var sidebarCounts: (open: [String: Int], marks: [String: ShareMark]) {
         let version = version
-        if let read = sidebarCountsRead, read.version == version { return (read.open, read.members) }
-        let open = (try? store.openCounts()) ?? [:], members = (try? store.memberCounts()) ?? [:]
-        sidebarCountsRead = (version, open, members)
-        return (open, members)
+        if let read = sidebarCountsRead, read.version == version { return (read.open, read.marks) }
+        let open = (try? store.openCounts()) ?? [:], marks = (try? store.shareMarks()) ?? [:]
+        sidebarCountsRead = (version, open, marks)
+        return (open, marks)
     }
 
     /// Adds what's typed (MixedAdd): a to-do, a page item or a link ("/todo" keeps it a to-do).

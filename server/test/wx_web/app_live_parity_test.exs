@@ -271,6 +271,25 @@ defmodule WxWeb.AppLiveParityTest do
     assert view |> element("#page-link-#{link.id}") |> render() =~ "desk@example.com"
   end
 
+  test "a link's address can be edited: read as on a page, the old page's name goes; not an address changes nothing",
+       %{conn: conn, list: list, tasks: [c | _]} do
+    {:ok, view, _} = live(conn, "/app/lists/#{list.id}?task=#{c.id}")
+    view |> element("#add-link-#{c.id}") |> render_submit(%{"url" => "https://example.invalid/old"})
+    link = Repo.one!(from l in Wx.Link, where: l.task_id == ^c.id)
+    view |> element("form[id^=rename-link-#{link.id}]") |> render_submit(%{"link_id" => link.id, "base" => "", "title" => "Old hotel"})
+    assert has_element?(view, "#page-link-#{link.id} button", "Edit Address…")
+
+    view |> element("form[id^=edit-address-#{link.id}]") |> render_submit(%{"link_id" => link.id, "base" => link.url, "url" => " example.invalid/new "})
+    assert %{url: "https://example.invalid/new", title: nil} = reload(link)
+    assert view |> element("#page-link-#{link.id}") |> render() =~ "example.invalid/new"
+
+    # Unchanged: nothing written. Not an address: refused, the link as it was.
+    revision = reload(link).revision
+    view |> element("form[id^=edit-address-#{link.id}]") |> render_submit(%{"link_id" => link.id, "base" => "https://example.invalid/new", "url" => "https://example.invalid/new"})
+    view |> element("form[id^=edit-address-#{link.id}]") |> render_submit(%{"link_id" => link.id, "base" => "https://example.invalid/new", "url" => "javascript:alert(1)"})
+    assert %{url: "https://example.invalid/new", revision: ^revision} = reload(link)
+  end
+
   test "an attached file can be removed from the to-do", %{conn: conn, ann: ann, list: list, tasks: [c | _]} do
     {:ok, %{object: file}} = Wx.Api.Router.call("POST", "files", %{"id" => Wx.UUIDv7.generate(), "task_id" => c.id, "name" => "plan.pdf", "content_type" => "application/pdf", "byte_size" => 5}, ann)
     {:ok, view, _} = live(conn, "/app/lists/#{list.id}?task=#{c.id}")

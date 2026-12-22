@@ -742,7 +742,7 @@ defmodule Wx.MCP do
     with :ok <- valid_id(id), {:ok, _} <- Web.delete(user, Wx.Subtask, "subtasks", id), do: {:ok, %{deleted_subtask: id}}
   end
 
-  def call(name, args, user) when name in ~w(settings update_settings), do: Wx.MCP.Settings.call(name, args, user)
+  def call(name, args, user) when name in ~w(settings update_settings remove_picture), do: Wx.MCP.Settings.call(name, args, user)
   # A tool there is, without what it needs.
   def call(name, _args, _user) do
     if name in tool_names(), do: {:error, "Missing arguments for #{name}"}, else: {:error, "Unknown tool #{name}"}
@@ -1391,7 +1391,7 @@ defmodule Wx.MCP do
   end
 
   # Someone besides me is in it, through the list or its shared folder. My own agents don't count.
-  # (The sidebar's icon marks only the list's own members: there the folder shows the rest.)
+  # (The sidebar's icon is Wx.ShareMark: it counts my agents, and the folder shows its own members.)
   defp shared?(members, ctx) do
     Enum.any?(members, fn m ->
       m.user_id != ctx.me and not match?(%{kind: "agent", owner_id: owner} when owner == ctx.me, ctx.users[m.user_id])

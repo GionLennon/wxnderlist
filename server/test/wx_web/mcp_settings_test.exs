@@ -156,4 +156,15 @@ defmodule WxWeb.MCPSettingsTest do
     assert write["inputSchema"]["properties"]["theme"]["enum"] == Wx.Theme.names()
     refute Map.has_key?(write["inputSchema"]["properties"], "time_zone")
   end
+
+  test "remove_picture: back to the initials, only as me with Write", %{ann: ann, rw: rw, ro: ro} do
+    ann |> Ecto.Changeset.change(avatar_key: "avatars/#{ann.id}/1") |> Repo.update!()
+    refute "remove_picture" in names(ro)
+    assert rpc(ro, "tools/call", %{name: "remove_picture", arguments: %{}}).status == 403
+    assert Repo.get!(Wx.User, ann.id).avatar_key
+
+    assert {false, %{"removed" => true}} = tool(rw, "remove_picture", %{})
+    assert Repo.get!(Wx.User, ann.id).avatar_key == nil
+    assert {false, %{"removed" => false}} = tool(rw, "remove_picture", %{})
+  end
 end

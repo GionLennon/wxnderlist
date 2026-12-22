@@ -262,6 +262,14 @@ public struct TaskRecord: SyncRecord {
 
     public var isTodo: Bool { kind == .todo }
 
+    /// The address whose preview the item's detail shows under its title: a link's, and also
+    /// the address a link keeps after it's turned into a to-do or a page (turning it back makes
+    /// it a link again). Not a file item's: its own file shows there.
+    public var previewAddress: String? {
+        guard kind != .file, let url = url?.trimmingCharacters(in: .whitespacesAndNewlines), !url.isEmpty else { return nil }
+        return url
+    }
+
     /// The longest title a to-do takes: a row shows one line (the server's `Wx.Task.max_title`).
     public static let maxTitle = 255
 

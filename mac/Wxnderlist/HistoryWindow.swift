@@ -37,7 +37,9 @@ final class HistoryPanel: NSViewController {
         }))
         feed.paintsGround = onMaterial
         feed.staysOpen = !onMaterial
-        NotificationCenter.default.addObserver(self, selector: #selector(storeChanged), name: .storeDidChange, object: model)
+        for name in [Notification.Name.storeDidChange, .pagesDidChange] {
+            NotificationCenter.default.addObserver(self, selector: #selector(storeChanged), name: name, object: model)
+        }
     }
 
     required init?(coder: NSCoder) { fatalError() }

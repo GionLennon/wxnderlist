@@ -1,0 +1,126 @@
+#!/usr/bin/env python3
+"""Writes the app icons, one for each theme, from the shapes and colours below.
+
+bin/gen-app-icons              apple/AppIcons/*.icon (Icon Composer files: light, dark, clear and tinted)
+bin/gen-app-icons --pictures   also the pictures, which need a Mac with Xcode 26 or later: apple/AppIconPictures.xcassets,
+                               which Settings shows, and apple/DockIcons.xcassets, which the Mac app sets in the Dock
+
+Classic's is AppIcon, the app's own; the others are AppIcon-<theme id>, chosen in Settings (WxCore's AppIconChoice)."""
+import json, os, shutil, subprocess, sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ICONS = os.path.join(ROOT, "apple/AppIcons")
+PICTURES = os.path.join(ROOT, "apple/AppIconPictures.xcassets")
+DOCK = os.path.join(ROOT, "apple/DockIcons.xcassets")
+
+# On a 1024 canvas, without the icon's outline: the system cuts it.
+ROWS = "M 141 0 L 675 0 C 712.396 0 748.259 14.855 774.702 41.298 C 801.145 67.741 816 103.604 816 141 L 816 216 C 816 226.078 811.996 235.744 804.87 242.87 C 797.744 249.996 788.078 254 778 254 L 38 254 C 27.922 254 18.256 249.996 11.13 242.87 C 4.004 235.744 0 226.078 0 216 L 0 141 C 0 103.604 14.855 67.741 41.298 41.298 C 67.741 14.855 103.604 0 141 0 Z M 38 280 L 778 280 C 788.078 280 797.744 284.004 804.87 291.13 C 811.996 298.256 816 307.922 816 318 L 816 496 C 816 506.078 811.996 515.744 804.87 522.87 C 797.744 529.996 788.078 534 778 534 L 38 534 C 27.922 534 18.256 529.996 11.13 522.87 C 4.004 515.744 0 506.078 0 496 L 0 318 C 0 307.922 4.004 298.256 11.13 291.13 C 18.256 284.004 27.922 280 38 280 Z M 38 560 L 778 560 C 788.078 560 797.744 564.004 804.87 571.13 C 811.996 578.256 816 587.922 816 598 L 816 673 C 816 710.396 801.145 746.259 774.702 772.702 C 748.259 799.145 712.396 814 675 814 L 141 814 C 103.604 814 67.741 799.145 41.298 772.702 C 14.855 746.259 0 710.396 0 673 L 0 598 C 0 587.922 4.004 578.256 11.13 571.13 C 18.256 564.004 27.922 560 38 560 Z"
+RIBBON = "M 0 20 C 0 6.667 6.667 0 20 0 L 557 0 C 570.333 0 577 6.667 577 20 L 577 844 C 577 853.333 572.733 856.1 564.2 852.3 L 303.1 736.5 C 293.367 732.167 283.633 732.167 273.9 736.5 L 12.8 852.3 C 4.267 856.1 0 853.333 0 844 L 0 20 Z"
+CROSS = "M 251.45 4.85 C 257.917 -1.617 264.383 -1.617 270.85 4.85 L 320.65 54.65 C 327.117 61.117 327.117 67.583 320.65 74.05 L 232.05 162.75 L 320.65 251.45 C 327.117 257.917 327.117 264.383 320.65 270.85 L 270.85 320.65 C 264.383 327.117 257.917 327.117 251.45 320.65 L 162.75 232.05 L 74.05 320.65 C 67.583 327.117 61.117 327.117 54.65 320.65 L 4.85 270.85 C -1.617 264.383 -1.617 257.917 4.85 251.45 L 93.45 162.75 L 4.85 74.05 C -1.617 67.583 -1.617 61.117 4.85 54.65 L 54.65 4.85 C 61.117 -1.617 67.583 -1.617 74.05 4.85 L 162.75 93.45 L 251.45 4.85 Z"
+
+# Display P3. Each theme's background, rows, ribbon and cross: light, then dark. The rows stand out
+# more than in the app: 7 points of OKLCH lightness from the background in light, 11 to 15 in dark.
+THEMES = {
+    "classic": (("E8E8E8", "FFFFFF", "E8341C", "FFFFFF"), ("191918", "3B3B3B", "E8341C", "FFFFFF")),
+    "notes": (("E7E6E8", "FEFDFE", "FFAE00", "FFFFFF"), ("181818", "3A3A3A", "F6AE1A", "161616")),
+    "ctp": (("D7DAE0", "EFF1F5", "E64553", "EFF1F5"), ("171724", "39394A", "F38BA8", "11111B")),
+    "rp": (("E9E3DC", "FEFBF8", "D7827E", "FFFAF3"), ("171526", "39374F", "EB6F92", "191724")),
+    "ayu": (("E6E8EA", "FFFFFF", "F29718", "FFFFFF"), ("0E1319", "323740", "E6B450", "0F131A")),
+    "everforest": (("E8E3D4", "FEFAEF", "DFA000", "FDF6E3"), ("272F35", "444C51", "DBBC7F", "2D353B")),
+    "mint": (("E2EAE6", "FFFFFF", "12785E", "FFFFFF"), ("121816", "353B3A", "73C4A3", "091411")),
+    "purple": (("ECE2EE", "FEFCFE", "954190", "FFFFFF"), ("1B121E", "403443", "DD9AD6", "16131D")),
+}
+# Clear and tinted: greys, which the system colours.
+MONO = ("1C1C1C", "4A4A4A", "FFFFFF", "1C1C1C")
+
+
+def name(theme):
+    return "AppIcon" if theme == "classic" else f"AppIcon-{theme}"
+
+
+def layer(path, x, y):
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">'
+            f'<path transform="translate({x} {y})" fill="#fff" d="{path}"/></svg>\n')
+
+
+LAYERS = {"1-rows.svg": layer(ROWS, 104, 106), "2-ribbon.svg": layer(RIBBON, 223, 83), "3-x.svg": layer(CROSS, 349.25, 315.25)}
+
+
+def colour(hexes, lighter=0):
+    parts = [int(hexes[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+    return "display-p3:" + ",".join(f"{v + (1 - v) * lighter:.5f}" for v in parts) + ",1.00000"
+
+
+def solid(hexes):
+    return {"solid": colour(hexes)}
+
+
+def ribbon(hexes):
+    """A little lighter towards its bottom edge."""
+    return {"linear-gradient": [colour(hexes), colour(hexes, .12)],
+            "orientation": {"start": {"x": .5, "y": .45}, "stop": {"x": .5, "y": .95}}}
+
+
+def looks(light, dark, mono):
+    return [{"value": light}, {"appearance": "dark", "value": dark}, {"appearance": "tinted", "value": mono}]
+
+
+def group(title, image, shadow, fills):
+    # Flat: no highlights (specular). Glass stays on, or Icon Composer drops the group's shadow.
+    return {"name": title, "layers": [{"name": title, "image-name": image, "glass": True, "fill-specializations": looks(*fills)}],
+            "shadow": {"kind": "neutral", "opacity": shadow}, "specular": False, "translucency": {"enabled": False, "value": .5}}
+
+
+def write_icon(theme, light, dark):
+    path = os.path.join(ICONS, name(theme) + ".icon")
+    os.makedirs(os.path.join(path, "Assets"))
+    for file, svg in LAYERS.items():
+        with open(os.path.join(path, "Assets", file), "w") as f:
+            f.write(svg)
+    icon = {
+        "fill-specializations": looks(solid(light[0]), solid(dark[0]), solid(MONO[0])),
+        "groups": [
+            group("X", "3-x.svg", .2, [solid(light[3]), solid(dark[3]), solid(MONO[3])]),
+            group("Ribbon", "2-ribbon.svg", .5, [ribbon(light[2]), ribbon(dark[2]), solid(MONO[2])]),
+            group("Rows", "1-rows.svg", 0, [solid(light[1]), solid(dark[1]), solid(MONO[1])]),
+        ],
+        "supported-platforms": {"squares": "shared"},
+    }
+    write_json(os.path.join(path, "icon.json"), icon)
+
+
+def write_json(path, value):
+    with open(path, "w") as f:
+        json.dump(value, f, indent=2)
+        f.write("\n")
+
+
+def write_pictures(catalog, picture, theme, platform, size):
+    """One icon's light and dark looks, `size` pixels wide, out to its edges."""
+    xcode = subprocess.check_output(["xcode-select", "-p"], text=True).strip()
+    ictool = os.path.join(xcode, "../Applications/Icon Composer.app/Contents/Executables/ictool")
+    images = os.path.join(catalog, f"{picture}.imageset")
+    os.makedirs(images)
+    for look, rendition in (("light", "Default"), ("dark", "Dark")):
+        subprocess.run([ictool, os.path.join(ICONS, name(theme) + ".icon"), "--export-image", "--output-file", os.path.join(images, look + ".png"),
+                        "--platform", platform, "--rendition", rendition, "--width", str(size), "--height", str(size), "--scale", "1"], check=True, stdout=subprocess.DEVNULL)
+    write_json(os.path.join(images, "Contents.json"), {
+        "images": [{"idiom": "universal", "filename": "light.png"},
+                   {"idiom": "universal", "filename": "dark.png", "appearances": [{"appearance": "luminosity", "value": "dark"}]}],
+        "info": {"author": "xcode", "version": 1}})
+
+
+shutil.rmtree(ICONS, ignore_errors=True)
+for theme, (light, dark) in THEMES.items():
+    write_icon(theme, light, dark)
+if "--pictures" in sys.argv[1:]:
+    for catalog in (PICTURES, DOCK):
+        shutil.rmtree(catalog, ignore_errors=True)
+        os.makedirs(catalog)
+        write_json(os.path.join(catalog, "Contents.json"), {"info": {"author": "xcode", "version": 1}})
+    for theme in THEMES:
+        # 64 points on an iPhone, at 3x; the Mac draws it smaller.
+        write_pictures(PICTURES, f"app-icon-{theme}", theme, "iOS", 192)
+        # The icon's part of a 512 pixel Mac icon; the app adds the margins and the shadow.
+        if theme != "classic":
+            write_pictures(DOCK, f"dock-icon-{theme}", theme, "macOS", 412)

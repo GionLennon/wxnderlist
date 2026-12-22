@@ -53,6 +53,10 @@ final class PresenceCapsuleView: NSView, DumpLeaf {
     }
 
     private func changed() {
+        // Under a check: when its viewers change, [time, -1, viewers, on screen].
+#if DEBUG
+        Snapshot.capsuleFrames?.append([Self.now, -1, Double(capsule?.viewers.count ?? 0), window == nil ? 0 : 1])
+#endif
         let users = Set(capsule?.viewers.map(\.user) ?? [])
         for (user, ring) in rings where !users.contains(user) {
             ring.removeFromSuperview()
@@ -104,6 +108,11 @@ final class PresenceCapsuleView: NSView, DumpLeaf {
     private func redraw() {
         invalidateIntrinsicContentSize()
         let frame = frameNow
+#if DEBUG
+        if Snapshot.capsuleFrames != nil, window != nil, let frame {
+            Snapshot.capsuleFrames?.append([Self.now, frame.width, frame.scale, frame.opacity])
+        }
+#endif
         alphaValue = CGFloat(frame?.opacity ?? 0)
         let scale = CGFloat(frame?.scale ?? 1)
         let width = CGFloat(frame?.width ?? PresenceCapsule.eyesOnly)

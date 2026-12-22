@@ -380,10 +380,10 @@ enum Automation {
                 // is open: tell it to go, wait until it says it's done, then for what it did to arrive
                 // here by itself (pushed, not asked for); then one more walk, so all of it is in.
                 // "remote:presence" waits for who's here instead (presence isn't in the store).
-                let version = session.version, present = session.present
+                let changes = session.changeCount, present = session.present
                 if await ScriptSignal.wait(for: "remote-done", atMost: 60, after: { ScriptSignal.tell("automation-signal") }) {
                     let end = Date().addingTimeInterval(15)
-                    func arrived() -> Bool { arg == "presence" ? session.present != present : session.version != version }
+                    func arrived() -> Bool { arg == "presence" ? session.present != present : session.changeCount != changes }
                     while !arrived(), Date() < end { await Settle.change(session, within: end.timeIntervalSinceNow) }
                     if !arrived() { problems.append("\(step): nothing arrived from the other device") }
                     await session.syncNow()

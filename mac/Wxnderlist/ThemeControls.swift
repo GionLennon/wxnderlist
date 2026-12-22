@@ -518,6 +518,8 @@ final class CountChip: NSView {
     var text = "" { didSet { needsDisplay = true; invalidateIntrinsicContentSize() } }
     var font = NSFont.systemFont(ofSize: 12, weight: .semibold) { didSet { needsDisplay = true; invalidateIntrinsicContentSize() } }
     var ink: NSColor = .secondaryLabelColor { didSet { needsDisplay = true } }
+    /// The number's colour, where it isn't the icon's.
+    var textInk: NSColor? { didSet { needsDisplay = true } }
     var fill: NSColor = .clear { didSet { needsDisplay = true } }
     /// Off: the icon alone (a row short of room, WxCore's RowMeta `.icon`).
     var showsText = true { didSet { if showsText != oldValue { needsDisplay = true; invalidateIntrinsicContentSize() } } }
@@ -565,7 +567,7 @@ final class CountChip: NSView {
         // The baseline sits half the cap height below the middle (above it, when flipped).
         let baseline = isFlipped ? mid + font.capHeight / 2 : mid - font.capHeight / 2
         let origin = NSPoint(x: x, y: isFlipped ? baseline - font.ascender : baseline + font.descender)
-        (shownText as NSString).draw(at: NSPoint(x: origin.x, y: origin.y.rounded()), withAttributes: [.font: font, .foregroundColor: ink])
+        (shownText as NSString).draw(at: NSPoint(x: origin.x, y: origin.y.rounded()), withAttributes: [.font: font, .foregroundColor: textInk ?? ink])
     }
 }
 

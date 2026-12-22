@@ -694,4 +694,16 @@ defmodule WxWeb.MCPOAuthTest do
     assert {:ok, 1} = Wx.McpUrls.purge_retired_links()
     assert Wx.McpUrls.has_calendar?(c.user)
   end
+
+  test "old connector links are off unless the server keeps them (MCP_LEGACY=read)", c do
+    previous = Application.fetch_env!(:wxnderlist, :mcp_legacy)
+    on_exit(fn -> Application.put_env(:wxnderlist, :mcp_legacy, previous) end)
+    {:ok, %{agent: old}} = Wx.Agents.create(c.user, "Old")
+    {:ok, %{url: url}} = Wx.McpUrls.create(old, "connector")
+    Application.delete_env(:wxnderlist, :mcp_legacy)
+
+    assert Wx.Agents.legacy_mode() == :off
+    assert post(build_conn(), URI.parse(url).path, tool("lists", %{})).status == 401
+    assert OAuth.connections(c.user) == []
+  end
 end
