@@ -882,7 +882,7 @@ final class SettingsWindowController: NSWindowController {
         do {
             let item = NSTabViewItem(viewController: agentsPane)
             item.label = String(localized: "Agents")
-            item.image = NSImage.settingsTab("link", item.label)
+            item.image = NSImage.settingsTab("hexagon", item.label)
             tabs.addTabViewItem(item)
         }
         add(accountPane(), String(localized: "Account"), "person.crop.circle")

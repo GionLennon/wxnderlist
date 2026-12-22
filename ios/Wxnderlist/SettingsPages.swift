@@ -51,7 +51,7 @@ enum SettingsPage: Hashable {
         case .lists: "list.bullet"
         case .appearance: "swatchpalette"
         case .notifications: "bell"
-        case .agents, .connectApp, .addAgent, .app, .agent: "link"
+        case .agents, .connectApp, .addAgent, .app, .agent: "hexagon"
         case .account: "person.crop.circle"
         case .tipJar: "heart"
         }
