@@ -6,7 +6,7 @@ import WxCore
 @Observable final class AppIcon {
     static let shared = AppIcon()
     private(set) var choice = AppIconChoice(from: .standard)
-    /// The theme whose icon is on the Home Screen.
+    /// The theme whose icon is on the Home Screen, or is about to be.
     private(set) var showing = Theme.appIcon(named: UIApplication.shared.alternateIconName)
 
     func choose(_ choice: AppIconChoice, theme: Theme) {
@@ -20,6 +20,8 @@ import WxCore
 
     private func show(_ icon: Theme) {
         guard icon != showing else { return }
+        // Ringed at once: iOS answers only when its alert is closed.
+        showing = icon
         Task {
             try? await UIApplication.shared.setAlternateIconName(icon.appIconName)
             // What iOS shows now, also when it refused.
