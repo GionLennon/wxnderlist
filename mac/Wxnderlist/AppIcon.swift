@@ -76,8 +76,7 @@ final class AppIconRow: NSStackView {
         match.target = self
         match.action = #selector(matchToggled)
         let top = NSStackView(views: [SettingsGroup.heading(String(localized: "App icon")), NSView(), match])
-        let row = NSStackView(views: icons)
-        row.distribution = .equalSpacing
+        let row = Self.row(icons)
         row.setAccessibilityElement(true)
         row.setAccessibilityRole(.radioGroup)
         row.setAccessibilityLabel(String(localized: "App icon"))
@@ -90,6 +89,15 @@ final class AppIconRow: NSStackView {
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    /// The icons from the pane's left edge to its right.
+    static func row(_ icons: [AppIconButton]) -> NSStackView {
+        let row = NSStackView(views: icons)
+        row.distribution = .equalSpacing
+        // The smallest gap: the rings' room already keeps the icons apart, and more squeezes the last one.
+        row.spacing = 0
+        return row
+    }
 
     @objc private func matchToggled() { choose(.matching(match.state == .on, showing: showing)) }
 

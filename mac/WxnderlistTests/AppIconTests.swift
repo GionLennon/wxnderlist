@@ -12,4 +12,15 @@ import WxCore
         let dark = try #require(AppIcon.picture(name, dark: true)?.tiffRepresentation)
         #expect(light != dark)
     }
+
+    /// All the icons fit in Settings' width, none squeezed, from edge to edge.
+    @Test func theIconsFitThePane() throws {
+        let icons = Theme.all.map { AppIconButton(theme: $0) { _ in } }
+        let row = AppIconRow.row(icons)
+        row.widthAnchor.constraint(equalToConstant: SettingsWindowController.width).isActive = true
+        row.layoutSubtreeIfNeeded()
+        #expect(Set(icons.map(\.frame.width)) == [AppIconRow.iconSize + 12])
+        #expect(icons.first?.frame.minX == 0)
+        #expect(icons.last?.frame.maxX == SettingsWindowController.width)
+    }
 }
