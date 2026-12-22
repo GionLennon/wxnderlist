@@ -2,6 +2,8 @@
 # Don't edit the .xcodeproj by hand; it isn't checked in.
 name: WxnderlistiOS
 options:
+  # Older versions unpack Icon Composer .icon files, and the archive copies their files twice.
+  minimumXcodeGenVersion: 2.49.1
   developmentLanguage: en
   deploymentTarget:
     iOS: "26.0"
