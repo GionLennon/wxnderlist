@@ -63,7 +63,7 @@ final class AppIconRow: NSStackView {
         icons = Theme.all.map { theme in AppIconButton(theme: theme) { [weak self] in self?.choose(.picking($0)) } }
         match.target = self
         match.action = #selector(matchToggled)
-        let top = NSStackView(views: [SettingsWindowController.heading(String(localized: "App icon")), NSView(), match])
+        let top = NSStackView(views: [SettingsGroup.heading(String(localized: "App icon")), NSView(), match])
         let row = NSStackView(views: icons)
         row.distribution = .equalSpacing
         row.setAccessibilityElement(true)
