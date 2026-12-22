@@ -1388,12 +1388,13 @@ struct TasksView: View {
             guard case .success(let urls) = result, let list = mixedList else { return }
             for url in urls { addFileItem(url, to: list.id) }
         }
-        .photosPicker(isPresented: $pickingPhoto, selection: $photoItem, matching: .images)
+        .photosPicker(isPresented: $pickingPhoto, selection: $photoItem, matching: PickedMedia.kinds)
         .onChange(of: photoItem) { _, item in
             guard let item, let list = mixedList else { return }
             Task {
-                if let data = try? await item.loadTransferable(type: Data.self) {
-                    AddedFile.add(session, data: data, name: AddedFile.name("Photo", ext: "jpg"), type: "image/jpeg", to: list.id)
+                if let picked = try? await item.loadTransferable(type: PickedMedia.self) {
+                    let id = list.id, path = picked.url.path
+                    session.perform { _ = try await $0.addFileItem(toList: id, path: path, contentType: picked.type) }
                 }
                 photoItem = nil
             }
@@ -1591,6 +1592,13 @@ struct TasksView: View {
                                  }
                              } },
                              onReturn: { returnInAdd() })
+                    .overlay {
+                        #if DEBUG
+                        Color.clear.frame(width: 1, height: 1)
+                            .accessibilityElement().accessibilityIdentifier("add-jumps")
+                            .accessibilityValue("\(AddFieldJumps.shared.count)")
+                        #endif
+                    }
                     .onChange(of: newTask) { old, text in
                         // Emptied: a tapped date goes with it.
                         if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { addChoices = AddChoices() }

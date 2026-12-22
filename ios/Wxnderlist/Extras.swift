@@ -682,7 +682,7 @@ struct AttachButtons: View {
 
     var body: some View {
         HStack {
-            PhotosPicker(selection: $photo, matching: .images) { Label("Photo", icon: "photo") }
+            PhotosPicker(selection: $photo, matching: PickedMedia.kinds) { Label("Photo", icon: "photo") }
             Spacer()
             if UIImagePickerController.isSourceTypeAvailable(.camera) {
                 Button { camera = true } label: { Label("Camera", icon: "camera") }
@@ -694,7 +694,7 @@ struct AttachButtons: View {
         .onChange(of: photo) { _, item in
             guard let item else { return }
             Task {
-                if let data = try? await item.loadTransferable(type: Data.self) { attach(data: data, name: "Photo.jpg", type: "image/jpeg") }
+                await Self.attach(session, taskID: taskID, picked: item)
                 photo = nil
             }
         }
@@ -715,6 +715,15 @@ struct AttachButtons: View {
 
     func attach(data: Data, name: String, type: String) { Self.attach(session, taskID: taskID, data: data, name: name, type: type) }
 
+    /// A photo or video from the photo library, as the file it is (a video isn't read into memory).
+    static func attach(_ session: Session, taskID: String, picked item: PhotosPickerItem) async {
+        guard let picked = try? await item.loadTransferable(type: PickedMedia.self) else { return }
+        let id = taskID, path = picked.url.path
+        session.perform { _ = try await $0.attachFile(to: id, path: path, contentType: picked.type) } then: {
+            try? FileManager.default.removeItem(at: picked.url.deletingLastPathComponent())
+        }
+    }
+
     /// Copies the bytes into the app's own folder (the upload reads them at sync time).
     static func attach(_ session: Session, taskID: String, data: Data, name: String, type: String) {
         guard let url = keep(data, name: name) else { return }
@@ -731,7 +740,7 @@ struct AttachButtons: View {
 
     /// A new folder under Uploads for one file: the file's name is what the file is called
     /// (FileRecord takes the name from the path).
-    static func uploadFolder() -> URL {
+    nonisolated static func uploadFolder() -> URL {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Uploads").appendingPathComponent(UUIDv7.generate())
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -746,6 +755,37 @@ struct AttachButtons: View {
         let id = taskID, path = url.path
         // WxCore keeps its own copy until it's sent: this one, in a folder of its own, can go.
         session.perform { _ = try await $0.attachFile(to: id, path: path, contentType: type) } then: { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+    }
+}
+
+/// What the photo library gives: a video or a photo, copied into a folder of its own under Uploads,
+/// named for what it is and when ("Video Dec 4 at 5.30 PM.mov") with its MIME type.
+nonisolated struct PickedMedia: Transferable {
+    /// What the pickers offer: photos and videos (Live Photos come as their photo).
+    static let kinds: PHPickerFilter = .any(of: [.images, .videos])
+
+    let url: URL
+    let type: String
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(importedContentType: .movie) { try kept($0.file, video: true) }
+        FileRepresentation(importedContentType: .image) { try kept($0.file, video: false) }
+    }
+
+    /// The name and MIME type for a picked file: "Video" or "Photo" and when, with the file's own
+    /// extension (mov or jpg for a file without one).
+    static func named(_ file: URL, video: Bool) -> (name: String, type: String) {
+        let ext = file.pathExtension.isEmpty ? (video ? "mov" : "jpg") : file.pathExtension.lowercased()
+        let type = UTType(filenameExtension: ext)?.preferredMIMEType ?? (video ? "video/quicktime" : "image/jpeg")
+        return (AddedFile.name(video ? "Video" : "Photo", ext: ext), type)
+    }
+
+    /// The picker's file is gone once this returns: a copy is kept.
+    static func kept(_ file: URL, video: Bool) throws -> PickedMedia {
+        let (name, type) = named(file, video: video)
+        let url = AttachButtons.uploadFolder().appendingPathComponent(name)
+        try FileManager.default.copyItem(at: file, to: url)
+        return PickedMedia(url: url, type: type)
     }
 }
 

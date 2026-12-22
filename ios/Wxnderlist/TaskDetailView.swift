@@ -175,11 +175,11 @@ struct TaskDetailView: View {
                 }
                 Button("Cancel", role: .cancel) {}
             }
-            .photosPicker(isPresented: $pickingPhoto, selection: $photo, matching: .images)
+            .photosPicker(isPresented: $pickingPhoto, selection: $photo, matching: PickedMedia.kinds)
             .onChange(of: photo) { _, item in
                 guard let item else { return }
                 Task {
-                    if let data = try? await item.loadTransferable(type: Data.self) { AttachButtons.attach(session, taskID: task.id, data: data, name: "Photo.jpg", type: "image/jpeg") }
+                    await AttachButtons.attach(session, taskID: task.id, picked: item)
                     photo = nil
                 }
             }
