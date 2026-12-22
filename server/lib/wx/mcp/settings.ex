@@ -101,10 +101,19 @@ defmodule Wx.MCP.Settings do
         false
       )
 
-    if can_write, do: [read, write], else: [read]
+    remove =
+      tool(
+        "remove_picture",
+        "Remove your profile picture (the signed-in person's), for everyone who sees it: their initials show instead. It can't be brought back, only added again in the app. " <>
+          "Only when they ask. Answers with removed: false when there was none.",
+        %{},
+        false
+      )
+
+    if can_write, do: [read, write, remove], else: [read]
   end
 
-  def names, do: ~w(settings update_settings)
+  def names, do: ~w(settings update_settings remove_picture)
 
   def call(_name, _args, %User{kind: kind}) when kind != "person",
     do: {:error, "Only an assistant acting as a person can read or change their settings."}
@@ -118,6 +127,13 @@ defmodule Wx.MCP.Settings do
     with {:ok, changes} <- parse(args),
          {:ok, updated} <- write(user, changes, 2) do
       {:ok, %{updated: updated, settings: current(user)}}
+    end
+  end
+
+  def call("remove_picture", _args, %User{} = user) do
+    case Wx.Repo.get!(User, user.id) do
+      %User{avatar_key: nil} -> {:ok, %{removed: false}}
+      me -> with {:ok, _} <- Web.api(me, "PUT", "users/#{me.id}", %{"revision" => me.revision, "avatar_key" => nil}), do: {:ok, %{removed: true}}
     end
   end
 

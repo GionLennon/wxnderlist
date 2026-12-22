@@ -19,6 +19,21 @@ defmodule WxWeb.SettingsMoreTest do
     assert render(view) =~ "passport"
   end
 
+  test "your picture can be removed: the button is only there with one, and the initials come back", %{conn: conn} do
+    ann = user!("ann")
+    {:ok, view, _} = live(sign_in(conn, ann), "/app/settings/account")
+    refute has_element?(view, "#remove-picture")
+
+    ann |> Ecto.Changeset.change(avatar_key: "avatars/#{ann.id}/1") |> Wx.Repo.update!()
+    {:ok, view, _} = live(sign_in(conn, ann), "/app/settings/account")
+    assert has_element?(view, "#profile img.wx-avatar")
+    view |> element("#remove-picture") |> render_click()
+
+    assert Wx.Repo.get!(Wx.User, ann.id).avatar_key == nil
+    assert has_element?(view, "#profile .wx-initials")
+    refute has_element?(view, "#remove-picture")
+  end
+
   test "choosing a theme keeps the font: the theme's own until then, a chosen one as it is", %{conn: conn} do
     ann = user!("ann")
     {:ok, view, _} = live(sign_in(conn, ann), "/app/settings/appearance")

@@ -56,7 +56,7 @@ struct AvatarView: View {
         // Keyed by person and picture: a different person or picture loads afresh,
         // and a failed load is retried at the next change or finished sync (only a loaded picture counts).
         .task(id: "\(userID ?? "")|\(user?.avatarKey ?? "")|\(session.version)|\(lastSync(whileMissing: user?.avatarKey))") {
-            if loadedKey != user?.avatarKey || user == nil { image = nil }
+            if loadedKey != user?.avatarKey || user == nil { image = nil; loadedKey = nil }
             guard let user, let key = user.avatarKey, key != loadedKey else { return }
             if let url = try? await FileCache.shared.avatar(user, engine: session.engine), let picture = Thumbnail.image(at: url, maxPixelSize: 256) {
                 image = UIImage(cgImage: picture)

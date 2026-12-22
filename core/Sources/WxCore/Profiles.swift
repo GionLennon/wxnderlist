@@ -53,6 +53,12 @@ extension SyncEngine {
         try edit(UserRecord.self, me) { $0.avatarKey = key }
     }
 
+    /// Removes your profile picture: your initials show instead (syncs to co-members, and the
+    /// server deletes the picture). Works offline, like any edit.
+    public func removeAvatar() throws {
+        try edit(UserRecord.self, userID) { $0.avatarKey = nil }
+    }
+
     /// A signed URL for someone's picture (nil when they have none).
     public func avatarURL(user id: String) async throws -> URL? {
         guard !isOffline, let user = try store.fetch(UserRecord.self, id: id), user.avatarKey != nil else { return nil }

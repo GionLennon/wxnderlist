@@ -287,6 +287,13 @@ defmodule WxWeb.SettingsPane do
 
   def handle_event("validate_picture", _, socket), do: {:noreply, socket}
 
+  # Back to the initials; the server deletes the old picture (Wx.Accounts.update_profile).
+  def handle_event("remove_picture", _, socket) do
+    user = Wx.Repo.get!(Wx.User, socket.assigns.user.id)
+    result = Web.api(user, "PUT", "users/#{user.id}", %{"revision" => user.revision, "avatar_key" => nil})
+    {:noreply, socket |> assign(message: elem_message(result, gettext("Picture removed."))) |> load()}
+  end
+
   defp elem_message(result, ok \\ nil)
   defp elem_message({:ok, _}, ok), do: ok
   defp elem_message({:error, m}, _), do: m
@@ -340,6 +347,8 @@ defmodule WxWeb.SettingsPane do
         <input id="profile-name" name="name" value={@user.name} autocomplete="name" aria-label="Name" placeholder="Your name" phx-blur="rename" phx-target="#settings-pane" />
       </form>
       <p :if={@emails != []} class="wx-quiet" id="primary-email">{@user.email}</p>
+      <button :if={@user.avatar_key} type="button" id="remove-picture" class="wx-quiet" phx-click="remove_picture" phx-target="#settings-pane"
+              data-confirm={gettext("Remove your picture? Your initials show instead.")}>{gettext("Remove Picture")}</button>
     </div>
 
     <section :if={@emails != []} id="emails">

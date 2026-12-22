@@ -8,7 +8,7 @@ defmodule Wx.MCP.Scopes do
   # Your own settings (Wx.MCP.Settings, "As me" only): reading them is Read, changing them is
   # Write, the person's "Read and write" choice on the consent page and in Settings ▸ Agents.
   @settings_read ~w(settings)
-  @settings_write ~w(update_settings)
+  @settings_write ~w(update_settings remove_picture)
 
   def required(message, user \\ nil)
 

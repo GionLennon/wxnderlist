@@ -742,7 +742,7 @@ defmodule Wx.MCP do
     with :ok <- valid_id(id), {:ok, _} <- Web.delete(user, Wx.Subtask, "subtasks", id), do: {:ok, %{deleted_subtask: id}}
   end
 
-  def call(name, args, user) when name in ~w(settings update_settings), do: Wx.MCP.Settings.call(name, args, user)
+  def call(name, args, user) when name in ~w(settings update_settings remove_picture), do: Wx.MCP.Settings.call(name, args, user)
   # A tool there is, without what it needs.
   def call(name, _args, _user) do
     if name in tool_names(), do: {:error, "Missing arguments for #{name}"}, else: {:error, "Unknown tool #{name}"}
