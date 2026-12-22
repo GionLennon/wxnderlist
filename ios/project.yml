@@ -96,6 +96,8 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         # Icon Composer files, one for each theme (bin/gen-app-icons): Classic's, and the ones Settings offers.
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # Xcode also draws each icon at 1024 pixels in every look, for the phone and the iPad; packed tighter, with nothing lost.
+        ASSETCATALOG_COMPILER_OPTIMIZATION: space
         ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "AppIcon-notes AppIcon-ctp AppIcon-rp AppIcon-ayu AppIcon-everforest AppIcon-mint AppIcon-purple"
       configs:
         # Development builds sign in to this Mac by default; override for Tailscale:
