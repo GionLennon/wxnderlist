@@ -69,6 +69,8 @@ struct TaskDetailView: View {
     @State private var keyboardUp = false
     /// The bottom of what shows, without drawing anything (not observed).
     @State private var visibleBottom = VisibleBottom()
+    /// Moved only to keep what was in view as the comment keyboard comes up.
+    @State private var scrollPosition = ScrollPosition()
     final class VisibleBottom { var y: CGFloat = 0 }
 
     nonisolated static let contentSpace = "detail-content"
@@ -281,6 +283,16 @@ struct TaskDetailView: View {
             .coordinateSpace(.named(Self.contentSpace))
         }
         .scrollDismissesKeyboard(.interactively)
+        // The comment keyboard keeps what was in view: it comes up as a bottom inset, and the writing
+        // scrolls up as much, so what was just above the field still is (and stays when it goes).
+        // The page's own keyboard keeps the caret in view itself.
+        .scrollPosition($scrollPosition)
+        .onScrollGeometryChange(for: KeyboardInset.self) { KeyboardInset(bottom: $0.contentInsets.bottom, offset: $0.contentOffset.y + $0.contentInsets.top) } action: { old, new in
+            guard writingComment, new.bottom > old.bottom + 1 else { return }
+            let y = new.offset + new.bottom - old.bottom
+            // (After the keyboard's own adjustment, which would undo it.)
+            DispatchQueue.main.async { scrollPosition.scrollTo(y: y) }
+        }
         .onScrollGeometryChange(for: CGFloat.self) { $0.visibleRect.height } action: { _, height in visibleHeight = height }
         .onScrollGeometryChange(for: CGFloat.self) { $0.visibleRect.maxY } action: { _, bottom in
             visibleBottom.y = bottom
@@ -849,4 +861,11 @@ enum AddLink {
             await engine.describeFromPage(link.id)
         }
     }
+}
+
+/// The sheet's bottom inset (the keyboard's, while it's up) and where it's scrolled to, as
+/// `scrollTo(y:)` counts it (from the content's top, below the top inset).
+private struct KeyboardInset: Equatable {
+    var bottom: CGFloat
+    var offset: CGFloat
 }

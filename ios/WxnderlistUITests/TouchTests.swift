@@ -926,6 +926,53 @@ final class TouchTests: XCTestCase {
         XCTAssert(app.buttons["batteries"].firstMatch.waitForExistence(timeout: 5) && !back.exists, "Back didn't go to the list:\n\(app.debugDescription)")
     }
 
+    /// The comment keyboard keeps what was in view: the comment just above the field stays just
+    /// above it as the keyboard comes up (the writing moves up with it), and is still there when
+    /// the keyboard goes (design feedback, Dec 22).
+    @MainActor func testTheCommentKeyboardKeepsWhatWasInView() {
+        let app = XCUIApplication()
+        let lines = (1...12).flatMap { i in ["## Part \(i)", "Some writing for part \(i)."] }
+        let comments = (1...8).map { "comment:stamps=Comment \($0)" }.joined(separator: "; ")
+        app.launchEnvironment = [
+            "WX_SERVER_URL": Self.server,
+            "WX_SIGN_IN_EMAIL": "touch-\(UUID().uuidString.prefix(8).lowercased())@example.com",
+            "WX_ROUTE": "task:stamps",
+            "WX_ACTIONS": "new-list:Errands; add-to:Errands=stamps; page:stamps=" + lines.joined(separator: "\\n") + "; " + comments + "; route:task:stamps",
+        ]
+        app.launch()
+        waitForAutomation(app, timeout: 90)
+        XCTAssert(element(app, "page-text").waitForExistence(timeout: 30), "no page:\n\(app.debugDescription)")
+        XCTAssert(app.staticTexts["Comment 8"].waitForExistence(timeout: 30), "no comments")
+        let field = element(app, "comment-text")
+        // The to-do's own scroll view (the keyboard has one too), and its comments (not the latest
+        // comment's bubble over the page, which goes while writing).
+        let sheet = app.scrollViews.containing(NSPredicate(format: "identifier == 'page-text'")).firstMatch
+        func comment(_ n: Int) -> CGRect { sheet.staticTexts["Comment \(n)"].firstMatch.frame }
+        // The lowest comment wholly above the comment field.
+        func lowest() -> Int? {
+            (1...8).reversed().first { n in let f = comment(n); return !f.isEmpty && f.maxY <= field.frame.minY && f.minY > 120 }
+        }
+        func inView(_ n: Int) -> Bool { let f = comment(n); return !f.isEmpty && f.maxY <= field.frame.minY + 1 && f.minY > 120 }
+        // With the first comments just in view, then at the thread's end.
+        for place in ["with the first comments in view", "at the end"] {
+            for _ in 0..<12 {
+                let first = inView(1), last = inView(8)
+                if place == "at the end" ? last : (first && !last) { break }
+                sheet.swipeUp(velocity: place == "at the end" ? .fast : 300)
+                Thread.sleep(forTimeInterval: 0.8)
+            }
+            guard let n = lowest() else { XCTFail("\(place): no comment above the field to watch:\n\(app.debugDescription)"); continue }
+            field.tap()
+            XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 5), "\(place): no keyboard")
+            Thread.sleep(forTimeInterval: 1.5)
+            XCTAssert(inView(n), "\(place): Comment \(n) went out of view with the keyboard (it's at \(comment(n)), the field at \(field.frame.minY))")
+            app.buttons["Stop writing"].firstMatch.tap()
+            XCTAssert(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "\(place): the keyboard stayed")
+            Thread.sleep(forTimeInterval: 1)
+            XCTAssert(inView(n), "\(place): Comment \(n) went out of view when the keyboard went (it's at \(comment(n)))")
+        }
+    }
+
     /// A completed to-do opens on a tap, as an open one does (the Completed heading, then its title).
     @MainActor func testTappingACompletedToDoOpensIt() {
         let app = launch(then: "complete:batteries")
