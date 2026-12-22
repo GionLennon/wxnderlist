@@ -11,7 +11,7 @@ git clone https://github.com/myobie/wxnderlist.git && cd wxnderlist
 bin/setup-mac
 ```
 
-`bin/setup-mac` installs what's missing with Homebrew: Elixir (with Erlang), Postgres 17 (started as a service), Garage (stores attached files), Node, Rust and XcodeGen. It also creates and seeds the development database, builds the web assets and the `wx` CLI, and picks how to sign the Mac app. It never prompts, so an agent can run it, and it's safe to run again. `bin/setup-mac --check` reports what's missing without changing anything.
+`bin/setup-mac` installs what's missing with Homebrew: Elixir (with Erlang), Postgres 17 (started as a service), Garage (stores attached files), Node, Rust, XcodeGen and coreutils (`timeout`). It also creates and seeds the development database, builds the web assets and the `wx` CLI, and picks how to sign the Mac app. It never prompts, so an agent can run it, and it's safe to run again. `bin/setup-mac --check` reports what's missing without changing anything.
 
 Then, in two terminals:
 

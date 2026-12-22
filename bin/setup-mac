@@ -64,6 +64,7 @@ need_formula node npm            # Automerge for the web app's notes
 need_formula xcodegen xcodegen   # generates the Xcode projects (2.49.1 or newer: `brew upgrade xcodegen`)
 need_formula rclone rclone       # the nightly copy of attached files, for its tests (files-backup/)
 need_formula garage garage       # stores attached files (make server starts it: bin/storage)
+need_formula coreutils timeout   # bin/linux-release gives up on a hung step after a while
 if command -v cargo >/dev/null 2>&1; then ok "Rust (cargo found)"; else run brew install rust; fi   # the server's Automerge NIF
 if command -v pg_isready >/dev/null 2>&1 && pg_isready -q 2>/dev/null; then
   ok "Postgres (running)"
