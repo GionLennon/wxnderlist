@@ -1537,6 +1537,14 @@ extension TaskListViewController.Row {
 final class TaskTableView: NSTableView {
     weak var model: AppModel?
 
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        // Nothing drawn while the table was wider shows in the margin beside the rows.
+        clipsToBounds = true
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
     /// No system outline around the right-clicked row: the row the menu acts on draws its own ring.
     @objc(drawContextMenuHighlightForRow:) func drawContextMenuHighlight(forRow row: Int) {}
 
@@ -1616,6 +1624,14 @@ final class TaskTableView: NSTableView {
     static func rule(at y: CGFloat, width: CGFloat) -> NSBezierPath {
         let t = ruleThickness
         return NSBezierPath(roundedRect: NSRect(x: 8, y: y - t / 2, width: width - 16, height: t), xRadius: t / 2, yRadius: t / 2)
+    }
+
+    /// The ruled lines end at the table's right edge, so a new width draws all of them again:
+    /// AppKit keeps what's already drawn when a view is resized.
+    override func setFrameSize(_ newSize: NSSize) {
+        let widthChanged = newSize.width != frame.width
+        super.setFrameSize(newSize)
+        if widthChanged { needsDisplay = true }
     }
 
     override func drawBackground(inClipRect clipRect: NSRect) {
