@@ -123,15 +123,30 @@ extension SyncEngine {
         try setPreference(listID: listID, sort: sort, manualOrder: order)
     }
 
+    /// What I group a list or smart list by, on all my devices (nobody else's). None is a pick too.
+    public func setGrouping(_ view: GroupedView, _ grouping: Grouping) throws {
+        guard Grouping.choices(smart: view.smart).contains(grouping) else { throw EngineError.notFound(grouping.rawValue) }
+        switch view {
+        case .list(let id): try setPreference(listID: id) { $0.groupBy = grouping.rawValue }
+        case .smart(let kind): try setSetting(GroupedView.settingKey(kind), grouping.rawValue)
+        }
+    }
+
     func setPreference(listID: String, sort: String, manualOrder: [String]) throws {
+        try setPreference(listID: listID) {
+            $0.sort = sort
+            $0.manualOrder = manualOrder
+        }
+    }
+
+    /// Changes my view of a list, leaving what `change` doesn't touch as it is.
+    func setPreference(listID: String, _ change: (inout ListPreferenceRecord) -> Void) throws {
         if let pref = try store.preference(forList: listID) {
-            try edit(ListPreferenceRecord.self, pref.id) {
-                $0.sort = sort
-                $0.manualOrder = manualOrder
-            }
+            try edit(ListPreferenceRecord.self, pref.id, change)
         } else {
-            let pref = ListPreferenceRecord(
-                id: UUIDv7.generate(), revision: 0, userID: userID, listID: listID, sort: sort, manualOrder: manualOrder)
+            var pref = ListPreferenceRecord(
+                id: UUIDv7.generate(), revision: 0, userID: userID, listID: listID, sort: "shared", manualOrder: [])
+            change(&pref)
             try store.write { db in
                 try pref.insert(db)
                 try Store.markPending(db, .listPreference, pref.id, .create)

@@ -792,9 +792,8 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
     /// The Group by pill (WxCore GroupPill): "Group by", or what it groups by ("By date") and on
     /// (a selected filter pill's colours) while it groups. Only with the pill row.
     func drawGroupPill(pillRow: Bool) {
-        let key = model.groupingKey
-        guard let key, pendingInvitation == nil,
-              let pill = GroupPill.make(pillRow: pillRow, smart: model.groupingSmart, chosen: model.groupings[key], overdue: model.groupingOverdue) else {
+        guard model.groupedView != nil, pendingInvitation == nil,
+              let pill = GroupPill.make(pillRow: pillRow, smart: model.groupingSmart, chosen: model.chosenGrouping, overdue: model.groupingOverdue) else {
             groupPill.isHidden = true
             return
         }
@@ -856,8 +855,8 @@ final class TaskListViewController: NSViewController, NSTableViewDataSource, NST
     }
 
     @objc func pickGrouping(_ sender: NSMenuItem) {
-        guard let key = model.groupingKey, let raw = sender.representedObject as? String, let choice = Grouping(rawValue: raw) else { return }
-        model.groupings[key] = choice
+        guard let view = model.groupedView, let raw = sender.representedObject as? String, let choice = Grouping(rawValue: raw) else { return }
+        model.perform { try await $0.setGrouping(view, choice) }
     }
 
     /// Share as Text…: the list as plain text (`Store.listAsText`), to the share menu, from the ⋯.

@@ -440,10 +440,14 @@ struct Harness {
                     let sort = ListSort.values[Int.random(in: 0..<ListSort.values.count, using: &rng)]
                     log("\(device.name) sorts \(list.title) by \(sort)")
                     try await engine.setSort(listID: list.id, sort)
+                    if let by = pick(Grouping.choices(smart: nil)) {
+                        log("\(device.name) groups \(list.title) by \(by.rawValue)")
+                        try await engine.setGrouping(.list(list.id), by)
+                    }
                 }
             case 124..<125:
-                let key = ["new_todo_position", "badge", "smart_list.today", "sounds"][Int.random(in: 0..<4, using: &rng)]
-                let value = ["new_todo_position": "top", "badge": "inbox", "smart_list.today": "show", "sounds": "false"][key]!
+                let key = ["new_todo_position", "badge", "smart_list.today", "sounds", "group_by.starred"][Int.random(in: 0..<5, using: &rng)]
+                let value = ["new_todo_position": "top", "badge": "inbox", "smart_list.today": "show", "sounds": "false", "group_by.starred": "none"][key]!
                 log("\(device.name) sets \(key) = \(value)")
                 try await engine.setSetting(key, value)
             case 125..<126:

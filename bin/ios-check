@@ -368,16 +368,15 @@ def same_search_fields(name):
            f"the search field differs from a fresh launch's: {live['search_fields']} vs {fresh['search_fields']}")
 
 
-def oracle(name, route, actions, remote=None, setup=None, fresh_actions="wait:2500"):
-    """Live run (`remote` runs when the app signals its screen is open) vs. a fresh launch to `route`
-    (`fresh_actions` first: session state the live run chose, such as Group by)."""
+def oracle(name, route, actions, remote=None, setup=None):
+    """Live run (`remote` runs when the app signals its screen is open) vs. a fresh launch to `route`."""
     freeze_status_bar()
     email = f"ioscheck-{name}-{TAG}@example.com"
     cli = cli_as(email, f"o{name.replace('-', '')}")
     if setup:
         setup(cli)
     live = launch(f"{name}-live", route=route, actions=actions, email=email, fresh=True, on_signal=(lambda: remote(cli)) if remote else None)
-    fresh = launch(f"{name}-fresh", route=route, actions=fresh_actions, email=email)
+    fresh = launch(f"{name}-fresh", route=route, actions="wait:2500", email=email)
     same_search_fields(name)
     box = differing_box(os.path.join(OUT, f"{name}-live.png"), os.path.join(OUT, f"{name}-fresh.png"))
     expect(box is None, f"the screen after live changes differs from a fresh launch at pixels {box} "
@@ -1076,19 +1075,32 @@ def group_by_agent_status_and_two_tags():
 
 def state_two_tags_from_another_device():
     # Grouped by tag with a to-do under two tags while another device completes it and gives another
-    # one a second tag: what a fresh launch grouped by tag draws.
+    # one a second tag: what a fresh launch draws, still grouped by tag (the pick is saved).
     oracle("twotags", "list:Inbox", "group:Inbox=tag; route:list:Inbox; wait:1500; remote",
            setup=lambda cli: [cli("add", "Inbox", "Eggs #shop #weekend"), cli("add", "Inbox", "Bread #shop"), cli("add", "Inbox", "Call Sam")],
-           remote=lambda cli: [cli("edit", "Bread #shop", "--title", "Bread #shop #weekend"), cli("complete", "Eggs #shop #weekend")],
-           fresh_actions="group:Inbox=tag; wait:2500")
+           remote=lambda cli: [cli("edit", "Bread #shop", "--title", "Bread #shop #weekend"), cli("complete", "Eggs #shop #weekend")])
 
 
 def state_grouped_from_another_device():
-    # Grouped by date while another device adds and moves dates: what a fresh launch grouped by date draws.
-    oracle("grouped", "list:Inbox", "group:Inbox=date; route:list:Inbox; wait:1500; remote",
+    # Grouped by date while another device adds and moves dates: what a fresh launch draws, still grouped by date.
+    _, fresh, _ = oracle("grouped", "list:Inbox", "group:Inbox=date; route:list:Inbox; wait:1500; remote",
            setup=lambda cli: cli("add", "Inbox", "Pay rent", "--due", "today"),
-           remote=lambda cli: [cli("add", "Inbox", "Call mom", "--due", "tomorrow"), cli("edit", "Pay rent", "--due", day(-2)), cli("add", "Inbox", "Someday #home")],
-           fresh_actions="group:Inbox=date; wait:2500")
+           remote=lambda cli: [cli("add", "Inbox", "Call mom", "--due", "tomorrow"), cli("edit", "Pay rent", "--due", day(-2)), cli("add", "Inbox", "Someday #home")])
+    expect("# Overdue" in fresh["row_lines"], f"the fresh launch isn't grouped by date: {fresh['row_lines']}")
+
+
+def grouping_is_kept():
+    # What you group a list and a smart list by is still there after a relaunch, and on another device
+    # (signed out, which empties the phone, and in again). Starred is by list by itself: None picked stays None.
+    email = f"ioscheck-group-kept-{TAG}@example.com"
+    launch("group-kept-picked", route="list:Inbox", email=email, fresh=True,
+           actions="add:Milk #shop; add:Fence #home; add:Call Sam; wait:1500; star:Milk #shop; group:Inbox=tag; group:smart:starred=none; wait:2500")
+    for name, fresh in [("relaunched", False), ("another-device", True)]:
+        r = launch(f"group-kept-{name}", route="list:Inbox", actions="wait:2500; route:list:Inbox; wait:300", email=email, fresh=fresh)
+        expect(r["row_lines"] == ["# #home", "Fence #home", "# #shop", "Milk #shop", "# No tag", "Call Sam"] and r["group_pill"].get("title") == "By tag",
+               f"the Inbox, {name}: {r['row_lines']} {r['group_pill']}")
+        r = launch(f"group-kept-{name}-starred", route="smart:starred", actions="wait:1000; route:smart:starred; wait:300", email=email)
+        expect(r["row_lines"] == ["Milk #shop"] and "Group By>None ✓" in r["list_menu"], f"Starred, {name}: {r['row_lines']} {r['list_menu']}")
 
 
 def reminders_ring():
@@ -1625,7 +1637,7 @@ def background_refresh():
         expect(ok, f"{message}{why()}")
 
 
-SCENARIOS = ORACLES + [today_groups_by_date_when_overdue, critical_flows, detail_latest_layout, sending_a_comment_shows_it_whole, history_draws_like_activity, new_account_is_asked_its_name, report_and_block, sign_in_and_inbox, quick_add, page_and_comments, page_paste_picture, list_menu, group_by_people_shots, state_grouped_from_another_device, agents_smart_list, state_agents_from_another_device, group_by_agent_status_and_two_tags, state_two_tags_from_another_device, page_in_the_theme_font, reminders_ring, complete_then_reopen, delete_and_undo, complete_and_undo, tag_search, sharing_and_live_notes, folder_invitation, tomorrow_smart_list, add_in_today, smart_list_pills, settings_round_trip, agents_settings_inline, agents_as_members, share_sheet, shortcuts_widget_spotlight, task_links, a_refused_setting_says_why,
+SCENARIOS = ORACLES + [today_groups_by_date_when_overdue, critical_flows, detail_latest_layout, sending_a_comment_shows_it_whole, history_draws_like_activity, new_account_is_asked_its_name, report_and_block, sign_in_and_inbox, quick_add, page_and_comments, page_paste_picture, list_menu, group_by_people_shots, state_grouped_from_another_device, grouping_is_kept, agents_smart_list, state_agents_from_another_device, group_by_agent_status_and_two_tags, state_two_tags_from_another_device, page_in_the_theme_font, reminders_ring, complete_then_reopen, delete_and_undo, complete_and_undo, tag_search, sharing_and_live_notes, folder_invitation, tomorrow_smart_list, add_in_today, smart_list_pills, settings_round_trip, agents_settings_inline, agents_as_members, share_sheet, shortcuts_widget_spotlight, task_links, a_refused_setting_says_why,
                                try_without_an_account, restored_server, diagnostic_report, delete_account, background_refresh]
 
 if __name__ == "__main__":

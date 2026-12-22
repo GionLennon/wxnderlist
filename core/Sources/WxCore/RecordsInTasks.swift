@@ -280,6 +280,9 @@ extension Store {
         "start_week": "monday",
         // Unknown until an app writes the device's zone (`SyncEngine.adoptTimeZone`).
         "time_zone": "",
+        // Each smart list's own default (`Grouping.standard`) until something is picked.
+        "group_by.today": "auto", "group_by.tomorrow": "auto", "group_by.starred": "auto", "group_by.assigned": "auto",
+        "group_by.all": "auto", "group_by.agents": "auto",
     ]
 
     public func setting(_ key: String) throws -> String {

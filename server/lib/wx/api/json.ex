@@ -183,7 +183,7 @@ defmodule Wx.Api.Json do
   end
 
   def encode(%Wx.ListPreference{} = p) do
-    base("list_preference", p) |> Map.merge(%{user_id: p.user_id, list_id: p.list_id, sort: p.sort, manual_order: p.manual_order})
+    base("list_preference", p) |> Map.merge(%{user_id: p.user_id, list_id: p.list_id, sort: p.sort, manual_order: p.manual_order, group_by: p.group_by})
   end
 
   @doc """
