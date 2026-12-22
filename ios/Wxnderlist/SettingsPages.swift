@@ -56,18 +56,6 @@ enum SettingsPage: Hashable {
         case .tipJar: "heart"
         }
     }
-
-    var tile: Color {
-        switch self {
-        case .general: .gray
-        case .lists: .blue
-        case .appearance: .purple
-        case .notifications: .red
-        case .agents, .connectApp, .addAgent, .app, .agent: .teal
-        case .account: .indigo
-        case .tipJar: .pink
-        }
-    }
 }
 
 /// The app's Settings: a page for each part, like the Mac's panes, then Support.
@@ -83,7 +71,7 @@ struct SettingsView: View {
             List {
                 SettingsCard {
                     ForEach(SettingsPage.sections, id: \.self) { page in
-                        NavigationLink(value: page) { Label { Text(page.title) } icon: { SettingsTile(page: page) } }
+                        NavigationLink(value: page) { Label { Text(page.title) } icon: { WxImage(page.symbol).foregroundStyle(session.swatch.navIcon) } }
                             .accessibilityIdentifier("settings-\(page.name)")
                     }
                 }
@@ -133,18 +121,6 @@ struct SettingsView: View {
         .tint(nil as Color?)
         // A sheet keeps the light or dark it opened in unless it's told.
         .preferredColorScheme(session.swatch.colorScheme)
-    }
-}
-
-/// A root row's icon: white on its colour, like the Settings app's.
-struct SettingsTile: View {
-    let page: SettingsPage
-
-    var body: some View {
-        WxImage(page.symbol, size: .iconSmall)
-            .foregroundStyle(.white)
-            .frame(width: 30, height: 30)
-            .background(page.tile, in: RoundedRectangle(cornerRadius: 7))
     }
 }
 
