@@ -4287,10 +4287,19 @@ defmodule WxWeb.AppLive do
   attr :text, :string, required: true
 
   def comment_text(assigns) do
-    assigns = assign(assigns, :spans, Wx.CommentText.spans(assigns.text))
+    # Where each link opens: a to-do's or list's link (wx://…) its page here, others a new tab.
+    spans =
+      for s <- Wx.CommentText.spans(assigns.text) do
+        case s[:link] && Wx.CommentText.web_href(s.link) do
+          {href, where} -> Map.merge(s, %{link: href, new_tab: where == :new_tab})
+          _ -> Map.delete(s, :link)
+        end
+      end
+
+    assigns = assign(assigns, :spans, spans)
 
     ~H"""
-    <%= for s <- @spans do %><%= if s[:link] do %><a href={s.link} target="_blank" rel="noopener noreferrer" class="wx-comment-link"><.comment_span span={s} /></a><% else %><.comment_span span={s} /><% end %><% end %>
+    <%= for s <- @spans do %><%= if s[:link] do %><a href={s.link} target={if s.new_tab, do: "_blank"} rel={if s.new_tab, do: "noopener noreferrer"} class="wx-comment-link"><.comment_span span={s} /></a><% else %><.comment_span span={s} /><% end %><% end %>
     """
   end
 
