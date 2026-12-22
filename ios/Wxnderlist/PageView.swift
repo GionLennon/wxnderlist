@@ -576,6 +576,10 @@ final class PageEditing {
     @ObservationIgnored private var pause: Task<Void, Never>?
     @ObservationIgnored private var chain: Task<Void, Never>?
     @ObservationIgnored private var saves = 0
+    #if DEBUG
+    /// Writes not finished yet (the unit tests wait for them, as the screen waits for the store).
+    var unfinishedSaves: Int { saves }
+    #endif
     @ObservationIgnored private var live: PageSession?
     @ObservationIgnored private var livePageID: String?
 
@@ -1021,8 +1025,11 @@ final class PageEditing {
             begin()
             let (edits, _) = replacingLine(block, text, line, with: [sub], below: nil)
             edit(edits, now: false)
-            makeSubtask(sub.ref!, title: line.text.trimmingCharacters(in: .whitespaces), completed: false)
-            focus = PageFocus(id: sub.id, caret: 0)
+            let title = line.text.trimmingCharacters(in: .whitespaces)
+            makeSubtask(sub.ref!, title: title, completed: false)
+            // The caret stays in the words where it was (as for the bar's other items).
+            let leading = (line.text as NSString).length - (line.text.drop { $0 == " " } as Substring).utf16.count
+            focus = PageFocus(id: sub.id, caret: min(max(0, caret - line.start - leading), (title as NSString).length))
             flush()
             return item
         }

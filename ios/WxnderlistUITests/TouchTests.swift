@@ -2198,27 +2198,15 @@ final class TouchTests: XCTestCase {
         let delete = XCUIKeyboardKey.delete.rawValue
         // (name, what's typed: "⌫" a Backspace, "@start:<line>" a tap at the start of a line of writing,
         //  "@end:<line>" at its end; the lines drawn; the block selected)
+        // The rules themselves are checked in the app's unit tests (PageEditorTests, in seconds);
+        // these few prove real keys reach them.
         let all: [(String, [String], [String], String)] = [
             // (Each piece typed when the one before it has landed: a key that makes a block moves the
             //  caret to another field, as a person sees before typing on.)
             ("backspace-under-subtask", ["[ ] ", "Buy milk", "\n", "\n", "⌫", "^"], ["subtask:[ ] Buy milk^"], ""),
-            ("backspace-joins-subtask", ["[ ] ", "Buy milk", "\n", "\n", "Oat", "@start:Oat", "⌫", "^"], ["subtask:[ ] Buy milk^Oat"], ""),
-            ("backspace-empty-bullet", ["- ", "One", "\n", "⌫", "^"], ["bullet:One", "text:^"], ""),
-            ("backspace-bullet-start", ["- ", "One\nTwo", "@start:Two", "⌫", "^"], ["bullet:One", "text:^Two"], ""),
             ("return-empty-middle-item", ["- ", "One\nTwo", "@end:One", "\n", "\n", "^"], ["bullet:One", "text:^", "bullet:Two"], ""),
-            ("return-empty-middle-quote", ["> ", "One\nTwo", "@end:One", "\n", "\n", "^"], ["quote:One", "text:^", "quote:Two"], ""),
             ("dashes-make-a-divider", ["Intro\n--", "-", "^"], ["text:Intro", "divider", "text:^"], ""),
-            ("backspace-undoes-divider", ["Intro\n--", "-", "⌫", "^"], ["text:Intro", "text:---^"], ""),
-            ("backspace-undoes-bullet", ["Intro\n- ", "⌫", "^"], ["text:Intro", "text:- ^"], ""),
-            ("backspace-undoes-subtask", ["Intro\n[ ] ", "⌫", "^"], ["text:Intro", "text:[ ] ^"], ""),
-            ("backspace-undoes-bold", ["Say **so*", "*", "⌫", "^"], ["text:Say **so**^"], ""),
-            ("another-key-keeps-bullet", ["- ", "x", "⌫", "⌫", "^"], ["text:^"], ""),
-            ("backspace-joins-heading", ["# ", "Title\nBody", "@start:Body", "⌫", "^"], ["heading:Title^Body"], ""),
-            ("backspace-after-divider-selects", ["Intro\n--", "-", "After", "@start:After", "⌫"], ["text:Intro", "divider", "text:After"], "divider"),
-            ("backspace-after-divider-deletes", ["Intro\n--", "-", "After", "@start:After", "⌫", "⌫", "^"], ["text:Intro", "text:^After"], ""),
-            ("return-after-subtask-title", ["[ ] ", "Pack", "\n", "^"], ["subtask:[ ] Pack", "subtask:[ ] ^"], ""),
             ("return-on-empty-subtask", ["[ ] ", "Pack", "\n", "\n", "^"], ["subtask:[ ] Pack", "text:^"], ""),
-            ("return-in-a-heading", ["# ", "Title", "\n", "^"], ["heading:Title", "text:^"], ""),
         ]
         // WX_RULES_ONLY=name,name: just those.
         let only = ProcessInfo.processInfo.environment["WX_RULES_ONLY"].map { Set($0.split(separator: ",").map(String.init)) }
