@@ -35,7 +35,20 @@
             {
               "appearance": "dark",
               "value": {
-                "solid": "display-p3:0.08627,0.08627,0.08627,1.00000"
+                "linear-gradient": [
+                  "display-p3:0.12282,0.12282,0.12282,1.00000",
+                  "display-p3:0.08282,0.08282,0.08282,1.00000"
+                ],
+                "orientation": {
+                  "start": {
+                    "x": 0.5,
+                    "y": 0
+                  },
+                  "stop": {
+                    "x": 0.5,
+                    "y": 1
+                  }
+                }
               }
             },
             {
@@ -45,12 +58,48 @@
               }
             }
           ]
+        },
+        {
+          "name": "Shadow dark",
+          "image-name": "x-shadow-dark.png",
+          "glass": false,
+          "opacity-specializations": [
+            {
+              "value": 0
+            },
+            {
+              "appearance": "dark",
+              "value": 1
+            },
+            {
+              "appearance": "tinted",
+              "value": 0
+            }
+          ]
         }
       ],
-      "shadow": {
-        "kind": "neutral",
-        "opacity": 0.2
-      },
+      "shadow-specializations": [
+        {
+          "value": {
+            "kind": "neutral",
+            "opacity": 0
+          }
+        },
+        {
+          "appearance": "dark",
+          "value": {
+            "kind": "neutral",
+            "opacity": 0
+          }
+        },
+        {
+          "appearance": "tinted",
+          "value": {
+            "kind": "neutral",
+            "opacity": 0.2
+          }
+        }
+      ],
       "specular": false,
       "translucency": {
         "enabled": false,
@@ -61,45 +110,55 @@
       "name": "Ribbon",
       "layers": [
         {
+          "name": "Shade light",
+          "image-name": "shade-light.png",
+          "glass": false,
+          "opacity-specializations": [
+            {
+              "value": 1
+            },
+            {
+              "appearance": "dark",
+              "value": 0
+            },
+            {
+              "appearance": "tinted",
+              "value": 0
+            }
+          ]
+        },
+        {
+          "name": "Shade dark",
+          "image-name": "shade-dark.png",
+          "glass": false,
+          "opacity-specializations": [
+            {
+              "value": 0
+            },
+            {
+              "appearance": "dark",
+              "value": 1
+            },
+            {
+              "appearance": "tinted",
+              "value": 0
+            }
+          ]
+        },
+        {
           "name": "Ribbon",
           "image-name": "2-ribbon.svg",
           "glass": true,
           "fill-specializations": [
             {
               "value": {
-                "linear-gradient": [
-                  "display-p3:1.00000,0.68235,0.00000,1.00000",
-                  "display-p3:1.00000,0.72047,0.12000,1.00000"
-                ],
-                "orientation": {
-                  "start": {
-                    "x": 0.5,
-                    "y": 0.45
-                  },
-                  "stop": {
-                    "x": 0.5,
-                    "y": 0.95
-                  }
-                }
+                "solid": "display-p3:1.00000,0.68235,0.00000,1.00000"
               }
             },
             {
               "appearance": "dark",
               "value": {
-                "linear-gradient": [
-                  "display-p3:0.96471,0.68235,0.10196,1.00000",
-                  "display-p3:0.96894,0.72047,0.20973,1.00000"
-                ],
-                "orientation": {
-                  "start": {
-                    "x": 0.5,
-                    "y": 0.45
-                  },
-                  "stop": {
-                    "x": 0.5,
-                    "y": 0.95
-                  }
-                }
+                "solid": "display-p3:0.96471,0.68235,0.10196,1.00000"
               }
             },
             {
@@ -109,12 +168,66 @@
               }
             }
           ]
+        },
+        {
+          "name": "Shadow light",
+          "image-name": "ribbon-shadow-light.png",
+          "glass": false,
+          "opacity-specializations": [
+            {
+              "value": 1
+            },
+            {
+              "appearance": "dark",
+              "value": 0
+            },
+            {
+              "appearance": "tinted",
+              "value": 0
+            }
+          ]
+        },
+        {
+          "name": "Shadow dark",
+          "image-name": "ribbon-shadow-dark.png",
+          "glass": false,
+          "opacity-specializations": [
+            {
+              "value": 0
+            },
+            {
+              "appearance": "dark",
+              "value": 1
+            },
+            {
+              "appearance": "tinted",
+              "value": 0
+            }
+          ]
         }
       ],
-      "shadow": {
-        "kind": "neutral",
-        "opacity": 0.5
-      },
+      "shadow-specializations": [
+        {
+          "value": {
+            "kind": "neutral",
+            "opacity": 0
+          }
+        },
+        {
+          "appearance": "dark",
+          "value": {
+            "kind": "neutral",
+            "opacity": 0
+          }
+        },
+        {
+          "appearance": "tinted",
+          "value": {
+            "kind": "neutral",
+            "opacity": 0.5
+          }
+        }
+      ],
       "specular": false,
       "translucency": {
         "enabled": false,
@@ -149,10 +262,28 @@
           ]
         }
       ],
-      "shadow": {
-        "kind": "neutral",
-        "opacity": 0
-      },
+      "shadow-specializations": [
+        {
+          "value": {
+            "kind": "neutral",
+            "opacity": 0
+          }
+        },
+        {
+          "appearance": "dark",
+          "value": {
+            "kind": "neutral",
+            "opacity": 0
+          }
+        },
+        {
+          "appearance": "tinted",
+          "value": {
+            "kind": "neutral",
+            "opacity": 0
+          }
+        }
+      ],
       "specular": false,
       "translucency": {
         "enabled": false,
