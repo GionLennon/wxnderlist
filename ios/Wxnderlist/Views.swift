@@ -1019,6 +1019,7 @@ struct Row: View {
         HStack {
             Label {
                 Text(title).foregroundStyle(open ? swatch.navText : swatch.fgPrimary).fontWeight(.medium)
+                    .lineStartsHere()
             } icon: {
                 if let emoji { Text(emoji) } else { HomeIcon(symbol: symbol).foregroundStyle(open ? swatch.navText : swatch.navIcon) }
             }
@@ -1051,6 +1052,10 @@ extension View {
     /// A Home screen row a little shorter than the system's (about 40 instead of 50). The row's own
     /// insets stay, so the words keep their place.
     func compactHomeRow() -> some View { padding(.vertical, -5) }
+
+    /// The line under a Home screen row starts where this view does: on the row's name. Left to
+    /// the system, some rows' lines started at the icon and others at the name.
+    func lineStartsHere() -> some View { alignmentGuide(.listRowSeparatorLeading) { $0[.leading] } }
 }
 
 extension View {
@@ -1094,6 +1099,7 @@ struct FolderRow: View {
             HStack {
                 Label {
                     Text(title).foregroundStyle(swatch.fgPrimary).fontWeight(.medium)
+                        .lineStartsHere()
                 } icon: {
                     HomeIcon(symbol: "chevron.right")
                         .foregroundStyle(swatch.navIcon)
