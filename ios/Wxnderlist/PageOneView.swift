@@ -173,13 +173,28 @@ final class PageOneTextView: PageTextView {
     }
 
     /// From the top of the letters of the caret's line to the bottom (ascender to descender), in
-    /// this view; nil where there's no line yet.
+    /// this view; nil where there's no line yet. An empty line has no letters: its caret goes
+    /// where its first letter will (the top of the line's used rect, as a subtask's box does).
     func letters(at index: Int) -> CGRect? {
         let text = textStorage.string as NSString
         let character: Int
         if index > 0, index <= text.length, text.character(at: index - 1) != 10 { character = index - 1 }
-        else if index < text.length { character = index }
-        else { return nil }
+        else if index < text.length, text.character(at: index) != 10 { character = index }
+        else {
+            let font: UIFont
+            var used: CGRect
+            if index < text.length {
+                used = layoutManager.lineFragmentUsedRect(forGlyphAt: layoutManager.glyphIndexForCharacter(at: index), effectiveRange: nil)
+                font = (textStorage.attribute(.font, at: index, effectiveRange: nil) as? UIFont) ?? caretFont(at: index)
+            } else {
+                layoutManager.ensureLayout(for: textContainer)
+                used = layoutManager.extraLineFragmentUsedRect
+                guard used.height > 0 else { return nil }   // (no width: it has no letters yet)
+                font = caretFont(at: index)
+            }
+            used.origin.y += textContainerInset.top
+            return CGRect(x: 0, y: used.minY.rounded(), width: 0, height: ceil(font.ascender - font.descender))
+        }
         let glyph = layoutManager.glyphIndexForCharacter(at: character)
         let line = layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
         let baseline = line.minY + layoutManager.location(forGlyphAt: glyph).y + textContainerInset.top
