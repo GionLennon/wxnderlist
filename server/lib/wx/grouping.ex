@@ -17,8 +17,9 @@ defmodule Wx.Grouping do
     * "status" ("Agent status"): agents' to-dos by where the agent is with them (Working,
       Queued, Quiet), then "No agent" for the rest. The Agents smart list's standard.
 
-  Rows keep their order within a section; empty sections aren't shown. The choice is the
-  page's for as long as it's open, per list and smart list (session state, like the filter pills).
+  Rows keep their order within a section; empty sections aren't shown. The choice is saved for
+  you alone, on all your devices: a list's in `list_preferences.group_by`, a smart list's in
+  its `group_by.*` setting (`Wx.Web.chosen_grouping/2`).
   """
 
   @labels %{"none" => "None", "list" => "List", "tag" => "Tag", "date" => "Date", "added" => "Date added", "person" => "Person", "agent" => "Agent", "status" => "Agent status"}

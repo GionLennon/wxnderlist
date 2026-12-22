@@ -43,8 +43,6 @@ defmodule WxWeb.AppLive do
      # and how often this page has read everything again, which is when Settings does too.
      |> assign(settings: nil, settings_nav: [], loads: 0)
      |> assign(epoch: 0, midnight: nil, view: nil, home: false, item_filter: "all", page_edit: nil, link_others: nil)
-     # Group by, picked per list and smart list while the page is open (Wx.Grouping): %{view => by}.
-     |> assign(groupings: %{})
      # The Agents smart list's switcher: my agents' to-dos or everyone's ("mine", "everyone").
      |> assign(agents_scope: "mine")
      |> assign(cmd_open: false, cmd_query: "", cmd_index: 0, cmd_drill: nil, cmd_add: nil, cmd_sections: [], sidebar_hidden: false, presence_topic: nil, present: [], here: %Wx.PresenceTimeline{}, here_now: 0, idle: false)
@@ -183,7 +181,7 @@ defmodule WxWeb.AppLive do
     # Group by (nil in a search: results group by list).
     # Today groups by date while something in it is overdue (Wx.Grouping.standard/2): before the filter pills, as the apps.
     overdue = socket.assigns.view == {:smart, "today"} and Enum.any?(all_tasks, &overdue?(&1, today))
-    grouping = grouping(socket.assigns.view, socket.assigns.groupings, overdue)
+    grouping = grouping(user, socket.assigns.view, overdue)
 
     # An invitation you haven't answered, for the list that's open: shown instead of its to-dos.
     invitation =
@@ -378,14 +376,10 @@ defmodule WxWeb.AppLive do
   defp smart_kind({:smart, kind}), do: kind
   defp smart_kind(_), do: nil
 
-  defp grouping_key({:list, id}), do: "list:" <> id
-  defp grouping_key({:smart, kind}), do: "smart:" <> kind
-  defp grouping_key(_), do: nil
+  defp grouping(user, {kind, _} = view, overdue) when kind in [:list, :smart],
+    do: Wx.Grouping.applied(Web.chosen_grouping(user, view), smart_kind(view), overdue)
 
-  defp grouping({:search, _}, _groupings, _overdue), do: nil
-  defp grouping(nil, _groupings, _overdue), do: nil
-  defp grouping(view, groupings, overdue), do: Wx.Grouping.applied(groupings[grouping_key(view)], smart_kind(view), overdue)
-
+  defp grouping(_user, _view, _overdue), do: nil
 
   defp title({:list, id}, lists) do
     case Enum.find(lists, &(&1.id == id)) do
@@ -832,7 +826,7 @@ defmodule WxWeb.AppLive do
   def handle_event("open_activity", _, socket), do: {:noreply, socket |> assign(activity_open: true) |> load()}
 
   def handle_event("close_activity", _, socket) do
-    set_setting(socket.assigns.current_user, "activity_read_at", DateTime.utc_now() |> DateTime.to_iso8601())
+    Web.set_setting(socket.assigns.current_user, "activity_read_at", DateTime.utc_now() |> DateTime.to_iso8601())
     {:noreply, socket |> assign(activity_open: false, activity_expanded: MapSet.new()) |> load()}
   end
 
@@ -844,7 +838,7 @@ defmodule WxWeb.AppLive do
 
   # Mark All as Read (at the end of the activity): everything so far is read, and it stays open.
   def handle_event("mark_activity_read", _, socket) do
-    set_setting(socket.assigns.current_user, "activity_read_at", DateTime.utc_now() |> DateTime.to_iso8601())
+    Web.set_setting(socket.assigns.current_user, "activity_read_at", DateTime.utc_now() |> DateTime.to_iso8601())
     {:noreply, load(socket)}
   end
 
@@ -1064,10 +1058,11 @@ defmodule WxWeb.AppLive do
     do: {:noreply, socket |> assign(agents_scope: scope) |> load()}
 
   def handle_event("group", %{"by" => by}, socket) do
-    case grouping_key(socket.assigns.view) do
-      nil -> {:noreply, socket}
-      key -> {:noreply, socket |> assign(groupings: Map.put(socket.assigns.groupings, key, by)) |> load()}
-    end
+    view = socket.assigns.view
+
+    if match?({kind, _} when kind in [:list, :smart], view) and by in Wx.Grouping.choices(smart_kind(view)),
+      do: write(socket, Web.set_grouping(socket.assigns.current_user, view, by)),
+      else: {:noreply, socket}
   end
 
   def handle_event("turn_into_todo", %{"id" => id}, socket), do: write(socket, Web.update(socket.assigns.current_user, Wx.Task, "tasks", id, %{"kind" => "todo"}))
@@ -2580,18 +2575,11 @@ defmodule WxWeb.AppLive do
   defp choose_theme(user, name) do
     Wx.Theme.settings_to_choose(Web.setting(user, "theme", nil), Web.setting(user, "font", nil), name)
     |> Enum.reduce_while({:ok, nil}, fn {k, v}, _ ->
-      case set_setting(user, k, v) do
+      case Web.set_setting(user, k, v) do
         {:error, _} = e -> {:halt, e}
         ok -> {:cont, ok}
       end
     end)
-  end
-
-  defp set_setting(user, key, value) do
-    case Wx.Repo.get_by(Wx.Setting, user_id: user.id, key: key) do
-      nil -> Web.api(user, "POST", "settings", %{"id" => Web.new_id(), "key" => key, "value" => value})
-      s -> Web.update(user, Wx.Setting, "settings", s.id, %{"value" => value})
-    end
   end
 
   # The browser's zone becomes the synced time_zone setting (the server's
@@ -2600,7 +2588,7 @@ defmodule WxWeb.AppLive do
   @doc false
   def save_time_zone(user, zone) when is_binary(zone) and zone != "" do
     if zone != Web.setting(user, "time_zone", "") and match?({:ok, _}, DateTime.shift_zone(DateTime.utc_now(), zone)) do
-      set_setting(user, "time_zone", zone)
+      Web.set_setting(user, "time_zone", zone)
     end
 
     :ok
@@ -2865,11 +2853,11 @@ defmodule WxWeb.AppLive do
       {"settings", _} -> {:noreply, push_patch(socket, to: "/app/settings")}
       {"sidebar", _} -> {:noreply, assign(socket, sidebar_hidden: not socket.assigns.sidebar_hidden)}
       {"help", _} -> {:noreply, assign(socket, help_open: true)}
-      {"sound", _} -> write(socket, set_setting(user, "sounds", if(Web.setting(user, "sounds", "true") == "true", do: "false", else: "true")))
+      {"sound", _} -> write(socket, Web.set_setting(user, "sounds", if(Web.setting(user, "sounds", "true") == "true", do: "false", else: "true")))
       {"theme:" <> name, _} -> write(socket, choose_theme(user, name))
       # Mode and font: the setting Settings ▸ Appearance writes.
-      {"appearance:" <> mode, _} -> write(socket, set_setting(user, "appearance", mode))
-      {"font:" <> font, _} -> write(socket, set_setting(user, "font", font))
+      {"appearance:" <> mode, _} -> write(socket, Web.set_setting(user, "appearance", mode))
+      {"font:" <> font, _} -> write(socket, Web.set_setting(user, "font", font))
       _ -> {:noreply, load(socket)}
     end
   end

@@ -639,6 +639,7 @@ public actor SyncEngine {
             do {
                 let reply = try await transport.request("POST", R.entityType.path, .object(sent.json))
                 try applyCreateReply(R.self, reply, for: item, sent: sent)
+                sayIfGroupingWasDropped(row, reply)
             } catch let error as ApiError where error.isRefusal {
                 // Refused: the list is gone, no access, or invalid. Undo the local create,
                 // unless it was changed since (a correction): that's sent next.
@@ -681,6 +682,7 @@ public actor SyncEngine {
                     }
                     let reply = try await transport.request("PUT", path, .object(params))
                     try applyWriteReply(reply, for: current)
+                    sayIfGroupingWasDropped(row, reply)
                     return
                 } catch let error as ApiError where error.status == 409 {
                     log("conflict \(item.type.rawValue) \(item.id): merging")

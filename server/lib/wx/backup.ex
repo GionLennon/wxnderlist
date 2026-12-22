@@ -517,7 +517,7 @@ defmodule Wx.Backup do
       Enum.reduce(data["list_preferences"], acc, fn p, acc ->
         if known?.(p["list_id"]) do
           order = for t <- p["manual_order"] || [], known?.(t), do: id.(t)
-          count.(acc, :list_orders, nil, post.("list_preferences", %{"id" => Wx.UUIDv7.generate(), "list_id" => id.(p["list_id"]), "sort" => p["sort"], "manual_order" => order}))
+          count.(acc, :list_orders, nil, post.("list_preferences", %{"id" => Wx.UUIDv7.generate(), "list_id" => id.(p["list_id"]), "sort" => p["sort"], "manual_order" => order, "group_by" => p["group_by"]}))
         else
           acc
         end

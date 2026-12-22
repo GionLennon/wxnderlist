@@ -376,11 +376,11 @@ public struct FolderMembershipRecord: SyncRecord {
     }
 }
 
-/// One person's view of one list: how they sort it, and their private manual order.
+/// One person's view of one list: how they sort it, their private manual order, and what they group it by.
 public struct ListPreferenceRecord: SyncRecord {
     public static let entityType = EntityType.listPreference
     public static let databaseTableName = "list_preferences"
-    public static let editableFields = ["sort", "manual_order"]
+    public static let editableFields = ["sort", "manual_order", "group_by"]
     public var id: String
     public var revision: Int
     public var userID: String
@@ -388,9 +388,12 @@ public struct ListPreferenceRecord: SyncRecord {
     /// `shared`, `alpha`, `recent`, `due` or `manual` (`ListSort`).
     public var sort: String
     public var manualOrder: [String]
+    /// A `Grouping`'s raw value; nil when none was picked. Read it with `Store.chosenGrouping`.
+    public var groupBy: String?
 
     enum CodingKeys: String, CodingKey {
         case id, revision, sort
+        case groupBy = "group_by"
         case userID = "user_id"
         case listID = "list_id"
         case manualOrder = "manual_order"

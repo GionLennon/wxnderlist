@@ -184,6 +184,13 @@ extension SyncEngine {
         }
     }
 
+    /// A server from before lists kept Group By takes the write and leaves the grouping out of its
+    /// answer, so the list goes back to its default: say why, as for a refused setting.
+    func sayIfGroupingWasDropped<R: SyncRecord>(_ row: R, _ reply: JSONValue) {
+        guard let by = (row as? ListPreferenceRecord)?.groupBy, let object = reply["object"]?.objectValue, object["group_by"] == nil else { return }
+        refusalHandler?(Refusal(type: .listPreference, settings: ["group_by": by], reason: "is not known", status: 200))
+    }
+
     /// Tells the app the server refused this change (before it's put back).
     func refused<R: SyncRecord>(_ row: R, _ error: ApiError) {
         let settings = (row as? SettingRecord).map { [$0.key: $0.value] } ?? [:]

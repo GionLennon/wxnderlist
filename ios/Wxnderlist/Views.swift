@@ -1735,16 +1735,8 @@ struct TasksView: View {
         session.groupedRows(open, by: grouping, isList: isList, smart: smartKind)
     }
 
-    /// The view Group by's pick belongs to.
-    var groupingKey: String {
-        switch selection {
-        case .list(let id): "list:" + id
-        case .smart(let kind): "smart:" + kind.rawValue
-        }
-    }
-
     /// What this view is grouped by.
-    var grouping: Grouping { Grouping.applied(session.groupings[groupingKey], smart: smartKind, overdue: session.groupingOverdue(smartKind)) }
+    var grouping: Grouping { session.grouping(selection.groupedView) }
 
     func header(_ text: String, owner: String? = nil) -> some View {
         // Like every heading: all caps, letters spaced a little. An agent's: whose it is after its name, dimmer.
@@ -1803,7 +1795,7 @@ struct TasksView: View {
             HStack(spacing: 8) {
                 if smartKind == .agents { agentsScope(swatch: swatch) }
                 else if let bar = PillRow.bar(session, selection: selection) { pillRow(bar, key: selection.filterKey, swatch: swatch) }
-                if invitation == nil, let pill = GroupPill.make(pillRow: true, smart: smartKind, chosen: session.groupings[groupingKey], overdue: session.groupingOverdue(smartKind)) {
+                if invitation == nil, let pill = GroupPill.make(pillRow: true, smart: smartKind, chosen: session.chosenGrouping(selection.groupedView), overdue: session.groupingOverdue(smartKind)) {
                     groupPill(pill, swatch: swatch)
                 }
             }
@@ -1829,9 +1821,9 @@ struct TasksView: View {
     /// Group by: "Group by" or what it groups by ("By date") and a ▾, 30 high like the filter pills,
     /// on while it groups. Its menu is the ⋯'s Group By: the same choices, the same pick.
     func groupPill(_ pill: GroupPill, swatch: Swatch) -> some View {
-        let key = groupingKey
+        let view = selection.groupedView
         return Menu {
-            Picker(ListMenu.Item.groupBy.title, selection: Binding(get: { pill.applied }, set: { session.groupings[key] = $0; session.version += 1 })) {
+            Picker(ListMenu.Item.groupBy.title, selection: Binding(get: { pill.applied }, set: { session.pickGrouping(view, $0) })) {
                 ForEach(pill.choices, id: \.self) { Text($0.label).tag($0) }
             }
         } label: {

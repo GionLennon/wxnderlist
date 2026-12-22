@@ -31,6 +31,9 @@ public struct Refusal: Sendable, Equatable {
     /// a newer theme) says the server may need updating; anything else gives the server's reason.
     public var message: String {
         let key = ["theme", "appearance", "font"].first { settings[$0] != nil } ?? settings.keys.sorted().first
+        if let key, key.hasPrefix("group_by"), reason?.hasPrefix("is not") == true {
+            return "The server doesn't know Group By, so it wasn't saved. The server may need updating."
+        }
         if let key, let value = settings[key] {
             let what = "the \(key.replacingOccurrences(of: "_", with: " ")) “\(Self.shown(key, value))”"
             if reason?.hasPrefix("is not allowed") == true {

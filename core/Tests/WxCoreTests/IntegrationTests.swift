@@ -538,6 +538,19 @@ struct IntegrationTests {
         let bobsLaptop = try await bob.anotherDevice(email: try bob.email())
         try await bobsLaptop.engine.sync()
         #expect(try bobsLaptop.store.sortedTasks(inList: list.id).map(\.id) == [b.id, c.id, a.id])
+
+        // Grouping it, and Starred, reaches Bob's other device, not Ann, and leaves his order.
+        try await bob.engine.setGrouping(.list(list.id), .person)
+        try await bob.engine.setGrouping(.smart(.starred), .ungrouped)
+        try await bob.engine.sync()
+        try await bobsLaptop.engine.sync()
+        try await ann.engine.sync()
+        for device in [bob, bobsLaptop] {
+            #expect(try device.store.chosenGrouping(.list(list.id)) == .person)
+            #expect(try device.store.chosenGrouping(.smart(.starred)) == .ungrouped)
+            #expect(try device.store.sortedTasks(inList: list.id).map(\.id) == [b.id, c.id, a.id])
+        }
+        #expect(try ann.store.chosenGrouping(.list(list.id)) == nil)
     }
 
     @Test func settingsFollowYouAndSmartListsGatherAcrossLists() async throws {

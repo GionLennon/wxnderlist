@@ -151,7 +151,10 @@ defmodule WxWeb.AppLiveParityTest do
         refute has_element?(view, "#rows[data-reorder-in-group=true]")
       end
 
+      # None is kept, so by list is picked again.
       {:ok, view, _} = live(conn, "/app/smart/starred")
+      refute has_element?(view, "#rows[data-reorder-in-group=true]")
+      render_click(view, "group", %{"by" => "list"})
       assert has_element?(view, "#rows[data-reorder-in-group=true]")
       render_hook(view, "reorder_in_group", %{"id" => c.id, "section" => "list:" <> trip.id, "before" => b.id})
       assert titles(view) == ~w(alpha charlie bravo soon)

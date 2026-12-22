@@ -324,13 +324,14 @@ Each person sets their own. Lives under the user, so nobody else's devices recei
 When a to-do is deleted, or the user loses access to its list, the server deletes their reminders for it in the same transaction.
 
 ### list_preference
-One user's view settings for one list. Only exists once they opt out of the shared order.
+One user's view settings for one list. Only exists once they pick a sort, move something in their own order, or pick what to group by. What a smart list is grouped by is a `setting` (`group_by.today`…).
 
 | Field | Notes |
 |---|---|
 | `user_id`, `list_id` | |
 | `sort` | `shared` (default), `alpha`, `recent`, `due` (by due date, no date last), `manual`. |
 | `manual_order` | Array of task ids, used when `sort` is `manual`. Only this user's devices edit it, so a plain array is fine. Tasks not in the array (new, or moved in) show after the ordered ones, newest first, until dragged. |
+| `group_by` | What the list is grouped by: `none`, `tag`, `date`, `added`, `person`, `agent`, `status`. Null until something is picked (the list's default). A write that leaves it out keeps it. |
 
 ### read_marker
 Unread state for comments.

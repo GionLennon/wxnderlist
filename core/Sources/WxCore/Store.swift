@@ -187,6 +187,7 @@ public final class Store: Sendable {
         migrator.registerMigration("v28 agent colours") { db in
             try db.alter(table: "users") { t in t.add(column: "agent_color", .text) }
         }
+        registerGroupByMigration(&migrator)
         return migrator
     }
 

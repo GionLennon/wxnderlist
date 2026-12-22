@@ -96,11 +96,11 @@ extension TaskSelection {
         }
     }
 
-    /// The key its Group By pick is kept under (`Session.groupings`).
-    var groupingKey: String {
+    /// The view its Group By pick is kept for.
+    var groupedView: GroupedView {
         switch self {
-        case .list(let id): "list:" + id
-        case .smart(let kind): "smart:" + kind.rawValue
+        case .list(let id): .list(id)
+        case .smart(let kind): .smart(kind)
         }
     }
 
@@ -163,12 +163,10 @@ struct ListOptionsMenu: View {
     @ViewBuilder func item(_ item: ListMenu.Item) -> some View {
         switch item {
         case .groupBy:
-            let smart = selection.smartKind
-            let key = selection.groupingKey
+            let view = selection.groupedView
             Menu {
-                Picker(item.title, selection: Binding(get: { Grouping.applied(session.groupings[key], smart: smart, overdue: session.groupingOverdue(smart)) },
-                                                      set: { session.groupings[key] = $0; session.version += 1 })) {
-                    ForEach(Grouping.choices(smart: smart), id: \.self) { Text($0.label).tag($0) }
+                Picker(item.title, selection: Binding(get: { session.grouping(view) }, set: { session.pickGrouping(view, $0) })) {
+                    ForEach(Grouping.choices(smart: view.smart), id: \.self) { Text($0.label).tag($0) }
                 }
             } label: { Label(item.title, icon: item.symbol) }
         case .sortBy:

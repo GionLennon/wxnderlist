@@ -339,8 +339,9 @@ enum Automation {
                 session.agentsScope = AgentsList.Scope(rawValue: arg) ?? .mine; session.version += 1
             case "group":
                 // Group by picked in the pill's menu ("group:Trip=date", "group:smart:starred=none").
-                let key = target.hasPrefix("smart:") ? target : list(named: target, session).map { "list:" + $0.id }
-                if let key, let choice = Grouping(rawValue: value) { session.groupings[key] = choice; session.version += 1 }
+                let view: GroupedView? = target.hasPrefix("smart:") ? Store.SmartList(rawValue: String(target.dropFirst(6))).map(GroupedView.smart)
+                    : list(named: target, session).map { .list($0.id) }
+                if let view, let choice = Grouping(rawValue: value), Grouping.choices(smart: view.smart).contains(choice) { session.pickGrouping(view, choice) }
                 else { problems.append("\(step): no such view or grouping") }
             case "tap":
                 // A tap on the row's checkbox: the same path as a finger (Session.tapComplete).
@@ -840,18 +841,18 @@ enum Automation {
     /// The Group by pill as TasksView draws it: none ({}) without the pill row.
     static func groupPill(_ session: Session) -> JSONValue {
         guard let selection = selection(session), !isInvitation(selection, session),
-              let pill = GroupPill.make(pillRow: PillRow.shows(session, selection: selection), smart: selection.smartKind, chosen: session.groupings[selection.groupingKey], overdue: session.groupingOverdue(selection.smartKind))
+              let pill = GroupPill.make(pillRow: PillRow.shows(session, selection: selection), smart: selection.smartKind, chosen: session.chosenGrouping(selection.groupedView), overdue: session.groupingOverdue(selection.smartKind))
         else { return .object([:]) }
         return .object(["title": .string(pill.title), "label": .string(pill.accessibilityLabel), "on": .bool(pill.on),
                         "choices": .array(pill.choices.map { .string($0.label + ($0 == pill.applied ? " ✓" : "")) })])
     }
 
-    /// The open view's key and smart list (Group by's), from the path.
-    static func groupingView(_ session: Session) -> (key: String, smart: Store.SmartList?, open: [TaskRecord])? {
+    /// The open view (Group by's) and its open to-dos, from the path.
+    static func groupingView(_ session: Session) -> (view: GroupedView, smart: Store.SmartList?, open: [TaskRecord])? {
         switch session.path.first {
-        case .list(let id)?: return ("list:" + id, nil, ((try? session.store.sortedTasks(inList: id)) ?? []).filter { !$0.completed })
-        case .smart(.agents)?: return ("smart:agents", .agents, (try? session.store.agentsList(session.agentsScope)) ?? [])
-        case .smart(let kind)?: return ("smart:" + kind.rawValue, kind, ((try? session.store.smartList(kind)) ?? []).filter { !$0.completed })
+        case .list(let id)?: return (.list(id), nil, ((try? session.store.sortedTasks(inList: id)) ?? []).filter { !$0.completed })
+        case .smart(.agents)?: return (.smart(.agents), .agents, (try? session.store.agentsList(session.agentsScope)) ?? [])
+        case .smart(let kind)?: return (.smart(kind), kind, ((try? session.store.smartList(kind)) ?? []).filter { !$0.completed })
         default: return nil
         }
     }
@@ -863,7 +864,7 @@ enum Automation {
             let filter = ItemFilter.applied(chosen, for: view.open, store: session.store)
             if filter != .all { view.open = view.open.filter { filter.matches($0, store: session.store) } }
         }
-        let by = Grouping.applied(session.groupings[view.key], smart: view.smart, overdue: session.groupingOverdue(view.smart))
+        let by = session.grouping(view.view)
         guard let groups = session.groupedRows(view.open, by: by, isList: view.smart == nil, smart: view.smart) else { return view.open.map(\.title) }
         return groups.flatMap { ["# " + $0.title + ($0.owner.map { " " + $0 } ?? "")] + $0.rows.map(\.task.title) }
     }
@@ -875,7 +876,7 @@ enum Automation {
         func words(_ c: TaskRowContent) -> JSONValue {
             .array(([c.listName.map { "list: " + $0 }, c.task.assigneeID.map { _ in "assignee" }, c.dateDescription.map { "date: " + $0 }].compactMap { $0 }).map(JSONValue.string))
         }
-        let by = Grouping.applied(session.groupings[view.key], smart: view.smart, overdue: session.groupingOverdue(view.smart))
+        let by = session.grouping(view.view)
         if let groups = session.groupedRows(view.open, by: by, isList: view.smart == nil, smart: view.smart) {
             return Dictionary(groups.flatMap { g in g.rows.map { (g.title + " › " + $0.task.title, words($0)) } }, uniquingKeysWith: { a, _ in a })
         }
@@ -903,7 +904,7 @@ enum Automation {
                 out.append(item.title)
                 switch item {
                 case .groupBy:
-                    let on = Grouping.applied(session.groupings[selection.groupingKey], smart: selection.smartKind, overdue: session.groupingOverdue(selection.smartKind))
+                    let on = session.grouping(selection.groupedView)
                     out += Grouping.choices(smart: selection.smartKind).map { "Group By>" + $0.label + ($0 == on ? " ✓" : "") }
                 case .sortBy:
                     guard case .list(let id) = selection else { break }

@@ -215,6 +215,27 @@ defmodule Wx.Web do
     set_preference(user, list_id, current, sort, order)
   end
 
+  @doc "What I picked to group a view by (`{:list, id}` or `{:smart, kind}`), or nil: `Wx.Grouping.applied/3` says what that shows."
+  def chosen_grouping(%User{} = user, {:list, id}) do
+    case list_preference(user, id) do
+      %{group_by: by} -> by
+      nil -> nil
+    end
+  end
+
+  def chosen_grouping(%User{} = user, {:smart, kind}), do: setting(user, "group_by." <> kind, nil)
+  def chosen_grouping(%User{}, _view), do: nil
+
+  @doc "Groups a view by one of its choices, for me alone, like WxCore's `setGrouping`: a list's sort and my own order stay."
+  def set_grouping(%User{} = user, {:list, id}, by) do
+    case list_preference(user, id) do
+      nil -> api(user, "POST", "list_preferences", %{"id" => new_id(), "list_id" => id, "group_by" => by})
+      pref -> api(user, "PUT", "list_preferences/#{pref.id}", %{"revision" => pref.revision, "group_by" => by})
+    end
+  end
+
+  def set_grouping(%User{} = user, {:smart, kind}, by), do: set_setting(user, "group_by." <> kind, by)
+
   @doc """
   Moves a to-do in my own order of its list (only I see it), before `before_id`
   or at the end, like WxCore's `reorderTaskPrivately`.
@@ -628,6 +649,14 @@ defmodule Wx.Web do
       all[key] || default
     else
       Repo.one(from s in Wx.Setting, where: s.user_id == ^user.id and s.key == ^key and is_nil(s.deleted_at), select: s.value) || default
+    end
+  end
+
+  @doc "Writes one of my settings, like the apps."
+  def set_setting(%User{} = user, key, value) do
+    case Repo.get_by(Wx.Setting, user_id: user.id, key: key) do
+      nil -> api(user, "POST", "settings", %{"id" => new_id(), "key" => key, "value" => value})
+      s -> update(user, Wx.Setting, "settings", s.id, %{"value" => value})
     end
   end
 

@@ -150,6 +150,7 @@ erDiagram
     uuid id PK
     text sort
     uuid_array manual_order
+    text group_by "null: the default"
   }
   reminders {
     uuid id PK
