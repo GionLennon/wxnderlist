@@ -7,26 +7,26 @@ import WxCore
     static let shared = AppIcon()
     private(set) var choice = AppIconChoice(from: .standard)
     /// The theme whose icon is on the Home Screen, or is about to be.
-    private(set) var showing = Theme.appIcon(named: UIApplication.shared.alternateIconName)
+    private(set) var showing = AppIconChoice.shown(systemName: UIApplication.shared.alternateIconName, in: .standard)
 
     func choose(_ choice: AppIconChoice, theme: Theme) {
         self.choice = choice
         choice.save(to: .standard)
-        show(choice.icon(theme: theme))
+        let icon = choice.icon(theme: theme)
+        // Picked again though ringed: try again if iOS doesn't say it's on.
+        show(icon, again: UIApplication.shared.alternateIconName != icon.appIconName)
     }
 
     /// A theme was picked on this device.
     func themePicked(_ theme: Theme) { show(choice.icon(theme: theme)) }
 
-    private func show(_ icon: Theme) {
-        guard icon != showing else { return }
-        // Ringed at once: iOS answers only when its alert is closed.
+    private func show(_ icon: Theme, again: Bool = false) {
+        guard icon != showing || again else { return }
+        // Ringed at once, and it stays: iOS answers only when its alert is closed, and on some installs
+        // it then names no icon though it changed (the ring went back to Classic).
         showing = icon
-        Task {
-            try? await UIApplication.shared.setAlternateIconName(icon.appIconName)
-            // What iOS shows now, also when it refused.
-            showing = Theme.appIcon(named: UIApplication.shared.alternateIconName)
-        }
+        AppIconChoice.remember(shown: icon, in: .standard)
+        Task { try? await UIApplication.shared.setAlternateIconName(icon.appIconName) }
     }
 }
 

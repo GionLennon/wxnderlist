@@ -28,6 +28,22 @@ import Testing
         #expect(AppIconChoice(from: defaults) == .picking(mint))
     }
 
+    /// iOS's answer counts; when it names none, what this device last set, or else the icon picked here.
+    @Test func theIconShownIsKnownWhenIOSNamesNone() throws {
+        let name = "AppIconChoiceTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let classic = Theme.named(nil)
+        #expect(AppIconChoice.shown(systemName: nil, in: defaults) == classic)
+        AppIconChoice.picking(mint).save(to: defaults)
+        #expect(AppIconChoice.shown(systemName: nil, in: defaults) == mint)
+        AppIconChoice.remember(shown: notes, in: defaults)
+        #expect(AppIconChoice.shown(systemName: nil, in: defaults) == notes)
+        #expect(AppIconChoice.shown(systemName: mint.appIconName, in: defaults) == mint)
+        AppIconChoice.remember(shown: classic, in: defaults)
+        #expect(AppIconChoice.shown(systemName: nil, in: defaults) == classic)
+    }
+
     /// An icon that's gone (an older app, or a theme removed) is Classic's.
     @Test func anUnknownIconIsTheAppsOwn() {
         #expect(AppIconChoice(matchesTheme: false, picked: "gone").icon(theme: mint) == Theme.named(nil))
