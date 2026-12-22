@@ -1537,14 +1537,6 @@ extension TaskListViewController.Row {
 final class TaskTableView: NSTableView {
     weak var model: AppModel?
 
-    override init(frame: NSRect) {
-        super.init(frame: frame)
-        // Nothing drawn while the table was wider shows in the margin beside the rows.
-        clipsToBounds = true
-    }
-
-    required init?(coder: NSCoder) { fatalError() }
-
     /// No system outline around the right-clicked row: the row the menu acts on draws its own ring.
     @objc(drawContextMenuHighlightForRow:) func drawContextMenuHighlight(forRow row: Int) {}
 
@@ -1613,9 +1605,33 @@ final class TaskTableView: NSTableView {
         Deferred.after(NSEvent.doubleClickInterval, item)
     }
     /// The ruled lines below the last row (the design's empty state); nil hides them.
-    var ruleColor: NSColor? { didSet { if ruleColor != oldValue { needsDisplay = true } } }
+    var ruleColor: NSColor? { didSet { if ruleColor != oldValue { ruledLines.color = ruleColor } } }
     /// Extra room above the first line (after completed to-dos, which sit close otherwise).
-    var ruleGap: CGFloat = 0 { didSet { if ruleGap != oldValue { needsDisplay = true } } }
+    var ruleGap: CGFloat = 0 { didSet { if ruleGap != oldValue { ruledLines.gap = ruleGap } } }
+
+    /// The lines are a view of their own, not the table's background: once the list was scrolled,
+    /// AppKit keeps strips of the background beside the visible part and shows them again later,
+    /// drawn for another width, so pieces of old lines came up beside the rows.
+    private let ruledLines = RuledLinesView()
+
+    /// From the last row down to the end of what shows, as wide as the rows.
+    private func placeRuledLines() {
+        if ruledLines.superview !== self { addSubview(ruledLines, positioned: .below, relativeTo: nil) }
+        let last = numberOfRows > 0 ? rect(ofRow: numberOfRows - 1).maxY : 0
+        let place = NSRect(x: 0, y: last, width: bounds.width, height: max(0, max(bounds.maxY, visibleRect.maxY) - last))
+        if ruledLines.frame != place { ruledLines.frame = place }
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        placeRuledLines()
+    }
+
+    /// Rows came, went or moved: the table draws again, and the lines start under its last row.
+    override func viewWillDraw() {
+        placeRuledLines()
+        super.viewWillDraw()
+    }
 
     /// How thick a ruled line is: 1.5, with round ends.
     static let ruleThickness: CGFloat = 1.5
@@ -1625,26 +1641,33 @@ final class TaskTableView: NSTableView {
         let t = ruleThickness
         return NSBezierPath(roundedRect: NSRect(x: 8, y: y - t / 2, width: width - 16, height: t), xRadius: t / 2, yRadius: t / 2)
     }
+}
 
-    /// The ruled lines end at the table's right edge, so a new width draws all of them again:
-    /// AppKit keeps what's already drawn when a view is resized.
-    override func setFrameSize(_ newSize: NSSize) {
-        let widthChanged = newSize.width != frame.width
-        super.setFrameSize(newSize)
-        if widthChanged { needsDisplay = true }
+/// The ruled lines below a list's last row: one per empty row slot, on the slot's bottom edge
+/// (where a card's gap would be), so they keep the rows' rhythm.
+final class RuledLinesView: NSView {
+    var color: NSColor? { didSet { needsDisplay = true } }
+    var gap: CGFloat = 0 { didSet { needsDisplay = true } }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        clipsToBounds = true
+        layerContentsRedrawPolicy = .duringViewResize
     }
 
-    override func drawBackground(inClipRect clipRect: NSRect) {
-        super.drawBackground(inClipRect: clipRect)
-        guard let ruleColor else { return }
-        // One line per empty row slot, on the slot's bottom edge (where a card's gap would be),
-        // so the lines keep the rows' rhythm instead of falling through the middle of a slot.
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var isFlipped: Bool { true }
+    /// Clicks are the table's (empty space).
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let color else { return }
         let pitch: CGFloat = 46
-        let last = numberOfRows > 0 ? rect(ofRow: numberOfRows - 1).maxY : 0
-        ruleColor.setFill()
-        var y = last + pitch + ruleGap
-        while y < clipRect.maxY + pitch {
-            if y + Self.ruleThickness > clipRect.minY { Self.rule(at: y, width: bounds.width).fill() }
+        color.setFill()
+        var y = pitch + gap
+        while y < bounds.maxY + pitch {
+            TaskTableView.rule(at: y, width: bounds.width).fill()
             y += pitch
         }
     }

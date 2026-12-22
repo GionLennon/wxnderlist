@@ -17,17 +17,24 @@ import Testing
         #expect(rule.contains(NSPoint(x: box.midX, y: box.midY)))
     }
 
-    /// The lines after the list is resized are the lines a new list that wide draws: they end where
-    /// the rows do, and nothing from another width is left in them or in the margin beside them.
-    @Test func resizedLinesAreTheLinesDrawnFresh() throws {
-        let resized = try Lines(width: 900)
-        for width in [500.0, 760, 420, 640, 900, 560] {
-            resized.resize(to: width)
+    /// The lines after the list was scrolled and resized are the lines a new list that wide draws:
+    /// they end where the rows do, and nothing from another width shows in the margin beside them.
+    /// The scroll matters: from then on AppKit keeps strips of the table's own drawing beside what
+    /// shows (overdraw), drawn for the width it had then.
+    @Test func resizedLinesAreTheLinesDrawnFresh() async throws {
+        let resized = try Lines(width: 500)
+        defer { resized.window.close() }
+        try await resized.scroll()
+        for width in stride(from: 510.0, through: 900, by: 30) { try await resized.resize(to: width) }
+        for width in [500.0, 530, 560, 620, 540, 700] {
+            try await resized.resize(to: width)
             let fresh = try Lines(width: width)
-            #expect(try resized.pixels() == fresh.pixels(), "\(width) wide")
+            try await fresh.resize(to: width)
+            let (a, b) = (try resized.pixels(), try fresh.pixels())
             fresh.window.close()
+            let wrong = zip(a, b).reduce(0) { $0 + ($1.0 == $1.1 ? 0 : 1) }
+            #expect(wrong == 0, "\(width) wide: \(wrong) bytes differ")
         }
-        resized.window.close()
     }
 
     /// An empty list in a window, with the margins the app gives it.
@@ -37,7 +44,7 @@ import Testing
         let table = TaskTableView()
 
         init(width: CGFloat) throws {
-            window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
+            window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 400), styleMask: [.borderless], backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
             let holder = NSView(frame: NSRect(x: 0, y: 0, width: 900, height: 400))
             holder.wantsLayer = true
@@ -50,15 +57,30 @@ import Testing
             scroll.documentView = table
             scroll.drawsBackground = false
             scroll.automaticallyAdjustsContentInsets = false
-            scroll.contentInsets = NSEdgeInsets(top: 0, left: 20, bottom: 0, right: 24)
+            scroll.contentInsets = NSEdgeInsets(top: 0, left: 20, bottom: 40, right: 24)
             holder.addSubview(scroll)
-            resize(to: width)
+            scroll.frame = NSRect(x: 0, y: 0, width: width, height: 400)
+            window.orderFrontRegardless()
         }
 
-        func resize(to width: CGFloat) {
+        func resize(to width: CGFloat) async throws {
             scroll.frame = NSRect(x: 0, y: 0, width: width, height: 400)
             window.layoutIfNeeded()
             window.displayIfNeeded()
+            try await Task.sleep(for: .milliseconds(30))
+        }
+
+        /// A small trackpad scroll, down and back, and a moment for AppKit to draw ahead.
+        func scroll() async throws {
+            for (i, phase) in ([1] + Array(repeating: 2, count: 12) + [4]).enumerated() {
+                let by: Int32 = phase == 4 ? 0 : i > 6 ? 4 : -4
+                let event = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: by, wheel2: 0, wheel3: 0))
+                event.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+                event.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(phase))
+                scroll.scrollWheel(with: try #require(NSEvent(cgEvent: event)))
+                try await Task.sleep(for: .milliseconds(16))
+            }
+            try await Task.sleep(for: .milliseconds(800))
         }
 
         /// What the layers hold now: nothing is drawn again for it, unlike cacheDisplay.
