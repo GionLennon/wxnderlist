@@ -17,7 +17,7 @@ import WxCore
     /// Shows the choice's icon, in the app's light or dark.
     static func draw(_ palette: Palette) {
         guard !Checks.running, !Checks.hostingUnitTests else { return }
-        let name = choice.icon(theme: palette.appearance.theme).appIconName
+        let name = choice.icon(theme: palette.appearance.theme).dockIconPicture
         // The app's own has no light and dark here: the system draws them.
         let dark = name != nil && palette.dark
         guard drawn == nil || drawn! != (name, dark) else { return }
@@ -38,14 +38,26 @@ import WxCore
         if NSWorkspace.shared.setIcon(image, forFile: Bundle.main.bundlePath) { UserDefaults.standard.set(key, forKey: onFileKey) }
     }
 
-    /// The icon in one of its looks, whatever the Mac's own appearance is.
+    /// An icon in one of its looks, whatever the Mac's own appearance is, with the margins and
+    /// shadow the system gives the other apps' icons: 512 pixels, the icon 412 of them.
+    /// (The system gives an app only the light look of its Icon Composer files.)
     static func picture(_ name: String, dark: Bool) -> NSImage? {
-        guard let icon = NSImage(named: name), let appearance = NSAppearance(named: dark ? .darkAqua : .aqua) else { return nil }
-        let size = NSSize(width: 512, height: 512)
-        return NSImage(size: size, flipped: false) { rect in
-            appearance.performAsCurrentDrawingAppearance { icon.draw(in: rect) }
-            return true
-        }
+        guard let icon = NSImage(named: name), let appearance = NSAppearance(named: dark ? .darkAqua : .aqua),
+              let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 512, pixelsHigh: 512, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+                                            isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)?.retagging(with: .displayP3),
+              let context = NSGraphicsContext(bitmapImageRep: bitmap) else { return nil }
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        NSGraphicsContext.current = context
+        let shadow = NSShadow()
+        shadow.shadowColor = NSColor(white: 0, alpha: 0.25)
+        shadow.shadowBlurRadius = 17
+        shadow.shadowOffset = NSSize(width: 0, height: -4)
+        shadow.set()
+        appearance.performAsCurrentDrawingAppearance { icon.draw(in: NSRect(x: 50, y: 50, width: 412, height: 412)) }
+        let image = NSImage(size: bitmap.size)
+        image.addRepresentation(bitmap)
+        return image
     }
 }
 

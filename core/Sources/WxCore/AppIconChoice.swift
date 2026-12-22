@@ -42,6 +42,8 @@ extension Theme {
     public var appIconName: String? { id == Theme.named(nil).id ? nil : "AppIcon-\(id)" }
     /// Its app icon as a picture, for Settings (apple/AppIconPictures.xcassets).
     public var appIconPicture: String { "app-icon-\(id)" }
+    /// Its app icon as the Mac app sets it in the Dock (apple/DockIcons.xcassets); nil for the app's own, Classic's.
+    public var dockIconPicture: String? { appIconName == nil ? nil : "dock-icon-\(id)" }
     /// The theme whose app icon has that name.
     public static func appIcon(named name: String?) -> Theme { all.first { $0.appIconName == name } ?? named(nil) }
 }

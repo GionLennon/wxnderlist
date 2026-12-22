@@ -34,13 +34,15 @@ import Testing
         #expect(Theme.appIcon(named: "AppIcon-gone") == Theme.named(nil))
     }
 
-    /// Every theme has its icon and its picture in the repository, and the names lead back to it.
+    /// Every theme has its icon and its pictures in the repository, and the names lead back to it.
     @Test func everyThemeHasAnIcon() {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         for theme in Theme.all {
             #expect(Theme.appIcon(named: theme.appIconName) == theme)
-            for path in ["apple/AppIcons/\(theme.appIconName ?? "AppIcon").icon/icon.json", "apple/AppIconPictures.xcassets/\(theme.appIconPicture).imageset/light.png",
+            let dock = theme.dockIconPicture.map { picture in ["light", "dark"].map { "apple/DockIcons.xcassets/\(picture).imageset/\($0).png" } } ?? []
+            #expect(dock.isEmpty == (theme == Theme.named(nil)))
+            for path in dock + ["apple/AppIcons/\(theme.appIconName ?? "AppIcon").icon/icon.json", "apple/AppIconPictures.xcassets/\(theme.appIconPicture).imageset/light.png",
                          "apple/AppIconPictures.xcassets/\(theme.appIconPicture).imageset/dark.png"] {
                 #expect(FileManager.default.fileExists(atPath: root.appendingPathComponent(path).path), "no \(path)")
             }

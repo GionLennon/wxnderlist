@@ -2,7 +2,8 @@
 """Writes the app icons, one for each theme, from the shapes and colours below.
 
 bin/gen-app-icons              apple/AppIcons/*.icon (Icon Composer files: light, dark, clear and tinted)
-bin/gen-app-icons --pictures   also apple/AppIconPictures.xcassets, the pictures Settings shows (a Mac with Xcode 26 or later)
+bin/gen-app-icons --pictures   also the pictures, which need a Mac with Xcode 26 or later: apple/AppIconPictures.xcassets,
+                               which Settings shows, and apple/DockIcons.xcassets, which the Mac app sets in the Dock
 
 Classic's is AppIcon, the app's own; the others are AppIcon-<theme id>, chosen in Settings (WxCore's AppIconChoice)."""
 import json, os, shutil, subprocess, sys
@@ -10,6 +11,7 @@ import json, os, shutil, subprocess, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ICONS = os.path.join(ROOT, "apple/AppIcons")
 PICTURES = os.path.join(ROOT, "apple/AppIconPictures.xcassets")
+DOCK = os.path.join(ROOT, "apple/DockIcons.xcassets")
 
 # On a 1024 canvas, without the icon's outline: the system cuts it.
 ROWS = "M 141 0 L 675 0 C 712.396 0 748.259 14.855 774.702 41.298 C 801.145 67.741 816 103.604 816 141 L 816 216 C 816 226.078 811.996 235.744 804.87 242.87 C 797.744 249.996 788.078 254 778 254 L 38 254 C 27.922 254 18.256 249.996 11.13 242.87 C 4.004 235.744 0 226.078 0 216 L 0 141 C 0 103.604 14.855 67.741 41.298 41.298 C 67.741 14.855 103.604 0 141 0 Z M 38 280 L 778 280 C 788.078 280 797.744 284.004 804.87 291.13 C 811.996 298.256 816 307.922 816 318 L 816 496 C 816 506.078 811.996 515.744 804.87 522.87 C 797.744 529.996 788.078 534 778 534 L 38 534 C 27.922 534 18.256 529.996 11.13 522.87 C 4.004 515.744 0 506.078 0 496 L 0 318 C 0 307.922 4.004 298.256 11.13 291.13 C 18.256 284.004 27.922 280 38 280 Z M 38 560 L 778 560 C 788.078 560 797.744 564.004 804.87 571.13 C 811.996 578.256 816 587.922 816 598 L 816 673 C 816 710.396 801.145 746.259 774.702 772.702 C 748.259 799.145 712.396 814 675 814 L 141 814 C 103.604 814 67.741 799.145 41.298 772.702 C 14.855 746.259 0 710.396 0 673 L 0 598 C 0 587.922 4.004 578.256 11.13 571.13 C 18.256 564.004 27.922 560 38 560 Z"
@@ -92,15 +94,15 @@ def write_json(path, value):
         f.write("\n")
 
 
-def write_pictures(theme):
+def write_pictures(catalog, picture, theme, platform, size):
+    """One icon's light and dark looks, `size` pixels wide, out to its edges."""
     xcode = subprocess.check_output(["xcode-select", "-p"], text=True).strip()
     ictool = os.path.join(xcode, "../Applications/Icon Composer.app/Contents/Executables/ictool")
-    images = os.path.join(PICTURES, f"app-icon-{theme}.imageset")
+    images = os.path.join(catalog, f"{picture}.imageset")
     os.makedirs(images)
-    # 64 points on an iPhone, at 3x; the Mac draws it smaller.
     for look, rendition in (("light", "Default"), ("dark", "Dark")):
         subprocess.run([ictool, os.path.join(ICONS, name(theme) + ".icon"), "--export-image", "--output-file", os.path.join(images, look + ".png"),
-                        "--platform", "iOS", "--rendition", rendition, "--width", "192", "--height", "192", "--scale", "1"], check=True, stdout=subprocess.DEVNULL)
+                        "--platform", platform, "--rendition", rendition, "--width", str(size), "--height", str(size), "--scale", "1"], check=True, stdout=subprocess.DEVNULL)
     write_json(os.path.join(images, "Contents.json"), {
         "images": [{"idiom": "universal", "filename": "light.png"},
                    {"idiom": "universal", "filename": "dark.png", "appearances": [{"appearance": "luminosity", "value": "dark"}]}],
@@ -111,8 +113,13 @@ shutil.rmtree(ICONS, ignore_errors=True)
 for theme, (light, dark) in THEMES.items():
     write_icon(theme, light, dark)
 if "--pictures" in sys.argv[1:]:
-    shutil.rmtree(PICTURES, ignore_errors=True)
-    os.makedirs(PICTURES)
-    write_json(os.path.join(PICTURES, "Contents.json"), {"info": {"author": "xcode", "version": 1}})
+    for catalog in (PICTURES, DOCK):
+        shutil.rmtree(catalog, ignore_errors=True)
+        os.makedirs(catalog)
+        write_json(os.path.join(catalog, "Contents.json"), {"info": {"author": "xcode", "version": 1}})
     for theme in THEMES:
-        write_pictures(theme)
+        # 64 points on an iPhone, at 3x; the Mac draws it smaller.
+        write_pictures(PICTURES, f"app-icon-{theme}", theme, "iOS", 192)
+        # The icon's part of a 512 pixel Mac icon; the app adds the margins and the shadow.
+        if theme != "classic":
+            write_pictures(DOCK, f"dock-icon-{theme}", theme, "macOS", 412)
