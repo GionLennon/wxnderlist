@@ -95,7 +95,8 @@ defmodule Wx.Web do
   The sidebar: `%{inbox, items, invitations}` where items are
   `{:list, list, open}`, `{:private_folder, folder, [{list, open}]}` or
   `{:shared_folder, folder, [{list, open}]}` in the user's order. `shared` is
-  the ids of lists with someone else in them (they show the shared icon).
+  the ids of lists with someone else in them, `marks` who each list and shared
+  folder is shared with (`Wx.ShareMark`, the icon on its row).
   """
   def sidebar(%User{} = user) do
     memberships = Reads.memberships_for_user(user)
@@ -141,6 +142,7 @@ defmodule Wx.Web do
     %{
       inbox: inbox && with_count.(inbox),
       shared: shared_lists(user, Map.keys(lists)),
+      marks: Wx.ShareMark.marks(user, Map.keys(lists), Map.keys(folders)),
       # My own memberships, by list and by shared folder: what I own (Delete) or can only leave.
       mine: Map.new(memberships, &{&1.list_id, &1}),
       my_folders: Map.new(folder_memberships, &{&1.shared_folder_id, &1}),

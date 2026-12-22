@@ -1,0 +1,203 @@
+{
+  "about": "The shared mark on a list's or shared folder's row in the sidebar: who is in it besides you ('me'). `mark` is people, agents, both or null (none). An invitation nobody answered doesn't count. WxCore ShareMark, Wx.ShareMark.",
+  "cases": [
+    {
+      "name": "only you",
+      "folder": false,
+      "members": [
+        {
+          "user": "me",
+          "kind": "person"
+        }
+      ],
+      "mark": null
+    },
+    {
+      "name": "a person",
+      "folder": false,
+      "members": [
+        {
+          "user": "me",
+          "kind": "person"
+        },
+        {
+          "user": "bob",
+          "kind": "person"
+        }
+      ],
+      "mark": "people"
+    },
+    {
+      "name": "your own agent",
+      "folder": false,
+      "members": [
+        {
+          "user": "me",
+          "kind": "person"
+        },
+        {
+          "user": "claude",
+          "kind": "agent"
+        }
+      ],
+      "mark": "agents"
+    },
+    {
+      "name": "someone else's agent alone with you",
+      "folder": false,
+      "members": [
+        {
+          "user": "me",
+          "kind": "person"
+        },
+        {
+          "user": "helper",
+          "kind": "agent"
+        }
+      ],
+      "mark": "agents"
+    },
+    {
+      "name": "a person and an agent",
+      "folder": false,
+      "members": [
+        {
+          "user": "me",
+          "kind": "person"
+        },
+        {
+          "user": "bob",
+          "kind": "person"
+        },
+        {
+          "user": "claude",
+          "kind": "agent"
+        }
+      ],
+      "mark": "both"
+    },
+    {
+      "name": "several of each",
+      "folder": false,
+      "members": [
+        {
+          "user": "me",
+          "kind": "person"
+        },
+        {
+          "user": "bob",
+          "kind": "person"
+        },
+        {
+          "user": "cat",
+          "kind": "person"
+        },
+        {
+          "user": "claude",
+          "kind": "agent"
+        },
+        {
+          "user": "helper",
+          "kind": "agent"
+        }
+      ],
+      "mark": "both"
+    },
+    {
+      "name": "a person who has not answered",
+      "folder": false,
+      "members": [
+        {
+          "user": "me",
+          "kind": "person"
+        },
+        {
+          "user": "bob",
+          "kind": "person",
+          "status": "pending"
+        }
+      ],
+      "mark": null
+    },
+    {
+      "name": "an agent, and a person who has not answered",
+      "folder": false,
+      "members": [
+        {
+          "user": "me",
+          "kind": "person"
+        },
+        {
+          "user": "claude",
+          "kind": "agent"
+        },
+        {
+          "user": "bob",
+          "kind": "person",
+          "status": "pending"
+        }
+      ],
+      "mark": "agents"
+    },
+    {
+      "name": "someone whose name has not arrived yet",
+      "folder": false,
+      "members": [
+        {
+          "user": "me",
+          "kind": "person"
+        },
+        {
+          "user": "new",
+          "kind": null
+        }
+      ],
+      "mark": "people"
+    },
+    {
+      "name": "a shared folder with only you",
+      "folder": true,
+      "members": [
+        {
+          "user": "me",
+          "kind": "person"
+        }
+      ],
+      "mark": "people"
+    },
+    {
+      "name": "a shared folder with your agent",
+      "folder": true,
+      "members": [
+        {
+          "user": "me",
+          "kind": "person"
+        },
+        {
+          "user": "claude",
+          "kind": "agent"
+        }
+      ],
+      "mark": "agents"
+    },
+    {
+      "name": "a shared folder with a person and an agent",
+      "folder": true,
+      "members": [
+        {
+          "user": "me",
+          "kind": "person"
+        },
+        {
+          "user": "bob",
+          "kind": "person"
+        },
+        {
+          "user": "claude",
+          "kind": "agent"
+        }
+      ],
+      "mark": "both"
+    }
+  ]
+}

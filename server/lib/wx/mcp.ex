@@ -1303,7 +1303,7 @@ defmodule Wx.MCP do
   end
 
   # Someone besides me is in it, through the list or its shared folder. My own agents don't count.
-  # (The sidebar's icon marks only the list's own members: there the folder shows the rest.)
+  # (The sidebar's icon is Wx.ShareMark: it counts my agents, and the folder shows its own members.)
   defp shared?(members, ctx) do
     Enum.any?(members, fn m ->
       m.user_id != ctx.me and not match?(%{kind: "agent", owner_id: owner} when owner == ctx.me, ctx.users[m.user_id])

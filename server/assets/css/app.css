@@ -5,6 +5,7 @@
 @source "../css";
 @source "../js";
 @source "../../lib/wx_web";
+@source "../../lib/wx/share_mark.ex";
 
 /* A Tailwind plugin that makes "hero-#{ICON}" classes available.
    The heroicons installation itself is managed by your mix.exs */
@@ -693,7 +694,8 @@ html[data-platform=mac] .wx-mod-other, html:not([data-platform=mac]) .wx-mod-mac
 .wx-app [class^="icon-"].wx-nav-icon { width: 20px; height: 20px; margin-left: -1px; opacity: 1; }
 .wx-app [class^="icon-"]:is(.wx-shared-mark, .wx-folder-shared) { margin-left: 0; color: var(--fg-secondary); -webkit-mask-size: 16px; mask-size: 16px; }
 .wx-app .wx-nav.wx-active .wx-nav-icon { color: var(--nav-text); } .wx-app .wx-nav.wx-active [class^="icon-"].wx-shared-mark { color: var(--nav-count); }
-.wx-app .wx-nav > span:has(> .wx-shared-mark) { display: inline-flex; }
+.wx-app [class^="icon-"].wx-nav-icon.wx-mark-both { width: 31px; -webkit-mask-size: 27px 16px; mask-size: 27px 16px; }
+.wx-app .wx-mark { display: inline-flex; flex: none; }
 .wx-app .wx-nav-emoji { display: inline-flex; align-items: center; justify-content: center; font-size: 15px; line-height: 1; opacity: 1; }
 /* A list in a folder: its icon under the folder name's first letter (12 in, the 19 icon, the 12 gap). */
 .wx-app .wx-indent { padding-left: 43px; }

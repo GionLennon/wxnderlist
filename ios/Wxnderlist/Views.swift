@@ -736,7 +736,7 @@ struct HomeView: View {
                         switch row {
                         case .item(let item): sidebarItem(item, first: first, last: last)
                         case .child(let l, let folder, _):
-                            NavigationLink(value: Destination.list(l.id)) { Row(symbol: l.symbol, title: l.sidebarName, count: session.openCount(l.id), shared: session.isShared(l.id), emoji: l.emoji, share: { session.sharing = .list(l.id) }).padding(.leading, FolderRow.childIndent) }
+                            NavigationLink(value: Destination.list(l.id)) { Row(symbol: l.symbol, title: l.sidebarName, count: session.openCount(l.id), shared: session.shareMark(l.id), emoji: l.emoji, share: { session.sharing = .list(l.id) }).padding(.leading, FolderRow.childIndent) }
                                 .modifier(HomeRowBack(pane: pane, open: session.path.first == .list(l.id), first: first, last: last))
                                 .contextMenu { LazyMenu { listMenu(l, inFolder: folder) } }
                         }
@@ -885,11 +885,11 @@ struct HomeView: View {
     @ViewBuilder func sidebarItem(_ item: Store.SidebarItem, first: Bool, last: Bool) -> some View {
         switch item {
         case .list(let l, let m) where !l.isInbox:
-            NavigationLink(value: Destination.list(l.id)) { Row(symbol: l.symbol, title: l.sidebarName, count: session.openCount(l.id), shared: session.isShared(l.id), emoji: l.emoji, share: { session.sharing = .list(l.id) }) }
+            NavigationLink(value: Destination.list(l.id)) { Row(symbol: l.symbol, title: l.sidebarName, count: session.openCount(l.id), shared: session.shareMark(l.id), emoji: l.emoji, share: { session.sharing = .list(l.id) }) }
                 .modifier(HomeRowBack(pane: pane, open: session.path.first == .list(l.id), first: first, last: last))
                 .contextMenu { LazyMenu { listMenu(l, inFolder: m.privateFolderID) } }
         case .privateFolder(let f, let lists):
-            FolderRow(title: f.title, count: lists.count, open: openFolders.contains(item.id), shared: false, toggle: { toggleFolder(item.id) },
+            FolderRow(title: f.title, count: lists.count, open: openFolders.contains(item.id), shared: nil, toggle: { toggleFolder(item.id) },
                       add: { newListIn = ("private", f.id, item.id) })
                     .modifier(HomeRowBack(pane: pane, open: false, first: first, last: last))
                     .contextMenu {
@@ -906,7 +906,7 @@ struct HomeView: View {
         case .sharedFolder(let f, let fm, let lists):
             // Adding a list to a shared folder takes write access to it (the server's rule).
             let canAdd = Roles.can(fm.role, accepted: fm.isAccepted, "write_tasks")
-            FolderRow(title: f.title, count: lists.count, open: openFolders.contains(item.id), shared: true, toggle: { toggleFolder(item.id) },
+            FolderRow(title: f.title, count: lists.count, open: openFolders.contains(item.id), shared: session.shareMark(f.id) ?? .people, toggle: { toggleFolder(item.id) },
                       share: { session.sharing = .folder(f.id) },
                       add: canAdd ? { newListIn = ("shared", f.id, item.id) } : nil)
                     .modifier(HomeRowBack(pane: pane, open: false, first: first, last: last))
@@ -1004,8 +1004,8 @@ struct Row: View {
     let count: Int
     /// An invitation you haven't answered: a dot instead of a count.
     var isNew = false
-    /// Shared with others: the people icon before the count, as on the Mac.
-    var shared = false
+    /// Who it's shared with: people, agents or both, before the count, as on the Mac (nil: only you).
+    var shared: ShareMark?
     /// A list titled with an emoji first: that emoji instead of the symbol (`ListRecord.emoji`).
     var emoji: String? = nil
     /// Tapping the people icon opens the Share sheet (nil: it's only a mark).
@@ -1023,7 +1023,7 @@ struct Row: View {
                 if let emoji { Text(emoji) } else { HomeIcon(symbol: symbol).foregroundStyle(open ? swatch.navText : swatch.navIcon) }
             }
             Spacer()
-            if shared { SharedMark(share: share) }
+            if let shared { SharedMark(mark: shared, share: share) }
             if isNew {
                 Circle().fill(open ? swatch.navText : swatch.link).frame(width: 8, height: 8)
                     .accessibilityLabel("New invitation")
@@ -1075,7 +1075,7 @@ struct FolderRow: View {
     /// How many lists it holds: shown while it's closed, as on the Mac (none while open).
     var count = 0
     let open: Bool
-    var shared = false
+    var shared: ShareMark?
     let toggle: () -> Void
     /// Tapping the people icon opens the folder's Share sheet.
     var share: (() -> Void)? = nil
@@ -1100,7 +1100,7 @@ struct FolderRow: View {
                         .rotationEffect(.degrees(open ? 90 : 0))
                 }
                 Spacer()
-                if shared { SharedMark(share: share) }
+                if let shared { SharedMark(mark: shared, share: share) }
                 if open, let add {
                     Button(action: add) {
                         HomeIcon(symbol: "plus").foregroundStyle(swatch.fgSecondary)
@@ -2903,22 +2903,32 @@ struct AddLinkCard: View {
     }
 }
 
-/// A shared list's or folder's people icon in the sidebar: tapping it opens the Share sheet
+/// A shared list's or folder's person, agent or both in the sidebar: tapping it opens the Share sheet
 /// (its own button, so the row around it still opens the list).
 struct SharedMark: View {
     @CurrentSession var session
     @Environment(\.homeRowOpen) private var open
+    let mark: ShareMark
     let share: (() -> Void)?
 
     var body: some View {
-        let icon = HomeIcon(symbol: "person.crop.circle.16", size: .iconMeta).foregroundStyle(open ? session.swatch.navCount : session.swatch.fgSecondary)
+        let icon = Image(WxIcon.asset(mark.symbol) ?? "").resizable().frame(width: mark.width, height: .iconMeta).foregroundStyle(open ? session.swatch.navCount : session.swatch.fgSecondary)
         if let share {
-            Button(action: share) { icon.frame(width: 32, height: 32).contentShape(Rectangle()) }
+            Button(action: share) { icon.frame(width: mark.width + 16, height: 32).contentShape(Rectangle()) }
                 .buttonStyle(.borderless)
                 .padding(.vertical, -6)
                 .accessibilityLabel("Share")
+                .accessibilityValue(label)
         } else {
-            icon.accessibilityLabel("Shared")
+            icon.accessibilityLabel(label)
+        }
+    }
+
+    private var label: Text {
+        switch mark {
+        case .people: Text("Shared with people")
+        case .agents: Text("Shared with agents")
+        case .both: Text("Shared with people and agents")
         }
     }
 }
