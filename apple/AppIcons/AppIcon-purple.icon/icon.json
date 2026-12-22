@@ -60,10 +60,28 @@
           ]
         }
       ],
-      "shadow": {
-        "kind": "neutral",
-        "opacity": 0.2
-      },
+      "shadow-specializations": [
+        {
+          "value": {
+            "kind": "neutral",
+            "opacity": 0
+          }
+        },
+        {
+          "appearance": "dark",
+          "value": {
+            "kind": "neutral",
+            "opacity": 0.2
+          }
+        },
+        {
+          "appearance": "tinted",
+          "value": {
+            "kind": "neutral",
+            "opacity": 0.2
+          }
+        }
+      ],
       "specular": false,
       "translucency": {
         "enabled": false,
@@ -75,7 +93,7 @@
       "layers": [
         {
           "name": "Shade light",
-          "image-name": "shade-light.svg",
+          "image-name": "shade-light.png",
           "glass": false,
           "opacity-specializations": [
             {
@@ -93,7 +111,7 @@
         },
         {
           "name": "Shade dark",
-          "image-name": "shade-dark.svg",
+          "image-name": "shade-dark.png",
           "glass": false,
           "opacity-specializations": [
             {
@@ -134,10 +152,28 @@
           ]
         }
       ],
-      "shadow": {
-        "kind": "neutral",
-        "opacity": 0.5
-      },
+      "shadow-specializations": [
+        {
+          "value": {
+            "kind": "neutral",
+            "opacity": 0.75
+          }
+        },
+        {
+          "appearance": "dark",
+          "value": {
+            "kind": "neutral",
+            "opacity": 0.15
+          }
+        },
+        {
+          "appearance": "tinted",
+          "value": {
+            "kind": "neutral",
+            "opacity": 0.5
+          }
+        }
+      ],
       "specular": false,
       "translucency": {
         "enabled": false,
@@ -172,10 +208,28 @@
           ]
         }
       ],
-      "shadow": {
-        "kind": "neutral",
-        "opacity": 0
-      },
+      "shadow-specializations": [
+        {
+          "value": {
+            "kind": "neutral",
+            "opacity": 0
+          }
+        },
+        {
+          "appearance": "dark",
+          "value": {
+            "kind": "neutral",
+            "opacity": 0
+          }
+        },
+        {
+          "appearance": "tinted",
+          "value": {
+            "kind": "neutral",
+            "opacity": 0
+          }
+        }
+      ],
       "specular": false,
       "translucency": {
         "enabled": false,

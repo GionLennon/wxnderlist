@@ -6,7 +6,7 @@ bin/gen-app-icons --pictures   also the pictures, which need a Mac with Xcode 26
                                which Settings shows, and apple/DockIcons.xcassets, which the Mac app sets in the Dock
 
 Classic's is AppIcon, the app's own; the others are AppIcon-<theme id>, chosen in Settings (WxCore's AppIconChoice)."""
-import json, math, os, shutil, subprocess, sys
+import json, math, os, shutil, struct, subprocess, sys, zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ICONS = os.path.join(ROOT, "apple/AppIcons")
@@ -62,19 +62,87 @@ def cross(hexes):
     return {"linear-gradient": [top, bottom], "orientation": {"start": {"x": .5, "y": 0}, "stop": {"x": .5, "y": 1}}}
 
 
+def converted(parts, matrix):
+    """A colour through a matrix of linear light, as near as the other colour space gets."""
+    linear = [v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4 for v in parts]
+    mixed = (sum(m * v for m, v in zip(row, linear)) for row in matrix)
+    return [min(1, max(0, v * 12.92 if v <= .0031308 else 1.055 * v ** (1 / 2.4) - .055)) for v in mixed]
+
+
+def srgb(p3):
+    return converted(p3, ((1.2249401, -.2249401, 0), (-.0420570, 1.0420570, 0), (-.0196376, -.0786361, 1.0982735)))
+
+
+def display_p3(srgb):
+    return converted(srgb, ((.8224621, .1775380, 0), (.0331941, .9668058, 0), (.0170827, .0723974, .9105199)))
+
+
 def below(x):
     """How much of a normal distribution is below x."""
     return (1 + math.erf(x / math.sqrt(2))) / 2
 
 
+def outline(path):
+    """A path's points, a couple of pixels apart."""
+    words, points, i = path.split(), [], 0
+    while i < len(words):
+        kind, count = words[i], {"M": 1, "L": 1, "C": 3, "Z": 0}[words[i]]
+        to = [tuple(map(float, words[i + 1 + 2 * n:i + 3 + 2 * n])) for n in range(count)]
+        i += 1 + 2 * count
+        if kind == "M":
+            points += to
+            continue
+        start = points[-1]
+        end = to[-1] if to else points[0]
+        # A line is a curve with its handles on it.
+        controls = to if kind == "C" else [tuple(a + (b - a) * t for a, b in zip(start, end)) for t in (1 / 3, 2 / 3)] + [end]
+        steps = max(1, math.ceil(math.dist(start, end) / 2))
+        for step in range(1, steps + 1):
+            t = step / steps
+            points.append(tuple((1 - t) ** 3 * p + 3 * t * (1 - t) ** 2 * q + 3 * t * t * (1 - t) * r + t ** 3 * e
+                                for p, q, r, e in zip(start, *controls)))
+    return points
+
+
+def depths(path, width, height, reach):
+    """How far inside the path each pixel's middle is (outside is negative), up to `reach`; row by row."""
+    points = outline(path)
+    edges = [(p, q) for p, q in zip(points, points[1:]) if p != q]
+    near = {}
+    for (px, py), (qx, qy) in edges:
+        dx, dy = qx - px, qy - py
+        for y in range(max(0, int(min(py, qy) - reach)), min(height, int(max(py, qy) + reach) + 1)):
+            for x in range(max(0, int(min(px, qx) - reach)), min(width, int(max(px, qx) + reach) + 1)):
+                t = min(1, max(0, ((x + .5 - px) * dx + (y + .5 - py) * dy) / (dx * dx + dy * dy)))
+                far = math.hypot(x + .5 - px - t * dx, y + .5 - py - t * dy)
+                near[x, y] = min(far, near.get((x, y), reach))
+    rows = []
+    for y in range(height):
+        middle = y + .5
+        crossings = sorted(px + (middle - py) * (qx - px) / (qy - py) for (px, py), (qx, qy) in edges if (py <= middle) != (qy <= middle))
+        rows.append([near.get((x, y), reach) * (1 if sum(c < x + .5 for c in crossings) % 2 else -1) for x in range(width)])
+    return rows
+
+
+def png(width, height, rows):
+    chunk = lambda kind, data: struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)) + chunk(b"sRGB", b"\0")
+            + chunk(b"IDAT", zlib.compress(b"".join(b"\0" + row for row in rows), 9)) + chunk(b"IEND", b""))
+
+
+RIBBON_DEPTHS = depths(RIBBON, 577, 854, 8)
+
+
 def shade(hexes, dark):
     """The ribbon's shading, a picture over its flat colour, as in the design: folded at the top (a dark
-    edge, then a highlight), lighter towards the bottom, and a thin dark line inside its outline."""
-    height = 854
-    base = [int(hexes[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+    edge, then a highlight), lighter towards the bottom, and a thin dark line inside its outline.
+    A PNG: Icon Composer draws an SVG's faint strokes solid black. In sRGB, in which it lays one layer over another."""
+    height = len(RIBBON_DEPTHS)
+    base = display_p3(srgb([int(hexes[i:i + 2], 16) / 255 for i in (0, 2, 4)]))
     band = lambda y, top, bottom: below((y - top) / 7.5) - below((y - bottom) / 7.5)
-    stops = []
-    for y in list(range(0, 64, 3)) + list(range(64, height, 20)) + [height]:
+    strength, blur = (.88, 1.75) if dark else (.42, 1.2)
+
+    def over(y, line):
         slope = min(1, max(0, 1.2234 * y / height - .0487))
         fold = .5 * band(y, -13.5, 2.5) if dark else .08 * band(y, -5, 9)
         light = .08 * band(y, 6, 38)
@@ -82,51 +150,50 @@ def shade(hexes, dark):
         for v in base:
             out = v * (1 - .12 * slope * (1 - 2 * slope)) if slope < .5 else v + .12 * slope * (2 * slope - 1) * (1 - v)
             out *= 1 - fold * (1 - v / 3 if dark else 1)
-            shaded.append(out + light * (1 - out))
+            shaded.append((out + light * (1 - out)) * (1 - line))
         # The weakest colour over the ribbon's own that gives this one.
-        alpha = max((1 - o / v if v else 0) if o < v else ((o - v) / (1 - v) if v < 1 else 0) for v, o in zip(base, shaded))
-        over = [min(1, max(0, (o - v * (1 - alpha)) / alpha)) if alpha > .001 else 0 for v, o in zip(base, shaded)]
-        stops.append(f'<stop offset="{y / height:.4f}" stop-color="#{"".join(f"{round(v * 255):02X}" for v in over)}" stop-opacity="{alpha:.4f}"/>')
-    # The line: strokes on the outline, cut off outside it, that add up to a soft edge.
-    strength, blur = (.9, 2) if dark else (.4, 1.5)
-    lines, covered = [], 0
-    for step in range(9, -1, -1):
-        depth = (step + .5) / 2
-        want = strength * (1 - below(depth / blur))
-        lines.append(f'<path d="{RIBBON}" stroke-width="{step + 1}" stroke-opacity="{1 - (1 - want) / (1 - covered):.4f}"/>')
-        covered = want
-    return ('<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><defs>'
-            f'<linearGradient id="shade" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="{height}">{"".join(stops)}</linearGradient>'
-            f'<clipPath id="ribbon"><path d="{RIBBON}"/></clipPath></defs><g transform="translate(223 83)"><path fill="url(#shade)" d="{RIBBON}"/>'
-            f'<g clip-path="url(#ribbon)" fill="none" stroke="#000">{"".join(lines)}</g></g></svg>\n')
+        under, shaded = srgb(base), srgb(shaded)
+        alpha = max((1 - o / v if v else 0) if o < v else ((o - v) / (1 - v) if v < 1 else 0) for v, o in zip(under, shaded))
+        return [min(1, max(0, (o - v * (1 - alpha)) / alpha)) if alpha > .001 else 0 for v, o in zip(under, shaded)], alpha
+
+    rows = [bytes(4 * 1024)] * 83
+    for y, across in enumerate(RIBBON_DEPTHS):
+        pixels = {}
+        for depth in set(across):
+            covered = min(1, max(0, depth + .5))
+            colours, alpha = over(y + .5, strength * (1 - below(max(0, depth) / blur)))
+            pixels[depth] = bytes(round(v * 255) for v in (*colours, alpha * covered)) if covered else bytes(4)
+        rows.append(bytes(4 * 223) + b"".join(pixels[depth] for depth in across) + bytes(4 * (1024 - 223 - len(across))))
+    return png(1024, 1024, rows + [bytes(4 * 1024)] * (1024 - 83 - height))
 
 
 def looks(light, dark, mono):
     return [{"value": light}, {"appearance": "dark", "value": dark}, {"appearance": "tinted", "value": mono}]
 
 
-def group(title, image, shadow, fills, over=()):
+def group(title, image, shadows, fills, over=()):
     # Flat: no highlights (specular). Glass stays on, or Icon Composer drops the group's shadow.
     return {"name": title, "layers": [*over, {"name": title, "image-name": image, "glass": True, "fill-specializations": looks(*fills)}],
-            "shadow": {"kind": "neutral", "opacity": shadow}, "specular": False, "translucency": {"enabled": False, "value": .5}}
+            "shadow-specializations": looks(*({"kind": "neutral", "opacity": opacity} for opacity in shadows)), "specular": False, "translucency": {"enabled": False, "value": .5}}
 
 
 def write_icon(theme, light, dark):
     path = os.path.join(ICONS, name(theme) + ".icon")
     os.makedirs(os.path.join(path, "Assets"))
     # Not in clear and tinted, whose greys the system colours.
-    shades = [{"name": f"Shade {look}", "image-name": f"shade-{look}.svg", "glass": False,
+    shades = [{"name": f"Shade {look}", "image-name": f"shade-{look}.png", "glass": False,
                "opacity-specializations": looks(int(look == "light"), int(look == "dark"), 0)} for look in ("light", "dark")]
-    pictures = LAYERS | {"shade-light.svg": shade(light[2], False), "shade-dark.svg": shade(dark[2], True)}
-    for file, svg in pictures.items():
-        with open(os.path.join(path, "Assets", file), "w") as f:
-            f.write(svg)
+    pictures = {file: svg.encode() for file, svg in LAYERS.items()}
+    pictures |= {"shade-light.png": shade(light[2], False), "shade-dark.png": shade(dark[2], True)}
+    for file, data in pictures.items():
+        with open(os.path.join(path, "Assets", file), "wb") as f:
+            f.write(data)
     icon = {
         "fill-specializations": looks(solid(light[0]), solid(dark[0]), solid(MONO[0])),
         "groups": [
-            group("X", "3-x.svg", .2, [solid(light[3]), cross(dark[3]), solid(MONO[3])]),
-            group("Ribbon", "2-ribbon.svg", .5, [solid(light[2]), solid(dark[2]), solid(MONO[2])], shades),
-            group("Rows", "1-rows.svg", 0, [solid(light[1]), solid(dark[1]), solid(MONO[1])]),
+            group("X", "3-x.svg", (0, .2, .2), [solid(light[3]), cross(dark[3]), solid(MONO[3])]),
+            group("Ribbon", "2-ribbon.svg", (.75, .15, .5), [solid(light[2]), solid(dark[2]), solid(MONO[2])], shades),
+            group("Rows", "1-rows.svg", (0, 0, 0), [solid(light[1]), solid(dark[1]), solid(MONO[1])]),
         ],
         "supported-platforms": {"squares": "shared"},
     }
