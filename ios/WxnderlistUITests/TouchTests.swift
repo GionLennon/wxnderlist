@@ -2258,28 +2258,19 @@ final class TouchTests: XCTestCase {
         // WX_RULES_ONLY=name,name: just those.
         let only = ProcessInfo.processInfo.environment["WX_RULES_ONLY"].map { Set($0.split(separator: ",").map(String.init)) }
         let cases = all.filter { only?.contains($0.0) ?? true }
-        let app = XCUIApplication()
-        app.launchEnvironment = [
-            "WX_SERVER_URL": Self.server,
-            "WX_SIGN_IN_EMAIL": "touch-\(UUID().uuidString.prefix(8).lowercased())@example.com",
-            "WX_ROUTE": "list:Rules",
-            // The newest on top: added last to first, so the first case is the top row.
-            "WX_ACTIONS": "new-list:Rules; " + cases.reversed().map { "add-to:Rules=\($0.0)" }.joined(separator: "; "),
-        ]
-        app.launch()
-        // (A to-do for each case: adding them takes a while.)
-        waitForAutomation(app, timeout: 180)
         var failed: [String] = []
+        // Each case on its own: the app opened straight on a new to-do of its own (nothing left
+        // from the case before, no list to scroll to find it).
         for (name, keys, expected, selected) in cases {
-            let row = app.buttons[name].firstMatch
-            // The list draws only the rows on screen: scrolled down to it.
-            for _ in 0..<10 { guard !row.waitForExistence(timeout: 2) else { break }; app.swipeUp(velocity: .slow) }
-            XCTAssert(row.exists, "no to-do \(name):\n\(app.debugDescription)")
-            // The list is longer than the screen: scrolled to the row first (the newest are on top).
-            // (Clear of the bar at the bottom, which is over the list.)
-            let bottom = app.windows.firstMatch.frame.maxY - 140
-            for _ in 0..<8 { guard !row.isHittable || row.frame.maxY > bottom else { break }; app.swipeUp(velocity: .slow) }
-            row.tap()
+            let app = XCUIApplication()
+            app.launchEnvironment = [
+                "WX_SERVER_URL": Self.server,
+                "WX_SIGN_IN_EMAIL": "touch-\(UUID().uuidString.prefix(8).lowercased())@example.com",
+                "WX_ROUTE": "task:\(name)",
+                "WX_ACTIONS": "new-list:Rules; add-to:Rules=\(name); route:task:\(name)",
+            ]
+            app.launch()
+            waitForAutomation(app, timeout: 90)
             let end = element(app, "page-end")
             XCTAssert(end.waitForExistence(timeout: 10), "no page to write on (\(name)):\n\(app.debugDescription)")
             end.tap()
@@ -2299,8 +2290,13 @@ final class TouchTests: XCTestCase {
                     app.typeText(key)
                 }
             }
-            sleep(1)
-            let (lines, sel) = pageLines(app)
+            // The page as it reads once the last key has landed (no fixed wait).
+            var (lines, sel) = pageLines(app)
+            let deadline = Date().addingTimeInterval(5)
+            while (lines != expected || sel != selected), Date() < deadline {
+                Thread.sleep(forTimeInterval: 0.2)
+                (lines, sel) = pageLines(app)
+            }
             if let dir = ProcessInfo.processInfo.environment["WX_TOUCH_SHOTS"] {
                 try? app.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent("rules-\(name).png"))
             }
@@ -2308,10 +2304,7 @@ final class TouchTests: XCTestCase {
                 failed.append("\(name): draws \(lines) selected \(sel.debugDescription) (expected \(expected) selected \(selected.debugDescription))")
             }
             print("page rule \(name): \(lines) selected \(sel.debugDescription)")
-            let back = app.buttons["Back to Rules"].firstMatch
-            if app.buttons["Stop writing"].firstMatch.exists { app.buttons["Stop writing"].firstMatch.tap() }
-            XCTAssert(back.waitForExistence(timeout: 10), "no way back (\(name))")
-            back.tap()
+            app.terminate()
         }
         XCTAssert(failed.isEmpty, "\n  " + failed.joined(separator: "\n  "))
     }
