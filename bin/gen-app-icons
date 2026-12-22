@@ -18,16 +18,17 @@ ROWS = "M 141 0 L 675 0 C 712.396 0 748.259 14.855 774.702 41.298 C 801.145 67.7
 RIBBON = "M 0 20 C 0 6.667 6.667 0 20 0 L 557 0 C 570.333 0 577 6.667 577 20 L 577 844 C 577 853.333 572.733 856.1 564.2 852.3 L 303.1 736.5 C 293.367 732.167 283.633 732.167 273.9 736.5 L 12.8 852.3 C 4.267 856.1 0 853.333 0 844 L 0 20 Z"
 CROSS = "M 251.45 4.85 C 257.917 -1.617 264.383 -1.617 270.85 4.85 L 320.65 54.65 C 327.117 61.117 327.117 67.583 320.65 74.05 L 232.05 162.75 L 320.65 251.45 C 327.117 257.917 327.117 264.383 320.65 270.85 L 270.85 320.65 C 264.383 327.117 257.917 327.117 251.45 320.65 L 162.75 232.05 L 74.05 320.65 C 67.583 327.117 61.117 327.117 54.65 320.65 L 4.85 270.85 C -1.617 264.383 -1.617 257.917 4.85 251.45 L 93.45 162.75 L 4.85 74.05 C -1.617 67.583 -1.617 61.117 4.85 54.65 L 54.65 4.85 C 61.117 -1.617 67.583 -1.617 74.05 4.85 L 162.75 93.45 L 251.45 4.85 Z"
 
-# Display P3. Each theme's background, rows, ribbon and cross: light, then dark.
+# Display P3. Each theme's background, rows, ribbon and cross: light, then dark. The rows stand out
+# more than in the app: 7 points of OKLCH lightness from the background in light, 11 to 15 in dark.
 THEMES = {
-    "classic": (("F2F2F2", "FFFFFF", "E8341C", "FFFFFF"), ("222221", "333333", "E8341C", "FFFFFF")),
-    "notes": (("F1F0F2", "FEFDFE", "FFAE00", "FFFFFF"), ("242424", "333333", "F6AE1A", "161616")),
-    "ctp": (("E1E4EA", "EFF1F5", "E64553", "EFF1F5"), ("1B1B28", "313142", "F38BA8", "11111B")),
-    "rp": (("F3EDE6", "FEFBF8", "D7827E", "FFFAF3"), ("222032", "312F47", "EB6F92", "191724")),
-    "ayu": (("F0F2F4", "FFFFFF", "F29718", "FFFFFF"), ("151A21", "282C35", "E6B450", "0F131A")),
-    "everforest": (("F2EDDE", "FEFAEF", "DFA000", "FDF6E3"), ("333B41", "444C51", "DBBC7F", "2D353B")),
-    "mint": (("ECF4F0", "FFFFFF", "12785E", "FFFFFF"), ("1C2220", "2C3231", "73C4A3", "091411")),
-    "purple": (("F6ECF8", "FEFCFE", "954190", "FFFFFF"), ("271D2A", "372B3A", "DD9AD6", "16131D")),
+    "classic": (("E8E8E8", "FFFFFF", "E8341C", "FFFFFF"), ("191918", "3B3B3B", "E8341C", "FFFFFF")),
+    "notes": (("E7E6E8", "FEFDFE", "FFAE00", "FFFFFF"), ("181818", "3A3A3A", "F6AE1A", "161616")),
+    "ctp": (("D7DAE0", "EFF1F5", "E64553", "EFF1F5"), ("171724", "39394A", "F38BA8", "11111B")),
+    "rp": (("E9E3DC", "FEFBF8", "D7827E", "FFFAF3"), ("171526", "39374F", "EB6F92", "191724")),
+    "ayu": (("E6E8EA", "FFFFFF", "F29718", "FFFFFF"), ("0E1319", "323740", "E6B450", "0F131A")),
+    "everforest": (("E8E3D4", "FEFAEF", "DFA000", "FDF6E3"), ("272F35", "444C51", "DBBC7F", "2D353B")),
+    "mint": (("E2EAE6", "FFFFFF", "12785E", "FFFFFF"), ("121816", "353B3A", "73C4A3", "091411")),
+    "purple": (("ECE2EE", "FEFCFE", "954190", "FFFFFF"), ("1B121E", "403443", "DD9AD6", "16131D")),
 }
 # Clear and tinted: greys, which the system colours.
 MONO = ("1C1C1C", "4A4A4A", "FFFFFF", "1C1C1C")

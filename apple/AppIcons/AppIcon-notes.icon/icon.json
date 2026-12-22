@@ -2,13 +2,13 @@
   "fill-specializations": [
     {
       "value": {
-        "solid": "display-p3:0.94510,0.94118,0.94902,1.00000"
+        "solid": "display-p3:0.90588,0.90196,0.90980,1.00000"
       }
     },
     {
       "appearance": "dark",
       "value": {
-        "solid": "display-p3:0.14118,0.14118,0.14118,1.00000"
+        "solid": "display-p3:0.09412,0.09412,0.09412,1.00000"
       }
     },
     {
@@ -137,7 +137,7 @@
             {
               "appearance": "dark",
               "value": {
-                "solid": "display-p3:0.20000,0.20000,0.20000,1.00000"
+                "solid": "display-p3:0.22745,0.22745,0.22745,1.00000"
               }
             },
             {
