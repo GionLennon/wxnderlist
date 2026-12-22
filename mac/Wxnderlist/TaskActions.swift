@@ -507,6 +507,7 @@ extension TaskListViewController: NSMenuItemValidation, NSMenuDelegate {
     /// The drag image is the whole row, card and all (by default AppKit draws only
     /// the cell's views, so the title floats without its card).
     func tableView(_ tableView: NSTableView, draggingSession session: NSDraggingSession, willBeginAt screenPoint: NSPoint, forRowIndexes rowIndexes: IndexSet) {
+        endLanding()
         draggingBegan()
         if let window = tableView.window {
             dragStart = tableView.convert(window.convertPoint(fromScreen: screenPoint), from: nil)
@@ -533,7 +534,12 @@ extension TaskListViewController: NSMenuItemValidation, NSMenuDelegate {
         dragPlace = .list
         dragSession = session
         dragBeganAt = CACurrentMediaTime()
+        lifted = false
+        lastMoved = .zero
         session.draggingFormation = .none
+        // Let go where nothing takes them, they land like any drop (endedAt); AppKit's own way
+        // back fades them out before their rows show.
+        session.animatesToStartingPositionsOnCancelOrFail = false
         showDragLook(session, moved: .zero)
         startMorph()
     }
@@ -567,6 +573,9 @@ extension TaskListViewController: NSMenuItemValidation, NSMenuDelegate {
     }
 
     func tableView(_ tableView: NSTableView, draggingSession session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
+        if operation.isEmpty, landing == nil, let window = table.window, let moved = dragMoved(to: window.convertPoint(fromScreen: screenPoint)) {
+            beginLanding(moved: moved)
+        }
         draggingEnded()
     }
 
@@ -581,7 +590,6 @@ extension TaskListViewController: NSMenuItemValidation, NSMenuDelegate {
         // Drawn every move: left alone, AppKit shrinks the items to nothing between the
         // list and the sidebar, where neither takes the drag.
         if let moved = dragMoved(to: inWindow) { showDragLook(session, moved: moved) }
-        if dragProgress != (dragPlace == .sidebar ? 1 : 0) { startMorph() }
     }
 
     /// How far the pointer (window coordinates) is from where the drag was pressed.
@@ -592,7 +600,8 @@ extension TaskListViewController: NSMenuItemValidation, NSMenuDelegate {
         }
     }
 
-    /// Draws the dragged rows frame by frame while they catch up with the pointer or morph.
+    /// Draws the dragged rows frame by frame while they catch up with the pointer or morph, and
+    /// keeps what's drawn under them where they are, until the drag ends.
     func startMorph() {
         guard morphTimer == nil else { return }
         lastMorphTick = CACurrentMediaTime()
@@ -607,10 +616,15 @@ extension TaskListViewController: NSMenuItemValidation, NSMenuDelegate {
         guard let session = dragSession, let window = table.window,
               let moved = dragMoved(to: window.convertPoint(fromScreen: NSEvent.mouseLocation)) else { stopMorph(); return }
         let now = CACurrentMediaTime()
-        dragProgress = DragLook.step(dragProgress, toward: dragPlace, elapsed: now - lastMorphTick)
+        let progress = DragLook.step(dragProgress, toward: dragPlace, elapsed: now - lastMorphTick)
+        let lifting = now - dragBeganAt < DragLook.liftDuration + DragLook.liftOverlap
+        let changes = progress != dragProgress || lifting || !lifted
+        dragProgress = progress
+        // Drawn every move otherwise (draggingMoved).
+        if changes { showDragLook(session, moved: moved) }
+        if !lifting { showUnderneath(moved: moved, elapsed: now - lastMorphTick) }
         lastMorphTick = now
-        showDragLook(session, moved: moved)
-        if dragProgress == (dragPlace == .sidebar ? 1 : 0), liftLayers.isEmpty { stopMorph() }
+        lastMoved = moved
     }
 
     func stopMorph() {
@@ -630,36 +644,184 @@ extension TaskListViewController: NSMenuItemValidation, NSMenuDelegate {
             item.setDraggingFrame(morph.frame(moved: moved), contents: lifting ? NSImage(size: morph.frame.size) : morph.picture(progress, palette: palette))
         }
         // Both for a moment as the drag's pictures take over, so there's no frame with neither.
-        if elapsed < DragLook.liftDuration + 0.03 {
-            showLift(moved: DragLook.lifted(moved, elapsed: elapsed))
-        } else {
-            endLift()
-        }
+        lifted = !lifting
+        if elapsed < DragLook.liftDuration + DragLook.liftOverlap { showLift(moved: DragLook.lifted(moved, elapsed: elapsed)) }
+    }
+
+    /// The same to-dos right under the drag's own pictures, unless the pointer is quick (they'd trail
+    /// it): AppKit takes its pictures away as the button comes up, before it says so, and a drop would
+    /// have a frame with neither.
+    func showUnderneath(moved: CGVector, elapsed: TimeInterval) {
+        let step = hypot(moved.dx - lastMoved.dx, moved.dy - lastMoved.dy)
+        if DragLook.isQuick(step: step, elapsed: elapsed) { endLift() } else { showLift(moved: moved) }
     }
 
     /// The dragged to-dos on their way from their rows to the pointer, above everything in the window.
     func showLift(moved: CGVector) {
-        guard let view = table.window?.contentView, let over = view.layer else { return }
-        let scale = view.window?.backingScaleFactor ?? 2
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        for (id, morph) in dragMorphs {
-            let layer = liftLayers[id] ?? CALayer()
-            if layer.superlayer == nil {
-                layer.zPosition = 1000
-                over.addSublayer(layer)
-                liftLayers[id] = layer
-            }
-            layer.contentsScale = scale
-            layer.contents = morph.picture(dragProgress, palette: model.palette).layerContents(forContentsScale: scale)
-            layer.frame = view.convertToLayer(view.convert(morph.frame(moved: moved), from: table))
-        }
+        for (id, morph) in dragMorphs { drawLift(id, morph, dragProgress, moved: moved) }
         CATransaction.commit()
+    }
+
+    @discardableResult
+    func drawLift(_ id: String, _ morph: DragLook.Morph, _ progress: CGFloat, moved: CGVector) -> CALayer? {
+        guard let view = table.window?.contentView, let over = view.layer else { return nil }
+        let scale = view.window?.backingScaleFactor ?? 2
+        let layer = liftLayers[id] ?? CALayer()
+        if layer.superlayer == nil {
+            layer.zPosition = 1000
+            over.addSublayer(layer)
+            liftLayers[id] = layer
+        }
+        layer.contentsScale = scale
+        // Drawn anew only when it looks different.
+        if layer.contents == nil || layer.value(forKey: "progress") as? CGFloat != progress {
+            layer.contents = morph.picture(progress, palette: model.palette).layerContents(forContentsScale: scale)
+            layer.setValue(progress, forKey: "progress")
+        }
+        layer.frame = view.convertToLayer(view.convert(morph.frame(moved: moved), from: table))
+        return layer
     }
 
     func endLift() {
         liftLayers.values.forEach { $0.removeFromSuperlayer() }
         liftLayers = [:]
+    }
+
+    /// Dropped to-dos between being let go and lying in their rows: drawn in the window where the
+    /// drag's pictures were, then on their way to their rows, which stay unseen until they're there.
+    struct Landing {
+        let morphs: [String: DragLook.Morph]
+        /// How far they were from where the drag began as they were let go, and how much of a card.
+        let released: CGVector
+        let progress: CGFloat
+        let selection: Selection?
+        /// When they set off: once the list has drawn its rows in their new order.
+        var began: CFTimeInterval?
+        /// Each one's way: from where, to where, since when. A new one, from where it is by then,
+        /// when its row moves on the way (a sync).
+        var ways: [String: (from: CGVector, to: CGVector, since: CFTimeInterval)] = [:]
+        var timer: Timer?
+    }
+
+    /// The dragged to-dos were let go over the list: they stay drawn where they are as the drag's
+    /// own pictures go away.
+    func beginLanding(moved: CGVector, holding: Bool = false) {
+        guard !dragMorphs.isEmpty else { return }
+        stopMorph()
+        let elapsed = CACurrentMediaTime() - dragBeganAt
+        landing = Landing(morphs: dragMorphs, released: DragLook.lifted(moved, elapsed: elapsed), progress: dragProgress, selection: model.selection)
+        if holding { holdPicture() }
+        drawLanding()
+        CATransaction.flush()
+    }
+
+    /// The list looks as it does now, its gap open, until `releasePicture`: after a drop the table
+    /// closes its gap on its own, over a few frames, and the rows around would drift and jump back.
+    func holdPicture() {
+        guard heldPicture == nil, let view = table.window?.contentView, let over = view.layer, let clip = table.enclosingScrollView?.contentView,
+              let rep = table.bitmapImageRepForCachingDisplay(in: table.visibleRect) else { return }
+        table.cacheDisplay(in: table.visibleRect, to: rep)
+        let layer = CALayer()
+        layer.zPosition = 999
+        layer.contents = rep.cgImage
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer.frame = view.convertToLayer(view.convert(table.visibleRect, from: table))
+        over.addSublayer(layer)
+        clip.alphaValue = 0
+        CATransaction.commit()
+        heldPicture = layer
+    }
+
+    func releasePicture() {
+        guard let layer = heldPicture else { return }
+        heldPicture = nil
+        table.layoutSubtreeIfNeeded()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        table.enclosingScrollView?.contentView.alphaValue = 1
+        layer.removeFromSuperlayer()
+        CATransaction.commit()
+    }
+
+    /// The list has its rows: the dropped to-dos set off for theirs.
+    func setOffLanding() {
+        guard landing != nil else { return }
+        landing?.began = CACurrentMediaTime()
+        let timer = Timer(timeInterval: 1.0 / 120, target: self, selector: #selector(landingTick), userInfo: nil, repeats: true)
+        RunLoop.main.add(timer, forMode: .common)
+        landing?.timer = timer
+        drawLanding()
+    }
+
+    @objc func landingTick() { drawLanding() }
+
+    /// The row each landing to-do goes to: of several (a to-do in two sections), the nearest.
+    func landingRows() -> [String: Int] {
+        guard let landing else { return [:] }
+        var found: [String: Int] = [:]
+        for (i, row) in rows.enumerated() where i < table.numberOfRows {
+            guard case .task(let t) = row, let morph = landing.morphs[t.id] else { continue }
+            let y = morph.frame.minY + morph.row.minY + landing.released.dy
+            func away(_ row: Int) -> CGFloat { abs(table.rect(ofRow: row).minY - y) }
+            if let other = found[t.id], away(other) <= away(i) { continue }
+            found[t.id] = i
+        }
+        return found
+    }
+
+    /// The landing as it is now: each to-do on its way, its row unseen. Over once they're all there,
+    /// or the list shows something else.
+    func drawLanding() {
+        guard let landing else { return }
+        guard landing.selection == model.selection, table.window != nil else { endLanding(); return }
+        let reduced = Motion.reduced, now = CACurrentMediaTime()
+        let takes = reduced ? DragLook.landHold : DragLook.landDuration
+        let places = landingRows()
+        if let began = landing.began {
+            for (id, row) in places {
+                guard let morph = landing.morphs[id] else { continue }
+                let place = table.rect(ofRow: row)
+                let to = CGVector(dx: place.minX - morph.frame.minX - morph.row.minX, dy: place.minY - morph.frame.minY - morph.row.minY)
+                guard let way = landing.ways[id] else { self.landing?.ways[id] = (landing.released, to, began); continue }
+                if way.to != to { self.landing?.ways[id] = (DragLook.landed(from: way.from, to: way.to, elapsed: now - way.since, reduced: reduced), to, now) }
+            }
+            // A row that keeps moving isn't waited for.
+            let there = places.keys.allSatisfy { now - (self.landing?.ways[$0]?.since ?? began) >= takes }
+            if there || now - began > 1 { endLanding(); return }
+        }
+        let ways = self.landing?.ways ?? [:]
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        let unseen = Set(places.values)
+        table.enumerateAvailableRowViews { view, row in view.alphaValue = unseen.contains(row) ? 0 : 1 }
+        for (id, morph) in landing.morphs {
+            guard let began = landing.began else { drawLift(id, morph, landing.progress, moved: landing.released); continue }
+            // Not in the list any more (moved to another, completed elsewhere): nowhere to land.
+            guard let row = places[id], let way = ways[id] else { liftLayers.removeValue(forKey: id)?.removeFromSuperlayer(); continue }
+            let moved = DragLook.landed(from: way.from, to: way.to, elapsed: now - way.since, reduced: reduced)
+            let progress = reduced ? 0 : DragLook.step(landing.progress, toward: .list, elapsed: now - began)
+            let layer = drawLift(id, morph, progress, moved: moved)
+            // Its row is scrolled out of sight: it fades on the way instead of crossing the window's edge.
+            let seen = table.visibleRect.intersects(table.rect(ofRow: row))
+            layer?.opacity = seen ? 1 : reduced ? 0 : Float(1 - DragLook.eased(CGFloat((now - began) / takes)))
+        }
+        CATransaction.commit()
+    }
+
+    /// Every row seen, no to-do left over them: whatever ends the landing.
+    func endLanding() {
+        releasePicture()
+        guard let ended = landing else { return }
+        ended.timer?.invalidate()
+        landing = nil
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        table.enumerateAvailableRowViews { view, _ in view.alphaValue = 1 }
+        endLift()
+        CATransaction.commit()
     }
 
     /// The sidebar's right edge in the window's coordinates, or nil when it isn't showing.
@@ -686,7 +848,6 @@ extension TaskListViewController: NSMenuItemValidation, NSMenuDelegate {
     /// the table has closed its gap, after this: rows moved while it closes leave a gap behind
     /// and push the last row out.
     func draggingEnded() {
-        draggingFromList = false
         dragPictures = [:]
         dragSections = [:]
         dragStart = nil
@@ -695,12 +856,28 @@ extension TaskListViewController: NSMenuItemValidation, NSMenuDelegate {
         dragMorphs = [:]
         dragPlace = .list
         dragProgress = 0
-        endLift()
-        landing = true
+        if landing == nil { endLift() }
+        letGo(waitingUntil: CACurrentMediaTime() + 0.25)
+    }
+
+    /// The list stops holding still once the drop is written: several to-dos are written one after
+    /// the other, and drawn in between their neighbours would jump.
+    private func letGo(waitingUntil deadline: CFTimeInterval) {
+        // Another drag has begun: it lets go when it ends.
+        guard dragSession == nil else { return }
+        if model.writing > 0, CACurrentMediaTime() < deadline {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.004) { [weak self] in self?.letGo(waitingUntil: deadline) }
+            return
+        }
+        draggingFromList = false
+        drawsAtOnce = true
         showDraggedRows()
+        drawLanding()
         DispatchQueue.main.async { [weak self] in
             self?.reload()
-            self?.landing = false
+            self?.drawsAtOnce = false
+            self?.setOffLanding()
+            self?.releasePicture()
         }
     }
 
@@ -780,14 +957,19 @@ extension TaskListViewController: NSMenuItemValidation, NSMenuDelegate {
     }
 
     func tableView(_ tableView: NSTableView, acceptDrop info: NSDraggingInfo, row: Int, dropOperation: NSTableView.DropOperation) -> Bool {
-        let ids = info.draggingPasteboard.pasteboardItems?.compactMap { $0.string(forType: .wxTasks) } ?? []
+        let ids = draggedIDs(info)
         guard !ids.isEmpty else { return addDropped(info.draggingPasteboard) }
-        if model.grouping != .ungrouped {
-            // The gap is in the section it was dropped on: within its own, it moves there.
-            guard let section = section(dropAt: nil, above: row) else { return false }
-            return reordersWithin(ids, section) ? reorder(ids, inSection: section, droppedAbove: row) : move(ids, toSection: section)
-        }
-        return reorder(ids, droppedAbove: row)
+        guard drop(ids, above: row) else { return false }
+        if draggingFromList, let moved = dragMoved(to: info.draggingLocation) { beginLanding(moved: moved, holding: true) }
+        return true
+    }
+
+    /// To-dos dragged in the list, dropped above row `row`.
+    private func drop(_ ids: [String], above row: Int) -> Bool {
+        guard model.grouping != .ungrouped else { return reorder(ids, droppedAbove: row) }
+        // The gap is in the section it was dropped on: within its own, it moves there.
+        guard let section = section(dropAt: nil, above: row) else { return false }
+        return reordersWithin(ids, section) ? reorder(ids, inSection: section, droppedAbove: row) : move(ids, toSection: section)
     }
 
     private func draggedIDs(_ info: NSDraggingInfo) -> [String] {

@@ -162,6 +162,33 @@ import WxCore
         #expect(last == moved)
     }
 
+    /// A dropped row goes from where it was let go to its place, never past it, and slows down on
+    /// the way. With Reduce Motion it's there at once.
+    @Test func aDroppedRowTravelsToItsPlace() {
+        let from = CGVector(dx: 12, dy: -60), to = CGVector(dx: 0, dy: -46)
+        func at(_ frame: Int, reduced: Bool = false) -> CGVector { DragLook.landed(from: from, to: to, elapsed: Double(frame) / 60, reduced: reduced) }
+        #expect(at(0) == from)
+        #expect(at(10) == to && at(300) == to)
+        var last = from, step = CGFloat.infinity
+        for frame in 1...10 {
+            let now = at(frame)
+            #expect(now.dx >= 0 && now.dy <= -46)
+            let moved = hypot(now.dx - last.dx, now.dy - last.dy)
+            #expect(moved <= step + 0.001)
+            (last, step) = (now, moved)
+        }
+        #expect(at(0, reduced: true) == to)
+        #expect(DragLook.landDuration <= 0.2 && DragLook.landHold < DragLook.landDuration)
+    }
+
+    /// Nothing is drawn under the drag's pictures while the pointer is quick: it would trail them.
+    @Test func whatIsDrawnUnderneathHidesFromAQuickPointer() {
+        #expect(!DragLook.isQuick(step: 0, elapsed: 1.0 / 120))
+        #expect(!DragLook.isQuick(step: 1, elapsed: 1.0 / 120))
+        #expect(DragLook.isQuick(step: 6, elapsed: 1.0 / 120))
+        #expect(!DragLook.isQuick(step: 3, elapsed: 1.0 / 60) && DragLook.isQuick(step: 3, elapsed: 0))
+    }
+
     /// The picture's colour at a point (in the frame's flipped coordinates, top left first).
     func pixels(_ image: NSImage) throws -> (NSPoint) -> NSColor {
         let rep = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(image.size.width), pixelsHigh: Int(image.size.height),
