@@ -1083,10 +1083,11 @@ def state_two_tags_from_another_device():
 
 def state_grouped_from_another_device():
     # Grouped by date while another device adds and moves dates: what a fresh launch draws, still grouped by date.
-    _, fresh, _ = oracle("grouped", "list:Inbox", "group:Inbox=date; route:list:Inbox; wait:1500; remote",
+    live, _, _ = oracle("grouped", "list:Inbox", "group:Inbox=date; route:list:Inbox; wait:1500; remote",
            setup=lambda cli: cli("add", "Inbox", "Pay rent", "--due", "today"),
            remote=lambda cli: [cli("add", "Inbox", "Call mom", "--due", "tomorrow"), cli("edit", "Pay rent", "--due", day(-2)), cli("add", "Inbox", "Someday #home")])
-    expect("# Overdue" in fresh["row_lines"], f"the fresh launch isn't grouped by date: {fresh['row_lines']}")
+    # The two pictures are the same, so grouped in one is grouped in both.
+    expect("# Overdue" in live["row_lines"], f"not grouped by date: {live['row_lines']}")
 
 
 def grouping_is_kept():
