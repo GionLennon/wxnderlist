@@ -58,6 +58,24 @@
               }
             }
           ]
+        },
+        {
+          "name": "Shadow dark",
+          "image-name": "x-shadow-dark.png",
+          "glass": false,
+          "opacity-specializations": [
+            {
+              "value": 0
+            },
+            {
+              "appearance": "dark",
+              "value": 1
+            },
+            {
+              "appearance": "tinted",
+              "value": 0
+            }
+          ]
         }
       ],
       "shadow-specializations": [
@@ -71,7 +89,7 @@
           "appearance": "dark",
           "value": {
             "kind": "neutral",
-            "opacity": 0.2
+            "opacity": 0
           }
         },
         {
@@ -150,20 +168,56 @@
               }
             }
           ]
+        },
+        {
+          "name": "Shadow light",
+          "image-name": "ribbon-shadow-light.png",
+          "glass": false,
+          "opacity-specializations": [
+            {
+              "value": 1
+            },
+            {
+              "appearance": "dark",
+              "value": 0
+            },
+            {
+              "appearance": "tinted",
+              "value": 0
+            }
+          ]
+        },
+        {
+          "name": "Shadow dark",
+          "image-name": "ribbon-shadow-dark.png",
+          "glass": false,
+          "opacity-specializations": [
+            {
+              "value": 0
+            },
+            {
+              "appearance": "dark",
+              "value": 1
+            },
+            {
+              "appearance": "tinted",
+              "value": 0
+            }
+          ]
         }
       ],
       "shadow-specializations": [
         {
           "value": {
             "kind": "neutral",
-            "opacity": 0.75
+            "opacity": 0
           }
         },
         {
           "appearance": "dark",
           "value": {
             "kind": "neutral",
-            "opacity": 0.15
+            "opacity": 0
           }
         },
         {

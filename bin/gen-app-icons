@@ -6,7 +6,7 @@ bin/gen-app-icons --pictures   also the pictures, which need a Mac with Xcode 26
                                which Settings shows, and apple/DockIcons.xcassets, which the Mac app sets in the Dock
 
 Classic's is AppIcon, the app's own; the others are AppIcon-<theme id>, chosen in Settings (WxCore's AppIconChoice)."""
-import json, math, os, shutil, struct, subprocess, sys, zlib
+import itertools, json, math, os, shutil, struct, subprocess, sys, zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ICONS = os.path.join(ROOT, "apple/AppIcons")
@@ -167,23 +167,78 @@ def shade(hexes, dark):
     return png(1024, 1024, rows + [bytes(4 * 1024)] * (1024 - 83 - height))
 
 
+def blurred(rows, sigma):
+    """Numbers row by row, blurred as a Gaussian does: three box blurs each way, whose edges count in part."""
+    variance = sigma * sigma / 3
+    reach = int((math.sqrt(1 + 12 * variance) - 1) / 2)
+    edge = (2 * reach + 1) * (variance - reach * (reach + 1) / 3) / (2 * ((reach + 1) ** 2 - variance))
+    inner, outer = ((1 - edge) / (2 * reach + 1 + 2 * edge), edge / (2 * reach + 1 + 2 * edge))
+
+    def line(values):
+        for _ in range(3):
+            sums = [0] * (reach + 2) + list(itertools.accumulate(values, initial=0))
+            sums += sums[-1:] * (reach + 2)
+            count, wide = len(values), 2 * reach + 3
+            values = [inner * (d - c) + outer * (b - a) for a, b, c, d in zip(sums[1:], sums[1 + wide:count + 1 + wide], sums[2:], sums[wide:])]
+        return values
+
+    for _ in range(2):
+        rows = list(zip(*map(line, rows)))
+    return rows
+
+
+# The design's drop shadows, one over another, all black: how far down, blur and strength.
+RIBBON_SHADOWS = ((1.2453, 2.2138, .033737), (2.9925, 5.3201, .048467), (5.6347, 10.0172, .06), (10.0513, 17.869, .071533), (18.7999, 33.4221, .086263), (45, 80, .12))
+CROSS_SHADOWS = ((.4981, 2.2138, .011246), (1.197, 5.3201, .016156), (2.2539, 10.0172, .02), (4.0205, 17.869, .023844), (7.52, 33.4221, .028754), (18, 80, .04))
+
+
+def shadow(path, left, top, width, height, shadows, strengths):
+    """A shape's shadow, a picture under it, at each strength. Icon Composer's own falls too far from the shape."""
+    margin = 128
+    covered = [[min(1, max(0, depth + .5)) for depth in row] for row in depths(path, width, height, 2)]
+    side, empty = [0] * margin, [0] * (width + 2 * margin)
+    shape = [empty] * margin + [side + row + side for row in covered] + [empty] * margin
+    light = [[[1] * 1024 for _ in range(1024)] for _ in strengths]
+    for down, blur, opacity in shadows:
+        # The design tool's blur is a Gaussian of 0.4 times its size, measured.
+        rows = blurred(shape, .4 * blur)
+        for y in range(1024):
+            first, part = divmod(y - down - top + margin, 1)
+            if 0 <= first < len(rows) - 1:
+                row = [a + (b - a) * part for a, b in zip(rows[int(first)], rows[int(first) + 1])]
+                start = left - margin
+                for strength, picture in zip(strengths, light):
+                    picture[y][max(0, start):start + len(row)] = [
+                        v * (1 - strength * opacity * dark) for v, dark in zip(picture[y][max(0, start):], row[max(0, -start):])]
+    return [png(1024, 1024, [b"".join(bytes((0, 0, 0, round((1 - v) * 255))) for v in row) for row in picture]) for picture in light]
+
+
+# Half as strong in dark. The cross has one in dark only.
+SHADOWS = dict(zip(("ribbon-shadow-light.png", "ribbon-shadow-dark.png"), shadow(RIBBON, 223, 83, 577, 854, RIBBON_SHADOWS, (1, .5))))
+SHADOWS["x-shadow-dark.png"], = shadow(CROSS, 349, 315, 326, 326, CROSS_SHADOWS, (1,))
+
+
 def looks(light, dark, mono):
     return [{"value": light}, {"appearance": "dark", "value": dark}, {"appearance": "tinted", "value": mono}]
 
 
-def group(title, image, shadows, fills, over=()):
-    # Flat: no highlights (specular). Glass stays on, or Icon Composer drops the group's shadow.
-    return {"name": title, "layers": [*over, {"name": title, "image-name": image, "glass": True, "fill-specializations": looks(*fills)}],
-            "shadow-specializations": looks(*({"kind": "neutral", "opacity": opacity} for opacity in shadows)), "specular": False, "translucency": {"enabled": False, "value": .5}}
+def drawn(title, look, image):
+    """A picture in one look only. Never in clear and tinted, whose greys the system colours."""
+    return {"name": title, "image-name": image, "glass": False, "opacity-specializations": looks(int(look == "light"), int(look == "dark"), 0)}
+
+
+def group(title, image, fills, tinted_shadow, over=(), under=()):
+    # Flat: no highlights (specular). Glass stays on, or Icon Composer drops the group's shadow, which only clear and tinted have.
+    return {"name": title, "layers": [*over, {"name": title, "image-name": image, "glass": True, "fill-specializations": looks(*fills)}, *under],
+            "shadow-specializations": looks(*({"kind": "neutral", "opacity": opacity} for opacity in (0, 0, tinted_shadow))), "specular": False, "translucency": {"enabled": False, "value": .5}}
 
 
 def write_icon(theme, light, dark):
     path = os.path.join(ICONS, name(theme) + ".icon")
     os.makedirs(os.path.join(path, "Assets"))
-    # Not in clear and tinted, whose greys the system colours.
-    shades = [{"name": f"Shade {look}", "image-name": f"shade-{look}.png", "glass": False,
-               "opacity-specializations": looks(int(look == "light"), int(look == "dark"), 0)} for look in ("light", "dark")]
-    pictures = {file: svg.encode() for file, svg in LAYERS.items()}
+    shades = [drawn(f"Shade {look}", look, f"shade-{look}.png") for look in ("light", "dark")]
+    shadows = [drawn(f"Shadow {look}", look, f"ribbon-shadow-{look}.png") for look in ("light", "dark")]
+    pictures = {file: svg.encode() for file, svg in LAYERS.items()} | SHADOWS
     pictures |= {"shade-light.png": shade(light[2], False), "shade-dark.png": shade(dark[2], True)}
     for file, data in pictures.items():
         with open(os.path.join(path, "Assets", file), "wb") as f:
@@ -191,9 +246,9 @@ def write_icon(theme, light, dark):
     icon = {
         "fill-specializations": looks(solid(light[0]), solid(dark[0]), solid(MONO[0])),
         "groups": [
-            group("X", "3-x.svg", (0, .2, .2), [solid(light[3]), cross(dark[3]), solid(MONO[3])]),
-            group("Ribbon", "2-ribbon.svg", (.75, .15, .5), [solid(light[2]), solid(dark[2]), solid(MONO[2])], shades),
-            group("Rows", "1-rows.svg", (0, 0, 0), [solid(light[1]), solid(dark[1]), solid(MONO[1])]),
+            group("X", "3-x.svg", [solid(light[3]), cross(dark[3]), solid(MONO[3])], .2, under=[drawn("Shadow dark", "dark", "x-shadow-dark.png")]),
+            group("Ribbon", "2-ribbon.svg", [solid(light[2]), solid(dark[2]), solid(MONO[2])], .5, shades, shadows),
+            group("Rows", "1-rows.svg", [solid(light[1]), solid(dark[1]), solid(MONO[1])], 0),
         ],
         "supported-platforms": {"squares": "shared"},
     }
