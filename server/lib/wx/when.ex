@@ -89,13 +89,52 @@ defmodule Wx.When do
 
   def repeat_label(nil, _), do: "Never"
 
+  def repeat_label(type, n) when n in [nil, 1], do: Map.fetch!(%{"day" => "Daily", "week" => "Weekly", "month" => "Monthly", "year" => "Yearly"}, type)
+  def repeat_label(type, n), do: "Every #{n} #{type}s"
+
+  @doc """
+  The Repeat menu's Custom… editor (fixtures/when.json custom_repeat; WxCore's `When.Repeat`).
+  A repeat is `%{type, interval, days}`: weekdays ISO, Monday 1.
+  """
+  def custom_shown?(%{type: nil}), do: false
+  def custom_shown?(%{type: type, interval: n, days: days}),
+    do: (days || []) != [] or not Enum.any?(repeat_choices(), fn {_, t, i} -> t == type and i == (n || 1) end)
+
+  @doc "What picking Custom… writes: a weekly repeat gets the due date's weekday (today's when undated); Never is every week on it."
+  def custom_start(%{days: [_ | _]} = r, _due, _today), do: r
+  def custom_start(%{type: type, interval: n}, due, today) do
+    type = type || "week"
+    %{type: type, interval: n || 1, days: if(type == "week", do: [Date.day_of_week(due || today)])}
+  end
+
+  @doc "Another unit, the number kept: weeks get the due date's weekday, other units no days."
+  def custom_unit(r, unit, due, today) do
+    days = if unit == "week", do: (r.type == "week" && non_empty(r.days)) || [Date.day_of_week(due || today)]
+    %{type: unit, interval: r.interval || 1, days: days}
+  end
+
+  @doc "A weekday on or off; the last one stays on."
+  def custom_toggle(r, day) when day in 1..7 do
+    days = r.days || []
+    days = cond do
+      day in days and length(days) > 1 -> List.delete(days, day)
+      day in days -> days
+      true -> Enum.sort([day | days])
+    end
+    %{r | days: days}
+  end
+
+  @doc "Every how many: 1 to 99."
+  def custom_every(r, n), do: %{r | interval: n |> max(1) |> min(99)}
+
+  defp non_empty([]), do: nil
+  defp non_empty(list), do: list
+
   @doc "\" on Mon, Thu\" for a weekly repeat's weekdays (ISO, Monday 1), \"\" for none."
   def on_days(days) when is_list(days) and days != [],
     do: " on " <> (days |> Enum.sort() |> Enum.map_join(", ", &Enum.at(~w(Mon Tue Wed Thu Fri Sat Sun), &1 - 1)))
 
   def on_days(_), do: ""
-  def repeat_label(type, n) when n in [nil, 1], do: Map.fetch!(%{"day" => "Daily", "week" => "Weekly", "month" => "Monthly", "year" => "Yearly"}, type)
-  def repeat_label(type, n), do: "Every #{n} #{type}s"
 
   @doc "The choices Repeat to-do offers, as {label, type, interval}."
   def repeat_choices,

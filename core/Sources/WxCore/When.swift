@@ -66,6 +66,63 @@ public enum When {
     /// Weekdays' short names, ISO order (Monday 1). English, as the fixtures.
     public static let weekdayShort = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
+    /// A repeat: its unit ("day", "week", "month", "year"; nil for Never), every how many, and a weekly
+    /// one's weekdays (ISO, Monday 1). The Repeat menu's Custom… editor changes it
+    /// (fixtures/when.json custom_repeat).
+    public struct Repeat: Equatable, Sendable {
+        public var type: String?
+        public var interval: Int?
+        public var days: [Int]?
+
+        public init(type: String?, interval: Int?, days: [Int]? = nil) {
+            self.type = type
+            self.interval = interval
+            self.days = days?.isEmpty == true ? nil : days
+        }
+
+        public init(_ task: TaskRecord) { self.init(type: task.recurrenceType, interval: task.recurrenceInterval, days: task.recurrenceDays) }
+
+        public static let units = ["day", "week", "month", "year"]
+        public static let maxInterval = 99
+
+        /// The menu can't show it: weekdays, or an interval it doesn't have. The editor shows it.
+        public var needsEditor: Bool {
+            guard let type else { return false }
+            return days != nil || !repeatChoices.contains { $0.type == type && $0.interval == (interval ?? 1) }
+        }
+
+        /// What picking Custom… writes: this repeat, a weekly one on the due date's weekday (today's
+        /// when undated); Never becomes every week on that day.
+        public func started(due: String?, today: String) -> Repeat {
+            if days != nil { return self }
+            let type = self.type ?? "week"
+            return Repeat(type: type, interval: interval ?? 1, days: type == "week" ? [When.isoWeekday(due ?? today)] : nil)
+        }
+
+        /// Another unit, the number kept: weeks get the due date's weekday, other units no days.
+        public func unit(_ unit: String, due: String?, today: String) -> Repeat {
+            Repeat(type: unit, interval: interval ?? 1, days: unit == "week" ? (type == "week" ? days : nil) ?? [When.isoWeekday(due ?? today)] : nil)
+        }
+
+        /// A weekday on or off; the last one stays on.
+        public func toggling(_ day: Int) -> Repeat {
+            var set = Set(days ?? [])
+            if set.contains(day) { if set.count > 1 { set.remove(day) } } else if (1...7).contains(day) { set.insert(day) }
+            return Repeat(type: type, interval: interval, days: set.sorted())
+        }
+
+        /// Every how many, 1 to 99.
+        public func every(_ n: Int) -> Repeat { Repeat(type: type, interval: min(max(n, 1), Self.maxInterval), days: days) }
+
+        public var label: String { repeatLabel(type: type, interval: interval, days: days) }
+    }
+
+    /// A day's ISO weekday: Monday 1 … Sunday 7.
+    public static func isoWeekday(_ day: String) -> Int {
+        let w = gregorian.component(.weekday, from: date(day))   // Sunday 1
+        return w == 1 ? 7 : w - 1
+    }
+
     /// " on Mon, Thu" for a weekly repeat's weekdays, "" for none.
     public static func onDays(_ days: [Int]?) -> String {
         let names = (days ?? []).sorted().compactMap { (1...7).contains($0) ? weekdayShort[$0 - 1] : nil }

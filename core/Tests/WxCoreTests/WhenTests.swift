@@ -22,6 +22,12 @@ import Testing
         let switch_on: [SwitchOn]
         struct RepeatLabel: Decodable { let type: String?; let interval: Int?; let days: [Int]?; let label: String }
         let repeat_labels: [RepeatLabel]
+        struct Custom: Decodable {
+            struct R: Decodable { let type: String?; let interval: Int?; let days: [Int]? }
+            let name: String; let action: String; let from: R; let to: R?; let shown: Bool?
+            let due: String?; let today: String?; let unit: String?; let day: Int?; let interval: Int?
+        }
+        let custom_repeat: [Custom]
     }
 
     func fixture() throws -> Fixture { try Fixtures.load("when.json", as: Fixture.self) }
@@ -90,6 +96,21 @@ import Testing
     @Test func repeatLabels() throws {
         for c in try fixture().repeat_labels {
             #expect(When.repeatLabel(type: c.type, interval: c.interval, days: c.days) == c.label)
+        }
+    }
+
+    @Test func customRepeatEditor() throws {
+        for c in try fixture().custom_repeat {
+            let from = When.Repeat(type: c.from.type, interval: c.from.interval, days: c.from.days)
+            let to = c.to.map { When.Repeat(type: $0.type, interval: $0.interval, days: $0.days) }
+            switch c.action {
+            case "shown": #expect(from.needsEditor == c.shown, "\(c.name)")
+            case "start": #expect(from.started(due: c.due, today: c.today!) == to, "\(c.name)")
+            case "unit": #expect(from.unit(c.unit!, due: c.due, today: c.today!) == to, "\(c.name)")
+            case "toggle": #expect(from.toggling(c.day!) == to, "\(c.name)")
+            case "interval": #expect(from.every(c.interval!) == to, "\(c.name)")
+            default: Issue.record("unknown action \(c.action)")
+            }
         }
     }
 

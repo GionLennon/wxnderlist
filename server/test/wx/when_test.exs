@@ -35,6 +35,21 @@ defmodule Wx.WhenTest do
     end
   end
 
+  test "the Repeat menu's Custom… editor" do
+    for c <- @fixture["custom_repeat"] do
+      from = %{type: c["from"]["type"], interval: c["from"]["interval"], days: c["from"]["days"]}
+      to = c["to"] && %{type: c["to"]["type"], interval: c["to"]["interval"], days: c["to"]["days"]}
+
+      case c["action"] do
+        "shown" -> assert When.custom_shown?(from) == c["shown"], c["name"]
+        "start" -> assert When.custom_start(from, date(c["due"]), date(c["today"])) == to, c["name"]
+        "unit" -> assert When.custom_unit(from, c["unit"], date(c["due"]), date(c["today"])) == to, c["name"]
+        "toggle" -> assert When.custom_toggle(from, c["day"]) == to, c["name"]
+        "interval" -> assert When.custom_every(from, c["interval"]) == to, c["name"]
+      end
+    end
+  end
+
   test "a repeat's next due date" do
     for c <- @fixture["next_dates"] do
       assert Wx.Repeat.next_date(date(c["from"]), c["type"], c["interval"], c["days"]) == date(c["next"]), c["name"]
