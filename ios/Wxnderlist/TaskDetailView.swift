@@ -445,9 +445,9 @@ struct TaskDetailView: View {
             let place = (try? session.store.placeReminder(forTask: task.id)) ?? nil
             Button { showPlace = true } label: {
                 DetailPill(text: place.map { $0.placeName ?? String(localized: "Place") } ?? String(localized: "Where"),
-                           textColor: place == nil ? swatch.pills : swatch.fgPrimary, fill: swatch.bgBase, leadingPadding: 10) {
+                           textColor: place == nil ? swatch.pills : swatch.setText, fill: place == nil ? swatch.fillArea : swatch.setFill, leadingPadding: 10) {
                     Image(systemName: place == nil ? "mappin" : "mappin.circle.fill").font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(place == nil ? swatch.pills : swatch.fgPrimary)
+                        .foregroundStyle(place == nil ? swatch.pills : swatch.setText)
                         .frame(width: D.pillIcon, height: D.pillIcon)
                 }
             }
