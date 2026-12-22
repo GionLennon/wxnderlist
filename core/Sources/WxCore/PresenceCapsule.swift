@@ -110,9 +110,11 @@ public struct PresenceTimeline: Equatable, Sendable {
 /// The presence capsule on a to-do's row: when someone else has it open, a 22-point
 /// capsule in the checkbox's colour with one pair of eyes and the viewers' 16-point
 /// avatars (3 points overlapping, a 1-point ring in the capsule's colour between them).
-/// Its colours are the theme's (`colors`). It scales and fades in, the eyes opening toward the title; another viewer pops in
-/// on the right, the eyes glance at them (0–180 ms), blink (340–400 ms) and look back
-/// (435–540 ms); a viewer leaving shrinks and fades as the capsule closes up; the last
+/// Its colours are the theme's (`colors`). It scales and fades in, the eyes opening toward the title;
+/// each viewer who arrives while the list is open (the first once the capsule is in, later ones
+/// as they pop in on the right) gets a look: the eyes glance at the avatars (0–180 ms), blink
+/// (340–400 ms) and look back (435–540 ms). People already there when the list opened get none.
+/// A viewer leaving shrinks and fades as the capsule closes up; the last
 /// one leaving takes the capsule with it. Nothing loops. Reduced motion: fades only.
 /// Points, y down, from the capsule's top-left. fixtures/presence-capsule.json;
 /// assets/js/presence_capsule.js draws the same.
@@ -214,33 +216,45 @@ public enum PresenceCapsule {
             if v.joined > c.appeared { at = max(at, v.joined + (reduced ? reducedFade : glanceDone)) }
             if !stays(c, v), let left = v.left { at = max(at, left + (reduced ? reducedFade : leave)) }
         }
+        if !reduced, let last = looks(c).last { at = max(at, last + glanceDone) }
         return at
     }
 
-    /// The eyes: openness (0 shut, 1 open) and where the pupils look.
+    /// When each look starts: the first viewer's once the capsule is in (it arrived while the list
+    /// was open), each later viewer's as they join. In order. None for people already there.
+    static func looks(_ c: PresenceTimeline.Capsule) -> [Double] {
+        var starts = c.appeared > PresenceTimeline.longAgo ? [c.appeared + appear] : []
+        starts += c.viewers.map(\.joined).filter { $0 > c.appeared }
+        return starts.sorted()
+    }
+
+    /// The eyes: openness (0 shut, 1 open) and where the pupils look. The latest look started
+    /// leads the gaze, from wherever an earlier one had it; a blink still under way finishes.
     static func eyes(_ c: PresenceTimeline.Capsule, at now: Double, reduced: Bool) -> (open: Double, gaze: Double) {
         if reduced { return (1, title) }
         var open = easeOut(clamp((now - c.appeared - eyesOpenFrom) / eyesOpen))
-        var gaze = title
-        if let latest = c.viewers.map(\.joined).filter({ $0 > c.appeared && $0 <= now }).max() {
-            let s = now - latest
-            if s < glanceEnd {
-                gaze = mix(title, glance, easeInOut(s / glanceEnd))
-            } else if s < closeFrom {
-                gaze = glance
-            } else if s < closed {
-                gaze = glance
-                open = min(open, 1 - easeIn((s - closeFrom) / (closed - closeFrom)))
-            } else if s < openFrom {
-                gaze = glance
-                open = 0
-            } else if s < glanceDone {
-                let p = (s - openFrom) / (glanceDone - openFrom)
-                open = min(open, easeOut(p))
-                gaze = mix(glance, title, easeInOut(p))
-            }
+        let starts = looks(c)
+        for start in starts where start <= now { open = min(open, look(now - start, from: title).open) }
+        return (open, gaze(looks: starts, at: now))
+    }
+
+    /// Where the pupils are at `now`: the latest look started, from where the earlier ones had them then.
+    static func gaze(looks starts: [Double], at now: Double) -> Double {
+        guard let last = starts.last(where: { $0 <= now }) else { return title }
+        return look(now - last, from: gaze(looks: starts.filter { $0 < last }, at: last)).gaze
+    }
+
+    /// One look, `s` seconds in, starting with the pupils at `from`: glance, blink, look back.
+    static func look(_ s: Double, from: Double) -> (open: Double, gaze: Double) {
+        if s < glanceEnd { return (1, mix(from, glance, easeInOut(s / glanceEnd))) }
+        if s < closeFrom { return (1, glance) }
+        if s < closed { return (1 - easeIn((s - closeFrom) / (closed - closeFrom)), glance) }
+        if s < openFrom { return (0, glance) }
+        if s < glanceDone {
+            let p = (s - openFrom) / (glanceDone - openFrom)
+            return (easeOut(p), mix(glance, title, easeInOut(p)))
         }
-        return (open, gaze)
+        return (1, title)
     }
 
     /// The capsule `now`: its width, and its scale and opacity about its centre; the two

@@ -110,7 +110,16 @@ final class PresenceCapsuleView: NSView, DumpLeaf {
         let frame = frameNow
 #if DEBUG
         if Snapshot.capsuleFrames != nil, window != nil, let frame {
-            Snapshot.capsuleFrames?.append([Self.now, frame.width, frame.scale, frame.opacity])
+            Snapshot.capsuleFrames?.append([Self.now, frame.width, frame.scale, frame.opacity, frame.eyes[0].whiteHeight, frame.eyes[0].pupilX])
+            // WX_SNAPSHOT_CAPSULES=<folder>: each frame as a picture too, named by its time (the pull requests' strips).
+            if let folder = ProcessInfo.processInfo.environment["WX_SNAPSHOT_CAPSULES"] {
+                let at = Self.now
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, let bitmap = bitmapImageRepForCachingDisplay(in: bounds) else { return }
+                    cacheDisplay(in: bounds, to: bitmap)
+                    try? bitmap.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: folder).appendingPathComponent(String(format: "%.4f.png", at)))
+                }
+            }
         }
 #endif
         alphaValue = CGFloat(frame?.opacity ?? 0)
