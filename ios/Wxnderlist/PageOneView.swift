@@ -158,6 +158,10 @@ final class PageOneTextView: PageTextView {
     override func draw(_ rect: CGRect) {
         super.draw(rect)
         editor?.drawHint()
+        // With no text at all TextKit draws nothing, its background (where the marks go) too: the
+        // bullet of "- " on an empty page is drawn here (design feedback, Dec 22).
+        editor?.marksOnView = editor?.storage.length == 0
+        if let editor, editor.marksOnView { editor.drawMarks(origin: CGPoint(x: textContainerInset.left, y: textContainerInset.top)) }
     }
 
     /// The caret over its line's letters. UIKit puts it at the top of the line's whole rect, and a
@@ -694,8 +698,12 @@ nonisolated final class PageOneLayoutManager: NSLayoutManager, NSLayoutManagerDe
     /// is redrawn when it should come or go.
     private var hintDrawn = false
 
+    /// Whether the text view last drew the marks itself (with no text, TextKit draws none): once
+    /// there's text, TextKit draws them, so the view's go.
+    var marksOnView = false
+
     func updateHint() {
-        if hintShows != hintDrawn { textView.setNeedsDisplay() }
+        if hintShows != hintDrawn || (marksOnView && storage.length > 0) { textView.setNeedsDisplay() }
     }
 
     /// "Write something here" on the last line while nothing is written.

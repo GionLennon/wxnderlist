@@ -155,6 +155,42 @@ import WxCore
         XCTAssert(failures.isEmpty, "\n" + failures.joined(separator: "\n"))
     }
 
+    /// A list's bullet, number or quote bar shows as soon as its line becomes one: live equals
+    /// fresh in the column beside the lines, after every key (design feedback, Dec 22: "- " then
+    /// space showed no bullet until the next letter).
+    func testMarksShowAsSoonAsTheLineIsAList() async throws {
+        let (session, list) = try await Self.offline()
+        var failures: [String] = []
+        let cases: [(String, [String])] = [
+            ("a bullet on an empty page", ["-", " ", "One"]),
+            ("a bullet taken back", ["-", " ", "⌫", "Plain"]),
+            ("a number on an empty page", ["1", ".", " ", "One"]),
+            ("a bullet after writing", ["Intro", "\n", "-", " ", "One"]),
+            ("a number after writing", ["Intro", "\n", "1", ".", " ", "One"]),
+            ("a quote after writing", ["Intro", "\n", ">", " ", "Said"]),
+            ("a bullet in the middle", ["Intro", "\n", "Outro", "@end:Intro", "\n", "-", " ", "Mid"]),
+            ("the next bullet", ["-", " ", "One", "\n", "Two"]),
+        ]
+        for (name, keys) in cases {
+            let task = try await session.engine.createTask(listID: list, title: name)
+            let page = Page(session: session, taskID: task.id)
+            var typed: [String] = []
+            for key in keys {
+                await page.type([key])
+                typed.append(key == "\n" ? "⏎" : key)
+                let fresh = Page(session: session, taskID: task.id, showing: page.editor.lines)
+                let liveM = page.marks(), freshM = fresh.marks()
+                if page.editor.lines.contains(where: { $0.style?.isList == true }), !Page.inked(liveM) {
+                    failures.append("\(name): after \(typed.joined(separator: "·")) a list's line has no mark beside it")
+                }
+                if liveM != freshM {
+                    failures.append("\(name): after \(typed.joined(separator: "·")) the marks beside the lines aren't what a fresh page draws")
+                }
+            }
+        }
+        XCTAssert(failures.isEmpty, "\n" + failures.joined(separator: "\n"))
+    }
+
     /// A session for a made-up person, with its store in a new folder and a list to put to-dos
     /// in. Its server is nowhere: what the page writes stays in the store, as when offline.
     static func offline() async throws -> (Session, String) {
@@ -175,12 +211,50 @@ import WxCore
             editing.attach(taskID: taskID, session: session)
             editor = PageOneEditor(editing: editing, layout: PageOneLayout(), swatch: Swatch(appearance: .default, systemDark: false))
             editor.textView.frame = window.bounds
+            editor.textView.tintColor = .clear   // (no caret in the pictures)
             window.addSubview(editor.textView)
             window.makeKeyAndVisible()
+            editor.showsHint = true
             editor.show([], force: true)
             editor.textView.becomeFirstResponder()
         }
         var view: PageOneTextView { editor.textView }
+
+        /// A page drawn fresh with these lines (nothing typed).
+        convenience init(session: Session, taskID: String, showing lines: [PageKeys.Line]) {
+            self.init(session: session, taskID: taskID)
+            editor.showsHint = lines.allSatisfy { $0.isWriting && $0.text.isEmpty && $0.style == nil }
+            editor.show(lines, force: true)
+            view.layoutIfNeeded()
+        }
+
+        /// Whether anything is drawn in these pixels (RGBA): something seen, not white.
+        static func inked(_ pixels: [UInt8]) -> Bool {
+            stride(from: 0, to: pixels.count, by: 4).contains { i in pixels[i + 3] > 40 && min(pixels[i], pixels[i + 1], pixels[i + 2]) < 200 }
+        }
+
+        /// What the screen does at the end of a turn of the main queue: what changed is laid out and drawn.
+        func display() {
+            func display(_ layer: CALayer) { layer.displayIfNeeded(); layer.sublayers?.forEach(display) }
+            view.layoutIfNeeded()
+            display(view.layer)
+        }
+
+        /// The column beside the lines (bullets, numbers, quotes' bars) as it's on screen: what the
+        /// view last drew, plus what it has marked to draw again, never a whole new drawing.
+        func marks() -> [UInt8] {
+            display()
+            let width = 26, height = Int(min(view.bounds.height, 600))
+            var pixels = [UInt8](repeating: 0, count: width * height * 4)
+            pixels.withUnsafeMutableBytes { raw in
+                let context = CGContext(data: raw.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                        space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+                context.translateBy(x: 0, y: CGFloat(height))
+                context.scaleBy(x: 1, y: -1)
+                view.layer.render(in: context)
+            }
+            return pixels
+        }
 
         /// What SwiftUI does after a change (PageOneView.updateUIView): the page drawn from the
         /// editing's lines and rows, the caret put where the editing asked. Then the main queue's work.
@@ -203,6 +277,8 @@ import WxCore
             let lines = editor.editing.lines
             boxesDrawn.append(Set(lines.filter { $0.kind == .subtask }.map(\.block)).intersection(editor.layout.boxes.keys))
             editor.children = editor.editing.children
+            // (PageView: "Write something here" while the page has nothing on it.)
+            editor.showsHint = editor.editing.lines.allSatisfy { $0.isWriting && $0.text.isEmpty && $0.style == nil }
             editor.show(editor.editing.lines)
             editor.takeFocus()
             view.layoutIfNeeded()
@@ -228,7 +304,8 @@ import WxCore
                     // calling insertText skips that), and types the key only if it may.
                     for key in piece.map(String.init) {
                         if editor.textView(view, shouldChangeTextIn: view.selectedRange, replacementText: key) { view.insertText(key) }
-                        redraw()   // (SwiftUI's next drawing comes before the store's write)
+                        display()   // (the screen is drawn after the key,
+                        redraw()   // and SwiftUI's next drawing comes before the store's write)
                         await settle()
                     }
                 }
