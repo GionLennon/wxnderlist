@@ -4139,26 +4139,27 @@ defmodule WxWeb.AppLive do
   end
 
   # The date popover's icons: our own drawings (assets/icons), by the names the popover uses.
+  # Whole class names: Tailwind makes only the icon classes it finds written out.
   @when_icons %{
-    "calendar-days" => "calendar",
-    "x" => "hero-x-mark",
-    "chevron-left" => "chevron-left",
-    "chevron-right" => "chevron-right",
-    "chevron-up" => "chevron-up",
-    "chevron-down" => "chevron-down",
-    "repeat-2" => "arrow-trianglehead-2-clockwise",
-    "bell" => "bell",
-    "clock-3" => "clock",
-    "check" => "checkmark",
-    "chevrons-up-down" => "chevron-down",
-    "globe" => "globe"
+    "calendar-days" => "icon-calendar",
+    "x" => "icon-hero-x-mark",
+    "chevron-left" => "icon-chevron-left",
+    "chevron-right" => "icon-chevron-right",
+    "chevron-up" => "icon-chevron-up",
+    "chevron-down" => "icon-chevron-down",
+    "repeat-2" => "icon-arrow-trianglehead-2-clockwise",
+    "bell" => "icon-bell",
+    "clock-3" => "icon-clock",
+    "check" => "icon-checkmark",
+    "chevrons-up-down" => "icon-chevron-down",
+    "globe" => "icon-globe"
   }
 
   attr :name, :string, required: true
   attr :class, :string, default: nil
 
   defp when_icon(assigns) do
-    assigns = assign(assigns, :icon, "icon-" <> Map.fetch!(@when_icons, assigns.name))
+    assigns = assign(assigns, :icon, Map.fetch!(@when_icons, assigns.name))
 
     ~H"""
     <span class={[@icon, "wx-when-icon", @class]} aria-hidden="true" />
