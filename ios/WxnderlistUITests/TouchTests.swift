@@ -1885,11 +1885,13 @@ final class TouchTests: XCTestCase {
             let deadline = Date().addingTimeInterval(2)
             repeat {
                 value = caret.value as? String ?? ""
+                // Where its line starts, and over its letters (TestFlight feedback, Dec 22: in a
+                // subtask it sat a line too high).
                 let xs = value.split(separator: ",").compactMap { Int($0) }
-                if xs.count == 2, abs(xs[0] - xs[1]) <= 2 { return }
+                if xs.count == 6, abs(xs[0] - xs[1]) <= 2, abs(xs[2] - xs[4]) <= 3, abs(xs[3] - xs[5]) <= 3 { return }
                 RunLoop.current.run(until: Date().addingTimeInterval(0.1))
             } while Date() < deadline
-            XCTFail("\(step): the caret is drawn at x \(value) (drawn,belongs)", file: file, line: line)
+            XCTFail("\(step): the caret is drawn at \(value) (x drawn, x it belongs, its top and bottom, its letters' top and bottom)", file: file, line: line)
         }
         drawnWhereItBelongs("at the end of writing")
         app.typeText("\n[] ")
@@ -1929,6 +1931,11 @@ final class TouchTests: XCTestCase {
         app.typeText("Tape")
         bar("Subtask")
         drawnWhereItBelongs("after the words of a line the bar made a subtask")
+        app.typeText("\n\n")
+        bar("Heading")
+        drawnWhereItBelongs("on a heading from the keyboard's bar")
+        app.typeText("Plans")
+        drawnWhereItBelongs("after a heading's words")
     }
 
     /// Return after a subtask's title starts the next one with the keyboard staying up.

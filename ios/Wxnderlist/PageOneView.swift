@@ -159,6 +159,42 @@ final class PageOneTextView: PageTextView {
         super.draw(rect)
         editor?.drawHint()
     }
+
+    /// The caret over its line's letters. UIKit puts it at the top of the line's whole rect, and a
+    /// subtask's or a heading's rect holds its room above too: the caret sat above the words
+    /// (TestFlight feedback, Dec 22).
+    override func caretRect(for position: UITextPosition) -> CGRect {
+        var r = super.caretRect(for: position)
+        if let letters = letters(at: offset(from: beginningOfDocument, to: position)) {
+            r.origin.y = letters.minY
+            r.size.height = letters.height
+        }
+        return r
+    }
+
+    /// From the top of the letters of the caret's line to the bottom (ascender to descender), in
+    /// this view; nil where there's no line yet.
+    func letters(at index: Int) -> CGRect? {
+        let text = textStorage.string as NSString
+        let character: Int
+        if index > 0, index <= text.length, text.character(at: index - 1) != 10 { character = index - 1 }
+        else if index < text.length { character = index }
+        else { return nil }
+        let glyph = layoutManager.glyphIndexForCharacter(at: character)
+        let line = layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+        let baseline = line.minY + layoutManager.location(forGlyphAt: glyph).y + textContainerInset.top
+        let font = caretFont(at: index)
+        return CGRect(x: 0, y: (baseline - font.ascender).rounded(), width: 0, height: ceil(font.ascender - font.descender))
+    }
+
+    /// The font of the words the caret is in: the character after it, or before it at a line's end.
+    func caretFont(at index: Int) -> UIFont {
+        let text = textStorage.string as NSString
+        for i in [index, index - 1] where i >= 0 && i < text.length && text.character(at: i) != 10 {
+            if let f = textStorage.attribute(.font, at: i, effectiveRange: nil) as? UIFont { return f }
+        }
+        return (typingAttributes[.font] as? UIFont) ?? font ?? .preferredFont(forTextStyle: .body)
+    }
 }
 
 /// The page's room for text: never cut to the view's height. (A text view that doesn't scroll makes
@@ -250,8 +286,9 @@ nonisolated final class PageOneLayoutManager: NSLayoutManager, NSLayoutManagerDe
     private var titleSave: Task<Void, Never>?
 
     #if DEBUG
-    /// "drawn,belongs": the x of the caret UIKit draws, and of the caret rect for the selection
-    /// now (both in the text view), or "none" with no caret showing.
+    /// "drawnX,belongsX,drawnTop,drawnBottom,lettersTop,lettersBottom": the caret UIKit draws and
+    /// where it belongs (in the text view), and its line's letters (the same where there's no line
+    /// yet); or "none" with no caret showing.
     func caretProbe() -> String {
         guard textView.isFirstResponder, let end = textView.selectedTextRange?.end else { return "none" }
         func find(_ v: UIView) -> UIView? {
@@ -262,9 +299,10 @@ nonisolated final class PageOneLayoutManager: NSLayoutManager, NSLayoutManagerDe
             return nil
         }
         guard let cursor = find(textView) else { return "none" }
-        let drawn = cursor.convert(cursor.bounds, to: textView).midX
+        let drawn = cursor.convert(cursor.bounds, to: textView)
         let belongs = textView.caretRect(for: end).midX
-        return "\(Int(drawn.rounded())),\(Int(belongs.rounded()))"
+        let letters = textView.letters(at: textView.offset(from: textView.beginningOfDocument, to: end)) ?? drawn
+        return [drawn.midX, belongs, drawn.minY, drawn.maxY, letters.minY, letters.maxY].map { "\(Int($0.rounded()))" }.joined(separator: ",")
     }
     #endif
 
