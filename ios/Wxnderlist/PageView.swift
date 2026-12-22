@@ -15,8 +15,8 @@ import WxCore
 /// an edit made elsewhere meanwhile stays. When my edits are written the page
 /// draws from the store again. Opening a to-do never writes anything.
 ///
-/// Each block is an object: swipe it (a subtask: Complete; all: Delete),
-/// long-press it for its actions. Backspace at the start of the writing right
+/// Each block is an object: long-press it for its actions (a subtask by its box;
+/// a tap on the box completes it), swipe a divider, link or file to delete it. Backspace at the start of the writing right
 /// after a block selects it (a ring); Backspace again deletes it.
 struct PageView: View, Equatable {
     @CurrentSession var session
@@ -81,9 +81,6 @@ struct PageView: View, Equatable {
                     }
                 }
             }
-        .modifier(SubtaskSwipe(lines: lines, layout: layout, editing: editing,
-                               complete: { session.toggleSubtask($0.ref ?? "", completed: !$0.done) },
-                               delete: { editing.deleteBlock($0.block) }))
         .overlay(alignment: .topLeading) {
             Observing {
                 if let dropAt, let r = layout.blocks[dropAt.rowID] {

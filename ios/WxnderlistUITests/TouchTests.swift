@@ -1734,18 +1734,22 @@ final class TouchTests: XCTestCase {
         expectLines(app, ["text:New"] + left.suffix(1), "typing didn't go over the selection")
     }
 
-    /// Swiping a subtask's block left shows Delete; it deletes the subtask and its block.
-    @MainActor func testSwipeToDeleteASubtaskBlock() {
+    /// A subtask doesn't swipe (it got in the way of scrolling): a swipe across it either way shows
+    /// no action and leaves the page as it was. Its menu is on its box (testLongPressMenuDeletesABlock).
+    @MainActor func testASubtaskDoesntSwipe() {
         let app = openPage()
         let block = subtaskBlock(app)
-        // Across its row, from the page's right.
         let row = pageLine(app, "Buy milk").coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
-        row.withOffset(CGVector(dx: 260, dy: 0)).press(forDuration: 0.05, thenDragTo: row.withOffset(CGVector(dx: 140, dy: 0)))
-        let delete = app.buttons["Delete"].firstMatch
-        if delete.waitForExistence(timeout: 2) { delete.tap() }
-        XCTAssert(block.waitForNonExistence(timeout: 5), "the subtask is still on the page:\n\(app.debugDescription)")
-        // The writing either side joins.
-        expectLines(app, ["text:Before", "text:After"], "the writing isn't as it was")
+        // (The to-do's own box is a Complete button too.)
+        let completes = app.buttons.matching(identifier: "Complete").count
+        row.withOffset(CGVector(dx: 260, dy: 0)).press(forDuration: 0.05, thenDragTo: row.withOffset(CGVector(dx: 100, dy: 0)))
+        XCTAssertFalse(app.buttons["Delete"].firstMatch.waitForExistence(timeout: 2), "a swipe left showed Delete:\n\(app.debugDescription)")
+        row.withOffset(CGVector(dx: 60, dy: 0)).press(forDuration: 0.05, thenDragTo: row.withOffset(CGVector(dx: 220, dy: 0)))
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertEqual(app.buttons.matching(identifier: "Complete").count, completes, "a swipe right showed Complete:\n\(app.debugDescription)")
+        XCTAssert(block.exists, "the subtask went")
+        XCTAssertEqual(block.value as? String, "unchecked", "the subtask was completed")
+        expectLines(app, ["text:Before", "subtask:[ ] Buy milk", "text:After"], "the page changed")
     }
 
     /// "[] " on an empty line makes the subtask's block at once (its box, the caret in its
