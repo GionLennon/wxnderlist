@@ -67,6 +67,9 @@ targets:
     sources:
       - path: Wxnderlist
       - path: ../apple/Icons.xcassets
+      - path: ../apple/AppIcons/AppIcon.icon
+      - path: ../apple/DockIcons.xcassets
+      - path: ../apple/AppIconPictures.xcassets
     dependencies:
       - package: WxCore
         product: WxCore
@@ -135,7 +138,8 @@ targets:
         # website: Apple allows Sign in with Apple only in apps from the App Store.
         WX_APP_ENTITLEMENTS: Wxnderlist/Wxnderlist.entitlements
         CODE_SIGN_ENTITLEMENTS: "$(WX_APP_ENTITLEMENTS)"
-        # The icon, light (a Mac icon set takes no dark or tinted).
+        # Classic's icon, an Icon Composer file. The other themes' are pictures the app sets
+        # itself (DockIcons.xcassets): macOS has no alternate icons for apps.
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     # `make mac-test`: unit tests run inside the app (it skips signing in under a test).
     scheme:

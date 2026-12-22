@@ -68,7 +68,7 @@ extension SettingsWindowController {
         let sound = NSStackView(views: [checkbox("sounds", String(localized: "Use theme sound")), play])
         sound.spacing = 6
         bottom.row(String(localized: "Completion sound:"), sound)
-        return Self.pane([top.grid(), Self.divider(), themeGrid, Self.divider(), bottom.grid()], spacing: 18)
+        return Self.pane([top.grid(), Self.divider(), themeGrid, Self.divider(), appIcons, Self.divider(), bottom.grid()], spacing: 18)
     }
 
     func notificationsPane() -> NSView {

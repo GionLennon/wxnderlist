@@ -21,6 +21,8 @@ if len(info.get("UISupportedInterfaceOrientations~ipad", [])) != 4:
     problems.append("an iPad upload needs all four orientations")
 if not info.get("CFBundleIcons"):
     problems.append("no app icon")
+elif len(info["CFBundleIcons"].get("CFBundleAlternateIcons", {})) != 7:
+    problems.append("the themes' app icons aren't all there")
 if info.get("ITSAppUsesNonExemptEncryption") is not False:
     problems.append("Apple's encryption question isn't answered")
 # A debug build keeps its code in a .debug.dylib beside the executable.

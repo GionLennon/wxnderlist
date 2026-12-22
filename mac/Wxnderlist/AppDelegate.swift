@@ -199,6 +199,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let model = try AppModel(account: account)
             model.startsNewAccount = newAccount
             self.model = model
+            AppIcon.draw(model.palette)
             ExtensionFiles.begin(userID: account.userID)
             let controller = MainWindowController(model: model)
             mainWindow = controller
