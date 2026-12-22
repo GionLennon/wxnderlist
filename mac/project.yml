@@ -67,6 +67,8 @@ targets:
     sources:
       - path: Wxnderlist
       - path: ../apple/Icons.xcassets
+      - path: ../apple/AppIcons
+      - path: ../apple/AppIconPictures.xcassets
     dependencies:
       - package: WxCore
         product: WxCore

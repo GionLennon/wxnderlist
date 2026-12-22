@@ -195,7 +195,7 @@ extension Session {
             let on = appearance.soundOn
             perform { try await $0.setSetting("sounds", on ? "false" : "true") }
         case let s where s.hasPrefix("theme:"):
-            let name = String(s.dropFirst(6)); perform { try await $0.chooseTheme(name) }
+            let name = String(s.dropFirst(6)); perform { try await $0.chooseTheme(name) }; AppIcon.shared.themePicked(Theme.named(name))
         case let s where s.hasPrefix("move:"):
             let list = String(s.dropFirst(5)); onTask { try await $0.moveTask($1, toList: list) }
         case let s where s.hasPrefix("appearance:"):

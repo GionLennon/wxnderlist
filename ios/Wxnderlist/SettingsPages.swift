@@ -262,7 +262,11 @@ struct AppearanceSettings: View {
             Section {
                 LazyVGrid(columns: Array(repeating: GridItem(.fixed(ThemePreview.phone.card.width), spacing: ThemePreview.gridGap), count: 2), spacing: ThemePreview.gridGap) {
                     ForEach(Theme.all) { theme in
-                        Button { session.perform { try await $0.chooseTheme(theme.name) }; if appearance.soundOn { ThemeSoundPlayer.shared.play(theme.sound) } } label: {
+                        Button {
+                            session.perform { try await $0.chooseTheme(theme.name) }
+                            AppIcon.shared.themePicked(theme)
+                            if appearance.soundOn { ThemeSoundPlayer.shared.play(theme.sound) }
+                        } label: {
                             ThemeCard(theme: theme, fontChoice: appearance.fontChoice, dark: session.swatch.dark, selected: theme.name == appearance.theme.name)
                         }
                         .buttonStyle(.plain)
@@ -271,6 +275,7 @@ struct AppearanceSettings: View {
                 .modifier(EvenEdges())
                 .listRowInsets(EdgeInsets())
             }
+            AppIconSection(theme: appearance.theme, dark: session.swatch.dark)
             SettingsCard("Sound") {
                 SettingToggle(title: "Completion sound", key: "sounds")
                 Button("Preview sound") { ThemeSoundPlayer.shared.play(appearance.sound) }

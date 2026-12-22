@@ -828,6 +828,7 @@ final class SettingsWindowController: NSWindowController {
     /// Lists: each smart list's icon, in the sidebar's colour.
     var smartIcons: [NSImageView] = []
     lazy var themeGrid = ThemeGrid(model: model)
+    lazy var appIcons = AppIconRow(model: model)
     // Settings ▸ Agents: its own pane (AgentsPaneController), drawn from Agents' state and this window's session.
     lazy var agentsPane = AgentsPaneController(model: model)
     /// Notifications ▸ Push notifications: this Mac's state and the one thing to do about it (PushSetting).
@@ -937,6 +938,7 @@ final class SettingsWindowController: NSWindowController {
         }
         refreshPush()
         themeGrid.draw(selected: model.palette.appearance.theme.name, dark: model.palette.dark, fontChoice: model.palette.appearance.fontChoice)
+        appIcons.draw(AppIcon.choice, theme: model.palette.appearance.theme, dark: model.palette.dark)
         for icon in smartIcons { icon.contentTintColor = model.palette.navIcon }
     }
 

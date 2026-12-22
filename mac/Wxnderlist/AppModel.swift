@@ -365,6 +365,7 @@ final class AppModel {
             }
             applyAppAppearance()
             paletteCache = nil
+            AppIcon.draw(palette)
             repairSelection()
             Latency.start("redraw")
             NotificationCenter.default.post(name: .storeDidChange, object: self)
