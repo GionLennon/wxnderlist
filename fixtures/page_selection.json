@@ -1,0 +1,74 @@
+{
+  "about": "A selection on a page that spans blocks, and what a key or Copy does with it. Lines as in pages.json keys: '<block> <mark> <text>', '|' where the selection starts, '‖' where it ends (on a divider, link or file line, before its name is before it, after its name is after it). 'do': type:<c>, paste:<text>, return, backspace, or copy. 'after': the page and the caret; 'deleted': the rows that go; 'markdown': what Copy puts on the clipboard.",
+  "cases": [
+    {
+      "name": "typing over two paragraphs joins them in the first",
+      "page": ["a ¶ Hel|lo", "b ¶ Wo‖rld"],
+      "do": "type:X",
+      "after": ["a ¶ HelX|rld"]
+    },
+    {
+      "name": "typing over a subtask deletes its row",
+      "page": ["a ¶ One|", "s [ ] Pack", "b ¶ ‖Two"],
+      "do": "type:x",
+      "after": ["a ¶ Onex|Two"],
+      "deleted": ["s"]
+    },
+    {
+      "name": "backspace over a divider and a link",
+      "page": ["a ¶ Intro|", "d ---", "l link", "b ¶ ‖After"],
+      "do": "backspace",
+      "after": ["a ¶ Intro|After"],
+      "deleted": ["l"]
+    },
+    {
+      "name": "backspace from inside a subtask title keeps the rest of it",
+      "page": ["s [ ] Pa|ck", "b ¶ Mo‖re"],
+      "do": "backspace",
+      "after": ["s [ ] Pa|re"]
+    },
+    {
+      "name": "return over a selection deletes it then breaks the line",
+      "page": ["a ¶ One |two", "b ¶ three‖ four"],
+      "do": "return",
+      "after": ["a ¶ One ", "a ¶ | four"]
+    },
+    {
+      "name": "pasting lines over a selection",
+      "page": ["a ¶ Keep |this", "d ---", "b ¶ and‖ that"],
+      "do": "paste:one\ntwo",
+      "after": ["a ¶ Keep one", "a ¶ two| that"]
+    },
+    {
+      "name": "the whole page typed over",
+      "page": ["a # |Title", "s [x] Done", "d ---", "b ¶ End‖"],
+      "do": "type:N",
+      "after": ["a # N|"],
+      "deleted": ["s"]
+    },
+    {
+      "name": "copy across a heading, a subtask and a divider",
+      "page": ["a # Tit|le", "s [ ] Pack", "d ---", "b ¶ Mo‖re"],
+      "do": "copy",
+      "markdown": "# le\n\n[ ] Pack\n\n---\n\nMo"
+    },
+    {
+      "name": "copy keeps marks and lists",
+      "page": ["a ¶ |Say so {bold 4-6}", "b - One", "b - Two‖"],
+      "do": "copy",
+      "markdown": "Say **so**\n\n- One\n- Two"
+    },
+    {
+      "name": "copy of part of a subtask title is its words",
+      "page": ["a ¶ One|", "s [ ] Pack the‖ bags"],
+      "do": "copy",
+      "markdown": "Pack the"
+    },
+    {
+      "name": "copy within one paragraph",
+      "page": ["a ¶ Hello |there‖ friend"],
+      "do": "copy",
+      "markdown": "there"
+    }
+  ]
+}
