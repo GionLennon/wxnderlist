@@ -120,6 +120,23 @@ struct MixedListIntegrationTests {
 }
 
 
+@Suite struct PreviewAddressTests {
+    @Test func aLinkKeepsItsPreviewAsAToDoOrAPageButNotAsAFile() {
+        var item = TaskRecord(id: "t1", revision: 1, listID: "l1", title: "Lisbon guide", position: "a0")
+        #expect(item.previewAddress == nil)
+        item.url = "https://example.com/lisbon"
+        for kind in [TaskRecord.Kind.link, .todo, .page] {
+            item.kind = kind
+            #expect(item.previewAddress == "https://example.com/lisbon", "\(kind)")
+        }
+        item.kind = .file
+        #expect(item.previewAddress == nil)
+        item.kind = .todo
+        item.url = "  "
+        #expect(item.previewAddress == nil)
+    }
+}
+
 @Suite struct ItemFilterTests {
     @Test func pillsCountWhatsThereAndFilterByKindAndFileType() throws {
         let store = try Store()

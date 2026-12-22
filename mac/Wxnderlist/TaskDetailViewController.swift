@@ -500,7 +500,7 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
     }
 
     @objc func openLink() {
-        guard let url = task?.url.flatMap(URL.init(string:)), ["http", "https"].contains(url.scheme ?? "") else { return }
+        guard let url = task?.previewAddress.flatMap(URL.init(string:)), ["http", "https"].contains(url.scheme ?? "") else { return }
         NSWorkspace.shared.open(url)
     }
 
@@ -601,7 +601,7 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
             if let title = FileDownloads.menuTitle(files) {
                 menu.addItem(withTitle: title, action: #selector(downloadFiles), keyEquivalent: "").target = self
             }
-        } else if task?.kind == .link {
+        } else if task?.previewAddress != nil {
             menu.addItem(withTitle: String(localized: "Open"), action: #selector(openLink), keyEquivalent: "").target = self
         }
         if let task, task.kind != .todo {
@@ -637,7 +637,8 @@ final class TaskDetailViewController: NSViewController, NSTextFieldDelegate {
     func drawPreview(_ task: TaskRecord, own: FileRecord?) {
         let palette = model.palette
         let id = task.id
-        if task.kind == .link, let address = task.url {
+        // A link's, kept when it's turned into a to-do or a page.
+        if let address = task.previewAddress {
             itemPreview.isHidden = false
             itemPreview.opensLink = true
             itemPreview.onClick = { [weak self] in self?.openLink() }

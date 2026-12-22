@@ -2795,7 +2795,17 @@ defmodule WxWeb.AppLive do
 
   # The open link's preview: what's known now; fetched (once) when it isn't, and
   # the page redraws when it arrives. The same address draws the same preview.
-  defp link_preview(%{task: %{kind: "link", url: url}}) when is_binary(url) do
+  # A link's, and the address a link keeps after it's turned into a to-do or a page.
+  defp link_preview(%{task: task}) do
+    case preview_url(task) do
+      nil -> nil
+      url -> link_preview_for(url)
+    end
+  end
+
+  defp link_preview(_), do: nil
+
+  defp link_preview_for(url) do
     case Wx.LinkPreview.cached(url) do
       nil ->
         Wx.LinkPreview.fetch_async(url, self())
@@ -2806,7 +2816,15 @@ defmodule WxWeb.AppLive do
     end
   end
 
-  defp link_preview(_), do: nil
+  # TaskRecord.previewAddress: any kind but a file item, with an address.
+  defp preview_url(%{kind: kind, url: url}) when kind != "file" and is_binary(url) do
+    case String.trim(url) do
+      "" -> nil
+      url -> url
+    end
+  end
+
+  defp preview_url(_), do: nil
 
   defp link_host(url) do
     case URI.parse(url) do
@@ -3473,7 +3491,7 @@ defmodule WxWeb.AppLive do
         </a>
         <p :if={@link_preview && @link_preview.title && @link_preview.title != @detail.task.title} class="wx-link-title">{@link_preview.title}</p>
         <p :if={@link_preview && @link_preview[:description]} class="wx-link-title">{@link_preview[:description]}</p>
-        <p :if={@detail.task.kind == "link" and @detail.task.url} class="wx-prop-link">
+        <p :if={preview_url(@detail.task)} class="wx-prop-link">
           <a href={safe_url(@detail.task.url)} target="_blank" rel="noopener noreferrer">Open {link_host(@detail.task.url)}</a>
         </p>
         <%!-- A file item's file, above its page (the page doesn't draw it again). --%>
