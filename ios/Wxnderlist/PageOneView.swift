@@ -397,7 +397,15 @@ nonisolated final class PageOneLayoutManager: NSLayoutManager, NSLayoutManagerDe
 
     // MARK: Drawing the text
 
+    #if DEBUG
+    /// How often the whole page was set in the text view again (the unit tests check typing doesn't).
+    var renders = 0
+    #endif
+
     func render() {
+        #if DEBUG
+        renders += 1
+        #endif
         programmatic = true
         defer { programmatic = false }
         slots = [:]

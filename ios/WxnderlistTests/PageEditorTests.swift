@@ -118,6 +118,43 @@ import WxCore
         XCTAssertEqual(p.editor.editing.children.subtasks.count, 0, "the subtask's row stays")
     }
 
+    /// Typing draws only what changed: a letter typed in a line never sets the whole page again,
+    /// and a subtask's box, once drawn, is in every drawing after it (TestFlight feedback, Dec
+    /// 22: the first letter of a new subtask made its box go for a moment).
+    func testTypingDrawsNothingAgain() async throws {
+        let (session, list) = try await Self.offline()
+        var failures: [String] = []
+        // (what's typed first; then each key, which mustn't set the page again)
+        let cases: [(String, [String], String)] = [
+            ("a new subtask's title", ["Intro", "\n", "[ ] "], "Pack"),
+            ("a subtask's title", ["[ ] ", "Pack"], "ing"),
+            ("a subtask from the bar", ["Milk", "bar:subtask"], "s"),
+            ("writing", ["Intro"], " more"),
+            ("a new line of writing", ["Intro", "\n"], "Next"),
+            ("a bullet", ["- ", "One"], " two"),
+            ("a new bullet", ["- ", "One", "\n"], "Two"),
+            ("a heading", ["# ", "Title"], "s"),
+            ("a quote", ["> ", "Said"], " so"),
+        ]
+        for (name, setup, keys) in cases {
+            let task = try await session.engine.createTask(listID: list, title: name)
+            let page = Page(session: session, taskID: task.id)
+            await page.type(setup)
+            let shown = Set(page.editor.layout.boxes.keys)
+            if name.contains("subtask"), shown.isEmpty { failures.append("\(name): no box to begin with") }
+            for key in keys.map(String.init) {
+                let renders = page.editor.renders
+                page.boxesDrawn = []
+                await page.type([key])
+                if page.editor.renders != renders { failures.append("\(name): \"\(key)\" set the page again (\(page.editor.renders - renders) times)") }
+                for drawn in page.boxesDrawn where !shown.isSubset(of: drawn) {
+                    failures.append("\(name): \"\(key)\" drew the page without a box for a moment (\(drawn.count) of \(shown.count))")
+                }
+            }
+        }
+        XCTAssert(failures.isEmpty, "\n" + failures.joined(separator: "\n"))
+    }
+
     /// A session for a made-up person, with its store in a new folder and a list to put to-dos
     /// in. Its server is nowhere: what the page writes stays in the store, as when offline.
     static func offline() async throws -> (Session, String) {
@@ -149,12 +186,27 @@ import WxCore
         /// editing's lines and rows, the caret put where the editing asked. Then the main queue's work.
         func settle() async {
             try? await Task.sleep(for: .milliseconds(5))
+            // SwiftUI draws as soon as what it watches changes, writes or no writes,
+            redraw()
+            // and again once they're done.
             let deadline = Date().addingTimeInterval(2)
-            while editor.editing.unfinishedSaves > 0, Date() < deadline { try? await Task.sleep(for: .milliseconds(10)) }
+            while editor.editing.unfinishedSaves > 0, Date() < deadline { try? await Task.sleep(for: .milliseconds(5)) }
+            redraw()
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+
+        /// The subtasks' boxes drawn over the text at each drawing: the page's subtask lines (from the
+        /// store and what's being written) that have a place (PageView's `over`).
+        var boxesDrawn: [Set<String>] = []
+
+        func redraw() {
+            let lines = editor.editing.lines
+            boxesDrawn.append(Set(lines.filter { $0.kind == .subtask }.map(\.block)).intersection(editor.layout.boxes.keys))
             editor.children = editor.editing.children
             editor.show(editor.editing.lines)
             editor.takeFocus()
-            try? await Task.sleep(for: .milliseconds(5))
+            view.layoutIfNeeded()
+            editor.publishLayout()
         }
 
         func type(_ pieces: [String]) async {
@@ -176,6 +228,7 @@ import WxCore
                     // calling insertText skips that), and types the key only if it may.
                     for key in piece.map(String.init) {
                         if editor.textView(view, shouldChangeTextIn: view.selectedRange, replacementText: key) { view.insertText(key) }
+                        redraw()   // (SwiftUI's next drawing comes before the store's write)
                         await settle()
                     }
                 }

@@ -63,8 +63,7 @@ struct PageView: View, Equatable {
         #endif
         let swatch = session.swatch
         let stored = (try? session.store.page(forTask: taskID)) ?? nil
-        let children = ((try? session.store.pageChildren(forTask: taskID)) ?? PageChildren()).hiding(hiding)
-            .adding(drafts: editing.pending, taskID: taskID, listID: "")
+        let children = editing.drafted(((try? session.store.pageChildren(forTask: taskID)) ?? PageChildren()).hiding(hiding))
         let blocks = editing.draft ?? stored?.blocks ?? []
         let drawn = PageText.draw(blocks, children)
         let empty = PageText.showsHint(drawn)
@@ -568,6 +567,17 @@ final class PageEditing {
     /// Subtasks typed on the page without a title yet (lowercase ids): their blocks draw a box
     /// and a title field at once; their rows are made when they get a title.
     var pending: Set<String> = []
+    /// Subtasks whose rows are being written (by lowercase id): drawn as they were typed until
+    /// the store has them, so their boxes never go for a moment.
+    var making: [String: SubtaskRecord] = [:]
+
+    /// The stored rows, with the subtasks still pending or being made.
+    func drafted(_ stored: PageChildren) -> PageChildren {
+        var children = stored.adding(drafts: pending, taskID: taskID, listID: "")
+        let have = Set(children.subtasks.map { $0.id.lowercased() })
+        children.subtasks += making.values.filter { !have.contains($0.id.lowercased()) }.sorted { $0.id < $1.id }
+        return children
+    }
 
     @ObservationIgnored private var taskID = ""
     @ObservationIgnored private weak var session: Session?
@@ -830,7 +840,7 @@ final class PageEditing {
     /// The page's lines now: my draft (or the stored page), with the rows no block places after it.
     var lines: [PageKeys.Line] {
         let now = blocks ?? ((try? session?.store.page(forTask: taskID)) ?? nil)?.blocks ?? []
-        return PageKeys.lines(now + unplaced(in: now), children.adding(drafts: pending, taskID: taskID, listID: ""), titles: titles)
+        return PageKeys.lines(now + unplaced(in: now), drafted(children), titles: titles)
     }
 
     /// Blocks for the children no block places, in the order they're drawn.
@@ -854,7 +864,7 @@ final class PageEditing {
         if block(id) == nil { edit([.append(unplaced(in: draft ?? []))], now: false) }
         let base = draft ?? []
         guard base.contains(where: { $0.id == id }) else { return }
-        let lines = PageKeys.lines(base, children.adding(drafts: pending, taskID: taskID, listID: ""), titles: titles)
+        let lines = PageKeys.lines(base, drafted(children), titles: titles)
         let new = PageKeys.lineAbove(id, PageKeys.State(lines: lines, caret: PageKeys.Caret(line: 0, offset: 0)))
         edit(PageText.edits(from: base, to: PageKeys.blocks(new.lines, keeping: base, drawn: Set(lines.map(\.block)))), now: true)
         selected = nil
@@ -878,7 +888,10 @@ final class PageEditing {
     private func makeSubtask(_ ref: String, title: String, completed: Bool, placement: SyncEngine.Placement? = nil) {
         let taskID = taskID
         let placement = placement ?? self.placement(of: ref)
-        enqueue { engine in
+        let r = ref.lowercased()
+        making[r] = SubtaskRecord(id: ref, revision: 0, taskID: taskID, listID: "", title: title, completed: completed, position: "\u{7F}", createdByID: nil)
+        enqueue { [weak self] engine in
+            defer { self?.making[r] = nil }
             _ = try await engine.addSubtask(to: taskID, title: title, completed: completed, placement: placement, id: ref)
         }
     }
