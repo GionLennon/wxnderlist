@@ -158,7 +158,7 @@ enum AddedFile {
     }
 
     /// "Photo Dec 4 at 5.30 PM.jpg": a name that says what and when.
-    static func name(_ what: String, ext: String, now: Date = .now) -> String {
+    nonisolated static func name(_ what: String, ext: String, now: Date = .now) -> String {
         let when = now.formatted(.dateTime.month(.abbreviated).day().hour().minute()).replacingOccurrences(of: ":", with: ".")
         return "\(what) \(when).\(ext)"
     }
@@ -189,7 +189,10 @@ struct AddTextField: UIViewRepresentable {
         let view = AddTextView()
         view.delegate = context.coordinator
         view.backgroundColor = .clear
-        view.isScrollEnabled = false
+        // It always scrolls: as tall as its words up to four lines, it has nothing to scroll.
+        // (Turning scrolling on and off as it grows moved the words back to the top on every key.)
+        view.isScrollEnabled = true
+        view.showsVerticalScrollIndicator = false
         view.textContainerInset = .zero
         view.textContainer.lineFragmentPadding = 0
         view.adjustsFontForContentSizeCategory = true
@@ -222,13 +225,20 @@ struct AddTextField: UIViewRepresentable {
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView view: AddTextView, context: Context) -> CGSize? {
         let width = proposal.width ?? 240
-        let line = (view.font ?? Self.font(.default)).lineHeight
-        let fit = view.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
-        let most = ceil(line * Self.maxLines)
-        // Past four lines it scrolls.
-        let scrolls = fit > most + 1
-        if view.isScrollEnabled != scrolls { DispatchQueue.main.async { view.isScrollEnabled = scrolls } }
-        return CGSize(width: width, height: max(ceil(line), min(fit, most)))
+        let font = view.font ?? Self.font(.default)
+        let most = ceil(font.lineHeight * Self.maxLines)
+        // Past four lines it scrolls. The words are measured on their own: asking the text view
+        // to measure itself lays it out again and moves it while it's being typed in.
+        return CGSize(width: width, height: max(ceil(font.lineHeight), min(Self.height(of: view.text ?? "", font: font, width: width), most)))
+    }
+
+    /// How tall the words are at this width (a line break at the end starts another line).
+    static func height(of text: String, font: UIFont, width: CGFloat) -> CGFloat {
+        let measured = text.hasSuffix("\n") || text.isEmpty ? text + " " : text
+        let rect = (measured as NSString).boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude),
+                                                       options: [.usesLineFragmentOrigin, .usesFontLeading],
+                                                       attributes: [.font: font], context: nil)
+        return ceil(rect.height)
     }
 
     /// The body font in the theme's design.
@@ -264,7 +274,25 @@ struct AddTextField: UIViewRepresentable {
     }
 }
 
+#if DEBUG
+/// How often the add field scrolled back up while typing at its end (automation reads it: "add-jumps").
+@Observable final class AddFieldJumps {
+    static let shared = AddFieldJumps()
+    var count = 0
+}
+#endif
+
 final class AddTextView: UITextView {
+    #if DEBUG
+    override var contentOffset: CGPoint {
+        didSet {
+            guard contentOffset.y < oldValue.y - 0.5, isFirstResponder, selectedRange.length == 0,
+                  selectedRange.location == (text as NSString).length else { return }
+            DispatchQueue.main.async { AddFieldJumps.shared.count += 1 }
+        }
+    }
+    #endif
+
     let placeholderLabel: UILabel = {
         let label = UILabel()
         label.isAccessibilityElement = false

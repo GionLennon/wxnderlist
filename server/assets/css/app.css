@@ -968,6 +968,15 @@ html[data-platform=mac] .wx-mod-other, html:not([data-platform=mac]) .wx-mod-mac
 .wx-app .wx-when-updown { position: absolute; right: 2px; width: 15px; height: 15px; pointer-events: none; }
 .wx-app .wx-when-offset { color: var(--buttons); }
 .wx-app .wx-when-repeat { margin-left: auto; color: var(--fg-secondary); }
+/* Repeat ▸ Custom…: Every [n] [unit], weekday buttons for weeks, and what it makes. */
+.wx-app .wx-when-custom { border-top: 1px solid var(--fill-base); padding-bottom: 10px; }
+.wx-app .wx-when-every { width: 46px; height: 32px; margin-right: 8px; padding: 0 6px; border: none; border-radius: 8px; background: var(--fill-base); color: var(--fg-primary); font: inherit; font-size: 15px; text-align: center; font-variant-numeric: tabular-nums; }
+.wx-app .wx-when-unit { padding: 0 8px 0 10px; border-radius: 8px; background: var(--fill-base); color: var(--fg-primary); }
+.wx-app .wx-when-repeat-days { display: flex; justify-content: space-between; gap: 6px; padding: 2px 12px 0 13px; }
+.wx-app .wx-when-weekday { width: 34px; height: 34px; padding: 0; border: 1px solid var(--fill-base); border-radius: 50%; background: none; color: var(--fg-primary); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
+.wx-app .wx-when-weekday:hover { background: var(--fill-base); }
+.wx-app .wx-when-weekday-on, .wx-app .wx-when-weekday-on:hover { border-color: var(--solid-base); background: var(--solid-base); color: var(--on-solid); }
+.wx-app .wx-when-repeat-result { margin: 10px 12px 0 13px; color: var(--fg-secondary); font-size: 13px; }
 .wx-app .wx-when-repeat select { text-align: right; text-align-last: right; }
 .wx-app .wx-when-datebutton { position: relative; display: flex; align-items: center; gap: 8px; height: 32px; margin: 0; padding: 0 9px 0 11px; border-radius: 8px; background: var(--bg-base); color: var(--fg-primary); font-size: 15px; white-space: nowrap; }
 .wx-app .wx-when-datebutton .wx-when-icon { width: 16px; height: 16px; color: var(--buttons); }

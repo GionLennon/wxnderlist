@@ -108,6 +108,36 @@ final class PresenceCapsuleTests: XCTestCase {
         XCTAssertEqual(back.avatars.map(\.x), [22, 35])
     }
 
+    /// One viewer arriving gets the same look once the capsule is in (design feedback, Dec 22);
+    /// people already there when the list opened get none, and Reduce Motion only fades.
+    func testOneViewerGetsALook() throws {
+        let f = try fixture()
+        let one = f.capsules["arriving"]!
+        func eye(_ t: Double, reduced: Bool = false) -> PresenceCapsule.Eye { PresenceCapsule.frame(one, at: t, reducedMotion: reduced).eyes[0] }
+        XCTAssertEqual(eye(100.28).pupilX, 6.925, accuracy: 0.0001)    // in, reading
+        XCTAssertEqual(eye(100.46).pupilX, 8.675, accuracy: 0.0001)    // glanced at the avatar
+        XCTAssertEqual(eye(100.7).whiteOpacity, 0)                     // shut
+        XCTAssertEqual(eye(100.7).pupilHeight, 1.5)
+        XCTAssertEqual(eye(100.82).pupilX, 6.925, accuracy: 0.0001)    // back to reading
+        XCTAssertEqual(eye(100.82).whiteHeight, 10.5)
+        XCTAssertEqual(PresenceCapsule.settlesAt(one, reducedMotion: false), 100.82, accuracy: 0.000001)
+        XCTAssertEqual(eye(100.46, reduced: true).pupilX, 6.925, accuracy: 0.0001)
+        XCTAssertEqual(PresenceCapsule.settlesAt(one, reducedMotion: true), 100.15, accuracy: 0.000001)
+
+        let already = f.capsules["already"]!
+        for t in [0.3, 0.46, 0.7] {
+            XCTAssertEqual(PresenceCapsule.frame(already, at: t, reducedMotion: false).eyes[0].pupilX, 6.925, accuracy: 0.0001, "already there at \(t)")
+        }
+        XCTAssertEqual(PresenceCapsule.settlesAt(already, reducedMotion: false), 0.28, accuracy: 0.000001)
+
+        // A second viewer during the first look: the pupils go on from the glance (no jump back to the title).
+        let both = f.capsules["overlapping"]!
+        let before = PresenceCapsule.frame(both, at: 100.4999, reducedMotion: false).eyes[0].pupilX
+        let after = PresenceCapsule.frame(both, at: 100.5001, reducedMotion: false).eyes[0].pupilX
+        XCTAssertEqual(before, after, accuracy: 0.01)
+        XCTAssertEqual(PresenceCapsule.settlesAt(both, reducedMotion: false), 101.04, accuracy: 0.000001)
+    }
+
     /// Every colour is a theme variable, and in all eight themes, light and dark, the eyes read as
     /// eyes: light whites, dark pupils (4.5:1 between them), whites apart from the capsule, and a
     /// shut eye's line standing out from the capsule (3:1, WCAG's for what isn't text).

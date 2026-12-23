@@ -347,9 +347,6 @@ final class Session {
     var showCommandBar = false
     /// The filter pill chosen above each list, and Today (session state; by list id, or "smart:today").
     var itemFilters: [String: ItemFilter] = [:]
-    /// Group by, picked per list ("list:<id>") and smart list ("smart:today"): session state,
-    /// like the filter pills. Nothing picked is the view's standard (Grouping.standard).
-    var groupings: [String: Grouping] = [:]
     /// The Agents smart list's switcher: my agents' to-dos or everyone's (session state).
     var agentsScope: AgentsList.Scope = .mine
     /// A section of the to-do detail to scroll to ("files", "comments").
@@ -601,6 +598,22 @@ final class Session {
     }
 
     @ObservationIgnored private var actionStarts = ActionMotion.Starts()
+
+    /// Group by, as picked for a view (saved for you, on every device); nil is the view's standard (Grouping.standard).
+    func chosenGrouping(_ view: GroupedView) -> Grouping? {
+        _ = version
+        return (try? store.chosenGrouping(view)) ?? nil
+    }
+
+    /// What a view is grouped by.
+    func grouping(_ view: GroupedView) -> Grouping {
+        Grouping.applied(chosenGrouping(view), smart: view.smart, overdue: groupingOverdue(view.smart), shopping: isShopping(view))
+    }
+
+    /// A shopping list (it groups by aisle until something else is picked).
+    func isShopping(_ view: GroupedView) -> Bool { if case .list(let id) = view { isShopping(id) } else { false } }
+
+    func pickGrouping(_ view: GroupedView, _ grouping: Grouping) { perform { try await $0.setGrouping(view, grouping) } }
 
     /// Today groups by date while something in it is overdue (Grouping.standard); other views never ask.
     func groupingOverdue(_ smart: Store.SmartList?) -> Bool {

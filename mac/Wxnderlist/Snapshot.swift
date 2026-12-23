@@ -151,7 +151,8 @@ enum Snapshot {
     nonisolated(unsafe) static var pointers: [String] = []
     /// The last "show" step: how the list it left went (the fade's seconds, the rows moving by themselves).
     nonisolated(unsafe) static var listSwitch: [String: Any] = [:]
-    /// Under a check (WX_SNAPSHOT): every frame a presence capsule draws, as [time, width, scale, opacity],
+    /// Under a check (WX_SNAPSHOT): every frame a presence capsule draws, as [time, width, scale, opacity,
+    /// the first eye's white's height, its pupil's x],
     /// so a check can see it grow in and shrink away rather than only where it settles.
     nonisolated(unsafe) static var capsuleFrames: [[Double]]? = ProcessInfo.processInfo.environment["WX_SNAPSHOT"] == nil ? nil : []
     /// Each "dropInGroup" step: the row the drop lands under, or "refused".

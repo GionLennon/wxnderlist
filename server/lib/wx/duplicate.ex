@@ -45,7 +45,8 @@ defmodule Wx.Duplicate do
           "amount" => t.amount,
           "due_date" => t.due_date && Date.to_iso8601(t.due_date),
           "recurrence_type" => t.recurrence_type,
-          "recurrence_interval" => t.recurrence_interval
+          "recurrence_interval" => t.recurrence_interval,
+          "recurrence_days" => t.recurrence_days
         }, user))
 
       # Old id => new id, so the page's blocks can point at the copies.

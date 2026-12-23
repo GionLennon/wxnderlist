@@ -41,6 +41,26 @@
         }
       }
     },
+    "day": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tag"
+          }
+        }
+      }
+    },
+    "days": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tage"
+          }
+        }
+      }
+    },
     "Edit Address": {
       "localizations": {
         "de": {
@@ -51,12 +71,62 @@
         }
       }
     },
+    "Every": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle"
+          }
+        }
+      }
+    },
+    "Every %lld weeks on %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle %lld Wochen am %@"
+          }
+        }
+      }
+    },
+    "Every week on %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jede Woche am %@"
+          }
+        }
+      }
+    },
     "Match theme": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Passend zum Design"
+          }
+        }
+      }
+    },
+    "month": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Monat"
+          }
+        }
+      }
+    },
+    "months": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Monate"
           }
         }
       }
@@ -9077,6 +9147,16 @@
         }
       }
     },
+    "Unit": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einheit"
+          }
+        }
+      }
+    },
     "Unlink": {
       "localizations": {
         "de": {
@@ -9267,6 +9347,16 @@
         }
       }
     },
+    "week": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Woche"
+          }
+        }
+      }
+    },
     "Week starts on": {
       "localizations": {
         "de": {
@@ -9283,6 +9373,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wöchentlich"
+          }
+        }
+      }
+    },
+    "weeks": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wochen"
           }
         }
       }
@@ -9487,12 +9587,32 @@
         }
       }
     },
+    "year": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jahr"
+          }
+        }
+      }
+    },
     "Yearly": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Jährlich"
+          }
+        }
+      }
+    },
+    "years": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jahre"
           }
         }
       }

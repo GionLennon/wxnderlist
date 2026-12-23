@@ -205,6 +205,7 @@ Enforced in the database (trigger) and in permission tests: a list with `shared_
 | `starred` | |
 | `due_date` | Date only. |
 | `recurrence_type`, `recurrence_interval` | day / week / month / year, every N. |
+| `recurrence_days` | A weekly repeat's weekdays (1 Monday … 7 Sunday), or null for the due date's day. Only with `week`: another repeat, or none, drops them. The next to-do is due on the next of them after the due date in its week, else the first of them N weeks on. |
 | `completed`, `completed_at`, `completed_by_id` | |
 | `next_occurrence_id` | Set by the server when completing a repeating task creates the next one. |
 | `assignee_id`, `assigned_by_id`, `assigned_at` | Shared lists only. |
@@ -316,7 +317,7 @@ The keys are the same on the Mac (one text view, a paragraph per line) and the i
 - Links next to each other draw as a grid of previews; photos next to each other as a grid of pictures. A dropped file or photo is a file block where it was dropped.
 - Clicking or tapping a subtask's box completes it.
 - A block can move to another place: on the Mac, drag it (press on a link, file or divider, or a subtask's box, and move); on the iPhone, hold a subtask's box, or a link, file or divider, and drag (the long-press menu opens first; moving turns it into a drag; a drop on a block's top half goes before it, on its bottom half after it: `PageText.dropTarget`), or Move Up and Move Down in that menu (`PageText.step`: one step past the next block that shows). The drag carries its own type (`app.wxnderlist.page-block`), not text, so the writing's text views don't take the drop. It keeps its id, so the page writes a `move`: someone else's words typed into it meanwhile stay in it.
-- Each block is an object: swipe it (iPhone, while not writing), long-press (a subtask by its box; holding its title selects words) or right-click it for its actions (complete, rename, open, copy, delete); on the web and the Mac a × shows on hover.
+- Each block is an object: nothing on the page swipes (iPhone: a drag anywhere scrolls it), long-press (a subtask by its box; holding its title selects words) or right-click it for its actions (complete, rename, open, copy, delete); on the web and the Mac a × shows on hover.
 
 **When a page exists.** It's made the first time someone writes or places a block, never by opening a to-do. Deleting it could lose words a co-editor is typing at that moment, because a delete beats concurrent edits, so an emptied page stays.
 
@@ -334,13 +335,14 @@ Each person sets their own. Lives under the user, so nobody else's devices recei
 When a to-do is deleted, or the user loses access to its list, the server deletes their reminders for it in the same transaction.
 
 ### list_preference
-One user's view settings for one list. Only exists once they opt out of the shared order.
+One user's view settings for one list. Only exists once they pick a sort, move something in their own order, or pick what to group by. What a smart list is grouped by is a `setting` (`group_by.today`…).
 
 | Field | Notes |
 |---|---|
 | `user_id`, `list_id` | |
 | `sort` | `shared` (default), `alpha`, `recent`, `due` (by due date, no date last), `manual`. |
 | `manual_order` | Array of task ids, used when `sort` is `manual`. Only this user's devices edit it, so a plain array is fine. Tasks not in the array (new, or moved in) show after the ordered ones, newest first, until dragged. |
+| `group_by` | What the list is grouped by: `none`, `tag`, `date`, `added`, `person`, `agent`, `status`. Null until something is picked (the list's default). A write that leaves it out keeps it. |
 
 ### read_marker
 Unread state for comments.

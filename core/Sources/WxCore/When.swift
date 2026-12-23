@@ -63,10 +63,131 @@ public enum When {
         .init(label: String(localized: "Monthly"), type: "month", interval: 1), .init(label: String(localized: "Yearly"), type: "year", interval: 1),
     ]
 
-    /// The Repeat to-do value: Never, Daily, Weekly, Every 2 weeks, Monthly, Yearly, or "Every 3 months" for another interval.
-    public static func repeatLabel(type: String?, interval: Int?) -> String {
+    /// Weekdays' short names, ISO order (Monday 1). English, as the fixtures.
+    public static let weekdayShort = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+
+    /// A repeat: its unit ("day", "week", "month", "year"; nil for Never), every how many, and a weekly
+    /// one's weekdays (ISO, Monday 1). The Repeat menu's Custom… editor changes it
+    /// (fixtures/when.json custom_repeat).
+    public struct Repeat: Equatable, Sendable {
+        public var type: String?
+        public var interval: Int?
+        public var days: [Int]?
+
+        public init(type: String?, interval: Int?, days: [Int]? = nil) {
+            self.type = type
+            self.interval = interval
+            self.days = days?.isEmpty == true ? nil : days
+        }
+
+        public init(_ task: TaskRecord) { self.init(type: task.recurrenceType, interval: task.recurrenceInterval, days: task.recurrenceDays) }
+
+        public static let units = ["day", "week", "month", "year"]
+        public static let maxInterval = 99
+
+        /// The menu can't show it: weekdays, or an interval it doesn't have. The editor shows it.
+        public var needsEditor: Bool {
+            guard let type else { return false }
+            return days != nil || !repeatChoices.contains { $0.type == type && $0.interval == (interval ?? 1) }
+        }
+
+        /// What picking Custom… writes: this repeat, a weekly one on the due date's weekday (today's
+        /// when undated); Never becomes every week on that day.
+        public func started(due: String?, today: String) -> Repeat {
+            if days != nil { return self }
+            let type = self.type ?? "week"
+            return Repeat(type: type, interval: interval ?? 1, days: type == "week" ? [When.isoWeekday(due ?? today)] : nil)
+        }
+
+        /// Another unit, the number kept: weeks get the due date's weekday, other units no days.
+        public func unit(_ unit: String, due: String?, today: String) -> Repeat {
+            Repeat(type: unit, interval: interval ?? 1, days: unit == "week" ? (type == "week" ? days : nil) ?? [When.isoWeekday(due ?? today)] : nil)
+        }
+
+        /// A weekday on or off; the last one stays on.
+        public func toggling(_ day: Int) -> Repeat {
+            var set = Set(days ?? [])
+            if set.contains(day) { if set.count > 1 { set.remove(day) } } else if (1...7).contains(day) { set.insert(day) }
+            return Repeat(type: type, interval: interval, days: set.sorted())
+        }
+
+        /// Every how many, 1 to 99.
+        public func every(_ n: Int) -> Repeat { Repeat(type: type, interval: min(max(n, 1), Self.maxInterval), days: days) }
+
+        public var label: String { repeatLabel(type: type, interval: interval, days: days) }
+
+        /// A repeat written out, as `wx --repeat` and the assistants' repeat take it: "day",
+        /// "week:2", "week:mon,thu", "week:2:mon,thu", "none" (Never). Nil: not one of those.
+        public static func parse(_ text: String) -> Repeat? {
+            let s = text.lowercased().trimmingCharacters(in: .whitespaces)
+            if s == "none" || s == "never" { return Repeat(type: nil, interval: nil) }
+            var parts = s.split(separator: ":").map(String.init)
+            guard let unit = parts.first, units.contains(unit) else { return nil }
+            parts.removeFirst()
+            var n = 1
+            if let first = parts.first, let number = Int(first) {
+                guard (1...maxInterval).contains(number) else { return nil }
+                n = number
+                parts.removeFirst()
+            }
+            var days: [Int]?
+            if let list = parts.first {
+                guard unit == "week", parts.count == 1 else { return nil }
+                var found: Set<Int> = []
+                for name in list.split(separator: ",").map({ $0.trimmingCharacters(in: .whitespaces) }) {
+                    guard name.count >= 2, let i = weekdayShort.firstIndex(where: { $0.lowercased().hasPrefix(String(name.prefix(3))) }) else { return nil }
+                    found.insert(i + 1)
+                }
+                days = found.sorted()
+            }
+            return Repeat(type: unit, interval: n, days: days)
+        }
+
+        /// The unit as the editor's menu says it: "week" for 1, "weeks" for more.
+        public static func unitWord(_ unit: String, _ n: Int) -> String {
+            switch unit {
+            case "day": n == 1 ? String(localized: "day") : String(localized: "days")
+            case "week": n == 1 ? String(localized: "week") : String(localized: "weeks")
+            case "month": n == 1 ? String(localized: "month") : String(localized: "months")
+            default: n == 1 ? String(localized: "year") : String(localized: "years")
+            }
+        }
+    }
+
+    /// A day's ISO weekday: Monday 1 … Sunday 7.
+    public static func isoWeekday(_ day: String) -> Int {
+        let w = gregorian.component(.weekday, from: date(day))   // Sunday 1
+        return w == 1 ? 7 : w - 1
+    }
+
+    /// " on Mon, Thu" for a weekly repeat's weekdays, "" for none. English: for `wx` and assistants.
+    public static func onDays(_ days: [Int]?) -> String {
+        let names = (days ?? []).sorted().compactMap { (1...7).contains($0) ? weekdayShort[$0 - 1] : nil }
+        return names.isEmpty ? "" : " on " + names.joined(separator: ", ")
+    }
+
+    /// A weekday's short name (ISO, Monday 1) in the app's language ("Mon", "Mo"); `weekdayShort` is what's typed and parsed.
+    public static func weekdayName(_ day: Int) -> String {
+        guard DisplayLocale.translated, let names = weekdayNames.shortStandaloneWeekdaySymbols, names.count == 7 else { return weekdayShort[day - 1] }
+        return names[day % 7].trimmingCharacters(in: CharacterSet(charactersIn: "."))
+    }
+
+    private static let weekdayNames = DisplayLocale.formatter(english: "EEE", template: "EEE", calendar: gregorian)
+
+    /// "Mon, Thu" for a weekly repeat's weekdays, nil for none.
+    public static func dayNames(_ days: [Int]?) -> String? {
+        let names = (days ?? []).sorted().filter { (1...7).contains($0) }.map(weekdayName)
+        return names.isEmpty ? nil : names.joined(separator: ", ")
+    }
+
+    /// The Repeat to-do value: Never, Daily, Weekly, Every 2 weeks, Monthly, Yearly, "Every 3 months"
+    /// for another interval, or with weekdays "Every week on Mon, Thu" (fixtures/when.json repeat_labels).
+    public static func repeatLabel(type: String?, interval: Int?, days: [Int]? = nil) -> String {
         guard let type else { return String(localized: "Never") }
         let n = interval ?? 1
+        if type == "week", let names = dayNames(days) {
+            return n == 1 ? String(localized: "Every week on \(names)") : String(localized: "Every \(n) weeks on \(names)")
+        }
         if let choice = repeatChoices.first(where: { $0.type == type && $0.interval == n }) { return choice.label }
         switch type {
         case "day": return String(localized: "Every \(n) days")
@@ -132,8 +253,9 @@ public enum When {
 
     /// The collapsed Remind me value: Off, "1 day before at 18:00", "Every Sunday at 18:00"
     /// (the weekday wording only for a weekly, every-1 repeat), or "Sun, Dec 13 at 18:00".
-    public static func summary(_ s: Summary, due: String?, recurrenceType: String?, recurrenceInterval: Int?, today: String) -> String {
-        let weekly = recurrenceType == "week" && (recurrenceInterval ?? 1) == 1
+    public static func summary(_ s: Summary, due: String?, recurrenceType: String?, recurrenceInterval: Int?, recurrenceDays: [Int]? = nil, today: String) -> String {
+        // (On weekdays the reminder's day changes from one to-do to the next: no one weekday to name.)
+        let weekly = recurrenceType == "week" && (recurrenceInterval ?? 1) == 1 && (recurrenceDays ?? []).isEmpty
         switch s {
         case .off: return String(localized: "Off")
         case let .relative(offset, time):

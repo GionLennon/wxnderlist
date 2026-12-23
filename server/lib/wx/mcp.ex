@@ -255,7 +255,7 @@ defmodule Wx.MCP do
           literal: bool("Don't read dates, repeats or amounts from the titles."), amount: str("How much, in a shopping list (\"250 g\"), with title, not titles."), add_anyway: bool("In a shopping list: add it even when the name is already there.")}, ["list"]),
       tool("update_task", "Change a to-do. Only the fields given change. Answers with the to-do (updated), with the same fields as tasks.",
         %{task: str(@task_ref), title: str("New title."), due_date: str("YYYY-MM-DD, or \"none\"."), starred: bool("Star or unstar."), completed: bool("Complete or reopen."),
-          repeat: str("day, week, month or year, optionally :N (week:2), or \"none\"."), list: str("Move it to this list."),
+          repeat: str("day, week, month or year, optionally :N (week:2), weekly on days (week:mon,thu or week:2:mon,thu), or \"none\"."), list: str("Move it to this list."),
           reminder: str("ISO 8601 timestamp with zone or none."), before: str("Place before this to-do id."), after: str("Place after this to-do id."),
           assignee: str("Assign it to a member of its list (a name, \"me\" for yourself, or \"none\"). An agent hands work back by assigning the person who assigned it."),
           amount: str("In a shopping list: how much (\"250 g\"), or \"none\"."),
@@ -1080,14 +1080,11 @@ defmodule Wx.MCP do
   end
 
   defp repeat(nil), do: {:ok, %{}}
-  defp repeat("none"), do: {:ok, %{"recurrence_type" => nil, "recurrence_interval" => nil}}
 
   defp repeat(rep) do
-    with [u | rest] when u in ~w(day week month year) and length(rest) < 2 <- String.split(to_string(rep), ":"),
-         {n, ""} when n > 0 <- Integer.parse(List.first(rest, "1")) do
-      {:ok, %{"recurrence_type" => u, "recurrence_interval" => n}}
-    else
-      _ -> {:error, "repeat must be day, week, month or year, optionally :N, or none"}
+    case Wx.When.parse_repeat(to_string(rep)) do
+      {:ok, {type, n, days}} -> {:ok, %{"recurrence_type" => type, "recurrence_interval" => n, "recurrence_days" => days}}
+      :error -> {:error, "repeat must be day, week, month or year, optionally :N (1 to 99), weekly days like week:mon,thu or week:2:mon,thu, or none"}
     end
   end
 
@@ -1270,7 +1267,7 @@ defmodule Wx.MCP do
       due_today: not t.completed and t.due_date != nil and Date.compare(t.due_date, ctx.today) == :eq,
       overdue: not t.completed and t.due_date != nil and Date.compare(t.due_date, ctx.today) == :lt,
       time_zone: ctx.time_zone,
-      repeats: t.recurrence_type && "every #{t.recurrence_interval || 1} #{t.recurrence_type}",
+      repeats: t.recurrence_type && "every #{t.recurrence_interval || 1} #{t.recurrence_type}" <> Wx.When.on_days(t.recurrence_days),
       reminder: iso(ctx.reminders[t.id]),
       agent_status: ctx.statuses[t.id],
       assigned_to: person(ctx, t.assignee_id),
@@ -1464,6 +1461,7 @@ defmodule Wx.MCP do
     params =
       %{"id" => id, "list_id" => list.id, "title" => title, "amount" => amount, "starred" => parsed.starred, "due_date" => parsed.due_date,
         "recurrence_type" => parsed.recurrence_type, "recurrence_interval" => parsed.recurrence_interval,
+        "recurrence_days" => parsed.recurrence_days,
         "position" =>
           if(previous, do: Wx.Tasks.position_after(list.id, previous), else: Wx.Tasks.new_position(user, list.id, parsed.starred))}
       |> Enum.reject(fn {_, v} -> is_nil(v) end)

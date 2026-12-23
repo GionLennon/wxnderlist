@@ -79,8 +79,20 @@ final class DueDatePopover: NSViewController, NSPopoverDelegate {
     private let repeatLabel = NSTextField(labelWithString: String(localized: "Repeat"))
     /// Repeat's menu at the row's right: the choice and ⌃⌄; a pick saves.
     let repeatMenu = NSPopUpButton(frame: .zero, pullsDown: true)
-    /// What the menu says ("Never", "Every 2 weeks").
+    /// What the menu says ("Never", "Every 2 weeks", "Custom").
     private(set) var repeatValue = ""
+    /// Custom… was picked: its editor shows under Repeat (a repeat the menu can't show opens it on its own).
+    private(set) var customRepeat = false
+    /// Custom…'s editor: Every [n] [unit], a weekly repeat's days, the repeat in words.
+    let repeatEditor = NSStackView()
+    private let everyLabel = NSTextField(labelWithString: String(localized: "Every"))
+    let everyField = NSTextField()
+    let everyStepper = NSStepper()
+    let unitMenu = NSPopUpButton(frame: .zero, pullsDown: false)
+    private let everyRule = NSBox()
+    private(set) var dayButtons: [NSButton] = []
+    private let daysLine = NSStackView()
+    let repeatResult = NSTextField(labelWithString: "")
 
     /// The calendar Custom…'s day button opens.
     private(set) var dayPopover: NSPopover?
@@ -251,7 +263,55 @@ final class DueDatePopover: NSViewController, NSPopoverDelegate {
         repeatLine.setCustomSpacing(Self.textInset - 12 - 17, after: repeatIcon)
         repeatLine.edgeInsets = NSEdgeInsets(top: 0, left: 12, bottom: 0, right: 6)
         repeatLine.heightAnchor.constraint(equalToConstant: Self.rowHeight).isActive = true
-        repeatCard.embed(repeatLine)
+        // Custom…'s editor.
+        let formatter = NumberFormatter()
+        formatter.minimum = 1
+        formatter.maximum = NSNumber(value: When.Repeat.maxInterval)
+        formatter.allowsFloats = false
+        everyField.formatter = formatter
+        everyField.alignment = .center
+        everyField.target = self
+        everyField.action = #selector(pickEvery(_:))
+        everyField.setAccessibilityLabel(String(localized: "Every"))
+        everyField.widthAnchor.constraint(equalToConstant: 40).isActive = true
+        everyStepper.minValue = 1
+        everyStepper.maxValue = Double(When.Repeat.maxInterval)
+        everyStepper.target = self
+        everyStepper.action = #selector(pickEvery(_:))
+        everyStepper.setAccessibilityLabel(String(localized: "Every"))
+        unitMenu.target = self
+        unitMenu.action = #selector(pickUnit(_:))
+        unitMenu.setAccessibilityLabel(String(localized: "Unit"))
+        let everyLine = line([everyLabel, NSView(), everyField, everyStepper, unitMenu], rule: everyRule)
+        for day in 1...7 {
+            let button = NSButton(title: String(When.weekdayShort[day - 1].prefix(1)), target: self, action: #selector(pickWeekday(_:)))
+            button.tag = day
+            button.isBordered = false
+            button.wantsLayer = true
+            button.layer?.cornerRadius = 13
+            button.layer?.borderWidth = 1
+            button.setButtonType(.toggle)
+            button.setAccessibilityLabel(When.weekdayShort[day - 1])
+            button.widthAnchor.constraint(equalToConstant: 26).isActive = true
+            button.heightAnchor.constraint(equalToConstant: 26).isActive = true
+            dayButtons.append(button)
+        }
+        daysLine.setViews(dayButtons, in: .leading)
+        daysLine.distribution = .equalSpacing
+        daysLine.edgeInsets = NSEdgeInsets(top: 4, left: Self.textInset, bottom: 4, right: 10)
+        repeatResult.font = .systemFont(ofSize: 11)
+        let resultLine = NSStackView(views: [repeatResult])
+        resultLine.edgeInsets = NSEdgeInsets(top: 2, left: Self.textInset, bottom: 10, right: 10)
+        repeatEditor.setViews([everyLine, daysLine, resultLine], in: .top)
+        repeatEditor.orientation = .vertical
+        repeatEditor.alignment = .leading
+        repeatEditor.spacing = 0
+        for v in [everyLine, daysLine, resultLine] as [NSView] { v.widthAnchor.constraint(equalTo: repeatEditor.widthAnchor).isActive = true }
+        let repeatStack = NSStackView(views: [repeatLine, repeatEditor])
+        repeatStack.orientation = .vertical
+        repeatStack.spacing = 0
+        for v in [repeatLine, repeatEditor] as [NSView] { v.widthAnchor.constraint(equalTo: repeatStack.widthAnchor).isActive = true }
+        repeatCard.embed(repeatStack)
 
         let stack = NSStackView()
         // Everything at the top, each card as tall as what it holds (never stretched to fill).
@@ -329,7 +389,7 @@ final class DueDatePopover: NSViewController, NSPopoverDelegate {
         view.wantsLayer = true
         view.layer?.backgroundColor = palette.bgBase.cgColor
         for card in [monthCard, remindCard, repeatCard] { card.fill = palette.bgRaised }
-        for rule in [dayRule, timeRule] { rule.fillColor = palette.fillBase }
+        for rule in [dayRule, timeRule, everyRule] { rule.fillColor = palette.fillBase }
 
         // Header
         headerIcon.contentTintColor = palette.buttons
@@ -353,7 +413,7 @@ final class DueDatePopover: NSViewController, NSPopoverDelegate {
         for b in [previous, next] { b.contentTintColor = palette.fgPrimary }
 
         // Remind Me: the switch; on, the day line and the time line.
-        remindRow.paint(value: When.summary(summary, due: due, recurrenceType: task.recurrenceType, recurrenceInterval: task.recurrenceInterval, today: today),
+        remindRow.paint(value: When.summary(summary, due: due, recurrenceType: task.recurrenceType, recurrenceInterval: task.recurrenceInterval, recurrenceDays: task.recurrenceDays, today: today),
                         set: reminder != nil, palette: palette)
         remindEditor.isHidden = reminder == nil
         let time: String = switch summary {
@@ -437,23 +497,49 @@ final class DueDatePopover: NSViewController, NSPopoverDelegate {
         // Repeat: the menu at the row's right, the choice there checked.
         repeatIcon.contentTintColor = palette.buttons
         repeatLabel.attributedStringValue = NSAttributedString(string: repeatLabel.stringValue, attributes: [.font: body, .foregroundColor: palette.fgPrimary, .kern: -0.21])
-        var choices = When.repeatChoices
-        if let type = task.recurrenceType, !choices.contains(where: { $0.type == type && $0.interval == (task.recurrenceInterval ?? 1) }) {
-            // A repeat set elsewhere (every 3 months) stays as it is, and shows.
-            choices.append(.init(label: When.repeatLabel(type: type, interval: task.recurrenceInterval), type: type, interval: task.recurrenceInterval))
-        }
-        let current = task.recurrenceType.map { "\($0):\(task.recurrenceInterval ?? 1)" } ?? ""
-        repeatValue = When.repeatLabel(type: task.recurrenceType, interval: task.recurrenceInterval)
+        let rep = When.Repeat(task)
+        let editing = customRepeat || rep.needsEditor
+        let current = editing ? "custom" : task.recurrenceType.map { "\($0):\(task.recurrenceInterval ?? 1)" } ?? ""
+        repeatValue = editing ? String(localized: "Custom") : When.repeatLabel(type: task.recurrenceType, interval: task.recurrenceInterval)
         repeatMenu.removeAllItems()
         repeatMenu.addItem(withTitle: "")
-        for c in choices {
+        for c in When.repeatChoices {
             let item = NSMenuItem(title: c.label, action: nil, keyEquivalent: "")
             item.representedObject = c.type.map { "\($0):\(c.interval ?? 1)" } ?? ""
             item.state = item.representedObject as? String == current ? .on : .off
             repeatMenu.menu?.addItem(item)
         }
+        repeatMenu.menu?.addItem(.separator())
+        let custom = NSMenuItem(title: String(localized: "Custom…"), action: nil, keyEquivalent: "")
+        custom.representedObject = "custom"
+        custom.state = editing ? .on : .off
+        repeatMenu.menu?.addItem(custom)
         repeatMenu.item(at: 0)?.attributedTitle = Self.menuTitle(repeatValue, color: palette.fgSecondary, font: body)
         repeatMenu.setAccessibilityValue(repeatValue)
+        // Custom…'s editor, drawn from the repeat.
+        repeatEditor.isHidden = !editing
+        let n = rep.interval ?? 1, unit = rep.type ?? "week"
+        everyLabel.attributedStringValue = NSAttributedString(string: everyLabel.stringValue, attributes: [.font: body, .foregroundColor: palette.fgPrimary, .kern: -0.21])
+        if everyField.currentEditor() == nil { everyField.integerValue = n }
+        everyStepper.integerValue = n
+        unitMenu.removeAllItems()
+        for u in When.Repeat.units {
+            unitMenu.addItem(withTitle: When.Repeat.unitWord(u, n))
+            unitMenu.lastItem?.representedObject = u
+        }
+        unitMenu.selectItem(at: When.Repeat.units.firstIndex(of: unit) ?? 1)
+        unitMenu.setAccessibilityValue(When.Repeat.unitWord(unit, n))
+        daysLine.isHidden = unit != "week"
+        for button in dayButtons {
+            let on = rep.days?.contains(button.tag) == true
+            button.state = on ? .on : .off
+            button.layer?.backgroundColor = (on ? palette.buttons : .clear).cgColor
+            button.layer?.borderColor = (on ? NSColor.clear : palette.fillBase).cgColor
+            button.attributedTitle = NSAttributedString(string: button.title, attributes: [.font: palette.font(11, .semibold), .foregroundColor: on ? palette.onButtons : palette.fgPrimary])
+            button.setAccessibilityValue(on ? String(localized: "on") : String(localized: "off"))
+        }
+        repeatResult.stringValue = rep.label
+        repeatResult.textColor = palette.fgSecondary
 
         // The popover grows and shrinks with Remind Me and the month's weeks.
         stack.layoutSubtreeIfNeeded()
@@ -517,13 +603,42 @@ final class DueDatePopover: NSViewController, NSPopoverDelegate {
         pickRepeat(value: value)
     }
 
-    /// "week:2", or "" for Never.
+    /// "week:2", "" for Never, or "custom" (Custom…: the editor opens on this repeat; Never
+    /// becomes every week on the due date's day).
     func pickRepeat(value: String) {
+        guard let task else { return }
+        if value == "custom" {
+            customRepeat = true
+            let started = When.Repeat(task).started(due: task.dueDate, today: today)
+            if started != When.Repeat(task) { setRepeat(started) } else { redraw() }
+            return
+        }
+        customRepeat = false
         let parts = value.split(separator: ":")
-        let type: String? = parts.first.map(String.init)
-        let interval: Int? = parts.count > 1 ? Int(parts[1]) : nil
+        setRepeat(When.Repeat(type: parts.first.map(String.init), interval: parts.count > 1 ? Int(parts[1]) : nil))
+        redraw()
+    }
+
+    func setRepeat(_ r: When.Repeat) {
         let id = taskID, today = today
-        edit { try await $0.setRepeat(task: id, type, interval, today: today) }
+        edit { try await $0.setRepeat(task: id, r.type, r.interval, days: r.days, today: today) }
+    }
+
+    @objc func pickEvery(_ sender: NSControl) {
+        guard let task, sender.integerValue >= 1 else { return }
+        setRepeat(When.Repeat(task).every(sender.integerValue))
+    }
+
+    @objc func pickUnit(_ sender: NSPopUpButton) {
+        guard let task, let unit = sender.selectedItem?.representedObject as? String else { return }
+        setRepeat(When.Repeat(task).unit(unit, due: task.dueDate, today: today))
+    }
+
+    /// A weekday on or off (the last one stays on).
+    @objc func pickWeekday(_ sender: NSButton) {
+        guard let task else { return }
+        setRepeat(When.Repeat(task).toggling(sender.tag))
+        redraw()
     }
 
     /// A menu's title: its words, then ⌃⌄, in one colour.

@@ -11,7 +11,7 @@ git clone https://github.com/myobie/wxnderlist.git && cd wxnderlist
 bin/setup-mac
 ```
 
-`bin/setup-mac` installs what's missing with Homebrew: Elixir (with Erlang), Postgres 17 (started as a service), Garage (stores attached files), Node, Rust and XcodeGen. It also creates and seeds the development database, builds the web assets and the `wx` CLI, and picks how to sign the Mac app. It never prompts, so an agent can run it, and it's safe to run again. `bin/setup-mac --check` reports what's missing without changing anything.
+`bin/setup-mac` installs what's missing with Homebrew: Elixir (with Erlang), Postgres 17 (started as a service), Garage (stores attached files), Node, Rust, XcodeGen and coreutils (`timeout`). It also creates and seeds the development database, builds the web assets and the `wx` CLI, and picks how to sign the Mac app. It never prompts, so an agent can run it, and it's safe to run again. `bin/setup-mac --check` reports what's missing without changing anything.
 
 Then, in two terminals:
 
@@ -54,7 +54,7 @@ Attached files are stored by [Garage](https://garagehq.deuxfleurs.fr) (`brew ins
 `make install-wx` puts `wx` from this checkout in `~/.local/bin` (add `PREFIX=/usr/local/bin` for another place). `wx --help` lists every command. Each command signs in as a profile (`-p`), syncs, acts, and syncs again (`--no-sync` skips that).
 
 - **Lists and folders:** `lists`, `list add|rename|move|rm`, `folders`, `folder …`, `order`, `sort`, `reorder`
-- **To-dos:** `add` reads quick-add text ("call mom tomorrow at 5pm #family", "pay rent every month on the 1st *"; `--literal` turns that off). Also `edit` (`--due`, `--star`, `--assign`, `--repeat week:2`), and `complete`, `move` and `rm`, which take several to-dos. `undo` brings back the last deleted to-do.
+- **To-dos:** `add` reads quick-add text ("call mom tomorrow at 5pm #family", "pay rent every month on the 1st *"; `--literal` turns that off). Also `edit` (`--due`, `--star`, `--assign`, `--repeat week:2` or `week:mon,thu`), and `complete`, `move` and `rm`, which take several to-dos. `undo` brings back the last deleted to-do.
 - **Details:** `task`, `page show|write|edit|rm` (a to-do's writing; edits merge), `comment`, `activity`, `conversations`, `attach`, `files`, `download`
 - **Smart lists and settings:** `today`, `tomorrow`, `starred`, `assigned`, `all`, `completed`, `settings`, `set`, `badge`
 - **Sharing:** `share`, `invites`, `accept`, `leave`, `members`, `role`, `remove`, `me`
@@ -199,6 +199,8 @@ The app checks run against a test server of their own: `bin/test-server start` s
 `bin/german-check` (after `make ios`) lists every text of the iPhone app, its widget and share sheet, and `WxCore` that has no German entry. Texts live in `ios/Wxnderlist/Localizable.xcstrings` (the app and `WxCore`), `ios/Widget/` and `ios/ShareExtension/`. `WxCore` writes `String(localized:)` against the main bundle, so the Mac app, `wx` and the tests, which have no German catalog, stay English; dates use `DisplayLocale`. Run the app in German with `xcrun simctl launch <device> <bundle id> -AppleLanguages "(de)" -AppleLocale de_CH`.
 
 The web's texts are in English in the code, as `gettext("…")` calls, and German is `server/priv/gettext/de/LC_MESSAGES/default.po`. After you change or add a text, run `mix gettext.extract --merge` in `server/` (it needs `cargo` on the PATH, for the Rust part), then give the new entries their German. `WxWeb.TranslationsTest` fails for an empty German text or one with other `%{placeholders}`. Words that come from a shared fixture (`sign_in_text.json`, `empty_states.json`) are listed in `WxWeb.FixtureTexts`, so the extraction finds them. In a module attribute use `gettext_noop` and translate where it's drawn. The page's language is set once per request or LiveView (`WxWeb.Locale`); tests, MCP, emails and the API stay English. Days and months: `WxWeb.DateText`.
+
+**The iPhone app's unit tests.** `bin/ios-test` runs `ios/WxnderlistTests` inside the app on the shared simulator, with no server: the page editor is built off screen and measured, in seconds. `PageCaretTests` puts the caret at the end of every kind of line (writing, subtask, heading, list, quote), empty and with a letter, and checks it doesn't move when the first letter is typed and sits level with a subtask's box. `PageEditorTests` types on a to-do's page as the keyboard does (each key asks the editor first, as UIKit does; Backspace, the keyboard's bar, `/`), with an offline session whose store is a new file, and checks the lines and where the caret ends up for each editing rule. It also selects across blocks, copies, cuts and pastes (on a pasteboard of its own), and moves and deletes blocks. `bin/ios-touch` keeps a few of the rules, to prove real keys reach them.
 
 **Screens are drawn from state only.** Every client has checks for this ("live equals fresh"):
 - each scenario changes things while a screen is open, either on the device or from another device through the CLI or API;

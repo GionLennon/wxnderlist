@@ -184,6 +184,13 @@ extension SyncEngine {
         }
     }
 
+    /// A server from before lists kept Group By takes the write and leaves the grouping out of its
+    /// answer, so the list goes back to its default: say why, as for a refused setting.
+    func sayIfGroupingWasDropped<R: SyncRecord>(_ row: R, _ reply: JSONValue) {
+        guard let by = (row as? ListPreferenceRecord)?.groupBy, let object = reply["object"]?.objectValue, object["group_by"] == nil else { return }
+        refusalHandler?(Refusal(type: .listPreference, settings: ["group_by": by], reason: "is not known", status: 200))
+    }
+
     /// Tells the app the server refused this change (before it's put back).
     func refused<R: SyncRecord>(_ row: R, _ error: ApiError) {
         let settings = (row as? SettingRecord).map { [$0.key: $0.value] } ?? [:]
@@ -317,25 +324,28 @@ extension SyncEngine {
     public func setDueDate(task taskID: String, _ day: String?) throws {
         try updateTask(taskID) {
             $0.dueDate = day
-            if day == nil { $0.recurrenceType = nil; $0.recurrenceInterval = nil }
+            if day == nil { $0.recurrenceType = nil; $0.recurrenceInterval = nil; $0.recurrenceDays = nil }
         }
     }
 
-    /// The When editor's repeat ("week", 2; nil for Never). A to-do without a date becomes due
-    /// `today` (nothing repeats without a date).
-    public func setRepeat(task taskID: String, _ type: String?, _ interval: Int?, today: String = Store.localDate()) throws {
+    /// The When editor's repeat ("week", 2; nil for Never), and a weekly repeat's weekdays (ISO, Monday
+    /// 1; nil or empty: the due date's day). A to-do without a date becomes due `today` (nothing
+    /// repeats without a date).
+    public func setRepeat(task taskID: String, _ type: String?, _ interval: Int?, days: [Int]? = nil, today: String = Store.localDate()) throws {
+        let days = type == "week" ? days.map { Array(Set($0.filter { (1...7).contains($0) })).sorted() } : nil
         let undated = try self.task(taskID).dueDate == nil
         let due: String? = type != nil && undated ? today : nil
         try updateTask(taskID) {
             $0.recurrenceType = type
             $0.recurrenceInterval = interval
+            $0.recurrenceDays = days?.isEmpty == false ? days : nil
             if let due { $0.dueDate = due }
         }
     }
 
     /// Clear all: the shared due date and repeat, and my reminder (nobody else's).
     public func clearSchedule(task taskID: String) throws {
-        try updateTask(taskID) { $0.dueDate = nil; $0.recurrenceType = nil; $0.recurrenceInterval = nil }
+        try updateTask(taskID) { $0.dueDate = nil; $0.recurrenceType = nil; $0.recurrenceInterval = nil; $0.recurrenceDays = nil }
         try clearReminder(task: taskID)
     }
 

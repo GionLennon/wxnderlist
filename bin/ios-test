@@ -1,0 +1,32 @@
+#!/bin/sh
+# The iPhone app's unit tests (ios/WxnderlistTests): its views' layout measured inside the app,
+# without taps, in seconds. No server needed; runs on the simulator every checkout shares.
+# Output goes to <bin/test-server out>/ios-test.log.
+#
+#   bin/ios-test                                    # all of them
+#   bin/ios-test PageCaretTests/testTheCaretIsOnItsLine
+set -e
+BIN="$(cd "$(dirname "$0")" && pwd)"
+if [ -z "$WX_SIMULATOR_LOCKED" ]; then
+  WX_SIMULATOR_LOCKED=1 exec "$BIN/with-simulator-lock" "$0" "$@"
+fi
+SIMULATOR="$("$BIN/test-server" simulator)"
+"$BIN/link-signing"
+UDID="$("$BIN/simctl_limits.py" booted "$SIMULATOR")"
+"$BIN/drop-stale-apps" "$SIMULATOR"
+LOG="$("$BIN/test-server" out)/ios-test.log"
+cd "$BIN/../ios"
+xcodegen generate > /dev/null
+ONLY="-only-testing:WxnderlistTests"
+[ -n "$1" ] && ONLY="-only-testing:WxnderlistTests/$1"
+if xcodebuild test -project WxnderlistiOS.xcodeproj -scheme Wxnderlist -configuration Debug \
+    -destination "platform=iOS Simulator,id=$UDID" \
+    -derivedDataPath .build-touch CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- $ONLY \
+    > "$LOG" 2>&1; then
+  grep -q "Test Case .* passed" "$LOG" || { echo "no test ran: is it $1? (full log: $LOG)"; exit 1; }
+  grep -E "Test Case .* passed" "$LOG" | sed 's/^/✓ /'
+else
+  grep -E "error:|Test Case .* (passed|failed)" "$LOG" | sort -u
+  echo "full log: $LOG"
+  exit 1
+fi

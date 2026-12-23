@@ -402,7 +402,7 @@ defmodule Wx.Backup do
           params =
             %{"id" => id.(t["id"]), "list_id" => id.(t["list_id"]), "title" => t["title"], "position" => t["position"],
               "starred" => t["starred"] == true, "kind" => t["kind"] || "todo", "url" => t["url"], "due_date" => t["due_date"], "aisle" => t["aisle"], "amount" => t["amount"]}
-            |> Map.merge(if completed, do: %{}, else: %{"recurrence_type" => t["recurrence_type"], "recurrence_interval" => t["recurrence_interval"]})
+            |> Map.merge(if completed, do: %{}, else: %{"recurrence_type" => t["recurrence_type"], "recurrence_interval" => t["recurrence_interval"], "recurrence_days" => t["recurrence_days"]})
             |> put_present("assignee_id", if(t["assignee_id"] == me, do: user.id))
 
           result = post.("tasks", params)
@@ -538,7 +538,7 @@ defmodule Wx.Backup do
       Enum.reduce(data["list_preferences"], acc, fn p, acc ->
         if known?.(p["list_id"]) do
           order = for t <- p["manual_order"] || [], known?.(t), do: id.(t)
-          count.(acc, :list_orders, nil, post.("list_preferences", %{"id" => Wx.UUIDv7.generate(), "list_id" => id.(p["list_id"]), "sort" => p["sort"], "manual_order" => order}))
+          count.(acc, :list_orders, nil, post.("list_preferences", %{"id" => Wx.UUIDv7.generate(), "list_id" => id.(p["list_id"]), "sort" => p["sort"], "manual_order" => order, "group_by" => p["group_by"]}))
         else
           acc
         end

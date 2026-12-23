@@ -797,21 +797,43 @@ def check_group_by_agent_status_and_two_tags():
 
 def state_two_tags_from_another_device():
     # Grouped by tag with a to-do under two tags while another device completes it and gives another one
-    # a second tag: the same as a fresh launch grouped by tag (selection is check_group_by_agent_status_and_two_tags').
+    # a second tag: the same as a fresh launch, which is grouped by tag too: the pick is saved (selection is check_group_by_agent_status_and_two_tags').
     oracle("two-tags-remote", lambda cli: "; ".join([cli("add", "Inbox", "Eggs #shop #weekend"), cli("add", "Inbox", "Bread #shop"), cli("add", "Inbox", "Call Sam"),
                                                      "wait:2500", "group:tag", "wait:300",
                                                      cli("edit", "Bread #shop", "--title", "Bread #shop #weekend"), cli("complete", "Eggs #shop #weekend"), "wait:2500"]),
-           "group:tag; wait:600")
+           "wait:600")
     live = open(os.path.join(OUT, "two-tags-remote.live.txt")).read()
     expect(live.count('"Eggs #shop #weekend"') <= 1 and live.count('"Bread #shop #weekend"') >= 2, "Eggs still under its tags, or Bread not under both of its")
 
 
 def state_grouped_from_another_device():
-    # Grouped by date while another device adds and moves dates: the same as a fresh launch grouped by date.
+    # Grouped by date while another device adds and moves dates: the same as a fresh launch, which is still grouped by date.
     oracle("group-remote", lambda cli: "; ".join([cli("add", "Inbox", "Pay rent", "--due", "today"), "wait:2000", "group:date", "wait:300",
                                                   cli("add", "Inbox", "Call mom", "--due", "tomorrow"), cli("edit", "Pay rent", "--due", day(-2)),
                                                   cli("add", "Inbox", "Someday #home"), "wait:2500"]),
-           "group:date; wait:600")
+           "wait:600")
+    expect("OVERDUE" in open(os.path.join(OUT, "group-remote.fresh.txt")).read().upper(), "the fresh launch isn't grouped by date")
+
+
+def state_grouped_in_two_windows():
+    # Two windows on one list, grouped by tag in one: both are, as after a fresh launch.
+    oracle("group-windows", "add:Milk #shop; add:Fence #home; wait:1500", "newWindow:Inbox; wait:1200; group:tag; wait:800")
+    live = open(os.path.join(OUT, "group-windows.live.txt")).read()
+    expect(live.count("By tag") >= 2, f"grouped in {live.count('By tag')} of two windows")
+
+
+def check_grouping_is_kept():
+    # What you group a list and a smart list by is still there after a relaunch, and on another device
+    # (the same account in an empty data folder). Starred is by list by itself: None picked stays None.
+    email, homes = f"maccheck-group-kept-{TAG}@example.com", [tempfile.mkdtemp(prefix="wx-mac-check-group-kept-") for _ in range(2)]
+    run_app("group-kept-picked", "add:Milk #shop; add:Fence #home; add:Call Sam; wait:1500; tapStar:Milk #shop; wait:1500; group:tag; wait:300; show:starred; wait:600; group:none; wait:2500",
+            homes[0], email)
+    for name, home in [("relaunched", homes[0]), ("another-device", homes[1])]:
+        r = run_app(f"group-kept-{name}", "wait:2500", home, email)
+        expect(r["row_lines"] == ["# #home", "Fence #home", "# #shop", "Milk #shop", "# No tag", "Call Sam"] and r["group_pill"]["pill"] == "By tag",
+               f"the Inbox, {name}: {r['row_lines']} {r['group_pill']}")
+        r = run_app(f"group-kept-{name}-starred", "show:starred; wait:1500", home, email)
+        expect(r["row_lines"] == ["Milk #shop"] and "Group By>None ✓" in r["list_menu"], f"Starred, {name}: {r['row_lines']} {r['list_menu']}")
 
 
 def state_smart_lists_from_another_device():
@@ -1067,6 +1089,12 @@ def state_presence_of_a_friend():
     shrinking = [f for f in frames[settled[-1] + 1:] if between(f)]
     expect(len(growing) >= 3, f"it appeared without animating: {len(growing)} frames in between")
     expect(len(shrinking) >= 3, f"it went away without animating: {len(shrinking)} frames in between")
+    # One viewer arriving gets a look once the capsule is in (design feedback, Dec 22): the pupils
+    # glance at the avatar (right of the white's centre, 7.5) and the eyes shut, then look back.
+    shown = frames[settled[0]:settled[-1] + 1]
+    expect(any(f[5] > 8.4 for f in shown), f"the eyes never glanced at the avatar: pupils at {sorted({round(f[5], 2) for f in shown})[:8]}")
+    expect(any(f[4] < 3 for f in shown), f"the eyes never blinked: whites {sorted({round(f[4], 2) for f in shown})[:8]}")
+    expect(abs(shown[-1][5] - 6.925) < 0.01, f"the eyes didn't look back at the title: {shown[-1][5]}")
 
 
 def state_invite_link_here():
@@ -3463,7 +3491,7 @@ def check_use_another_server():
 SCENARIOS = [check_today_groups_by_date_when_overdue, menu_bar_has_the_row_menu, check_drag_within_a_group, check_use_another_server, check_restored_server, check_add_a_device, check_sign_in_window, check_sign_in_window_follows_the_server, check_sign_in_link, check_invitation_is_a_list, check_a_closed_folder_stays_closed, check_scroller_at_the_window_edge, check_folder_invitation_in_the_window, check_leave_a_list_in_a_shared_folder, check_sort_lists_a_to_z, state_folder_closed_while_scrolled, state_todo_moved_away_from_a_short_list, state_todo_moved_away_while_scrolled, check_switch_to_an_empty_list, check_switching_lists_fades, check_new_list_starts_empty, complete_then_reopen, undo_a_checkbox_complete, undo_a_star_click, starring_moves_the_row_at_once, critical_flows, invite_an_address_with_no_account, quitting_keeps_the_last_words, complete_shows_done, cancelled_tick_writes_nothing, keyboard_complete_then_reopen,
              state_comment_here, state_comment_from_another_device, state_page_from_another_device, state_link_from_another_device,
              state_edits_from_another_device, state_complete_from_another_device, state_complete_from_another_device_while_typing, state_delete_open_todo_from_another_device,
-             state_lists_from_another_device, check_emoji_list_icon, check_filter_pills_tags, check_filter_pills_scroll_sideways, check_group_pill, check_smart_list_pills, check_list_menu, check_group_by_person_and_agent, state_grouped_from_another_device, check_agents_smart_list, state_agents_from_another_device, check_drag_between_groups, check_group_by_agent_status_and_two_tags, state_two_tags_from_another_device, check_row_avatar_picture, check_row_avatar_picture_at_launch, check_narrow_sidebar_keeps_its_buttons, check_comment_mentions, check_add_field_link_card, state_smart_lists_from_another_device, state_tomorrow_comes_and_goes, check_add_in_today, check_tomorrow_smart_list, state_reminder_from_another_device,
+             state_lists_from_another_device, check_emoji_list_icon, check_filter_pills_tags, check_filter_pills_scroll_sideways, check_group_pill, check_smart_list_pills, check_list_menu, check_group_by_person_and_agent, state_grouped_from_another_device, state_grouped_in_two_windows, check_grouping_is_kept, check_agents_smart_list, state_agents_from_another_device, check_drag_between_groups, check_group_by_agent_status_and_two_tags, state_two_tags_from_another_device, check_row_avatar_picture, check_row_avatar_picture_at_launch, check_narrow_sidebar_keeps_its_buttons, check_comment_mentions, check_add_field_link_card, state_smart_lists_from_another_device, state_tomorrow_comes_and_goes, check_add_in_today, check_tomorrow_smart_list, state_reminder_from_another_device,
              state_sharing_from_another_device, state_history_window_open, check_history_draws_like_activity, state_selected_list_renamed_from_another_device,
              state_selected_list_deleted_from_another_device, state_show_completed_toggle, state_title_focus_keeps_a_remote_rename, state_title_rename_with_return,
              state_activity_open_while_others_comment, state_sharing_panel_follows_a_rename, state_theme_from_another_device, state_settings_from_another_device, state_account_and_agents_settings_from_another_device,

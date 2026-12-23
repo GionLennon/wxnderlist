@@ -52,32 +52,29 @@ final class AppModel {
         didSet { if itemFilter != oldValue { NotificationCenter.default.post(name: .storeDidChange, object: self) } }
     }
 
-    /// Group by, picked per list and smart list (session state: the window keeps each view's
-    /// pick while the app runs, so going back to a list finds it grouped as you left it).
-    /// Keyed by `groupingKey`; nothing picked is the view's standard (Grouping.standard).
-    var groupings: [String: Grouping] = [:] {
-        didSet { if groupings != oldValue { NotificationCenter.default.post(name: .storeDidChange, object: self) } }
-    }
-
-    /// The view the pick belongs to: "list:<id>" or "smart:today"; nil where there's no pill (search).
-    var groupingKey: String? {
+    /// The open view, where it keeps what it's grouped by; nil in a search.
+    var groupedView: GroupedView? {
         switch selection {
-        case .list(let id)?: "list:" + id
-        case .smart(let kind)?: "smart:" + kind.rawValue
+        case .list(let id)?: .list(id)
+        case .smart(let kind)?: .smart(kind)
         default: nil
         }
     }
 
+    /// Group by, as picked for the open view (saved for you, on every device and in every window);
+    /// nil is the view's standard (Grouping.standard).
+    var chosenGrouping: Grouping? { groupedView.flatMap { (try? store.chosenGrouping($0)) ?? nil } }
+
     /// The smart list open, for Grouping's choices (nil in a list).
-    var groupingSmart: Store.SmartList? { if case .smart(let kind)? = selection { kind } else { nil } }
+    var groupingSmart: Store.SmartList? { groupedView?.smart }
 
     /// What the open view offers to group by (none in a search, or Completed).
-    var groupingChoices: [Grouping] { groupingKey == nil ? [] : Grouping.choices(smart: groupingSmart) }
+    var groupingChoices: [Grouping] { groupedView == nil ? [] : Grouping.choices(smart: groupingSmart) }
 
     /// What the open view is grouped by.
     var grouping: Grouping {
-        guard let key = groupingKey else { return .ungrouped }
-        return Grouping.applied(groupings[key], smart: groupingSmart, overdue: groupingOverdue)
+        guard groupedView != nil else { return .ungrouped }
+        return Grouping.applied(chosenGrouping, smart: groupingSmart, overdue: groupingOverdue)
     }
 
     /// Today groups by date while something in it is overdue (Grouping.standard).

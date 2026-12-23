@@ -203,7 +203,7 @@ public struct TaskRecord: SyncRecord {
     public static let isLeaf = true
     public static let editableFields = [
         "list_id", "title", "position", "starred", "due_date", "recurrence_type", "recurrence_interval",
-        "completed", "assignee_id", "kind", "url", "aisle", "amount",
+        "recurrence_days", "completed", "assignee_id", "kind", "url", "aisle", "amount",
     ]
     public var id: String
     public var revision: Int
@@ -218,6 +218,8 @@ public struct TaskRecord: SyncRecord {
     public var dueDate: String?
     public var recurrenceType: String?
     public var recurrenceInterval: Int?
+    /// A weekly repeat's weekdays (ISO: Monday 1 … Sunday 7), sorted; nil repeats on the due date's day.
+    public var recurrenceDays: [Int]?
     public var completed: Bool
     public var completedAt: String?
     public var completedByID: String?
@@ -320,6 +322,7 @@ public struct TaskRecord: SyncRecord {
         case dueDate = "due_date"
         case recurrenceType = "recurrence_type"
         case recurrenceInterval = "recurrence_interval"
+        case recurrenceDays = "recurrence_days"
         case completedAt = "completed_at"
         case completedByID = "completed_by_id"
         case createdVia = "created_via"
@@ -412,11 +415,11 @@ public struct FolderMembershipRecord: SyncRecord {
     }
 }
 
-/// One person's view of one list: how they sort it, and their private manual order.
+/// One person's view of one list: how they sort it, their private manual order, and what they group it by.
 public struct ListPreferenceRecord: SyncRecord {
     public static let entityType = EntityType.listPreference
     public static let databaseTableName = "list_preferences"
-    public static let editableFields = ["sort", "manual_order"]
+    public static let editableFields = ["sort", "manual_order", "group_by"]
     public var id: String
     public var revision: Int
     public var userID: String
@@ -424,9 +427,12 @@ public struct ListPreferenceRecord: SyncRecord {
     /// `shared`, `alpha`, `recent`, `due` or `manual` (`ListSort`).
     public var sort: String
     public var manualOrder: [String]
+    /// A `Grouping`'s raw value; nil when none was picked. Read it with `Store.chosenGrouping`.
+    public var groupBy: String?
 
     enum CodingKeys: String, CodingKey {
         case id, revision, sort
+        case groupBy = "group_by"
         case userID = "user_id"
         case listID = "list_id"
         case manualOrder = "manual_order"

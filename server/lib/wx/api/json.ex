@@ -57,6 +57,7 @@ defmodule Wx.Api.Json do
       due_date: t.due_date && Date.to_iso8601(t.due_date),
       recurrence_type: t.recurrence_type,
       recurrence_interval: t.recurrence_interval,
+      recurrence_days: t.recurrence_days,
       completed: t.completed,
       completed_at: datetime(t.completed_at),
       completed_by_id: t.completed_by_id,
@@ -194,7 +195,7 @@ defmodule Wx.Api.Json do
   end
 
   def encode(%Wx.ListPreference{} = p) do
-    base("list_preference", p) |> Map.merge(%{user_id: p.user_id, list_id: p.list_id, sort: p.sort, manual_order: p.manual_order})
+    base("list_preference", p) |> Map.merge(%{user_id: p.user_id, list_id: p.list_id, sort: p.sort, manual_order: p.manual_order, group_by: p.group_by})
   end
 
   @doc """
