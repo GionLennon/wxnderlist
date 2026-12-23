@@ -73,13 +73,6 @@ defmodule WxWeb.SettingsPane do
 
   defp drop_used_device(socket), do: socket
 
-  defp put_setting(user, key, value) do
-    case Wx.Repo.get_by(Wx.Setting, user_id: user.id, key: key) do
-      nil -> Web.api(user, "POST", "settings", %{"id" => Web.new_id(), "key" => key, "value" => value})
-      s -> Web.update(user, Wx.Setting, "settings", s.id, %{"value" => value})
-    end
-  end
-
   @impl true
   def handle_event("set", %{"key" => key, "value" => value}, socket) do
     user = socket.assigns.current_user
@@ -90,7 +83,7 @@ defmodule WxWeb.SettingsPane do
         do: Wx.Theme.settings_to_choose(Web.setting(user, "theme", nil), Web.setting(user, "font", nil), value),
         else: [{key, value}]
 
-    result = Enum.reduce_while(writes, {:ok, nil}, fn {k, v}, _ -> if match?({:error, _}, r = put_setting(user, k, v)), do: {:halt, r}, else: {:cont, r} end)
+    result = Enum.reduce_while(writes, {:ok, nil}, fn {k, v}, _ -> if match?({:error, _}, r = Web.set_setting(user, k, v)), do: {:halt, r}, else: {:cont, r} end)
 
     # A failed write: redraw the controls (a new epoch) so a clicked value doesn't stick.
     socket = if match?({:error, _}, result), do: assign(socket, epoch: socket.assigns.epoch + 1), else: socket

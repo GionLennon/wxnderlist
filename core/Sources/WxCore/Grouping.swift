@@ -1,4 +1,5 @@
 import Foundation
+import GRDB
 
 /// Group by: the list menu's Group By and the pill at the right end of a list's pills (`GroupPill`), and the sections it makes,
 /// drawn like the smart lists grouped by list (a heading, then its rows). One rule for every
@@ -20,8 +21,8 @@ import Foundation
 ///     Queued, Quiet), then String(localized: "No agent") for the rest. The Agents smart list's standard.
 ///
 /// Within a section the rows keep their order; sections with nothing in them aren't shown.
-/// The choice is the window's (or the phone's) for as long as the app runs, per list and
-/// smart list (session state, like the filter pills).
+/// The choice is saved for you alone, on all your devices, per list (`ListPreferenceRecord.groupBy`)
+/// and smart list (its `group_by.*` setting): `Store.chosenGrouping`, `SyncEngine.setGrouping`.
 public enum Grouping: String, CaseIterable, Sendable {
     /// Not grouped ("none" in fixtures and on the web; not `.none`, which Optional has too).
     case ungrouped = "none"
@@ -350,6 +351,42 @@ public enum AgentsList {
         case .working:
             guard let lastActivity else { return "working" }
             return now.timeIntervalSince(lastActivity) >= quietAfter ? "quiet" : "working"
+        }
+    }
+}
+
+/// A view that keeps what you group it by: a list or a smart list (not a search).
+public enum GroupedView: Hashable, Sendable {
+    case list(String)
+    case smart(Store.SmartList)
+
+    /// The smart list, for `Grouping`'s choices (nil: a list).
+    public var smart: Store.SmartList? { if case .smart(let kind) = self { kind } else { nil } }
+
+    static func settingKey(_ kind: Store.SmartList) -> String { "group_by." + kind.rawValue }
+}
+
+extension Store {
+    /// What I picked to group a view by, or nil: nothing yet, or a value this version doesn't know.
+    /// `Grouping.applied` says what that shows.
+    public func chosenGrouping(_ view: GroupedView) throws -> Grouping? {
+        let raw: String? = switch view {
+        case .list(let id): try preference(forList: id)?.groupBy
+        case .smart(let kind): try storedSetting(GroupedView.settingKey(kind))
+        }
+        return raw.flatMap(Grouping.init(rawValue:))
+    }
+
+    static func registerGroupByMigration(_ migrator: inout DatabaseMigrator) {
+        migrator.registerMigration("v29 list group by") { db in
+            try db.alter(table: "list_preferences") { t in t.add(column: "group_by", .text) }
+            // Another device may have grouped a list already, and this one stored the row without it at
+            // the same revision. Unconfirm the rows (and what a waiting change merges from), the
+            // fingerprint and the root, so the next walk fetches them.
+            try db.execute(sql: "UPDATE list_preferences SET revision = -1 WHERE revision > 0")
+            try db.execute(sql: "UPDATE bases SET json = json_set(json, '$.revision', -1) WHERE entity_type = 'list_preference'")
+            try db.execute(sql: "DELETE FROM meta WHERE key = ?", arguments: [SyncEngine.personalKey])
+            try db.execute(sql: "UPDATE roots SET revision = -1")
         }
     }
 }

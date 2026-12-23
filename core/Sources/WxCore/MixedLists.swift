@@ -385,6 +385,7 @@ extension SyncEngine {
             try edit(TaskRecord.self, task.id) {
                 $0.recurrenceType = quick.recurrenceType
                 $0.recurrenceInterval = quick.recurrenceInterval
+                $0.recurrenceDays = quick.recurrenceType == "week" ? quick.recurrenceDays : nil
             }
         }
         // A page item's text is its page (the detail page is every item's detail).

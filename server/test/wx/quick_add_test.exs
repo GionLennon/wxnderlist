@@ -15,6 +15,7 @@ defmodule Wx.QuickAddTest do
         remind_at: c["remind_at"],
         recurrence_type: c["recurrence_type"],
         recurrence_interval: c["recurrence_interval"],
+        recurrence_days: c["recurrence_days"],
         starred: c["starred"] || false,
         tags: c["tags"] || []
       }

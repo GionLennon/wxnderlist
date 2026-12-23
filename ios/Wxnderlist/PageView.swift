@@ -15,8 +15,8 @@ import WxCore
 /// an edit made elsewhere meanwhile stays. When my edits are written the page
 /// draws from the store again. Opening a to-do never writes anything.
 ///
-/// Each block is an object: swipe it (a subtask: Complete; all: Delete),
-/// long-press it for its actions. Backspace at the start of the writing right
+/// Each block is an object: long-press it for its actions (a subtask by its box;
+/// a tap on the box completes it). Nothing swipes, so a touch anywhere scrolls the page. Backspace at the start of the writing right
 /// after a block selects it (a ring); Backspace again deletes it.
 struct PageView: View, Equatable {
     @CurrentSession var session
@@ -63,8 +63,7 @@ struct PageView: View, Equatable {
         #endif
         let swatch = session.swatch
         let stored = (try? session.store.page(forTask: taskID)) ?? nil
-        let children = ((try? session.store.pageChildren(forTask: taskID)) ?? PageChildren()).hiding(hiding)
-            .adding(drafts: editing.pending, taskID: taskID, listID: "")
+        let children = editing.drafted(((try? session.store.pageChildren(forTask: taskID)) ?? PageChildren()).hiding(hiding))
         let blocks = editing.draft ?? stored?.blocks ?? []
         let drawn = PageText.draw(blocks, children)
         let empty = PageText.showsHint(drawn)
@@ -81,9 +80,6 @@ struct PageView: View, Equatable {
                     }
                 }
             }
-        .modifier(SubtaskSwipe(lines: lines, layout: layout, editing: editing,
-                               complete: { session.toggleSubtask($0.ref ?? "", completed: !$0.done) },
-                               delete: { editing.deleteBlock($0.block) }))
         .overlay(alignment: .topLeading) {
             Observing {
                 if let dropAt, let r = layout.blocks[dropAt.rowID] {
@@ -180,7 +176,7 @@ struct PageView: View, Equatable {
     }
 
     func divider(_ blockID: String, swatch: Swatch) -> some View {
-        PageSwipeRow(trailing: deleteAction { editing.deleteBlock(blockID) }) {
+        Group {
             // The colour system's pageRule (clear on every theme), as thick as on every client; 12 above and below.
             Rectangle().fill(swatch.pageRule).frame(height: D.dividerWeight)
                 .frame(maxWidth: .infinity, minHeight: D.dividerWeight + 2 * D.dividerMargin)
@@ -293,6 +289,9 @@ struct PageView: View, Equatable {
         let lines = layout.lines
         let described = lines.compactMap { Self.described($0, children) }
         let selected = editing.selected.flatMap { id in lines.first { $0.block == id } }.map { Self.selectedName($0, children) } ?? ""
+        if layout.hint {
+            Color.clear.frame(width: 1, height: 1).accessibilityElement().accessibilityIdentifier("page-hint")
+        }
         Color.clear.frame(width: 1, height: 1)
             .accessibilityElement()
             .accessibilityIdentifier("page-lines")
@@ -308,6 +307,7 @@ struct PageView: View, Equatable {
                     .offset(x: r.minX, y: r.minY)
             }
         }
+        PageCaretProbe(layout: layout).frame(width: 1, height: 1).allowsHitTesting(false)
         Color.clear.frame(width: layout.endRect.width, height: layout.endRect.height)
             .allowsHitTesting(false)
             .accessibilityElement()
@@ -372,21 +372,16 @@ struct PageView: View, Equatable {
         }
     }
 
-    func deleteAction(_ run: @escaping () -> Void) -> PageSwipeAction {
-        .init(title: String(localized: "Delete"), symbol: "trash", tint: .red, run: run)
-    }
-
     /// A link's or file's tile (or row), with its menu.
     @ViewBuilder func childRow(_ child: PageChild, blockID: String, tileHeight: CGFloat?, swatch: Swatch) -> some View {
         let selected = editing.selected == blockID
-        let delete = deleteAction { editing.deleteBlock(blockID) }
         Group {
             switch child {
             case .subtask:
                 // The page's text has its title, `box` its box.
                 EmptyView()
             case .file(let f):
-                PageSwipeRow(trailing: delete) {
+                Group {
                     FileTile(file: f, height: tileHeight ?? D.tileWide)
                 }
                 .contextMenu { LazyMenu {
@@ -394,7 +389,7 @@ struct PageView: View, Equatable {
                     Button(role: .destructive) { editing.deleteBlock(blockID) } label: { Label("Delete", icon: "trash") }
                 } }
             case .link(let link):
-                PageSwipeRow(trailing: delete) {
+                Group {
                     if link.isWeb {
                         // A web page: its preview as a tile, its name under it.
                         LinkTile(address: link.url, name: link.label, height: tileHeight ?? D.tileWide)
@@ -457,94 +452,6 @@ struct Ring: ViewModifier {
                 .opacity(on ? 1 : 0)
                 .allowsHitTesting(false)
         }
-    }
-}
-
-/// A row that swipes: left for its trailing action (Delete), right for its
-/// leading one (a subtask's Complete). A long swipe does it at once; a short
-/// one shows its button.
-struct PageSwipeAction {
-    let title: String
-    let symbol: String
-    let tint: Color
-    let run: () -> Void
-}
-
-struct PageSwipeRow<Content: View>: View {
-    typealias Action = PageSwipeAction
-
-    var leading: Action? = nil
-    let trailing: Action
-    @ViewBuilder let content: Content
-    /// Where the row is while it's swiped (gesture state, not the page's).
-    @State private var offset: CGFloat = 0
-    @State private var settled: CGFloat = 0
-    /// Where the finger was when the swipe began (after the 16 the gesture waits for), so the row
-    /// moves from where it is instead of jumping 16.
-    @State private var start: CGFloat?
-    static var button: CGFloat { 88 }
-
-    /// As the system's swipe actions: the row slides aside and the action fills the room it leaves,
-    /// growing with the finger (its icon centred in it), never under the row's box and words.
-    var body: some View {
-        ZStack {
-            if offset < 0 {
-                HStack(spacing: 0) { Spacer(minLength: 0); button(trailing, width: -offset) }
-            } else if offset > 0, let leading {
-                HStack(spacing: 0) { button(leading, width: offset); Spacer(minLength: 0) }
-            }
-            content
-                .offset(x: offset)
-        }
-        .clipped()
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 16)
-                .onChanged { value in
-                    guard start != nil || abs(value.translation.width) > abs(value.translation.height) else { return }
-                    let from = start ?? value.translation.width
-                    start = from
-                    let x = settled + value.translation.width - from
-                    offset = leading == nil ? min(0, x) : x
-                }
-                .onEnded { value in
-                    let x = settled + value.translation.width - (start ?? value.translation.width)
-                    start = nil
-                    if x < -200 { run(trailing) } else if x > 200, let leading { run(leading) } else if x < -40 {
-                        withAnimation(.snappy) { offset = -Self.button; settled = offset }
-                    } else if x > 40, leading != nil {
-                        withAnimation(.snappy) { offset = Self.button; settled = offset }
-                    } else {
-                        close()
-                    }
-                }
-        )
-    }
-
-    /// The action in the room the row left (`width`), 8 from the row, its icon in the middle.
-    func button(_ action: Action, width: CGFloat) -> some View {
-        Button { run(action) } label: {
-            Label(action.title, icon: action.symbol)
-                .labelStyle(.iconOnly)
-                .font(.title3)
-                .foregroundStyle(.white)
-                .frame(width: max(0, width - 8))
-                .frame(maxHeight: .infinity)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(action.tint))
-                .clipped()
-        }
-        .buttonStyle(.plain)
-        .frame(width: max(0, width - 8))
-        .padding(offset < 0 ? .leading : .trailing, min(8, width))
-        .accessibilityLabel(action.title)
-    }
-
-    func run(_ action: Action) {
-        close()
-        action.run()
-    }
-
-    func close() {
-        withAnimation(.snappy) { offset = 0; settled = 0 }
     }
 }
 
@@ -660,6 +567,17 @@ final class PageEditing {
     /// Subtasks typed on the page without a title yet (lowercase ids): their blocks draw a box
     /// and a title field at once; their rows are made when they get a title.
     var pending: Set<String> = []
+    /// Subtasks whose rows are being written (by lowercase id): drawn as they were typed until
+    /// the store has them, so their boxes never go for a moment.
+    var making: [String: SubtaskRecord] = [:]
+
+    /// The stored rows, with the subtasks still pending or being made.
+    func drafted(_ stored: PageChildren) -> PageChildren {
+        var children = stored.adding(drafts: pending, taskID: taskID, listID: "")
+        let have = Set(children.subtasks.map { $0.id.lowercased() })
+        children.subtasks += making.values.filter { !have.contains($0.id.lowercased()) }.sorted { $0.id < $1.id }
+        return children
+    }
 
     @ObservationIgnored private var taskID = ""
     @ObservationIgnored private weak var session: Session?
@@ -668,6 +586,10 @@ final class PageEditing {
     @ObservationIgnored private var pause: Task<Void, Never>?
     @ObservationIgnored private var chain: Task<Void, Never>?
     @ObservationIgnored private var saves = 0
+    #if DEBUG
+    /// Writes not finished yet (the unit tests wait for them, as the screen waits for the store).
+    var unfinishedSaves: Int { saves }
+    #endif
     @ObservationIgnored private var live: PageSession?
     @ObservationIgnored private var livePageID: String?
 
@@ -918,7 +840,7 @@ final class PageEditing {
     /// The page's lines now: my draft (or the stored page), with the rows no block places after it.
     var lines: [PageKeys.Line] {
         let now = blocks ?? ((try? session?.store.page(forTask: taskID)) ?? nil)?.blocks ?? []
-        return PageKeys.lines(now + unplaced(in: now), children.adding(drafts: pending, taskID: taskID, listID: ""), titles: titles)
+        return PageKeys.lines(now + unplaced(in: now), drafted(children), titles: titles)
     }
 
     /// Blocks for the children no block places, in the order they're drawn.
@@ -942,7 +864,7 @@ final class PageEditing {
         if block(id) == nil { edit([.append(unplaced(in: draft ?? []))], now: false) }
         let base = draft ?? []
         guard base.contains(where: { $0.id == id }) else { return }
-        let lines = PageKeys.lines(base, children.adding(drafts: pending, taskID: taskID, listID: ""), titles: titles)
+        let lines = PageKeys.lines(base, drafted(children), titles: titles)
         let new = PageKeys.lineAbove(id, PageKeys.State(lines: lines, caret: PageKeys.Caret(line: 0, offset: 0)))
         edit(PageText.edits(from: base, to: PageKeys.blocks(new.lines, keeping: base, drawn: Set(lines.map(\.block)))), now: true)
         selected = nil
@@ -966,7 +888,10 @@ final class PageEditing {
     private func makeSubtask(_ ref: String, title: String, completed: Bool, placement: SyncEngine.Placement? = nil) {
         let taskID = taskID
         let placement = placement ?? self.placement(of: ref)
-        enqueue { engine in
+        let r = ref.lowercased()
+        making[r] = SubtaskRecord(id: ref, revision: 0, taskID: taskID, listID: "", title: title, completed: completed, position: "\u{7F}", createdByID: nil)
+        enqueue { [weak self] engine in
+            defer { self?.making[r] = nil }
             _ = try await engine.addSubtask(to: taskID, title: title, completed: completed, placement: placement, id: ref)
         }
     }
@@ -1113,8 +1038,11 @@ final class PageEditing {
             begin()
             let (edits, _) = replacingLine(block, text, line, with: [sub], below: nil)
             edit(edits, now: false)
-            makeSubtask(sub.ref!, title: line.text.trimmingCharacters(in: .whitespaces), completed: false)
-            focus = PageFocus(id: sub.id, caret: 0)
+            let title = line.text.trimmingCharacters(in: .whitespaces)
+            makeSubtask(sub.ref!, title: title, completed: false)
+            // The caret stays in the words where it was (as for the bar's other items).
+            let leading = (line.text as NSString).length - (line.text.drop { $0 == " " } as Substring).utf16.count
+            focus = PageFocus(id: sub.id, caret: min(max(0, caret - line.start - leading), (title as NSString).length))
             flush()
             return item
         }
@@ -1486,3 +1414,27 @@ class PageTextView: UITextView, UIGestureRecognizerDelegate {
     }
 
 }
+
+#if DEBUG
+/// "page-caret" for automation: where the caret is drawn and where it belongs ("drawn,belongs"
+/// in points), read at the moment automation asks.
+struct PageCaretProbe: UIViewRepresentable {
+    let layout: PageOneLayout
+
+    final class Probe: UIView {
+        var read: (() -> String)?
+        override var accessibilityValue: String? { get { read?() ?? "none" } set {} }
+    }
+
+    func makeUIView(context: Context) -> Probe {
+        let v = Probe()
+        v.isAccessibilityElement = true
+        v.accessibilityIdentifier = "page-caret"
+        return v
+    }
+
+    func updateUIView(_ v: Probe, context: Context) {
+        v.read = { [weak layout] in layout?.caretProbe?() ?? "none" }
+    }
+}
+#endif

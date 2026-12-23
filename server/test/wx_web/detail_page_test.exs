@@ -846,6 +846,52 @@ defmodule WxWeb.DetailPageTest do
       assert {task.recurrence_type, task.due_date} == {nil, nil}
     end
 
+    test "When: Repeat's Custom… sets every n units, and weekdays for weeks", %{conn: conn, task: task, path: path} do
+      {:ok, view, _} = live(conn, path)
+      today = Date.utc_today()
+      refute has_element?(view, "#when-custom")
+
+      # Custom… on an undated to-do: due today, every week on today's weekday.
+      view |> form("#when-repeat", %{"repeat" => "custom"}) |> render_change()
+      t = Repo.get!(Wx.Task, task.id)
+      assert {t.recurrence_type, t.recurrence_interval, t.recurrence_days, t.due_date} == {"week", 1, [Date.day_of_week(today)], today}
+      assert has_element?(view, "#when-repeat-select option[value=custom][selected]", "Custom…")
+      assert has_element?(view, "#when-unit option[value=week][selected]", "week")
+      assert has_element?(view, "#when-repeat-days button[aria-pressed=true]", Enum.at(~w(M T W T F S S), Date.day_of_week(today) - 1))
+
+      # Another day on, then off again; the last one stays on.
+      other = rem(Date.day_of_week(today), 7) + 1
+      view |> element("#when-repeat-days button[phx-value-day='#{other}']") |> render_click()
+      assert Repo.get!(Wx.Task, task.id).recurrence_days == Enum.sort([Date.day_of_week(today), other])
+      assert has_element?(view, "#when-repeat-result", "Every week on ")
+      view |> element("#when-repeat-days button[phx-value-day='#{other}']") |> render_click()
+      view |> element("#when-repeat-days button[phx-value-day='#{Date.day_of_week(today)}']") |> render_click()
+      assert Repo.get!(Wx.Task, task.id).recurrence_days == [Date.day_of_week(today)]
+
+      # Every 3 months: the days go, and the result reads it.
+      view |> form("#when-custom-every", %{"every" => "3", "unit" => "week"}) |> render_change()
+      assert Repo.get!(Wx.Task, task.id).recurrence_interval == 3
+      view |> form("#when-custom-every", %{"every" => "3", "unit" => "month"}) |> render_change()
+      t = Repo.get!(Wx.Task, task.id)
+      assert {t.recurrence_type, t.recurrence_interval, t.recurrence_days} == {"month", 3, nil}
+      refute has_element?(view, "#when-repeat-days")
+      assert has_element?(view, "#when-repeat-result", "Every 3 months")
+      assert has_element?(view, "#when-unit option[value=month][selected]", "months")
+
+      # A menu choice closes it.
+      view |> form("#when-repeat", %{"repeat" => "week:1"}) |> render_change()
+      refute has_element?(view, "#when-custom")
+      assert has_element?(view, "#when-repeat-select option[selected]", "Weekly")
+
+      # Opened again on a to-do with weekdays: the editor shows them.
+      t = Repo.get!(Wx.Task, task.id)
+      {:ok, _} = Wx.Tasks.update(Repo.get!(Wx.User, t.created_by_id), t.id, %{"revision" => t.revision, "recurrence_days" => [1, 4]})
+      {:ok, view, _} = live(conn, path)
+      assert has_element?(view, "#when-repeat-select option[value=custom][selected]")
+      assert has_element?(view, "#when-repeat-days button[phx-value-day='1'][aria-pressed=true]")
+      assert has_element?(view, "#when-repeat-result", "Every week on Mon, Thu")
+    end
+
     test "When: Remind me's switch, its day menu and time field", %{conn: conn, ann: ann, task: task, path: path} do
       due = Date.add(Date.utc_today(), 10)
       api!(ann, "PUT", "tasks/#{task.id}", %{"revision" => Repo.get!(Wx.Task, task.id).revision, "due_date" => Date.to_iso8601(due)})

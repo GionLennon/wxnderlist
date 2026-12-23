@@ -27,7 +27,8 @@ defmodule Wx.MailIn do
 
       params =
         %{"id" => id, "list_id" => inbox.id, "title" => short, "starred" => parsed.starred, "due_date" => parsed.due_date,
-          "recurrence_type" => parsed.recurrence_type, "recurrence_interval" => parsed.recurrence_interval}
+          "recurrence_type" => parsed.recurrence_type, "recurrence_interval" => parsed.recurrence_interval,
+          "recurrence_days" => parsed.recurrence_days}
         |> Enum.reject(fn {_, v} -> is_nil(v) end)
         |> Map.new()
 

@@ -5,10 +5,16 @@ import WxCore
 /// Copy Link (a row's long-press menu and the detail's ⋯) and the links the app opens:
 /// wx://task/<id> and wxnderlist://task/<id> (the widget), see `TaskLink` in WxCore.
 extension Session {
+    #if DEBUG
+    /// The unit tests' own pasteboard.
+    static var testPasteboard: UIPasteboard?
+    #endif
+
     /// The person's pasteboard (Copy Link, a paste into a page); automated runs (ios-check, the touch tests) use one of
     /// their own, so the simulator never hands it to the Mac's.
     static var pasteboard: UIPasteboard {
         #if DEBUG
+        if let testPasteboard { return testPasteboard }
         if Automation.env["WX_SIGN_IN_EMAIL"] != nil, let own = UIPasteboard(name: .init("wx-check"), create: true) { return own }
         #endif
         return .general

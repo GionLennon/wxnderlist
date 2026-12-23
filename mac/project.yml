@@ -2,6 +2,8 @@
 # (or `cd mac && xcodegen`). Don't edit Wxnderlist.xcodeproj by hand; it isn't checked in.
 name: Wxnderlist
 options:
+  # Older versions unpack Icon Composer .icon files, and the archive copies their files twice.
+  minimumXcodeGenVersion: 2.49.1
   developmentLanguage: en
   deploymentTarget:
     macOS: "26.0"

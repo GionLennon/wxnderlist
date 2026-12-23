@@ -4,10 +4,11 @@ defmodule Wx.CommentText do
   block-level (new lines stay as typed). The same rule as Swift's
   `CommentText`, both checked against fixtures/comment_text.json.
 
-  - Bare addresses (http://, https://, and www. which opens as https) are
+  - Bare addresses (http://, https://, wx:// and wxnderlist:// (a to-do's or list's link),
+    and www. which opens as https) are
     links, without the punctuation after them (a `)` stays only when it closes
     a `(` inside the address, as in Wikipedia's).
-  - `[text](address)` is a link when the address is http, https or mailto;
+  - `[text](address)` is a link when the address is http, https, mailto, wx or wxnderlist;
     anything else stays as typed. The text may be bold, italic or code.
   - `**bold**`, `*italic*`, `_italic_` (never inside a word, so snake_case
     and 2*3*4 stay), and `` `code` `` (nothing inside is read).
@@ -128,15 +129,12 @@ defmodule Wx.CommentText do
   end
 
   defp bare_link(c, i) do
-    head = c |> slice(i, min(tuple_size(c), i + 8)) |> String.downcase()
+    head = c |> slice(i, min(tuple_size(c), i + 13)) |> String.downcase()
 
     prefix =
-      cond do
-        String.starts_with?(head, "https://") -> 8
-        String.starts_with?(head, "http://") -> 7
-        String.starts_with?(head, "www.") -> 4
-        true -> nil
-      end
+      Enum.find_value(["https://", "http://", "wxnderlist://", "wx://", "www."], fn p ->
+        String.starts_with?(head, p) && String.length(p)
+      end)
 
     if prefix do
       e = Enum.find(i..(tuple_size(c) - 1)//1, tuple_size(c), &space?(c, &1))
@@ -188,9 +186,35 @@ defmodule Wx.CommentText do
   defp space?(g), do: String.match?(g, ~r/\A\s+\z/u)
   defp newline?(g), do: g in ["\n", "\r\n", "\r"]
 
-  @doc "Only http, https and mailto addresses are links."
+  @doc "Only http, https, mailto, wx and wxnderlist addresses are links."
   def safe?(url) do
     lower = String.downcase(url)
-    String.starts_with?(lower, ["http://", "https://", "mailto:"])
+    String.starts_with?(lower, ["http://", "https://", "mailto:", "wx://", "wxnderlist://"])
   end
+
+  @doc """
+  Where a link opens on the web: a to-do's or list's link (wx://…) as its page in the web app
+  (`{path, :here}`), nil for any other wx:// link; every other address as it is, in a new tab
+  (`{url, :new_tab}`).
+  """
+  def web_href(link) do
+    lower = String.downcase(link)
+
+    cond do
+      not String.starts_with?(lower, ["wx://", "wxnderlist://"]) ->
+        {link, :new_tab}
+
+      String.match?(lower, ~r{\Awx(nderlist)?://task/}) ->
+        here(Wx.TaskLink.id(link), &Wx.TaskLink.web_path/1)
+
+      String.match?(lower, ~r{\Awx(nderlist)?://list/}) ->
+        here(Wx.ListLink.id(link), &Wx.ListLink.web_path/1)
+
+      true ->
+        nil
+    end
+  end
+
+  defp here(nil, _path), do: nil
+  defp here(id, path), do: {path.(id), :here}
 end

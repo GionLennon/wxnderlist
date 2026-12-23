@@ -251,6 +251,20 @@ public final class Store: Sendable {
             try db.execute(sql: "UPDATE tasks SET revision = -1 WHERE id NOT IN (SELECT entity_id FROM pending WHERE entity_type = ?)",
                            arguments: [EntityType.task.rawValue])
         }
+        registerGroupByMigration(&migrator)
+        migrator.registerMigration("v30 repeat weekdays") { db in
+            try db.alter(table: "tasks") { t in t.add(column: "recurrence_days", .text) }
+            // Another device may have given a weekly to-do its days already, and this one stored the row
+            // without them at the same revision: unconfirm weekly to-dos and the path to their lists, so
+            // the next walk fetches them.
+            let lists = "SELECT DISTINCT list_id FROM tasks WHERE recurrence_type = 'week'"
+            try db.execute(sql: "UPDATE bases SET json = json_set(json, '$.revision', -1) WHERE entity_type = 'task' AND entity_id IN (SELECT id FROM tasks WHERE recurrence_type = 'week')")
+            try db.execute(sql: "UPDATE tasks SET revision = -1 WHERE recurrence_type = 'week' AND revision > 0")
+            try db.execute(sql: "UPDATE shared_folders SET revision = -1 WHERE id IN (SELECT shared_folder_id FROM lists WHERE id IN (\(lists)))")
+            try db.execute(sql: "UPDATE list_memberships SET revision = -1 WHERE list_id IN (\(lists))")
+            try db.execute(sql: "UPDATE lists SET revision = -1 WHERE id IN (\(lists))")
+            try db.execute(sql: "UPDATE roots SET revision = -1")
+        }
         return migrator
     }
 

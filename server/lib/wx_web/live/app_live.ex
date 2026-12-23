@@ -31,7 +31,7 @@ defmodule WxWeb.AppLive do
      |> assign(time_zone: when_zone(user, zone))
      # The When popover's session state: the month browsed (nil: the due month or this one),
      # and a refused reminder time's message.
-     |> assign(when_month: nil, when_problem: nil)
+     |> assign(when_month: nil, when_problem: nil, when_custom: false)
      |> assign(tz_offset: offset * 60, show_completed: false, shop_notice: nil, error: nil, sharing: nil, renaming: nil, look: nil, refresh_queued: false)
      |> assign(folder_sharing: nil, moving: nil, private_sharing: nil, page_pending: MapSet.new(), inviting: nil, invite_problems: [], invite_not_here: [])
      # Report or block (WxWeb.Reporting): what's being reported, nil when the dialog is closed.
@@ -43,8 +43,6 @@ defmodule WxWeb.AppLive do
      # and how often this page has read everything again, which is when Settings does too.
      |> assign(settings: nil, settings_nav: [], loads: 0)
      |> assign(epoch: 0, midnight: nil, view: nil, home: false, item_filter: "all", page_edit: nil, link_others: nil)
-     # Group by, picked per list and smart list while the page is open (Wx.Grouping): %{view => by}.
-     |> assign(groupings: %{})
      # The Agents smart list's switcher: my agents' to-dos or everyone's ("mine", "everyone").
      |> assign(agents_scope: "mine")
      |> assign(cmd_open: false, cmd_query: "", cmd_index: 0, cmd_drill: nil, cmd_add: nil, cmd_sections: [], sidebar_hidden: false, presence_topic: nil, present: [], here: %Wx.PresenceTimeline{}, here_now: 0, idle: false)
@@ -127,7 +125,7 @@ defmodule WxWeb.AppLive do
     selected = if view == socket.assigns.view, do: socket.assigns.selected, else: MapSet.new()
     # The filter pill belongs to the list it was chosen in.
     filter = if view == socket.assigns.view, do: socket.assigns.item_filter, else: "all"
-    socket = if params["task"] != socket.assigns[:task_id], do: assign(socket, when_month: nil, when_problem: nil), else: socket
+    socket = if params["task"] != socket.assigns[:task_id], do: assign(socket, when_month: nil, when_problem: nil, when_custom: false), else: socket
     # So does a delete being asked about.
     socket = if view == socket.assigns.view, do: socket, else: assign(socket, confirm_delete: nil)
     # Only the open item changed (a to-do opened or closed in the list that's shown): only what hangs on it reloads.
@@ -184,7 +182,7 @@ defmodule WxWeb.AppLive do
     # Group by (nil in a search: results group by list).
     # Today groups by date while something in it is overdue (Wx.Grouping.standard/2): before the filter pills, as the apps.
     overdue = socket.assigns.view == {:smart, "today"} and Enum.any?(all_tasks, &overdue?(&1, today))
-    grouping = grouping(socket.assigns.view, socket.assigns.groupings, overdue, shopping_view?(socket.assigns.view, lists))
+    grouping = grouping(user, socket.assigns.view, overdue, shopping_view?(socket.assigns.view, lists))
 
     # An invitation you haven't answered, for the list that's open: shown instead of its to-dos.
     invitation =
@@ -383,17 +381,13 @@ defmodule WxWeb.AppLive do
   defp smart_kind({:smart, kind}), do: kind
   defp smart_kind(_), do: nil
 
-  defp grouping_key({:list, id}), do: "list:" <> id
-  defp grouping_key({:smart, kind}), do: "smart:" <> kind
-  defp grouping_key(_), do: nil
-
-  defp grouping({:search, _}, _groupings, _overdue, _shopping), do: nil
-  defp grouping(nil, _groupings, _overdue, _shopping), do: nil
-  defp grouping(view, groupings, overdue, shopping), do: Wx.Grouping.applied(groupings[grouping_key(view)], smart_kind(view), overdue, shopping)
-
   defp shopping_view?({:list, id}, lists), do: Enum.any?(lists, &(&1.id == id and &1.shopping))
   defp shopping_view?(_view, _lists), do: false
 
+  defp grouping(user, {kind, _} = view, overdue, shopping) when kind in [:list, :smart],
+    do: Wx.Grouping.applied(Web.chosen_grouping(user, view), smart_kind(view), overdue, shopping)
+
+  defp grouping(_user, _view, _overdue, _shopping), do: nil
 
   defp title({:list, id}, lists) do
     case Enum.find(lists, &(&1.id == id)) do
@@ -563,6 +557,7 @@ defmodule WxWeb.AppLive do
             "starred" => starred,
             "due_date" => q.due_date || smart_due(socket, view),
             "recurrence_type" => q.recurrence_type, "recurrence_interval" => q.recurrence_interval,
+            "recurrence_days" => q.recurrence_days,
             "assignee_id" => elem(chosen, 1) || mentioned || if(view == {:smart, "assigned"}, do: user.id),
             # The add field is at the top: new items go there (after the starred ones) unless the setting says bottom.
             "position" => Wx.Tasks.new_position(user, list_id, starred)}
@@ -894,7 +889,7 @@ defmodule WxWeb.AppLive do
   def handle_event("open_activity", _, socket), do: {:noreply, socket |> assign(activity_open: true) |> load()}
 
   def handle_event("close_activity", _, socket) do
-    set_setting(socket.assigns.current_user, "activity_read_at", DateTime.utc_now() |> DateTime.to_iso8601())
+    Web.set_setting(socket.assigns.current_user, "activity_read_at", DateTime.utc_now() |> DateTime.to_iso8601())
     {:noreply, socket |> assign(activity_open: false, activity_expanded: MapSet.new()) |> load()}
   end
 
@@ -906,7 +901,7 @@ defmodule WxWeb.AppLive do
 
   # Mark All as Read (at the end of the activity): everything so far is read, and it stays open.
   def handle_event("mark_activity_read", _, socket) do
-    set_setting(socket.assigns.current_user, "activity_read_at", DateTime.utc_now() |> DateTime.to_iso8601())
+    Web.set_setting(socket.assigns.current_user, "activity_read_at", DateTime.utc_now() |> DateTime.to_iso8601())
     {:noreply, load(socket)}
   end
 
@@ -997,7 +992,7 @@ defmodule WxWeb.AppLive do
         user = socket.assigns.current_user
         ids = String.split(Web.setting(user, "muted_lists", ""), ",", trim: true)
         ids = if id in ids, do: List.delete(ids, id), else: ids ++ [id]
-        write(socket, set_setting(user, "muted_lists", Enum.join(ids, ",")))
+        write(socket, Web.set_setting(user, "muted_lists", Enum.join(ids, ",")))
 
       _ ->
         {:noreply, socket}
@@ -1205,10 +1200,11 @@ defmodule WxWeb.AppLive do
     do: {:noreply, socket |> assign(agents_scope: scope) |> load()}
 
   def handle_event("group", %{"by" => by}, socket) do
-    case grouping_key(socket.assigns.view) do
-      nil -> {:noreply, socket}
-      key -> {:noreply, socket |> assign(groupings: Map.put(socket.assigns.groupings, key, by)) |> load()}
-    end
+    view = socket.assigns.view
+
+    if match?({kind, _} when kind in [:list, :smart], view) and by in Wx.Grouping.choices(smart_kind(view), shopping_view?(view, Map.values(socket.assigns.lists))),
+      do: write(socket, Web.set_grouping(socket.assigns.current_user, view, by)),
+      else: {:noreply, socket}
   end
 
   def handle_event("turn_into_todo", %{"id" => id}, socket), do: write(socket, Web.update(socket.assigns.current_user, Wx.Task, "tasks", id, %{"kind" => "todo"}))
@@ -1708,8 +1704,15 @@ defmodule WxWeb.AppLive do
   # A new due date opens the calendar at its month again.
   # Taking the date off stops a repeat too: nothing repeats without a date.
   def handle_event("set_due", %{"due" => due}, socket) do
-    params = if blank(due), do: %{"due_date" => due}, else: %{"due_date" => nil, "recurrence_type" => nil, "recurrence_interval" => nil}
+    params = if blank(due), do: %{"due_date" => due}, else: %{"due_date" => nil, "recurrence_type" => nil, "recurrence_interval" => nil, "recurrence_days" => nil}
     socket |> assign(when_month: nil) |> write(Web.update(socket.assigns.current_user, Wx.Task, "tasks", socket.assigns.task_id, params))
+  end
+
+  # Custom… opens the editor under the menu (Wx.When.custom_start: a weekly repeat on the due date's
+  # day); a choice from the menu closes it.
+  def handle_event("set_repeat", %{"repeat" => "custom"}, socket) do
+    task = socket.assigns.detail.task
+    socket |> assign(when_custom: true) |> write_repeat(Wx.When.custom_start(repeat_of(task), task.due_date, socket.assigns.today))
   end
 
   def handle_event("set_repeat", %{"repeat" => rep}, socket) do
@@ -1719,10 +1722,26 @@ defmodule WxWeb.AppLive do
         [t, n] -> {t, String.to_integer(n)}
       end
 
-    # Nothing repeats without a date: a repeat picked on an undated to-do makes it due today.
-    params = %{"recurrence_type" => type, "recurrence_interval" => n}
-    params = if type && is_nil(socket.assigns.detail.task.due_date), do: Map.put(params, "due_date", Date.to_iso8601(socket.assigns.today)), else: params
-    write(socket, Web.update(socket.assigns.current_user, Wx.Task, "tasks", socket.assigns.task_id, params))
+    socket |> assign(when_custom: false) |> write_repeat(%{type: type, interval: n, days: nil})
+  end
+
+  # The Custom… editor: Every [n] [unit], and weekdays for weeks.
+  def handle_event("repeat_custom", %{"every" => every, "unit" => unit}, socket) do
+    task = socket.assigns.detail.task
+    current = repeat_of(task)
+    r = if unit != current.type, do: Wx.When.custom_unit(current, unit, task.due_date, socket.assigns.today), else: current
+
+    r =
+      case Integer.parse(every) do
+        {n, ""} -> Wx.When.custom_every(r, n)
+        _ -> r
+      end
+
+    if r == current, do: {:noreply, socket}, else: write_repeat(socket, r)
+  end
+
+  def handle_event("repeat_day", %{"day" => day}, socket) do
+    write_repeat(socket, Wx.When.custom_toggle(repeat_of(socket.assigns.detail.task), String.to_integer(day)))
   end
 
   def handle_event("assign", %{"assignee" => who}, socket) do
@@ -2856,18 +2875,11 @@ defmodule WxWeb.AppLive do
   defp choose_theme(user, name) do
     Wx.Theme.settings_to_choose(Web.setting(user, "theme", nil), Web.setting(user, "font", nil), name)
     |> Enum.reduce_while({:ok, nil}, fn {k, v}, _ ->
-      case set_setting(user, k, v) do
+      case Web.set_setting(user, k, v) do
         {:error, _} = e -> {:halt, e}
         ok -> {:cont, ok}
       end
     end)
-  end
-
-  defp set_setting(user, key, value) do
-    case Wx.Repo.get_by(Wx.Setting, user_id: user.id, key: key) do
-      nil -> Web.api(user, "POST", "settings", %{"id" => Web.new_id(), "key" => key, "value" => value})
-      s -> Web.update(user, Wx.Setting, "settings", s.id, %{"value" => value})
-    end
   end
 
   # The browser's zone becomes the synced time_zone setting (the server's
@@ -2876,7 +2888,7 @@ defmodule WxWeb.AppLive do
   @doc false
   def save_time_zone(user, zone) when is_binary(zone) and zone != "" do
     if zone != Web.setting(user, "time_zone", "") and match?({:ok, _}, DateTime.shift_zone(DateTime.utc_now(), zone)) do
-      set_setting(user, "time_zone", zone)
+      Web.set_setting(user, "time_zone", zone)
     end
 
     :ok
@@ -3141,11 +3153,11 @@ defmodule WxWeb.AppLive do
       {"settings", _} -> {:noreply, push_patch(socket, to: "/app/settings")}
       {"sidebar", _} -> {:noreply, assign(socket, sidebar_hidden: not socket.assigns.sidebar_hidden)}
       {"help", _} -> {:noreply, assign(socket, help_open: true)}
-      {"sound", _} -> write(socket, set_setting(user, "sounds", if(Web.setting(user, "sounds", "true") == "true", do: "false", else: "true")))
+      {"sound", _} -> write(socket, Web.set_setting(user, "sounds", if(Web.setting(user, "sounds", "true") == "true", do: "false", else: "true")))
       {"theme:" <> name, _} -> write(socket, choose_theme(user, name))
       # Mode and font: the setting Settings ▸ Appearance writes.
-      {"appearance:" <> mode, _} -> write(socket, set_setting(user, "appearance", mode))
-      {"font:" <> font, _} -> write(socket, set_setting(user, "font", font))
+      {"appearance:" <> mode, _} -> write(socket, Web.set_setting(user, "appearance", mode))
+      {"font:" <> font, _} -> write(socket, Web.set_setting(user, "font", font))
       _ -> {:noreply, load(socket)}
     end
   end
@@ -3527,6 +3539,15 @@ defmodule WxWeb.AppLive do
   defp inbox?(_), do: false
 
   def repeats, do: [{gettext("Never"), ""}, {gettext("Daily"), "day:1"}, {gettext("Weekly"), "week:1"}, {gettext("Every 2 weeks"), "week:2"}, {gettext("Monthly"), "month:1"}, {gettext("Yearly"), "year:1"}]
+  defp repeat_of(task), do: %{type: task.recurrence_type, interval: task.recurrence_interval, days: task.recurrence_days}
+
+  # Nothing repeats without a date: a repeat picked on an undated to-do makes it due today.
+  defp write_repeat(socket, %{type: type, interval: n, days: days}) do
+    params = %{"recurrence_type" => type, "recurrence_interval" => n, "recurrence_days" => days}
+    params = if type && is_nil(socket.assigns.detail.task.due_date), do: Map.put(params, "due_date", Date.to_iso8601(socket.assigns.today)), else: params
+    write(socket, Web.update(socket.assigns.current_user, Wx.Task, "tasks", socket.assigns.task_id, params))
+  end
+
   def repeat_value(%{recurrence_type: nil}), do: ""
   def repeat_value(t), do: "#{t.recurrence_type}:#{t.recurrence_interval || 1}"
 
@@ -3937,7 +3958,7 @@ defmodule WxWeb.AppLive do
               </summary>
               <div class="wx-chip-menu wx-when-menu" id="when-menu" phx-mounted={JS.ignore_attributes(["style", "popover"])}>
                 <.when_controls task={@detail.task} reminder={@detail.reminder} today={@today} zone={@time_zone} start_week={@start_week}
-                                month={@when_month} problem={@when_problem} />
+                                month={@when_month} problem={@when_problem} custom={@when_custom} />
               </div>
             </details>
             <%!-- Where: only when I have a reminder at a place (a phone sets it); here it can be changed or taken off. --%>
@@ -4263,6 +4284,8 @@ defmodule WxWeb.AppLive do
   attr :start_week, :string, default: "monday"
   attr :month, :any, default: nil
   attr :problem, :string, default: nil
+  # Custom… was picked (the editor stays open while it's used, whatever it makes).
+  attr :custom, :boolean, default: false
 
   def when_controls(assigns) do
     %{task: task, today: today, reminder: r, zone: zone} = assigns
@@ -4306,6 +4329,9 @@ defmodule WxWeb.AppLive do
         weekdays: Wx.When.weekday_order(assigns.start_week),
         repeat: repeat_value(task),
         repeat_choices: repeat_choices(task),
+        custom: assigns.custom or Wx.When.custom_shown?(repeat_of(task)),
+        repeat_label: Wx.When.repeat_label(task.recurrence_type, task.recurrence_interval, task.recurrence_days),
+        units: [{"day", gettext("day"), gettext("days")}, {"week", gettext("week"), gettext("weeks")}, {"month", gettext("month"), gettext("months")}, {"year", gettext("year"), gettext("years")}],
         remind_label: Wx.When.summary(rule, task.due_date, task.recurrence_type, task.recurrence_interval, today),
         # The day the reminder fires on, as the day row shows it at its right.
         remind_day: rule && Wx.When.short_date(if(rule.mode == "relative", do: Date.add(task.due_date, rule.day_offset), else: rule.local_date), today),
@@ -4383,11 +4409,31 @@ defmodule WxWeb.AppLive do
           <label class="wx-when-row-label" for="when-repeat-select">{gettext("Repeat")}</label>
           <span class="wx-when-menu-value wx-when-repeat">
             <select id="when-repeat-select" name="repeat">
-              <option :for={{label, value} <- @repeat_choices} value={value} selected={@repeat == value}>{label}</option>
+              <option :for={{label, value} <- @repeat_choices} value={value} selected={not @custom and @repeat == value}>{label}</option>
+              <option value="custom" selected={@custom}>{gettext("Custom…")}</option>
             </select>
             <.when_icon name="chevrons-up-down" class="wx-when-updown" />
           </span>
         </form>
+        <div :if={@custom and @task.recurrence_type} class="wx-when-custom" id="when-custom">
+          <form class="wx-when-row" id="when-custom-every" phx-change="repeat_custom">
+            <label class="wx-when-row-label" for="when-every">{gettext("Every")}</label>
+            <input id="when-every" class="wx-when-every" name="every" type="number" min="1" max="99" inputmode="numeric"
+                   value={@task.recurrence_interval || 1} phx-debounce="400" aria-label={gettext("Every how many")} />
+            <span class="wx-when-menu-value wx-when-unit">
+              <select id="when-unit" name="unit" aria-label={gettext("Unit")}>
+                <option :for={{value, one, many} <- @units} value={value} selected={@task.recurrence_type == value}>{if (@task.recurrence_interval || 1) == 1, do: one, else: many}</option>
+              </select>
+              <.when_icon name="chevrons-up-down" class="wx-when-updown" />
+            </span>
+          </form>
+          <div :if={@task.recurrence_type == "week"} class="wx-when-repeat-days" id="when-repeat-days" role="group" aria-label={gettext("On")}>
+            <button :for={wd <- @weekdays} type="button" class={["wx-when-weekday", wd in (@task.recurrence_days || []) && "wx-when-weekday-on"]}
+                    phx-click="repeat_day" phx-value-day={wd} aria-pressed={to_string(wd in (@task.recurrence_days || []))}
+                    aria-label={weekday_name(wd)} title={weekday_name(wd)}>{String.first(weekday_name(wd))}</button>
+          </div>
+          <p class="wx-when-repeat-result" id="when-repeat-result">{@repeat_label}</p>
+        </div>
       </section>
     </div>
     """
@@ -4440,26 +4486,27 @@ defmodule WxWeb.AppLive do
   end
 
   # The date popover's icons: our own drawings (assets/icons), by the names the popover uses.
+  # Whole class names: Tailwind makes only the icon classes it finds written out.
   @when_icons %{
-    "calendar-days" => "calendar",
+    "calendar-days" => "icon-calendar",
     "x" => "icon-hero-x-mark",
-    "chevron-left" => "chevron-left",
-    "chevron-right" => "chevron-right",
-    "chevron-up" => "chevron-up",
-    "chevron-down" => "chevron-down",
-    "repeat-2" => "arrow-trianglehead-2-clockwise",
-    "bell" => "bell",
-    "clock-3" => "clock",
-    "check" => "checkmark",
-    "chevrons-up-down" => "chevron-down",
-    "globe" => "globe"
+    "chevron-left" => "icon-chevron-left",
+    "chevron-right" => "icon-chevron-right",
+    "chevron-up" => "icon-chevron-up",
+    "chevron-down" => "icon-chevron-down",
+    "repeat-2" => "icon-arrow-trianglehead-2-clockwise",
+    "bell" => "icon-bell",
+    "clock-3" => "icon-clock",
+    "check" => "icon-checkmark",
+    "chevrons-up-down" => "icon-chevron-down",
+    "globe" => "icon-globe"
   }
 
   attr :name, :string, required: true
   attr :class, :string, default: nil
 
   defp when_icon(assigns) do
-    assigns = assign(assigns, :icon, "icon-" <> Map.fetch!(@when_icons, assigns.name))
+    assigns = assign(assigns, :icon, Map.fetch!(@when_icons, assigns.name))
 
     ~H"""
     <span class={[@icon, "wx-when-icon", @class]} aria-hidden="true" />
@@ -4658,10 +4705,19 @@ defmodule WxWeb.AppLive do
   attr :text, :string, required: true
 
   def comment_text(assigns) do
-    assigns = assign(assigns, :spans, Wx.CommentText.spans(assigns.text))
+    # Where each link opens: a to-do's or list's link (wx://…) its page here, others a new tab.
+    spans =
+      for s <- Wx.CommentText.spans(assigns.text) do
+        case s[:link] && Wx.CommentText.web_href(s.link) do
+          {href, where} -> Map.merge(s, %{link: href, new_tab: where == :new_tab})
+          _ -> Map.delete(s, :link)
+        end
+      end
+
+    assigns = assign(assigns, :spans, spans)
 
     ~H"""
-    <%= for s <- @spans do %><%= if s[:link] do %><a href={s.link} target="_blank" rel="noopener noreferrer" class="wx-comment-link"><.comment_span span={s} /></a><% else %><.comment_span span={s} /><% end %><% end %>
+    <%= for s <- @spans do %><%= if s[:link] do %><a href={s.link} target={if s.new_tab, do: "_blank"} rel={if s.new_tab, do: "noopener noreferrer"} class="wx-comment-link"><.comment_span span={s} /></a><% else %><.comment_span span={s} /><% end %><% end %>
     """
   end
 

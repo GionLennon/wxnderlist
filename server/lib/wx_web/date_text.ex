@@ -38,4 +38,7 @@ defmodule WxWeb.DateText do
 
   @doc "The weekday's name, 1 (Monday) to 7."
   def weekday(n), do: strftime(Date.add(~D[2024-01-01], n - 1), "%A")
+
+  @doc "The weekday's short name, 1 (Monday) to 7."
+  def weekday_short(n), do: strftime(Date.add(~D[2024-01-01], n - 1), "%a")
 end

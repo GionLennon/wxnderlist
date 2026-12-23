@@ -30,6 +30,7 @@ defmodule Wx.Setting do
   def default("start_week"), do: "monday"
   def default("time_zone"), do: ""
   def default("language"), do: "system"
+  def default("group_by." <> _), do: "auto"
   def default(_), do: "true"
 
   schema "settings" do

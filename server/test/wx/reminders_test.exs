@@ -75,6 +75,39 @@ defmodule Wx.RemindersTest do
     refute Enum.any?(again, &match?(%Wx.Task{completed: false}, &1))
   end
 
+  test "a repeat on weekdays: the next to-do is on the next of them, with the same days, and a fixed reminder moves as its due date did" do
+    ann = user!("ann")
+    list = list!(ann, "Chores")
+    # Thursday, Dec 24, 2026; Mondays and Thursdays.
+    task = task!(ann, list, "Bins out", %{"due_date" => "2026-12-24", "recurrence_type" => "week", "recurrence_interval" => 1, "recurrence_days" => [4, 1, 4]})
+    assert task.recurrence_days == [1, 4]
+    {:ok, _} = UserItems.create(ann, :reminder, %{"id" => UUIDv7.generate(), "task_id" => task.id, "remind_at" => "2026-12-23T19:00:00Z", "time_zone" => "UTC"})
+
+    {:ok, %{changes: changes, private: mine}} = Tasks.update(ann, task.id, %{"revision" => task.revision, "completed" => true})
+    next = Enum.find(changes, &match?(%Wx.Task{completed: false}, &1))
+    assert {next.due_date, next.recurrence_type, next.recurrence_interval, next.recurrence_days} == {~D[2026-12-28], "week", 1, [1, 4]}
+    # Four days later, as the due date moved (not a week, as a weekly repeat's would).
+    assert [%Wx.Reminder{remind_at: at}] = Enum.filter(mine, &match?(%Wx.Reminder{task_id: id} when id == next.id, &1))
+    assert DateTime.compare(at, ~U[2026-12-27 19:00:00Z]) == :eq
+  end
+
+  test "weekdays are only for weekly repeats: another repeat, or none, drops them; others are refused" do
+    ann = user!("ann")
+    task = task!(ann, list!(ann, "Chores"), "Bins out", %{"due_date" => "2026-12-24", "recurrence_type" => "week", "recurrence_interval" => 1, "recurrence_days" => [1, 4]})
+    # An older app's menu, which doesn't know the days: Monthly.
+    {:ok, _} = Tasks.update(ann, task.id, %{"revision" => task.revision, "recurrence_type" => "month", "recurrence_interval" => 1})
+    t = reload(task)
+    assert {t.recurrence_type, t.recurrence_days} == {"month", nil}
+    {:ok, _} = Tasks.update(ann, t.id, %{"revision" => t.revision, "recurrence_type" => "week", "recurrence_days" => []})
+    assert reload(task).recurrence_days == nil
+    t = reload(task)
+    assert {:error, _} = Tasks.update(ann, t.id, %{"revision" => t.revision, "recurrence_days" => [0, 8]})
+    {:ok, _} = Tasks.update(ann, t.id, %{"revision" => t.revision, "recurrence_days" => [7]})
+    t = reload(task)
+    {:ok, _} = Tasks.update(ann, t.id, %{"revision" => t.revision, "recurrence_type" => nil, "recurrence_interval" => nil})
+    assert reload(task).recurrence_days == nil
+  end
+
   # --- Relative and fixed reminders (fixtures/when.json has the arithmetic) ---
 
   defp remind!(user, task, attrs) do
@@ -259,6 +292,15 @@ defmodule Wx.RemindersTest do
     assert Repeat.next_due(~D[2026-01-31], "month", 1, ~D[2026-01-01]) == ~D[2026-02-28]
     assert Repeat.next_due(~D[2026-01-15], "month", 3, ~D[2026-12-18]) == ~D[2027-01-15]
     assert Repeat.next_due(~D[2024-02-29], "year", 1, ~D[2026-12-18]) == ~D[2027-02-28]
+  end
+
+  test "next due on weekdays: the next of them after today, never in the past" do
+    # Mon and Thu, the Thursday done on time, early, and weeks late.
+    assert Repeat.next_due(~D[2026-12-17], "week", 1, ~D[2026-12-17], [1, 4]) == ~D[2026-12-21]
+    assert Repeat.next_due(~D[2026-12-21], "week", 1, ~D[2026-12-18], [1, 4]) == ~D[2026-12-24]
+    assert Repeat.next_due(~D[2026-11-05], "week", 1, ~D[2026-12-18], [1, 4]) == ~D[2026-12-21]
+    # Every 2 weeks: the weeks between stay out.
+    assert Repeat.next_due(~D[2026-11-30], "week", 2, ~D[2026-12-18], [1, 4]) == ~D[2026-12-28]
   end
 
   test "completing a to-do long overdue puts the next one in the rhythm, after today; fixed reminders keep their offset" do

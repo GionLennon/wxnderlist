@@ -1207,6 +1207,7 @@ struct Row: View {
         HStack {
             Label {
                 Text(title).foregroundStyle(open ? swatch.navText : swatch.fgPrimary).fontWeight(.medium)
+                    .lineStartsHere()
             } icon: {
                 if let icon, ListIcons.icon(named: icon) != nil { ListIconView(name: icon, color: Color.listColor(color) ?? (open ? swatch.navText : swatch.navIcon), size: 22) }
                 else if let emoji { Text(emoji) } else { HomeIcon(symbol: symbol).foregroundStyle(Color.listColor(color) ?? (open ? swatch.navText : swatch.navIcon)) }
@@ -1240,6 +1241,10 @@ extension View {
     /// A Home screen row a little shorter than the system's (about 40 instead of 50). The row's own
     /// insets stay, so the words keep their place.
     func compactHomeRow() -> some View { padding(.vertical, -5) }
+
+    /// The line under a Home screen row starts where this view does: on the row's name. Left to
+    /// the system, some rows' lines started at the icon and others at the name.
+    func lineStartsHere() -> some View { alignmentGuide(.listRowSeparatorLeading) { $0[.leading] } }
 }
 
 extension View {
@@ -1294,6 +1299,7 @@ struct FolderRow: View {
                         if let icon, ListIcons.icon(named: icon) != nil { ListIconView(name: icon, color: Color.listColor(color) ?? swatch.navIcon, size: 20) }
                         Text(title).foregroundStyle(swatch.fgPrimary).fontWeight(.medium)
                     }
+                        .lineStartsHere()
                 } icon: {
                     HomeIcon(symbol: "chevron.right")
                         .foregroundStyle(swatch.navIcon)
@@ -1594,12 +1600,13 @@ struct TasksView: View {
             guard case .success(let urls) = result, let list = mixedList else { return }
             for url in urls { addFileItem(url, to: list.id) }
         }
-        .photosPicker(isPresented: $pickingPhoto, selection: $photoItem, matching: .images)
+        .photosPicker(isPresented: $pickingPhoto, selection: $photoItem, matching: PickedMedia.kinds)
         .onChange(of: photoItem) { _, item in
             guard let item, let list = mixedList else { return }
             Task {
-                if let data = try? await item.loadTransferable(type: Data.self) {
-                    AddedFile.add(session, data: data, name: AddedFile.name("Photo", ext: "jpg"), type: "image/jpeg", to: list.id)
+                if let picked = try? await item.loadTransferable(type: PickedMedia.self) {
+                    let id = list.id, path = picked.url.path
+                    session.perform { _ = try await $0.addFileItem(toList: id, path: path, contentType: picked.type) }
                 }
                 photoItem = nil
             }
@@ -1830,6 +1837,13 @@ struct TasksView: View {
                                  }
                              } },
                              onReturn: { returnInAdd() })
+                    .overlay {
+                        #if DEBUG
+                        Color.clear.frame(width: 1, height: 1)
+                            .accessibilityElement().accessibilityIdentifier("add-jumps")
+                            .accessibilityValue("\(AddFieldJumps.shared.count)")
+                        #endif
+                    }
                     .onChange(of: newTask) { old, text in
                         Drafts.save(draftKey, text)
                         // Emptied: a tapped date goes with it.
@@ -1978,16 +1992,8 @@ struct TasksView: View {
         session.groupedRows(open, by: grouping, isList: isList, smart: smartKind)
     }
 
-    /// The view Group by's pick belongs to.
-    var groupingKey: String {
-        switch selection {
-        case .list(let id): "list:" + id
-        case .smart(let kind): "smart:" + kind.rawValue
-        }
-    }
-
     /// What this view is grouped by.
-    var grouping: Grouping { Grouping.applied(session.groupings[groupingKey], smart: smartKind, overdue: session.groupingOverdue(smartKind), shopping: selection.shopping(session)) }
+    var grouping: Grouping { session.grouping(selection.groupedView) }
 
     func header(_ text: String, owner: String? = nil) -> some View {
         // Like every heading: all caps, letters spaced a little. An agent's: whose it is after its name, dimmer.
@@ -2046,7 +2052,7 @@ struct TasksView: View {
             HStack(spacing: 8) {
                 if smartKind == .agents { agentsScope(swatch: swatch) }
                 else if let bar = PillRow.bar(session, selection: selection) { pillRow(bar, key: selection.filterKey, swatch: swatch) }
-                if invitation == nil, let pill = GroupPill.make(pillRow: true, smart: smartKind, chosen: session.groupings[groupingKey], overdue: session.groupingOverdue(smartKind), shopping: selection.shopping(session)) {
+                if invitation == nil, let pill = GroupPill.make(pillRow: true, smart: smartKind, chosen: session.chosenGrouping(selection.groupedView), overdue: session.groupingOverdue(smartKind), shopping: selection.shopping(session)) {
                     groupPill(pill, swatch: swatch)
                 }
             }
@@ -2072,9 +2078,9 @@ struct TasksView: View {
     /// Group by: "Group by" or what it groups by ("By date") and a ▾, 30 high like the filter pills,
     /// on while it groups. Its menu is the ⋯'s Group By: the same choices, the same pick.
     func groupPill(_ pill: GroupPill, swatch: Swatch) -> some View {
-        let key = groupingKey
+        let view = selection.groupedView
         return Menu {
-            Picker(ListMenu.Item.groupBy.title, selection: Binding(get: { pill.applied }, set: { session.groupings[key] = $0; session.version += 1 })) {
+            Picker(ListMenu.Item.groupBy.title, selection: Binding(get: { pill.applied }, set: { session.pickGrouping(view, $0) })) {
                 ForEach(pill.choices, id: \.self) { Text($0.label).tag($0) }
             }
         } label: {

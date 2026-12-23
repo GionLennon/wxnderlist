@@ -27,6 +27,12 @@ import WxCore
     var endRect: CGRect = .zero
     /// The selection (automation reads it).
     var selection = NSRange(location: 0, length: 0)
+    /// Whether "Write something here" is drawn (automation reads it).
+    var hint = false
+    #if DEBUG
+    /// Where the caret is drawn and where it belongs, read when asked ("page-caret").
+    @ObservationIgnored var caretProbe: (() -> String)?
+    #endif
     /// The line the / menu goes under.
     var slashLine: CGRect?
     /// The blocks inside the selection (their tiles and boxes show they're in it).
@@ -152,6 +158,61 @@ final class PageOneTextView: PageTextView {
     override func draw(_ rect: CGRect) {
         super.draw(rect)
         editor?.drawHint()
+        // With no text at all TextKit draws nothing, its background (where the marks go) too: the
+        // bullet of "- " on an empty page is drawn here (design feedback, Dec 22).
+        editor?.marksOnView = editor?.storage.length == 0
+        if let editor, editor.marksOnView { editor.drawMarks(origin: CGPoint(x: textContainerInset.left, y: textContainerInset.top)) }
+    }
+
+    /// The caret over its line's letters. UIKit puts it at the top of the line's whole rect, and a
+    /// subtask's or a heading's rect holds its room above too: the caret sat above the words
+    /// (TestFlight feedback, Dec 22).
+    override func caretRect(for position: UITextPosition) -> CGRect {
+        var r = super.caretRect(for: position)
+        if let letters = letters(at: offset(from: beginningOfDocument, to: position)) {
+            r.origin.y = letters.minY
+            r.size.height = letters.height
+        }
+        return r
+    }
+
+    /// From the top of the letters of the caret's line to the bottom (ascender to descender), in
+    /// this view; nil where there's no line yet. An empty line has no letters: its caret goes
+    /// where its first letter will (the top of the line's used rect, as a subtask's box does).
+    func letters(at index: Int) -> CGRect? {
+        let text = textStorage.string as NSString
+        let character: Int
+        if index > 0, index <= text.length, text.character(at: index - 1) != 10 { character = index - 1 }
+        else if index < text.length, text.character(at: index) != 10 { character = index }
+        else {
+            let font: UIFont
+            var used: CGRect
+            if index < text.length {
+                used = layoutManager.lineFragmentUsedRect(forGlyphAt: layoutManager.glyphIndexForCharacter(at: index), effectiveRange: nil)
+                font = (textStorage.attribute(.font, at: index, effectiveRange: nil) as? UIFont) ?? caretFont(at: index)
+            } else {
+                layoutManager.ensureLayout(for: textContainer)
+                used = layoutManager.extraLineFragmentUsedRect
+                guard used.height > 0 else { return nil }   // (no width: it has no letters yet)
+                font = caretFont(at: index)
+            }
+            used.origin.y += textContainerInset.top
+            return CGRect(x: 0, y: used.minY.rounded(), width: 0, height: ceil(font.ascender - font.descender))
+        }
+        let glyph = layoutManager.glyphIndexForCharacter(at: character)
+        let line = layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+        let baseline = line.minY + layoutManager.location(forGlyphAt: glyph).y + textContainerInset.top
+        let font = caretFont(at: index)
+        return CGRect(x: 0, y: (baseline - font.ascender).rounded(), width: 0, height: ceil(font.ascender - font.descender))
+    }
+
+    /// The font of the words the caret is in: the character after it, or before it at a line's end.
+    func caretFont(at index: Int) -> UIFont {
+        let text = textStorage.string as NSString
+        for i in [index, index - 1] where i >= 0 && i < text.length && text.character(at: i) != 10 {
+            if let f = textStorage.attribute(.font, at: i, effectiveRange: nil) as? UIFont { return f }
+        }
+        return (typingAttributes[.font] as? UIFont) ?? font ?? .preferredFont(forTextStyle: .body)
     }
 }
 
@@ -243,6 +304,27 @@ nonisolated final class PageOneLayoutManager: NSLayoutManager, NSLayoutManagerDe
     private var slots: [String: AttachmentGrid.Slot] = [:]
     private var titleSave: Task<Void, Never>?
 
+    #if DEBUG
+    /// "drawnX,belongsX,drawnTop,drawnBottom,lettersTop,lettersBottom": the caret UIKit draws and
+    /// where it belongs (in the text view), and its line's letters (the same where there's no line
+    /// yet); or "none" with no caret showing.
+    func caretProbe() -> String {
+        guard textView.isFirstResponder, let end = textView.selectedTextRange?.end else { return "none" }
+        func find(_ v: UIView) -> UIView? {
+            for s in v.subviews {
+                if NSStringFromClass(type(of: s)).contains("CursorView"), !s.isHidden, s.alpha > 0 || s.layer.animationKeys() != nil { return s }
+                if let f = find(s) { return f }
+            }
+            return nil
+        }
+        guard let cursor = find(textView) else { return "none" }
+        let drawn = cursor.convert(cursor.bounds, to: textView)
+        let belongs = textView.caretRect(for: end).midX
+        let letters = textView.letters(at: textView.offset(from: textView.beginningOfDocument, to: end)) ?? drawn
+        return [drawn.midX, belongs, drawn.minY, drawn.maxY, letters.minY, letters.maxY].map { "\(Int($0.rounded()))" }.joined(separator: ",")
+    }
+    #endif
+
     init(editing: PageEditing, layout: PageOneLayout, swatch: Swatch) {
         self.editing = editing
         self.layout = layout
@@ -270,6 +352,9 @@ nonisolated final class PageOneLayoutManager: NSLayoutManager, NSLayoutManagerDe
         textView.onPaste = { [weak self] pasteboard in self?.paste(pasteboard) ?? false }
         textView.onBlock = { [weak self] item, _ in self?.chooseBlock(item) }
         layout.heightsChanged = { [weak self] in self?.relayout() }
+        #if DEBUG
+        layout.caretProbe = { [weak self] in self?.caretProbe() ?? "none" }
+        #endif
     }
 
     // MARK: Lines
@@ -316,7 +401,15 @@ nonisolated final class PageOneLayoutManager: NSLayoutManager, NSLayoutManagerDe
 
     // MARK: Drawing the text
 
+    #if DEBUG
+    /// How often the whole page was set in the text view again (the unit tests check typing doesn't).
+    var renders = 0
+    #endif
+
     func render() {
+        #if DEBUG
+        renders += 1
+        #endif
         programmatic = true
         defer { programmatic = false }
         slots = [:]
@@ -596,9 +689,31 @@ nonisolated final class PageOneLayoutManager: NSLayoutManager, NSLayoutManagerDe
         }
     }
 
+    /// Whether "Write something here" shows: on the last line while nothing is written.
+    var hintShows: Bool {
+        guard showsHint, let last = lines.last, last.isWriting, last.text.isEmpty, last.style == nil else { return false }
+        return textView.markedTextRange == nil
+    }
+    /// Whether the text view last drew the hint: typing doesn't draw the view again, so the hint
+    /// is redrawn when it should come or go.
+    private var hintDrawn = false
+
+    /// Whether the text view last drew the marks itself (with no text, TextKit draws none): once
+    /// there's text, TextKit draws them, so the view's go.
+    var marksOnView = false
+
+    func updateHint() {
+        if hintShows != hintDrawn || (marksOnView && storage.length > 0) { textView.setNeedsDisplay() }
+    }
+
     /// "Write something here" on the last line while nothing is written.
     func drawHint() {
-        guard showsHint, let last = lines.last, last.isWriting, last.text.isEmpty, last.style == nil, textView.markedTextRange == nil else { return }
+        hintDrawn = hintShows
+        #if DEBUG
+        let drawn = hintDrawn
+        DispatchQueue.main.async { [layout] in if layout.hint != drawn { layout.hint = drawn } }
+        #endif
+        guard hintDrawn, let last = lines.last, last.isWriting else { return }
         let r = firstLineRect(at: PageFlat.starts(lines)[lines.count - 1])
         let attrs: [NSAttributedString.Key: Any] = [.font: PageStyle.font(nil, design: swatch.appearance.font.systemDesign), .foregroundColor: UIColor(swatch.fgTertiary)]
         (PageView.placeholder as NSString).draw(at: CGPoint(x: D.paragraphInset, y: r.minY), withAttributes: attrs)
@@ -669,6 +784,7 @@ nonisolated final class PageOneLayoutManager: NSLayoutManager, NSLayoutManagerDe
         textView.setNeedsLayout()
         updateSlash()
         scheduleTitles()
+        updateHint()
     }
 
     /// What the text view changed without asking (another language's keyboard, dictation,
@@ -946,87 +1062,5 @@ struct PageDrop: DropDelegate {
         guard let id = dragging, let at = target(info.location) else { return false }
         move(id, PageText.dropTarget(on: at.rowID, below: at.below, in: blocks))
         return true
-    }
-}
-
-/// Swiping a subtask (while nothing is being written, or the swipe would be the caret's): left
-/// shows Delete, right Complete; all the way does it. The action fills the room from the page's edge.
-struct SubtaskSwipe: ViewModifier {
-    let lines: [PageKeys.Line]
-    let layout: PageOneLayout
-    let editing: PageEditing
-    let complete: (PageKeys.Line) -> Void
-    let delete: (PageKeys.Line) -> Void
-    @State private var block: String?
-    @State private var offset: CGFloat = 0
-    @State private var settled: CGFloat = 0
-    @State private var start: CGFloat?
-    static let button: CGFloat = 88
-    var active: Bool { editing.active == nil }
-
-    func body(content: Content) -> some View {
-        content
-            .overlay(alignment: .topLeading) {
-                if offset != 0, let line = lines.first(where: { $0.block == block }), let r = layout.blocks[line.block] {
-                    GeometryReader { page in
-                        action(line).frame(width: abs(offset), height: r.height + 8)
-                            .offset(x: offset < 0 ? page.size.width + offset : 0, y: r.minY - 4)
-                    }
-                }
-            }
-            .simultaneousGesture(DragGesture(minimumDistance: 16).onChanged(moved).onEnded(ended), including: active ? .all : .subviews)
-            .onChange(of: active) { if !active { close() } }
-    }
-
-    func moved(_ value: DragGesture.Value) {
-        if start == nil {
-            guard abs(value.translation.width) > abs(value.translation.height),
-                  let line = lines.first(where: { line in
-                      line.kind == .subtask && layout.blocks[line.block].map { $0.insetBy(dx: 0, dy: -4).minY...$0.insetBy(dx: 0, dy: -4).maxY ~= value.startLocation.y } == true
-                  }) else { return }
-            if block != line.block { settled = 0 }
-            block = line.block
-            // From after the 16 the gesture waits for, so it doesn't jump.
-            start = value.translation.width
-        }
-        offset = settled + value.translation.width - (start ?? 0)
-    }
-
-    func ended(_ value: DragGesture.Value) {
-        guard start != nil, let line = lines.first(where: { $0.block == block }) else { return close() }
-        start = nil
-        if offset < -200 { run(line) } else if offset > 200 { run(line) } else if abs(offset) > 40 {
-            withAnimation(.snappy) { offset = offset < 0 ? -Self.button : Self.button }
-            settled = offset
-        } else {
-            close()
-        }
-    }
-
-    func action(_ line: PageKeys.Line) -> some View {
-        let title = offset < 0 ? String(localized: "Delete") : line.done ? String(localized: "Reopen") : String(localized: "Complete")
-        return Button { run(line) } label: {
-            Label(title, icon: offset < 0 ? "trash" : line.done ? "arrow.uturn.backward" : "checkmark")
-                .labelStyle(.iconOnly)
-                .font(.title3)
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(offset < 0 ? Color.red : .green))
-                .clipped()
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(title)
-    }
-
-    func run(_ line: PageKeys.Line) {
-        let deleting = offset < 0
-        close()
-        if deleting { delete(line) } else { complete(line) }
-    }
-
-    func close() {
-        start = nil
-        settled = 0
-        withAnimation(.snappy) { offset = 0 }
     }
 }

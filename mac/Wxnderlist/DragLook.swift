@@ -31,6 +31,39 @@ enum DragLook {
         return current
     }
 
+    /// How long lifted rows take to catch up with the pointer.
+    static let liftDuration: TimeInterval = 0.2
+    /// How long they're drawn both ways as the drag's own pictures take over.
+    static let liftOverlap: TimeInterval = 0.03
+
+    /// How far the rows are from their place, `elapsed` seconds after the drag began, when the
+    /// pointer is `moved` from where it was pressed. A drag begins only once the pointer has moved
+    /// a little, and shows a few frames later: drawn at the pointer at once, the rows would jump
+    /// there. They leave their place softly instead, and are at the pointer after `liftDuration`.
+    static func lifted(_ moved: CGVector, elapsed: TimeInterval) -> CGVector {
+        let share = eased(CGFloat(elapsed / liftDuration))
+        return CGVector(dx: moved.dx * share, dy: moved.dy * share)
+    }
+
+    /// Whether the pointer, `step` points on after `elapsed` seconds, moves too fast for something
+    /// drawn a frame later to stay hidden under the drag's picture (a few points a frame).
+    static func isQuick(step: CGFloat, elapsed: TimeInterval) -> Bool {
+        step > 1 && step / CGFloat(max(elapsed, 1.0 / 240)) > 240
+    }
+
+    /// How long dropped rows take from where they were let go to their place in the list.
+    static let landDuration: TimeInterval = 0.16
+    /// With Reduce Motion they're at their place at once, and there this long: until the list has drawn its rows.
+    static let landHold: TimeInterval = 0.05
+
+    /// How far a dropped row is from where its drag began, `elapsed` seconds after it was let go
+    /// `from` there, on its way to `to`. It sets off at the pace of the hand and slows into its
+    /// place, never past it.
+    static func landed(from: CGVector, to: CGVector, elapsed: TimeInterval, reduced: Bool) -> CGVector {
+        let left = reduced ? 0 : 1 - min(max(CGFloat(elapsed / landDuration), 0), 1)
+        return CGVector(dx: to.dx + (from.dx - to.dx) * left * left, dy: to.dy + (from.dy - to.dy) * left * left)
+    }
+
     /// How long the row takes to become its card, or back.
     static let morphDuration: TimeInterval = 0.16
 

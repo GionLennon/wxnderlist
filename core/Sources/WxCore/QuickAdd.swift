@@ -21,16 +21,19 @@ public struct QuickAdd: Equatable, Sendable {
     public var remindAt: String?
     public var recurrenceType: String?
     public var recurrenceInterval: Int?
+    /// A weekly repeat's weekdays (ISO, Monday 1), from "every mon and thu".
+    public var recurrenceDays: [Int]?
     public var starred = false
     public var tags: [String] = []
 
     public init(title: String, dueDate: String? = nil, remindAt: String? = nil, recurrenceType: String? = nil,
-                recurrenceInterval: Int? = nil, starred: Bool = false, tags: [String] = []) {
+                recurrenceInterval: Int? = nil, recurrenceDays: [Int]? = nil, starred: Bool = false, tags: [String] = []) {
         self.title = title
         self.dueDate = dueDate
         self.remindAt = remindAt
         self.recurrenceType = recurrenceType
         self.recurrenceInterval = recurrenceInterval
+        self.recurrenceDays = recurrenceDays
         self.starred = starred
         self.tags = tags
     }
@@ -42,7 +45,7 @@ public struct QuickAdd: Equatable, Sendable {
         if let remindAt { parts.append("reminder \(remindAt)") }
         if let recurrenceType {
             let n = recurrenceInterval ?? 1
-            parts.append(n == 1 ? "every \(recurrenceType)" : "every \(n) \(recurrenceType)s")
+            parts.append((n == 1 ? "every \(recurrenceType)" : "every \(n) \(recurrenceType)s") + When.onDays(recurrenceDays))
         }
         if starred { parts.append("starred") }
         if !tags.isEmpty { parts.append(tags.map { "#\($0)" }.joined(separator: " ")) }
@@ -122,6 +125,7 @@ public struct QuickAdd: Equatable, Sendable {
             quick.remindAt = accepted.remindAt
             quick.recurrenceType = accepted.recurrenceType
             quick.recurrenceInterval = accepted.recurrenceInterval
+            quick.recurrenceDays = accepted.recurrenceDays
         }
         return quick
     }
@@ -163,9 +167,7 @@ public struct QuickAdd: Equatable, Sendable {
         }
         var parts = when.isEmpty ? [] : [when.joined(separator: " ")]
         if let type = quick.recurrenceType {
-            let n = quick.recurrenceInterval ?? 1
-            let every = ["day": String(localized: "Daily"), "week": String(localized: "Weekly"), "month": String(localized: "Monthly"), "year": String(localized: "Yearly")]
-            parts.append(n == 1 ? every[type] ?? "Every \(type)" : When.repeatLabel(type: type, interval: n))
+            parts.append(When.repeatLabel(type: type, interval: quick.recurrenceInterval, days: quick.recurrenceDays))
         }
         return parts.joined(separator: " · ")
     }
@@ -308,6 +310,7 @@ public struct QuickAdd: Equatable, Sendable {
 
         if dates && !unsupportedRepeat(input) {
         // Repeats first ("every monday" is a repeat, not just a date). German before English.
+        let anyWeekday = "(?:sun|mon|tue|tues|wed|thu|thur|thurs|fri|sat)(?:day|nesday|sday|urday)?"
         if let g = take("(?:jeden|jeder)\\s+zweiten\\s+(" + deWeekdayFull + ")") {
             // Todoist starts with the weekday after the next one, not the next one.
             result.recurrenceType = "week"
@@ -335,6 +338,14 @@ public struct QuickAdd: Equatable, Sendable {
         } else if let g = take("(täglich|wöchentlich|monatlich|jährlich)") {
             result.recurrenceType = deUnit(g[0])
             result.recurrenceInterval = 1
+        } else if let g = take("every\\s+(other\\s+)?(" + anyWeekday + "(?:\\s*(?:,\\s*(?:and\\s+|&\\s*)?|and\\s+|&\\s*)" + anyWeekday + ")+)") {
+            // Several weekdays ("every mon and thu"): a weekly repeat on them, due on the soonest.
+            let names = g[1].lowercased().components(separatedBy: CharacterSet.letters.inverted).filter { !$0.isEmpty && $0 != "and" }
+            let days = Array(Set(names.map { weekdayNumber($0) })).sorted()
+            result.recurrenceType = "week"
+            result.recurrenceInterval = g[0].isEmpty ? 1 : 2
+            result.recurrenceDays = Array(Set(days.map { $0 == 1 ? 7 : $0 - 1 })).sorted()
+            due = days.map { next(weekday: $0, strictlyAfter: false) }.min()
         } else if let g = take("every\\s+(?:other\\s+)?" + weekdayPattern) {
             result.recurrenceType = "week"
             result.recurrenceInterval = input.lowercased().contains("every other") ? 2 : 1

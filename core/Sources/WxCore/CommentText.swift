@@ -4,10 +4,10 @@ import Foundation
 /// block-level (a comment's new lines stay as typed). The same rule as the
 /// web's Wx.CommentText, both checked against fixtures/comment_text.json.
 ///
-/// - Bare addresses (http://, https://, and www. which opens as https) are
-///   links, without the punctuation after them (a `)` stays only when it
+/// - Bare addresses (http://, https://, wx:// and wxnderlist:// (a to-do's or list's
+///   link, opened by the apps), and www. which opens as https) are links, without the punctuation after them (a `)` stays only when it
 ///   closes a `(` inside the address, as in Wikipedia's).
-/// - `[text](address)` is a link when the address is http, https or mailto;
+/// - `[text](address)` is a link when the address is http, https, mailto, wx or wxnderlist;
 ///   anything else stays as typed. The text may be bold, italic or code.
 /// - `**bold**`, `*italic*`, `_italic_` (never inside a word, so snake_case
 ///   and 2*3*4 stay), and `` `code` `` (nothing inside is read).
@@ -151,9 +151,8 @@ public enum CommentText {
 
     /// A bare address at `i`: what it opens and where it ends.
     static func bare(_ c: [Character], _ i: Int) -> (String, Int)? {
-        let head = String(c[i..<min(c.count, i + 8)]).lowercased()
-        let prefix: Int
-        if head.hasPrefix("https://") { prefix = 8 } else if head.hasPrefix("http://") { prefix = 7 } else if head.hasPrefix("www.") { prefix = 4 } else { return nil }
+        let head = String(c[i..<min(c.count, i + 13)]).lowercased()
+        guard let prefix = ["https://", "http://", "wxnderlist://", "wx://", "www."].first(where: { head.hasPrefix($0) })?.count else { return nil }
         var end = i
         while end < c.count, !c[end].isWhitespace { end += 1 }
         func count(_ ch: Character) -> Int { c[i..<end].filter { $0 == ch }.count }
@@ -172,6 +171,6 @@ public enum CommentText {
 
     static func isSafe(_ url: String) -> Bool {
         let lower = url.lowercased()
-        return lower.hasPrefix("http://") || lower.hasPrefix("https://") || lower.hasPrefix("mailto:")
+        return ["http://", "https://", "mailto:", "wx://", "wxnderlist://"].contains { lower.hasPrefix($0) }
     }
 }

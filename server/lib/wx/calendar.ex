@@ -51,8 +51,12 @@ defmodule Wx.Calendar do
   defp date(d), do: Calendar.strftime(d, "%Y%m%d")
 
   @freq %{"day" => "DAILY", "week" => "WEEKLY", "month" => "MONTHLY", "year" => "YEARLY"}
-  defp rrule(%{recurrence_type: type, recurrence_interval: n}) when is_map_key(@freq, type),
-    do: "RRULE:FREQ=#{@freq[type]};INTERVAL=#{max(n || 1, 1)}"
+  @byday %{1 => "MO", 2 => "TU", 3 => "WE", 4 => "TH", 5 => "FR", 6 => "SA", 7 => "SU"}
+  defp rrule(%{recurrence_type: type, recurrence_interval: n} = t) when is_map_key(@freq, type) do
+    days = Map.get(t, :recurrence_days)
+    byday = if type == "week" and is_list(days) and days != [], do: ";BYDAY=" <> Enum.map_join(days, ",", &@byday[&1]), else: ""
+    "RRULE:FREQ=#{@freq[type]};INTERVAL=#{max(n || 1, 1)}" <> byday
+  end
 
   defp rrule(_), do: nil
 

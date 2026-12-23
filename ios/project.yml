@@ -2,6 +2,8 @@
 # Don't edit the .xcodeproj by hand; it isn't checked in.
 name: WxnderlistiOS
 options:
+  # Older versions unpack Icon Composer .icon files, and the archive copies their files twice.
+  minimumXcodeGenVersion: 2.49.1
   developmentLanguage: en
   deploymentTarget:
     iOS: "26.0"
@@ -112,7 +114,23 @@ targets:
           WX_SERVER_URL: ""
     # bin/ios-touch runs the touch tests (needs make server).
     scheme:
-      testTargets: [WxnderlistUITests]
+      testTargets: [WxnderlistTests, WxnderlistUITests]
+
+  # Unit tests inside the app (bin/ios-test): its views' layout measured without taps, in seconds.
+  WxnderlistTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: WxnderlistTests
+    dependencies:
+      - target: Wxnderlist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(WX_BUNDLE_ID).tests"
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Wxnderlist.app/Wxnderlist"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+        SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
 
   # Real touches (XCUITest), for what launch-time automation can't show:
   # taps while the keyboard is up, editing the list's name in place.

@@ -1,5 +1,5 @@
 {
-  "about": "How a comment's text is drawn on every client: links and a little inline Markdown, nothing block-level (new lines stay as typed). Bare addresses (http://, https://, and www. which opens as https://) are links without the punctuation after them (. , ; : ! ? quotes, and a ) or ] that closes nothing inside the address), and not when they continue a word, a name or another address. [text](address) is a link only for http, https and mailto (anything else stays as typed); its text may be bold, italic or code but holds no other link. **bold**, *italic* and _italic_ (neither italic inside a word: snake_case and 2*3*4 stay), `code` (nothing inside is read). A mark closes on its own line or stays as typed, and so does anything unclosed or empty. @mentions are plain text. Spans list only the styles that are on; plain is the spans' text joined: what shows, and what the one-line summaries draw. Swift (CommentText.spans / plain) and Elixir (Wx.CommentText.spans / plain) both check these.",
+  "about": "How a comment's text is drawn on every client: links and a little inline Markdown, nothing block-level (new lines stay as typed). Bare addresses (http://, https://, wx:// and wxnderlist:// (a to-do's or list's link: the apps open it, the web opens its page), and www. which opens as https://) are links without the punctuation after them (. , ; : ! ? quotes, and a ) or ] that closes nothing inside the address), and not when they continue a word, a name or another address. [text](address) is a link only for http, https, mailto, wx and wxnderlist (anything else stays as typed); its text may be bold, italic or code but holds no other link. **bold**, *italic* and _italic_ (neither italic inside a word: snake_case and 2*3*4 stay), `code` (nothing inside is read). A mark closes on its own line or stays as typed, and so does anything unclosed or empty. @mentions are plain text. Spans list only the styles that are on; plain is the spans' text joined: what shows, and what the one-line summaries draw. Swift (CommentText.spans / plain) and Elixir (Wx.CommentText.spans / plain) both check these.",
   "cases": [
     {"name": "plain text", "text": "milk and eggs", "spans": [{"text": "milk and eggs"}], "plain": "milk and eggs"},
     {"name": "empty", "text": "", "spans": [], "plain": ""},
@@ -119,6 +119,16 @@
       {"text": "@Ann the "}, {"text": "new", "bold": true}, {"text": " "}, {"text": "spec", "link": "https://example.com/spec"},
       {"text": " is up ("}, {"text": "www.example.com/v2", "link": "https://www.example.com/v2"}, {"text": "), see "},
       {"text": "notes.md", "code": true}, {"text": ".\nThanks!"}
-    ], "plain": "@Ann the new spec is up (www.example.com/v2), see notes.md.\nThanks!"}
+    ], "plain": "@Ann the new spec is up (www.example.com/v2), see notes.md.\nThanks!"},
+    {"name": "a to-do's link", "text": "issues on my end wx://task/0190f1a2-3b4c-7d5e-8f60-71829304a5b0",
+     "spans": [{"text": "issues on my end "}, {"text": "wx://task/0190f1a2-3b4c-7d5e-8f60-71829304a5b0", "link": "wx://task/0190f1a2-3b4c-7d5e-8f60-71829304a5b0"}], "plain": "issues on my end wx://task/0190f1a2-3b4c-7d5e-8f60-71829304a5b0"},
+    {"name": "a to-do's link before a full stop", "text": "See wx://task/0190f1a2-3b4c-7d5e-8f60-71829304a5b0.",
+     "spans": [{"text": "See "}, {"text": "wx://task/0190f1a2-3b4c-7d5e-8f60-71829304a5b0", "link": "wx://task/0190f1a2-3b4c-7d5e-8f60-71829304a5b0"}, {"text": "."}], "plain": "See wx://task/0190f1a2-3b4c-7d5e-8f60-71829304a5b0."},
+    {"name": "a list's link, the widget's scheme", "text": "wxnderlist://list/0190f1a2-3b4c-7d5e-8f60-71829304a5b1",
+     "spans": [{"text": "wxnderlist://list/0190f1a2-3b4c-7d5e-8f60-71829304a5b1", "link": "wxnderlist://list/0190f1a2-3b4c-7d5e-8f60-71829304a5b1"}], "plain": "wxnderlist://list/0190f1a2-3b4c-7d5e-8f60-71829304a5b1"},
+    {"name": "a to-do's link with its own words", "text": "[the bug](wx://task/0190f1a2-3b4c-7d5e-8f60-71829304a5b0)",
+     "spans": [{"text": "the bug", "link": "wx://task/0190f1a2-3b4c-7d5e-8f60-71829304a5b0"}], "plain": "the bug"},
+    {"name": "wx:// alone is no link", "text": "wx:// and more",
+     "spans": [{"text": "wx:// and more"}], "plain": "wx:// and more"}
   ]
 }

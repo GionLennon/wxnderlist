@@ -53,28 +53,45 @@ export const settlesAt = (c, reduced) => {
     if (v.joined > c.appeared) at = Math.max(at, v.joined + (reduced ? T.reducedFade : T.glanceDone))
     if (!stays(c, v)) at = Math.max(at, v.left + (reduced ? T.reducedFade : T.leave))
   }
+  const starts = looks(c)
+  if (!reduced && starts.length) at = Math.max(at, starts[starts.length - 1] + T.glanceDone)
   return at
 }
 
+// When each look starts: the first viewer's once the capsule is in (it arrived while the list was
+// open), each later viewer's as they join. In order. None for people already there (appeared 0).
+const looks = c => [...(c.appeared > 0 ? [c.appeared + T.appear] : []), ...c.viewers.map(v => v.joined).filter(j => j > c.appeared)]
+  .sort((a, b) => a - b)
+
+// One look, s seconds in, starting with the pupils at `from`: glance, blink, look back.
+const look = (s, from) => {
+  if (s < T.glanceEnd) return { open: 1, gaze: mix(from, G.glance, easeInOut(s / T.glanceEnd)) }
+  if (s < T.closeFrom) return { open: 1, gaze: G.glance }
+  if (s < T.closed) return { open: 1 - easeIn((s - T.closeFrom) / (T.closed - T.closeFrom)), gaze: G.glance }
+  if (s < T.openFrom) return { open: 0, gaze: G.glance }
+  if (s < T.glanceDone) {
+    const p = (s - T.openFrom) / (T.glanceDone - T.openFrom)
+    return { open: easeOut(p), gaze: mix(G.glance, G.title, easeInOut(p)) }
+  }
+  return { open: 1, gaze: G.title }
+}
+
+// Where the pupils are at `now`: the latest look started, from where the earlier ones had them then.
+const gazeAt = (starts, now) => {
+  const started = starts.filter(s => s <= now)
+  if (!started.length) return G.title
+  const last = started[started.length - 1]
+  return look(now - last, gazeAt(starts.filter(s => s < last), last)).gaze
+}
+
 // The eyes: openness (0 shut, 1 open) and where the pupils look (points from the white's centre).
+// The latest look started leads the gaze, from wherever an earlier one had it; a blink under way finishes.
 const eyesAt = (c, now, reduced) => {
   if (reduced) return { open: 1, gaze: G.title }
   let open = easeOut(clamp((now - c.appeared - T.eyesOpenFrom) / T.eyesOpen))
-  let gaze = G.title
-  const joins = c.viewers.map(v => v.joined).filter(j => j > c.appeared && j <= now)
-  if (joins.length) {
-    const s = now - Math.max(...joins)
-    if (s < T.glanceEnd) gaze = mix(G.title, G.glance, easeInOut(s / T.glanceEnd))
-    else if (s < T.closeFrom) gaze = G.glance
-    else if (s < T.closed) { gaze = G.glance; open = Math.min(open, 1 - easeIn((s - T.closeFrom) / (T.closed - T.closeFrom))) }
-    else if (s < T.openFrom) { gaze = G.glance; open = 0 }
-    else if (s < T.glanceDone) {
-      const p = (s - T.openFrom) / (T.glanceDone - T.openFrom)
-      open = Math.min(open, easeOut(p))
-      gaze = mix(G.glance, G.title, easeInOut(p))
-    }
-  }
-  return { open, gaze }
+  const starts = looks(c)
+  for (const s of starts) if (s <= now) open = Math.min(open, look(now - s, G.title).open)
+  return { open, gaze: gazeAt(starts, now) }
 }
 
 // The capsule `now`: its width, scale and opacity (about its centre), the two eyes, and each avatar

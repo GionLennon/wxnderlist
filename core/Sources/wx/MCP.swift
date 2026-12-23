@@ -250,20 +250,12 @@ final class MCPServer: @unchecked Sendable {
             if let at = a["reminder"]?.stringValue, at != "none", MCPAnswers.iso(at) == .null {
                 throw ToolError(message: "Give an ISO 8601 reminder with time zone or none.")
             }
-            var recurrence: (String?, Int?)?
+            var recurrence: When.Repeat?
             if let rep = a["repeat"]?.stringValue {
-                if rep == "none" {
-                    recurrence = (nil, nil)
-                } else {
-                    let parts = rep.split(separator: ":")
-                    guard let unit = parts.first.map(String.init), ["day", "week", "month", "year"].contains(unit) else {
-                        throw ToolError(message: "repeat must be day, week, month or year, optionally :N, or none")
-                    }
-                    guard let every = parts.count > 1 ? Int(parts[1]) : 1, every > 0 else {
-                        throw ToolError(message: "repeat's number must be 1 or more, like week:2")
-                    }
-                    recurrence = (unit, every)
+                guard let parsed = When.Repeat.parse(rep) else {
+                    throw ToolError(message: "repeat must be day, week, month or year, optionally :N (1 to 99), weekly days like week:mon,thu or week:2:mon,thu, or none")
                 }
+                recurrence = parsed
             }
             let title = a["title"]?.stringValue, due = a["due_date"]?.stringValue, starred = a["starred"]?.boolValue
             let finalRecurrence = recurrence
@@ -273,8 +265,9 @@ final class MCPServer: @unchecked Sendable {
                     if let due { r.dueDate = due == "none" ? nil : due }
                     if let starred { r.starred = starred }
                     if let finalRecurrence {
-                        r.recurrenceType = finalRecurrence.0
-                        r.recurrenceInterval = finalRecurrence.1
+                        r.recurrenceType = finalRecurrence.type
+                        r.recurrenceInterval = finalRecurrence.interval
+                        r.recurrenceDays = finalRecurrence.days
                     }
                 }
             }
@@ -514,6 +507,7 @@ final class MCPServer: @unchecked Sendable {
             try await engine.updateTask(task.id) { r in
                 r.recurrenceType = type
                 r.recurrenceInterval = parsed.recurrenceInterval
+                r.recurrenceDays = type == "week" ? parsed.recurrenceDays : nil
             }
         }
         if let at = parsed.remindAt { try await engine.setReminder(task: task.id, at: at) }

@@ -32,6 +32,9 @@ struct DuePlanView: View {
     /// The month browsed there (nil: the reminder's month).
     @State private var reminderMonth: String?
     @State private var notificationsDenied = false
+    /// Repeat's Custom… was picked: its editor shows under Repeat (a repeat the menu can't show
+    /// opens it on its own).
+    @State private var customRepeat = false
 
     static let inset: CGFloat = 19
     static let rowHeight: CGFloat = 56
@@ -58,7 +61,7 @@ struct DuePlanView: View {
                     header(task, reminder: reminder, today: today, swatch: swatch)
                     monthCard(task, today: today, swatch: swatch)
                     remindCard(task, reminder: reminder, summary: summary, today: today, swatch: swatch)
-                    repeatCard(task, swatch: swatch)
+                    repeatCard(task, today: today, swatch: swatch)
                 }
                 .padding(.horizontal, Self.inset)
                 .padding(.top, 14)
@@ -167,7 +170,7 @@ struct DuePlanView: View {
         case let .fixed(day, _): day
         case .off: due ?? today
         }
-        let value = When.summary(summary, due: due, recurrenceType: task.recurrenceType, recurrenceInterval: task.recurrenceInterval, today: today)
+        let value = When.summary(summary, due: due, recurrenceType: task.recurrenceType, recurrenceInterval: task.recurrenceInterval, recurrenceDays: task.recurrenceDays, today: today)
         return VStack(spacing: 0) {
             HStack(spacing: 0) {
                 WxImage("bell").foregroundStyle(swatch.buttons)
@@ -328,43 +331,116 @@ struct DuePlanView: View {
     // MARK: Card 3: Repeat
 
     /// Repeat (56 tall): the icon 13 in (24, accent), its title at 45, and at the right a menu of the
-    /// choices (the one there is checked), its value in the secondary colour with ⌃⌄.
-    func repeatCard(_ task: TaskRecord, swatch: Swatch) -> some View {
-        let current = Self.repeatValue(task.recurrenceType, task.recurrenceInterval)
-        var choices = When.repeatChoices
-        if let type = task.recurrenceType, !choices.contains(where: { $0.type == type && $0.interval == (task.recurrenceInterval ?? 1) }) {
-            // A repeat set elsewhere (every 3 months) stays as it is, and shows.
-            choices.append(.init(label: When.repeatLabel(type: type, interval: task.recurrenceInterval), type: type, interval: task.recurrenceInterval))
-        }
-        let value = When.repeatLabel(type: task.recurrenceType, interval: task.recurrenceInterval)
-        return HStack(spacing: 0) {
-            WxImage("repeat").foregroundStyle(swatch.buttons)
-                .padding(.trailing, 8)
-                .accessibilityHidden(true)
-            Text("Repeat").foregroundStyle(swatch.fgPrimary).layoutPriority(1)
-                .accessibilityHidden(true)
-            Spacer(minLength: 8)
-            Menu {
-                Picker("Repeat", selection: Binding(get: { current }, set: { picked in
-                    guard let c = choices.first(where: { Self.repeatValue($0.type, $0.interval) == picked }) else { return }
-                    setRepeat(c.type, c.interval)
-                })) {
-                    ForEach(choices, id: \.label) { c in
-                        Text(c.label).tag(Self.repeatValue(c.type, c.interval))
+    /// choices (the one there is checked) and Custom…, its value in the secondary colour with ⌃⌄.
+    /// Custom… (or a repeat the menu can't show) opens the editor under it: Every [n] [unit], a
+    /// weekly one's days (at least one stays on), and the repeat in words.
+    func repeatCard(_ task: TaskRecord, today: String, swatch: Swatch) -> some View {
+        let now = When.Repeat(task)
+        let editing = customRepeat || now.needsEditor
+        let current = editing ? "custom" : Self.repeatValue(task.recurrenceType, task.recurrenceInterval)
+        let choices = When.repeatChoices
+        let value = editing ? String(localized: "Custom") : When.repeatLabel(type: task.recurrenceType, interval: task.recurrenceInterval)
+        return VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                WxImage("repeat").foregroundStyle(swatch.buttons)
+                    .padding(.trailing, 8)
+                    .accessibilityHidden(true)
+                Text("Repeat").foregroundStyle(swatch.fgPrimary).layoutPriority(1)
+                    .accessibilityHidden(true)
+                Spacer(minLength: 8)
+                Menu {
+                    Picker("Repeat", selection: Binding(get: { current }, set: { picked in
+                        if picked == "custom" { return startCustom(task, today: today) }
+                        guard let c = choices.first(where: { Self.repeatValue($0.type, $0.interval) == picked }) else { return }
+                        customRepeat = false
+                        setRepeat(When.Repeat(type: c.type, interval: c.interval))
+                    })) {
+                        ForEach(choices, id: \.label) { c in
+                            Text(c.label).tag(Self.repeatValue(c.type, c.interval))
+                        }
+                        Text("Custom…").tag("custom")
                     }
+                    .pickerStyle(.inline)
+                } label: {
+                    menuValue(value, ink: swatch.fgSecondary, chevron: swatch.fgSecondary, swatch: swatch)
                 }
-                .pickerStyle(.inline)
-            } label: {
-                menuValue(value, ink: swatch.fgSecondary, chevron: swatch.fgSecondary, swatch: swatch)
+                .accessibilityLabel("Repeat")
+                .accessibilityValue(value)
+                .accessibilityIdentifier("when-repeat")
             }
-            .accessibilityLabel("Repeat")
-            .accessibilityValue(value)
-            .accessibilityIdentifier("when-repeat")
+            .frame(minHeight: Self.rowHeight)
+            if editing {
+                Divider().overlay(swatch.borderSubtle)
+                customEditor(task, repeat: now, today: today, swatch: swatch)
+            }
         }
         .padding(.leading, 13)
         .padding(.trailing, 12)
-        .frame(minHeight: Self.rowHeight)
         .background(RoundedRectangle(cornerRadius: 16).fill(swatch.bgRaised))
+    }
+
+    /// Custom…'s editor: Every [n] [unit]; for weeks the seven days; the repeat in words.
+    func customEditor(_ task: TaskRecord, repeat now: When.Repeat, today: String, swatch: Swatch) -> some View {
+        let n = now.interval ?? 1
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Text("Every").foregroundStyle(swatch.fgPrimary)
+                Spacer(minLength: 8)
+                // (− and +, no keyboard: this sheet fits its content, and a keyboard in it kept it moving.)
+                Stepper(value: Binding(get: { n }, set: { setRepeat(now.every($0)) }), in: 1...When.Repeat.maxInterval) {
+                    Text("\(n)").monospacedDigit().foregroundStyle(swatch.fgPrimary)
+                }
+                .fixedSize()
+                .accessibilityLabel("Every")
+                .accessibilityValue("\(n)")
+                .accessibilityIdentifier("when-every")
+                Menu {
+                    Picker("Unit", selection: Binding(get: { now.type ?? "week" }, set: { unit in
+                        setRepeat(now.unit(unit, due: task.dueDate, today: today))
+                    })) {
+                        ForEach(When.Repeat.units, id: \.self) { unit in
+                            Text(When.Repeat.unitWord(unit, n)).tag(unit)
+                        }
+                    }
+                    .pickerStyle(.inline)
+                } label: {
+                    menuValue(When.Repeat.unitWord(now.type ?? "week", n), ink: swatch.fgPrimary, chevron: swatch.fgSecondary, swatch: swatch)
+                        .frame(height: 34)
+                        .padding(.horizontal, 10)
+                        .background(RoundedRectangle(cornerRadius: 8).fill(swatch.fillBase))
+                }
+                .accessibilityLabel("Unit")
+                .accessibilityValue(When.Repeat.unitWord(now.type ?? "week", n))
+                .accessibilityIdentifier("when-unit")
+            }
+            if now.type == "week" {
+                HStack(spacing: 0) {
+                    ForEach(1...7, id: \.self) { day in
+                        let on = now.days?.contains(day) == true
+                        Button {
+                            setRepeat(now.toggling(day))
+                        } label: {
+                            Text(String(When.weekdayName(day).prefix(1)))
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(on ? swatch.onButtons : swatch.fgPrimary)
+                                .frame(width: 36, height: 36)
+                                .background(Circle().fill(on ? swatch.buttons : Color.clear))
+                                .overlay(Circle().strokeBorder(on ? Color.clear : swatch.borderSubtle))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(When.weekdayName(day))
+                        .accessibilityAddTraits(on ? .isSelected : [])
+                        .accessibilityIdentifier("when-day-\(day)")
+                        if day < 7 { Spacer(minLength: 0) }
+                    }
+                }
+            }
+            Text(now.label)
+                .font(.footnote)
+                .foregroundStyle(swatch.fgSecondary)
+                .accessibilityIdentifier("when-repeat-result")
+        }
+        .padding(.vertical, 12)
     }
 
     /// Remind Me's day on a dated to-do: On due date, days before (past ones can't be picked), Custom.
@@ -418,9 +494,16 @@ struct DuePlanView: View {
     }
 
     /// Repeat to-do: picked and saved. Nothing repeats without a date: an undated to-do becomes due today.
-    func setRepeat(_ type: String?, _ interval: Int?) {
+    func setRepeat(_ r: When.Repeat) {
         let id = taskID
-        session.perform { try await $0.setRepeat(task: id, type, interval) }
+        session.perform { try await $0.setRepeat(task: id, r.type, r.interval, days: r.days) }
+    }
+
+    /// Custom…: the editor opens on this repeat (Never: every week on the due date's day).
+    func startCustom(_ task: TaskRecord, today: String) {
+        customRepeat = true
+        let started = When.Repeat(task).started(due: task.dueDate, today: today)
+        if started != When.Repeat(task) { setRepeat(started) }
     }
 
     /// A time: a relative reminder keeps its offset, a fixed one its day.

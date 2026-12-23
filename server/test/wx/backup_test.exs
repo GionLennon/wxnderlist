@@ -53,6 +53,8 @@ defmodule Wx.BackupTest do
     later = DateTime.utc_now() |> DateTime.add(86_400) |> DateTime.to_iso8601()
     post!(ann, "reminders", %{"task_id" => inbox_task.id, "remind_at" => later})
     post!(ann, "settings", %{"key" => "theme", "value" => "Nord"})
+    post!(ann, "settings", %{"key" => "group_by.starred", "value" => "none"})
+    post!(ann, "list_preferences", %{"list_id" => kitchen.id, "sort" => "manual", "manual_order" => [grout.id, tiles.id], "group_by" => "tag"})
 
     {:ok, ann: ann, bob: bob}
   end
@@ -75,7 +77,8 @@ defmodule Wx.BackupTest do
       notes: Enum.sort(for n <- a.notes, do: {task_title.(n.task_id), n.plain_text, n.body}),
       links: Enum.sort(for l <- a.item_links, do: {task_title.(l.task_id), task_title.(l.other_task_id)}),
       files: Enum.sort(for f <- a.files, do: {task_title.(f.task_id), f.name, f.state}),
-      settings: Enum.sort(for s <- a.settings, s.key == "theme", do: {s.key, s.value}),
+      settings: Enum.sort(for s <- a.settings, s.key in ["theme", "group_by.starred"], do: {s.key, s.value}),
+      list_views: Enum.sort(for p <- a.list_preferences, do: {list_title.(p.list_id), p.sort, Enum.map(p.manual_order, task_title), p.group_by}),
       reminders: length(a.reminders)
     }
   end
@@ -97,6 +100,8 @@ defmodule Wx.BackupTest do
     assert now.links == before.links
     assert now.files == before.files
     assert now.settings == before.settings
+    assert now.list_views == before.list_views
+    assert [{"Kitchen", "manual", ["Grout guide", "Order tiles"], "tag"}] = now.list_views
     assert now.reminders == before.reminders
 
     # Comments: hers as hers, Bob's named.

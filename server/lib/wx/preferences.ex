@@ -8,14 +8,17 @@ defmodule Wx.ListPreference do
     field :list_id, :binary_id
     field :sort, :string, default: "shared"
     field :manual_order, {:array, :binary_id}, default: []
+    # What the list is grouped by (Wx.Grouping.choices/2); nil is its default.
+    field :group_by, :string
     synced_fields()
   end
 
   def changeset(pref, attrs) do
     pref
-    |> cast(attrs, [:sort, :manual_order])
+    |> cast(attrs, [:sort, :manual_order, :group_by])
     |> validate_required([:sort])
     |> validate_inclusion(:sort, Wx.ListSort.values())
+    |> validate_inclusion(:group_by, Wx.Grouping.choices(nil, true))
     |> unique_constraint([:user_id, :list_id], name: :list_preferences_live_user_list_index)
   end
 end
@@ -64,7 +67,7 @@ defmodule Wx.Preferences do
       Result.transact(fn ->
         with {:ok, pref} <- locked_own(user, id),
              :ok <- Params.check_revision(pref, base),
-             {:ok, _} <- pref |> ListPreference.changeset(Map.take(params, ["sort", "manual_order"])) |> update_row() do
+             {:ok, _} <- pref |> ListPreference.changeset(Map.take(params, ["sort", "manual_order", "group_by"])) |> update_row() do
           users = Tree.bump(%{list_preferences: [id], users: [user.id]})
           pref = Repo.get!(ListPreference, id)
           %Result{value: pref, changes: [pref], users: users}

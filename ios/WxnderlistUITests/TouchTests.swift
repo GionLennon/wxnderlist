@@ -86,7 +86,7 @@ final class TouchTests: XCTestCase {
         let app = launch()
         defer { XCUIDevice.shared.orientation = .portrait }
         XCUIDevice.shared.orientation = .landscapeLeft
-        Thread.sleep(forTimeInterval: 1)
+        waitForStill(app.buttons["stamps"].firstMatch)
         XCTAssert(app.buttons["stamps"].firstMatch.waitForExistence(timeout: 5), "the list went away sideways:\n\(app.debugDescription)")
         XCTAssertFalse(app.staticTexts["No to-do selected"].exists, "the iPad's columns on a phone")
         let back = app.buttons["Back"].firstMatch
@@ -125,7 +125,7 @@ final class TouchTests: XCTestCase {
 
         // Half folded, the halves stay equal.
         hinge.angle = .pi / 2
-        Thread.sleep(forTimeInterval: 1)
+        waitForStill(back)
         XCTAssertGreaterThanOrEqual(back.frame.minX, app.frame.midX)
         XCTAssertLessThanOrEqual(row.frame.maxX, app.frame.midX)
         keep(app, "half-folded")
@@ -228,6 +228,24 @@ final class TouchTests: XCTestCase {
         app.typeText("Eggs\n")
         XCTAssert(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Eggs #shop'")).firstMatch.waitForExistence(timeout: 10),
                   "not added with the tag, or not in view:\n\(app.debugDescription)")
+    }
+
+    /// A title longer than the add field's four lines scrolls with the caret, and never jumps back to
+    /// its top and down again as each key is typed (TestFlight feedback, Dec 22: it flashed).
+    @MainActor func testALongTitleInTheAddFieldDoesntJump() {
+        let app = launch()
+        let field = element(app, "addField")
+        field.tap()
+        XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 5), "no keyboard:\n\(app.debugDescription)")
+        let words = "Try the new detail page on the phone, you can select across blocks and it feels a lot better because of your work too, this is really getting good and I like it a lot more than before".split(separator: " ")
+        for word in words { app.typeText(word + " ") }
+        let typed = words.joined(separator: " ") + " "
+        XCTAssertEqual(field.value as? String, typed, "what was typed")
+        // Past four lines: what follows is typed into a field that scrolls.
+        for word in words.prefix(12) { app.typeText(word + " ") }
+        let jumps = element(app, "add-jumps")
+        XCTAssert(jumps.waitForExistence(timeout: 2), "no add-jumps:\n\(app.debugDescription)")
+        XCTAssertEqual(jumps.value as? String, "0", "the field scrolled back up while typing")
     }
 
     /// Return with the cursor in the middle of what's typed adds it whole.
@@ -390,7 +408,7 @@ final class TouchTests: XCTestCase {
         app.launch()
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
         XCTAssert(row.waitForExistence(timeout: 60), "no \(name) in the sidebar:\n\(app.debugDescription)")
-        Thread.sleep(forTimeInterval: 2)
+        waitForQuiet(app)
         row.press(forDuration: 1.2)
         XCTAssert(app.buttons["Rename"].waitForExistence(timeout: 5), "no menu:\n\(app.debugDescription)")
         Thread.sleep(forTimeInterval: hold)
@@ -908,6 +926,53 @@ final class TouchTests: XCTestCase {
         XCTAssert(app.buttons["batteries"].firstMatch.waitForExistence(timeout: 5) && !back.exists, "Back didn't go to the list:\n\(app.debugDescription)")
     }
 
+    /// The comment keyboard keeps what was in view: the comment just above the field stays just
+    /// above it as the keyboard comes up (the writing moves up with it), and is still there when
+    /// the keyboard goes (design feedback, Dec 22).
+    @MainActor func testTheCommentKeyboardKeepsWhatWasInView() {
+        let app = XCUIApplication()
+        let lines = (1...12).flatMap { i in ["## Part \(i)", "Some writing for part \(i)."] }
+        let comments = (1...8).map { "comment:stamps=Comment \($0)" }.joined(separator: "; ")
+        app.launchEnvironment = [
+            "WX_SERVER_URL": Self.server,
+            "WX_SIGN_IN_EMAIL": "touch-\(UUID().uuidString.prefix(8).lowercased())@example.com",
+            "WX_ROUTE": "task:stamps",
+            "WX_ACTIONS": "new-list:Errands; add-to:Errands=stamps; page:stamps=" + lines.joined(separator: "\\n") + "; " + comments + "; route:task:stamps",
+        ]
+        app.launch()
+        waitForAutomation(app, timeout: 90)
+        XCTAssert(element(app, "page-text").waitForExistence(timeout: 30), "no page:\n\(app.debugDescription)")
+        XCTAssert(app.staticTexts["Comment 8"].waitForExistence(timeout: 30), "no comments")
+        let field = element(app, "comment-text")
+        // The to-do's own scroll view (the keyboard has one too), and its comments (not the latest
+        // comment's bubble over the page, which goes while writing).
+        let sheet = app.scrollViews.containing(NSPredicate(format: "identifier == 'page-text'")).firstMatch
+        func comment(_ n: Int) -> CGRect { sheet.staticTexts["Comment \(n)"].firstMatch.frame }
+        // The lowest comment wholly above the comment field.
+        func lowest() -> Int? {
+            (1...8).reversed().first { n in let f = comment(n); return !f.isEmpty && f.maxY <= field.frame.minY && f.minY > 120 }
+        }
+        func inView(_ n: Int) -> Bool { let f = comment(n); return !f.isEmpty && f.maxY <= field.frame.minY + 1 && f.minY > 120 }
+        // With the first comments just in view, then at the thread's end.
+        for place in ["with the first comments in view", "at the end"] {
+            for _ in 0..<12 {
+                let first = inView(1), last = inView(8)
+                if place == "at the end" ? last : (first && !last) { break }
+                sheet.swipeUp(velocity: place == "at the end" ? .fast : 300)
+                Thread.sleep(forTimeInterval: 0.8)
+            }
+            guard let n = lowest() else { XCTFail("\(place): no comment above the field to watch:\n\(app.debugDescription)"); continue }
+            field.tap()
+            XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 5), "\(place): no keyboard")
+            Thread.sleep(forTimeInterval: 1.5)
+            XCTAssert(inView(n), "\(place): Comment \(n) went out of view with the keyboard (it's at \(comment(n)), the field at \(field.frame.minY))")
+            app.buttons["Stop writing"].firstMatch.tap()
+            XCTAssert(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "\(place): the keyboard stayed")
+            Thread.sleep(forTimeInterval: 1)
+            XCTAssert(inView(n), "\(place): Comment \(n) went out of view when the keyboard went (it's at \(comment(n)))")
+        }
+    }
+
     /// A completed to-do opens on a tap, as an open one does (the Completed heading, then its title).
     @MainActor func testTappingACompletedToDoOpensIt() {
         let app = launch(then: "complete:batteries")
@@ -945,7 +1010,7 @@ final class TouchTests: XCTestCase {
         for title in completed { XCTAssertFalse(app.buttons[title].firstMatch.exists, "\(title) shows before the heading is tapped") }
         toggle.tap()
         _ = toggle.waitForValue("Shown")
-        Thread.sleep(forTimeInterval: 1)
+        waitForQuiet(app)
         shot("after-show")
         XCTAssertEqual(toggle.value as? String, "Shown", "the Completed heading didn't show them:\n\(app.debugDescription)")
         for title in completed { XCTAssert(app.buttons[title].firstMatch.waitForExistence(timeout: 5), "\(title) isn't showing:\n\(app.debugDescription)") }
@@ -1021,7 +1086,7 @@ final class TouchTests: XCTestCase {
         XCTAssert(end.waitForExistence(timeout: 10), "the to-do didn't open:\n\(app.debugDescription)")
         end.tap()
         XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 5), "no keyboard")
-        Thread.sleep(forTimeInterval: 1)
+        waitForStill(app.keyboards.firstMatch)
         app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.3)).withOffset(CGVector(dx: 2, dy: 0))
             .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.3)),
                    withVelocity: XCUIGestureVelocity(rawValue: 150), thenHoldForDuration: 1)
@@ -1032,7 +1097,7 @@ final class TouchTests: XCTestCase {
         XCTAssert(keyboard.waitForNonExistence(timeout: 5), "the page's keyboard stayed")
         field.tap()
         XCTAssert(keyboard.waitForExistence(timeout: 5), "no keyboard for the add field")
-        Thread.sleep(forTimeInterval: 1)
+        waitForStill(keyboard)
         XCTAssertLessThan(field.frame.maxY, keyboard.frame.minY, "the add field is under its keyboard")
     }
 
@@ -1103,8 +1168,129 @@ final class TouchTests: XCTestCase {
         XCTAssert(app.wait(for: .runningBackground, timeout: 10), "a tap on the tile didn't open it")
     }
 
+    /// A drag that starts on a block (a link's tile, a divider) scrolls the page, as anywhere
+    /// else on it: nothing on the page swipes (TestFlight feedback, Dec 22: touching a link or
+    /// another block often didn't scroll, and a link's Delete showed instead).
+    @MainActor func testADragOnABlockScrollsThePage() {
+        let app = XCUIApplication()
+        let lines = (1...20).flatMap { i in ["Some writing for part \(i), long enough to wrap onto a second line on a phone.", "---"] }
+        app.launchEnvironment = [
+            "WX_SERVER_URL": Self.server,
+            "WX_SIGN_IN_EMAIL": "touch-\(UUID().uuidString.prefix(8).lowercased())@example.com",
+            "WX_ROUTE": "task:stamps",
+            "WX_ACTIONS": "new-list:Errands; add-to:Errands=stamps; page:stamps=" + lines.joined(separator: "\\n")
+                + "; route:task:stamps; add-link:https://example.com|Example",
+        ]
+        app.launch()
+        waitForAutomation(app, timeout: 90)
+        let tile = app.buttons["Open example.com"].firstMatch
+        XCTAssert(tile.waitForExistence(timeout: 30), "no tile for the link:\n\(app.debugDescription)")
+        let first = pageLine(app, "Some writing for part 1, long enough to wrap onto a second line on a phone.")
+        XCTAssert(first.waitForExistence(timeout: 10), "no writing on the page:\n\(app.debugDescription)")
+        // A slow drag up from a point: the page moves with it, and no Delete shows.
+        func dragUp(from start: XCUICoordinate, by points: CGFloat, _ what: String) {
+            let before = first.frame.minY
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -points)), withVelocity: .slow, thenHoldForDuration: 0.2)
+            Thread.sleep(forTimeInterval: 0.5)
+            XCTAssertLessThan(first.frame.minY, before - points / 3, "\(what) didn't scroll the page:\n\(app.debugDescription)")
+            XCTAssertFalse(app.buttons["Delete"].exists, "\(what) showed a Delete:\n\(app.debugDescription)")
+        }
+        // From the divider under part 1's writing (on screen at first: the tile, then part 1).
+        let second = pageLine(app, "Some writing for part 2, long enough to wrap onto a second line on a phone.")
+        let window = app.windows.firstMatch
+        let gap = (first.frame.maxY + second.frame.minY) / 2
+        XCTAssert(gap > 0 && gap < window.frame.height * 0.7, "the divider isn't on screen (\(gap)):\n\(app.debugDescription)")
+        dragUp(from: window.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: window.frame.midX, dy: gap)), by: 150, "a drag up from a divider")
+        // Back to the top, then from the link's tile.
+        app.scrollViews.firstMatch.swipeDown(velocity: .fast)
+        Thread.sleep(forTimeInterval: 0.5)
+        let tileTop = tile.frame.minY
+        dragUp(from: tile.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)), by: 150, "a drag up from the link's tile")
+        XCTAssertLessThan(tile.frame.minY, tileTop - 50, "the tile didn't move with the page")
+        // Sideways across the tile: nothing moves, nothing is deleted.
+        tile.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)).press(forDuration: 0.05,
+            thenDragTo: tile.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)), withVelocity: .default, thenHoldForDuration: 0.2)
+        Thread.sleep(forTimeInterval: 0.5)
+        XCTAssertFalse(app.buttons["Delete"].exists, "a sideways swipe on the tile showed a Delete:\n\(app.debugDescription)")
+        XCTAssert(tile.exists, "the tile went after a sideways swipe:\n\(app.debugDescription)")
+    }
+
+    /// A video from the photo library goes on the to-do's page as a file, named for what it
+    /// is (TestFlight feedback, Dec 22: the picker offered photos only). bin/ios-touch puts a
+    /// short video in the simulator's library.
+    @MainActor func testAVideoFromThePhotoLibraryAttaches() {
+        let app = openPage()
+        let plus = app.buttons["Add to this to-do"].firstMatch
+        XCTAssert(plus.waitForExistence(timeout: 10), "no + by the comment field:\n\(app.debugDescription)")
+        plus.tap()
+        let photo = app.buttons["Photo"].firstMatch
+        XCTAssert(photo.waitForExistence(timeout: 5), "no Photo in the + menu:\n\(app.debugDescription)")
+        photo.tap()
+        // The picker's grid: the video is the newest item, and the only video.
+        let video = app.images.matching(NSPredicate(format: "label BEGINSWITH 'Video,'")).firstMatch
+        XCTAssert(video.waitForExistence(timeout: 20), "no video in the photo picker:\n\(app.debugDescription)")
+        video.tap()
+        let lines = element(app, "page-lines")
+        let added = NSPredicate(format: "value CONTAINS 'block:Video '")
+        expectation(for: added, evaluatedWith: lines)
+        waitForExpectations(timeout: 30) { _ in }
+        XCTAssert(added.evaluate(with: lines), "no video on the page: \(lines.value ?? "")\n\(app.debugDescription)")
+    }
+
     /// Writing on a to-do's empty page: the keyboard stays up from the first letter on
     /// (the first letter makes the page's first block).
+    /// Repeat ▸ Custom…: every n units, and for weeks the days (at least one stays on); the
+    /// editor goes with a choice from the menu (design feedback, Dec 22).
+    @MainActor func testCustomRepeat() {
+        let app = launch()
+        app.buttons["stamps"].firstMatch.tap()
+        let when = app.buttons["When"].firstMatch
+        XCTAssert(when.waitForExistence(timeout: 10), "no When:\n\(app.debugDescription)")
+        when.tap()
+        let repeatMenu = element(app, "when-repeat")
+        XCTAssert(repeatMenu.waitForExistence(timeout: 10), "no Repeat:\n\(app.debugDescription)")
+        func result() -> String { (element(app, "when-repeat-result").label) }
+        func pick(_ choice: String) {
+            repeatMenu.tap()
+            let item = app.buttons[choice].firstMatch
+            XCTAssert(item.waitForExistence(timeout: 5), "no \(choice) in the menu:\n\(app.debugDescription)")
+            item.tap()
+        }
+        // An undated to-do: Custom… makes it due today, every week on today's weekday.
+        let names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+        let w = Calendar(identifier: .gregorian).component(.weekday, from: Date())
+        let today = w == 1 ? 7 : w - 1, other = today % 7 + 1
+        pick("Custom…")
+        XCTAssert(element(app, "when-repeat-result").waitForExistence(timeout: 5), "no editor after Custom…:\n\(app.debugDescription)")
+        XCTAssertEqual(result(), "Every week on \(names[today - 1])")
+        // Another day on, then today's off: the other stays, and the last can't go.
+        element(app, "when-day-\(other)").tap()
+        let both = [today, other].sorted().map { names[$0 - 1] }.joined(separator: ", ")
+        XCTAssert(app.staticTexts["Every week on \(both)"].waitForExistence(timeout: 5), "not \(both): \(result())")
+        element(app, "when-day-\(today)").tap()
+        XCTAssert(app.staticTexts["Every week on \(names[other - 1])"].waitForExistence(timeout: 5), "today stayed: \(result())")
+        element(app, "when-day-\(other)").tap()
+        waitForQuiet(app)
+        XCTAssertEqual(result(), "Every week on \(names[other - 1])", "the last day went")
+        // Every 3 weeks.
+        let more = element(app, "when-every-Increment")
+        XCTAssert(more.waitForExistence(timeout: 5), "no Every stepper:\n\(app.debugDescription)")
+        more.tap()
+        more.tap()
+        XCTAssert(app.staticTexts["Every 3 weeks on \(names[other - 1])"].waitForExistence(timeout: 5), "not every 3 weeks: \(result())")
+        // Months: no days.
+        element(app, "when-unit").tap()
+        let months = app.buttons["months"].firstMatch
+        XCTAssert(months.waitForExistence(timeout: 5), "no months:\n\(app.debugDescription)")
+        months.tap()
+        XCTAssert(app.staticTexts["Every 3 months"].waitForExistence(timeout: 5), "not every 3 months: \(result())")
+        XCTAssertFalse(element(app, "when-day-1").exists, "days for a monthly repeat")
+        // A choice from the menu: the editor goes.
+        pick("Weekly")
+        XCTAssert(element(app, "when-repeat-result").waitForNonExistence(timeout: 5), "the editor stayed after Weekly")
+        XCTAssertEqual(repeatMenu.value as? String, "Weekly")
+    }
+
     @MainActor func testWritingOnAnEmptyPageKeepsTheKeyboard() {
         let app = launch()
         app.buttons["stamps"].firstMatch.tap()
@@ -1114,7 +1300,15 @@ final class TouchTests: XCTestCase {
         XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 5), "no keyboard for the page")
         let hides = element(app, "keyboard-hides")
         let before = hides.value as? String
+        // "Write something here" shows until the first letter, then goes (TestFlight feedback, Dec 22: it stayed under the words).
+        XCTAssert(element(app, "page-hint").waitForExistence(timeout: 2), "no hint on the empty page:\n\(app.debugDescription)")
         app.typeText("H")
+        XCTAssert(element(app, "page-hint").waitForNonExistence(timeout: 2), "the hint stayed after a letter was typed")
+        // On the line that's there now: the letter deleted brings the hint back, one typed takes it away.
+        app.typeText(XCUIKeyboardKey.delete.rawValue)
+        XCTAssert(element(app, "page-hint").waitForExistence(timeout: 2), "the hint didn't come back on the emptied line:\n\(app.debugDescription)")
+        app.typeText("H")
+        XCTAssert(element(app, "page-hint").waitForNonExistence(timeout: 2), "the hint stayed after typing on the emptied line")
         app.typeText("ello there")
         XCTAssertEqual(hides.value as? String, before, "the keyboard went away while writing (and came back)")
         let text = element(app, "page-text")
@@ -1277,7 +1471,7 @@ final class TouchTests: XCTestCase {
         app.launch()
         waitForAutomation(app, timeout: 90)
         XCTAssert(element(app, "page-text").waitForExistence(timeout: 30), "no page:\n\(app.debugDescription)")
-        Thread.sleep(forTimeInterval: 2)
+        waitForQuiet(app)
         let draws = element(app, "draws")
         func counts() -> [String: Int] {
             return Dictionary(uniqueKeysWithValues: ((draws.value as? String) ?? "").split(separator: " ").compactMap { pair in
@@ -1289,7 +1483,7 @@ final class TouchTests: XCTestCase {
         let scroll = app.scrollViews.firstMatch
         for _ in 0..<3 { scroll.swipeUp(velocity: .fast) }
         for _ in 0..<3 { scroll.swipeDown(velocity: .fast) }
-        Thread.sleep(forTimeInterval: 1)
+        waitForQuiet(app)
         let after = counts()
         let detail = after["detail", default: 0] - before["detail", default: 0]
         let page = after["page", default: 0] - before["page", default: 0]
@@ -1318,7 +1512,7 @@ final class TouchTests: XCTestCase {
         XCTAssert(text.waitForExistence(timeout: 30), "no page:\n\(app.debugDescription)")
         text.tap()
         XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 5), "no keyboard")
-        Thread.sleep(forTimeInterval: 2)
+        waitForQuiet(app)
         let draws = element(app, "draws")
         func counts() -> [String: Int] {
             return Dictionary(uniqueKeysWithValues: ((draws.value as? String) ?? "").split(separator: " ").compactMap { pair in
@@ -1330,7 +1524,7 @@ final class TouchTests: XCTestCase {
         let started = Date()
         app.typeText("quickly")
         let took = Date().timeIntervalSince(started)
-        Thread.sleep(forTimeInterval: 1.5)
+        waitForQuiet(app)
         let after = counts()
         let detail = after["detail", default: 0] - before["detail", default: 0]
         let page = after["page", default: 0] - before["page", default: 0]
@@ -1342,7 +1536,7 @@ final class TouchTests: XCTestCase {
         // Without the page drawing again, a line typed onto another still grows its field.
         let tall = text.frame.height
         app.typeText(" and then a few more words, enough to wrap onto one more line")
-        Thread.sleep(forTimeInterval: 1)
+        waitForStill(text)
         XCTAssertGreaterThan(text.frame.height, tall + 10, "the field didn't grow for a new line")
         XCTAssert((text.value as? String ?? "").contains("quickly and then a few more words, enough to wrap onto one more line"), "the field lost letters: \(text.value ?? "")")
     }
@@ -1482,7 +1676,7 @@ final class TouchTests: XCTestCase {
             _ = first.waitForExistence(timeout: 2)
         }
         XCTAssert(first.exists, "the list didn't open:\n\(app.debugDescription)")
-        Thread.sleep(forTimeInterval: 2)
+        waitForQuiet(app)
         let list = app.collectionViews.firstMatch
         for _ in 0..<3 { list.swipeUp(velocity: .fast) }
         for _ in 0..<3 { list.swipeDown(velocity: .fast) }
@@ -1515,7 +1709,7 @@ final class TouchTests: XCTestCase {
             _ = first.waitForExistence(timeout: 2)
         }
         XCTAssert(first.exists, "the list didn't open:\n\(app.debugDescription)")
-        Thread.sleep(forTimeInterval: 2)
+        waitForQuiet(app)
         let list = app.collectionViews.firstMatch
         let options = XCTMeasureOptions()
         options.invocationOptions = [.manuallyStop]
@@ -1642,22 +1836,45 @@ final class TouchTests: XCTestCase {
         app.launchEnvironment = [
             "WX_SERVER_URL": Self.server,
             "WX_SIGN_IN_EMAIL": "touch-\(UUID().uuidString.prefix(8).lowercased())@example.com",
-            "WX_ROUTE": "list:Errands",
-            "WX_ACTIONS": "new-list:Errands; add-to:Errands=stamps; page:stamps=Before\\n[ ] Buy milk\\nAfter",
+            // Straight on the to-do: no list to find it in.
+            "WX_ROUTE": "task:stamps",
+            "WX_ACTIONS": "new-list:Errands; add-to:Errands=stamps; page:stamps=Before\\n[ ] Buy milk\\nAfter; route:task:stamps",
             "WX_NO_ANIMATIONS": "1",
         ]
         app.launch()
         waitForAutomation(app)
-        let errands = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Errands' OR label == 'Back to Errands'")).firstMatch
-        let row = app.buttons["stamps"].firstMatch
-        let deadline = Date().addingTimeInterval(60)
-        while !row.exists, Date() < deadline {
-            tapIfThere(errands, in: app)
-            _ = row.waitForExistence(timeout: 2)
-        }
-        row.tap()
         XCTAssert(subtaskBlock(app).waitForExistence(timeout: 30), "no subtask on the page:\n\(app.debugDescription)")
+        waitForQuiet(app)
         return app
+    }
+
+    /// Waits until `element`'s frame stays the same for half a second (a keyboard that finished
+    /// coming up, a row after the phone turned).
+    @MainActor func waitForStill(_ element: XCUIElement, timeout: TimeInterval = 10, file: StaticString = #filePath, line: UInt = #line) {
+        var last = element.frame, since = Date()
+        let start = Date()
+        while Date().timeIntervalSince(since) < 0.5, Date().timeIntervalSince(start) < timeout {
+            usleep(100_000)
+            let now = element.frame
+            if now != last { (last, since) = (now, Date()) }
+        }
+        XCTAssert(Date().timeIntervalSince(since) >= 0.5, "still moving after \(Int(timeout)) s: \(last)", file: file, line: line)
+    }
+
+    /// Waits until nothing redraws for a second (the "draws" counts stay the same): the first
+    /// sync has landed. A touch while the page is still being made can land on a view that goes
+    /// (a hold on a subtask's box became a tap and completed it, full run Dec 22).
+    @MainActor func waitForQuiet(_ app: XCUIApplication, timeout: TimeInterval = 15) {
+        let draws = element(app, "draws")
+        var last = draws.value as? String, since = Date()
+        let start = Date()
+        while Date().timeIntervalSince(since) < 1, Date().timeIntervalSince(start) < timeout {
+            usleep(200_000)
+            let now = draws.value as? String
+            if now != last { (last, since) = (now, Date()) }
+        }
+        XCTAssert(Date().timeIntervalSince(since) >= 1, "still redrawing after \(Int(timeout)) s: \(last ?? "?")")
+        print("quiet after \(String(format: "%.1f", Date().timeIntervalSince(start))) s: \(last ?? "?")")
     }
 
     /// A line of the page, by its words.
@@ -1734,18 +1951,22 @@ final class TouchTests: XCTestCase {
         expectLines(app, ["text:New"] + left.suffix(1), "typing didn't go over the selection")
     }
 
-    /// Swiping a subtask's block left shows Delete; it deletes the subtask and its block.
-    @MainActor func testSwipeToDeleteASubtaskBlock() {
+    /// A subtask doesn't swipe (it got in the way of scrolling): a swipe across it either way shows
+    /// no action and leaves the page as it was. Its menu is on its box (testLongPressMenuDeletesABlock).
+    @MainActor func testASubtaskDoesntSwipe() {
         let app = openPage()
         let block = subtaskBlock(app)
-        // Across its row, from the page's right.
         let row = pageLine(app, "Buy milk").coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
-        row.withOffset(CGVector(dx: 260, dy: 0)).press(forDuration: 0.05, thenDragTo: row.withOffset(CGVector(dx: 140, dy: 0)))
-        let delete = app.buttons["Delete"].firstMatch
-        if delete.waitForExistence(timeout: 2) { delete.tap() }
-        XCTAssert(block.waitForNonExistence(timeout: 5), "the subtask is still on the page:\n\(app.debugDescription)")
-        // The writing either side joins.
-        expectLines(app, ["text:Before", "text:After"], "the writing isn't as it was")
+        // (The to-do's own box is a Complete button too.)
+        let completes = app.buttons.matching(identifier: "Complete").count
+        row.withOffset(CGVector(dx: 260, dy: 0)).press(forDuration: 0.05, thenDragTo: row.withOffset(CGVector(dx: 100, dy: 0)))
+        XCTAssertFalse(app.buttons["Delete"].firstMatch.waitForExistence(timeout: 2), "a swipe left showed Delete:\n\(app.debugDescription)")
+        row.withOffset(CGVector(dx: 60, dy: 0)).press(forDuration: 0.05, thenDragTo: row.withOffset(CGVector(dx: 220, dy: 0)))
+        waitForQuiet(app)
+        XCTAssertEqual(app.buttons.matching(identifier: "Complete").count, completes, "a swipe right showed Complete:\n\(app.debugDescription)")
+        XCTAssert(block.exists, "the subtask went")
+        XCTAssertEqual(block.value as? String, "unchecked", "the subtask was completed")
+        expectLines(app, ["text:Before", "subtask:[ ] Buy milk", "text:After"], "the page changed")
     }
 
     /// "[] " on an empty line makes the subtask's block at once (its box, the caret in its
@@ -1768,6 +1989,75 @@ final class TouchTests: XCTestCase {
         app.typeText("Envelopes")
         XCTAssert(pageLine(app, "Envelopes").waitForExistence(timeout: 5),
                   "the next subtask didn't take its title:\n\(app.debugDescription)")
+    }
+
+    /// The caret is drawn where the line's text starts: in a new subtask's title (beside its box),
+    /// back at the page's edge on writing, on a new list line after its marker (TestFlight
+    /// feedback, Dec 22: after Return the caret stayed at the edge, left of the new box).
+    @MainActor func testTheCaretIsDrawnWhereItsLineStarts() {
+        let app = openPage()
+        let after = pageLine(app, "After")
+        XCTAssert(after.waitForExistence(timeout: 5), "no writing after the subtask:\n\(app.debugDescription)")
+        tapEnd(of: after)
+        let caret = element(app, "page-caret")
+        XCTAssert(caret.waitForExistence(timeout: 5), "no caret probe:\n\(app.debugDescription)")
+        func drawnWhereItBelongs(_ step: String, file: StaticString = #filePath, line: UInt = #line) {
+            // The caret's place after a change, once UIKit has drawn it.
+            var value = ""
+            let deadline = Date().addingTimeInterval(2)
+            repeat {
+                value = caret.value as? String ?? ""
+                // Where its line starts, and over its letters (TestFlight feedback, Dec 22: in a
+                // subtask it sat a line too high).
+                let xs = value.split(separator: ",").compactMap { Int($0) }
+                if xs.count == 6, abs(xs[0] - xs[1]) <= 2, abs(xs[2] - xs[4]) <= 3, abs(xs[3] - xs[5]) <= 3 { return }
+                RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+            } while Date() < deadline
+            XCTFail("\(step): the caret is drawn at \(value) (x drawn, x it belongs, its top and bottom, its letters' top and bottom)", file: file, line: line)
+        }
+        drawnWhereItBelongs("at the end of writing")
+        app.typeText("\n[] ")
+        drawnWhereItBelongs("in a new subtask from [ ]")
+        app.typeText("Stamps\n")
+        drawnWhereItBelongs("in the next subtask, after Return")
+        app.typeText("\n")
+        drawnWhereItBelongs("on writing, after Return on an empty subtask")
+        app.typeText("- ")
+        drawnWhereItBelongs("on a new bullet")
+        app.typeText("Milk\n")
+        drawnWhereItBelongs("on the next bullet, after Return")
+        app.typeText("\n")
+        drawnWhereItBelongs("on writing, after Return on an empty bullet")
+        app.typeText("> ")
+        drawnWhereItBelongs("in a new quote")
+        app.typeText("\n")
+        drawnWhereItBelongs("on writing, after Return on an empty quote")
+        // The keyboard's bar changes the caret's line where the caret is: the caret moves with
+        // the line's start (the video: it stayed at the edge, left of the new box).
+        func bar(_ name: String) {
+            let button = app.buttons["bar:" + name]
+            XCTAssert(button.waitForExistence(timeout: 5), "no \(name) on the keyboard's bar:\n\(app.debugDescription)")
+            button.tap()
+        }
+        bar("Subtask")
+        drawnWhereItBelongs("in a subtask from the keyboard's bar")
+        app.typeText("Glue")
+        drawnWhereItBelongs("after the bar's subtask's title")
+        app.typeText("\n\n")
+        bar("Bulleted List")
+        drawnWhereItBelongs("on a bullet from the keyboard's bar")
+        bar("Quote")
+        drawnWhereItBelongs("on a quote from the keyboard's bar")
+        bar("Numbered List")
+        drawnWhereItBelongs("on a numbered line from the keyboard's bar")
+        app.typeText("Tape")
+        bar("Subtask")
+        drawnWhereItBelongs("after the words of a line the bar made a subtask")
+        app.typeText("\n\n")
+        bar("Heading")
+        drawnWhereItBelongs("on a heading from the keyboard's bar")
+        app.typeText("Plans")
+        drawnWhereItBelongs("after a heading's words")
     }
 
     /// Return after a subtask's title starts the next one with the keyboard staying up.
@@ -1972,10 +2262,11 @@ final class TouchTests: XCTestCase {
         /// and `beside` (if any) end, and the ×'s middle and `beside`'s; then × puts the keyboard away.
         func gaps(_ what: String, _ field: XCUIElement, doubleTap: Bool = false, beside: XCUIElement? = nil) -> (x: CGFloat, field: CGFloat?, xMid: CGFloat, fieldMid: CGFloat?) {
             XCTAssert(field.waitForExistence(timeout: 10), "no \(what):\n\(app.debugDescription)")
+            shot("before-" + what.replacingOccurrences(of: " ", with: "-"))
             if doubleTap { field.doubleTap() } else { field.tap() }
-            XCTAssert(keyboard.waitForExistence(timeout: 5) && stop.waitForExistence(timeout: 5), "no keyboard and × for \(what)")
+            XCTAssert(keyboard.waitForExistence(timeout: 5) && stop.waitForExistence(timeout: 5), "no keyboard and × for \(what):\n\(app.debugDescription)")
             // Once the keyboard has finished coming up.
-            Thread.sleep(forTimeInterval: 1)
+            waitForStill(keyboard)
             let top = keyboard.frame.minY, x = stop.frame, b = beside?.frame
             print("keyboard-gap \(what): keyboard \(top), × \(x), beside \(String(describing: b))")
             shot(what.replacingOccurrences(of: " ", with: "-"))
@@ -2030,53 +2321,32 @@ final class TouchTests: XCTestCase {
         let delete = XCUIKeyboardKey.delete.rawValue
         // (name, what's typed: "⌫" a Backspace, "@start:<line>" a tap at the start of a line of writing,
         //  "@end:<line>" at its end; the lines drawn; the block selected)
+        // The rules themselves are checked in the app's unit tests (PageEditorTests, in seconds);
+        // these few prove real keys reach them.
         let all: [(String, [String], [String], String)] = [
             // (Each piece typed when the one before it has landed: a key that makes a block moves the
             //  caret to another field, as a person sees before typing on.)
             ("backspace-under-subtask", ["[ ] ", "Buy milk", "\n", "\n", "⌫", "^"], ["subtask:[ ] Buy milk^"], ""),
-            ("backspace-joins-subtask", ["[ ] ", "Buy milk", "\n", "\n", "Oat", "@start:Oat", "⌫", "^"], ["subtask:[ ] Buy milk^Oat"], ""),
-            ("backspace-empty-bullet", ["- ", "One", "\n", "⌫", "^"], ["bullet:One", "text:^"], ""),
-            ("backspace-bullet-start", ["- ", "One\nTwo", "@start:Two", "⌫", "^"], ["bullet:One", "text:^Two"], ""),
             ("return-empty-middle-item", ["- ", "One\nTwo", "@end:One", "\n", "\n", "^"], ["bullet:One", "text:^", "bullet:Two"], ""),
-            ("return-empty-middle-quote", ["> ", "One\nTwo", "@end:One", "\n", "\n", "^"], ["quote:One", "text:^", "quote:Two"], ""),
             ("dashes-make-a-divider", ["Intro\n--", "-", "^"], ["text:Intro", "divider", "text:^"], ""),
-            ("backspace-undoes-divider", ["Intro\n--", "-", "⌫", "^"], ["text:Intro", "text:---^"], ""),
-            ("backspace-undoes-bullet", ["Intro\n- ", "⌫", "^"], ["text:Intro", "text:- ^"], ""),
-            ("backspace-undoes-subtask", ["Intro\n[ ] ", "⌫", "^"], ["text:Intro", "text:[ ] ^"], ""),
-            ("backspace-undoes-bold", ["Say **so*", "*", "⌫", "^"], ["text:Say **so**^"], ""),
-            ("another-key-keeps-bullet", ["- ", "x", "⌫", "⌫", "^"], ["text:^"], ""),
-            ("backspace-joins-heading", ["# ", "Title\nBody", "@start:Body", "⌫", "^"], ["heading:Title^Body"], ""),
-            ("backspace-after-divider-selects", ["Intro\n--", "-", "After", "@start:After", "⌫"], ["text:Intro", "divider", "text:After"], "divider"),
-            ("backspace-after-divider-deletes", ["Intro\n--", "-", "After", "@start:After", "⌫", "⌫", "^"], ["text:Intro", "text:^After"], ""),
-            ("return-after-subtask-title", ["[ ] ", "Pack", "\n", "^"], ["subtask:[ ] Pack", "subtask:[ ] ^"], ""),
             ("return-on-empty-subtask", ["[ ] ", "Pack", "\n", "\n", "^"], ["subtask:[ ] Pack", "text:^"], ""),
-            ("return-in-a-heading", ["# ", "Title", "\n", "^"], ["heading:Title", "text:^"], ""),
         ]
         // WX_RULES_ONLY=name,name: just those.
         let only = ProcessInfo.processInfo.environment["WX_RULES_ONLY"].map { Set($0.split(separator: ",").map(String.init)) }
         let cases = all.filter { only?.contains($0.0) ?? true }
-        let app = XCUIApplication()
-        app.launchEnvironment = [
-            "WX_SERVER_URL": Self.server,
-            "WX_SIGN_IN_EMAIL": "touch-\(UUID().uuidString.prefix(8).lowercased())@example.com",
-            "WX_ROUTE": "list:Rules",
-            // The newest on top: added last to first, so the first case is the top row.
-            "WX_ACTIONS": "new-list:Rules; " + cases.reversed().map { "add-to:Rules=\($0.0)" }.joined(separator: "; "),
-        ]
-        app.launch()
-        // (A to-do for each case: adding them takes a while.)
-        waitForAutomation(app, timeout: 180)
         var failed: [String] = []
+        // Each case on its own: the app opened straight on a new to-do of its own (nothing left
+        // from the case before, no list to scroll to find it).
         for (name, keys, expected, selected) in cases {
-            let row = app.buttons[name].firstMatch
-            // The list draws only the rows on screen: scrolled down to it.
-            for _ in 0..<10 { guard !row.waitForExistence(timeout: 2) else { break }; app.swipeUp(velocity: .slow) }
-            XCTAssert(row.exists, "no to-do \(name):\n\(app.debugDescription)")
-            // The list is longer than the screen: scrolled to the row first (the newest are on top).
-            // (Clear of the bar at the bottom, which is over the list.)
-            let bottom = app.windows.firstMatch.frame.maxY - 140
-            for _ in 0..<8 { guard !row.isHittable || row.frame.maxY > bottom else { break }; app.swipeUp(velocity: .slow) }
-            row.tap()
+            let app = XCUIApplication()
+            app.launchEnvironment = [
+                "WX_SERVER_URL": Self.server,
+                "WX_SIGN_IN_EMAIL": "touch-\(UUID().uuidString.prefix(8).lowercased())@example.com",
+                "WX_ROUTE": "task:\(name)",
+                "WX_ACTIONS": "new-list:Rules; add-to:Rules=\(name); route:task:\(name)",
+            ]
+            app.launch()
+            waitForAutomation(app, timeout: 90)
             let end = element(app, "page-end")
             XCTAssert(end.waitForExistence(timeout: 10), "no page to write on (\(name)):\n\(app.debugDescription)")
             end.tap()
@@ -2096,8 +2366,13 @@ final class TouchTests: XCTestCase {
                     app.typeText(key)
                 }
             }
-            sleep(1)
-            let (lines, sel) = pageLines(app)
+            // The page as it reads once the last key has landed (no fixed wait).
+            var (lines, sel) = pageLines(app)
+            let deadline = Date().addingTimeInterval(5)
+            while (lines != expected || sel != selected), Date() < deadline {
+                Thread.sleep(forTimeInterval: 0.2)
+                (lines, sel) = pageLines(app)
+            }
             if let dir = ProcessInfo.processInfo.environment["WX_TOUCH_SHOTS"] {
                 try? app.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent("rules-\(name).png"))
             }
@@ -2105,10 +2380,7 @@ final class TouchTests: XCTestCase {
                 failed.append("\(name): draws \(lines) selected \(sel.debugDescription) (expected \(expected) selected \(selected.debugDescription))")
             }
             print("page rule \(name): \(lines) selected \(sel.debugDescription)")
-            let back = app.buttons["Back to Rules"].firstMatch
-            if app.buttons["Stop writing"].firstMatch.exists { app.buttons["Stop writing"].firstMatch.tap() }
-            XCTAssert(back.waitForExistence(timeout: 10), "no way back (\(name))")
-            back.tap()
+            app.terminate()
         }
         XCTAssert(failed.isEmpty, "\n  " + failed.joined(separator: "\n  "))
     }

@@ -20,6 +20,19 @@ import Testing
         let summaries: [Summary]
         struct SwitchOn: Decodable { let name: String; let due: String?; let today: String; let now: String; let reminder: Summary.Reminder }
         let switch_on: [SwitchOn]
+        struct RepeatLabel: Decodable { let type: String?; let interval: Int?; let days: [Int]?; let label: String }
+        let repeat_labels: [RepeatLabel]
+        struct Custom: Decodable {
+            struct R: Decodable { let type: String?; let interval: Int?; let days: [Int]? }
+            let name: String; let action: String; let from: R; let to: R?; let shown: Bool?
+            let due: String?; let today: String?; let unit: String?; let day: Int?; let interval: Int?
+        }
+        let custom_repeat: [Custom]
+        struct RepeatText: Decodable {
+            struct Case: Decodable { let text: String; let type: String?; let interval: Int?; let days: [Int]?; let invalid: Bool? }
+            let cases: [Case]
+        }
+        let repeat_text: RepeatText
     }
 
     func fixture() throws -> Fixture { try Fixtures.load("when.json", as: Fixture.self) }
@@ -83,6 +96,66 @@ import Testing
         #expect(When.repeatLabel(type: nil, interval: nil) == "Never")
         #expect(When.repeatLabel(type: "week", interval: 2) == "Every 2 weeks")
         #expect(When.repeatLabel(type: "month", interval: 3) == "Every 3 months")
+    }
+
+    @Test func repeatLabels() throws {
+        for c in try fixture().repeat_labels {
+            #expect(When.repeatLabel(type: c.type, interval: c.interval, days: c.days) == c.label)
+        }
+    }
+
+    /// A repeat written out ("week:2:mon,thu"), as wx --repeat and the assistants take it.
+    @Test func repeatText() throws {
+        for c in try fixture().repeat_text.cases {
+            let got = When.Repeat.parse(c.text)
+            if c.invalid == true { #expect(got == nil, "\(c.text)") }
+            else { #expect(got == When.Repeat(type: c.type, interval: c.interval, days: c.days), "\(c.text)") }
+        }
+    }
+
+    @Test func customRepeatEditor() throws {
+        for c in try fixture().custom_repeat {
+            let from = When.Repeat(type: c.from.type, interval: c.from.interval, days: c.from.days)
+            let to = c.to.map { When.Repeat(type: $0.type, interval: $0.interval, days: $0.days) }
+            switch c.action {
+            case "shown": #expect(from.needsEditor == c.shown, "\(c.name)")
+            case "start": #expect(from.started(due: c.due, today: c.today!) == to, "\(c.name)")
+            case "unit": #expect(from.unit(c.unit!, due: c.due, today: c.today!) == to, "\(c.name)")
+            case "toggle": #expect(from.toggling(c.day!) == to, "\(c.name)")
+            case "interval": #expect(from.every(c.interval!) == to, "\(c.name)")
+            default: Issue.record("unknown action \(c.action)")
+            }
+        }
+    }
+
+    /// Weekdays are a weekly repeat's: sorted, each once; another repeat, Never or no date drops them.
+    @Test func weekdaysAreAWeeklyRepeats() async throws {
+        let store = try Store()
+        try store.setMeta("user_id", "me")
+        let engine = try SyncEngine(store: store, transport: NoServer(), userID: "me")
+        let list = try await engine.createList(title: "Chores")
+        let task = try await engine.createTask(listID: list.id, title: "Bins out")
+        func days() throws -> [Int]? { try store.read { db in try TaskRecord.fetchOne(db, key: task.id) }?.recurrenceDays }
+        try await engine.setRepeat(task: task.id, "week", 1, days: [4, 1, 4, 9], today: "2026-12-24")
+        #expect(try days() == [1, 4])
+        #expect(try store.read { db in try TaskRecord.fetchOne(db, key: task.id) }?.dueDate == "2026-12-24")
+        try await engine.setRepeat(task: task.id, "week", 2)
+        #expect(try days() == nil)
+        try await engine.setRepeat(task: task.id, "week", 1, days: [7])
+        try await engine.setRepeat(task: task.id, "month", 1, days: [7])
+        #expect(try days() == nil)
+        try await engine.setRepeat(task: task.id, "week", 1, days: [])
+        #expect(try days() == nil)
+        try await engine.setRepeat(task: task.id, "week", 1, days: [2])
+        try await engine.setDueDate(task: task.id, nil)
+        #expect(try days() == nil)
+        // What the server sends and is sent: a list of numbers.
+        var record = try #require(try store.read { db in try TaskRecord.fetchOne(db, key: task.id) })
+        record.recurrenceType = "week"
+        record.recurrenceDays = [1, 4]
+        let json = try JSONEncoder().encode(record)
+        #expect(try JSONDecoder().decode(TaskRecord.self, from: json).recurrenceDays == [1, 4])
+        #expect(String(decoding: json, as: UTF8.self).contains("\"recurrence_days\":[1,4]"))
     }
 
     @Test func changingTheDayKeepsTheReminderZone() async throws {
