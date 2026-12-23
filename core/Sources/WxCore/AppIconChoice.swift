@@ -24,7 +24,7 @@ public struct AppIconChoice: Equatable, Sendable {
     /// Match theme, turned on or off. Off keeps the icon that's showing.
     public static func matching(_ on: Bool, showing: Theme) -> AppIconChoice { AppIconChoice(matchesTheme: on, picked: showing.id) }
 
-    private static let matchesKey = "appIconMatchesTheme", pickedKey = "appIcon"
+    private static let matchesKey = "appIconMatchesTheme", pickedKey = "appIcon", shownKey = "appIconShown"
 
     public init(from defaults: UserDefaults) {
         self.init(matchesTheme: defaults.object(forKey: Self.matchesKey) as? Bool ?? true,
@@ -35,6 +35,19 @@ public struct AppIconChoice: Equatable, Sendable {
         defaults.set(matchesTheme, forKey: Self.matchesKey)
         defaults.set(picked, forKey: Self.pickedKey)
     }
+
+    /// The theme whose icon is on the Home Screen. `systemName` is iOS's own answer, but on some installs
+    /// (an app signed by a signing service) it's nil though the icon did change: then what this device
+    /// last set counts, or else the icon picked here.
+    public static func shown(systemName: String?, in defaults: UserDefaults) -> Theme {
+        if let systemName, let theme = Theme.all.first(where: { $0.appIconName == systemName }) { return theme }
+        let choice = AppIconChoice(from: defaults)
+        let id = defaults.string(forKey: shownKey) ?? (choice.matchesTheme ? nil : choice.picked)
+        return Theme.all.first { $0.id == id } ?? Theme.named(nil)
+    }
+
+    /// This device set that icon.
+    public static func remember(shown icon: Theme, in defaults: UserDefaults) { defaults.set(icon.id, forKey: shownKey) }
 }
 
 extension Theme {
