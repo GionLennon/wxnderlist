@@ -1836,22 +1836,32 @@ final class TouchTests: XCTestCase {
         app.launchEnvironment = [
             "WX_SERVER_URL": Self.server,
             "WX_SIGN_IN_EMAIL": "touch-\(UUID().uuidString.prefix(8).lowercased())@example.com",
-            "WX_ROUTE": "list:Errands",
-            "WX_ACTIONS": "new-list:Errands; add-to:Errands=stamps; page:stamps=Before\\n[ ] Buy milk\\nAfter",
+            // Straight on the to-do: no list to find it in.
+            "WX_ROUTE": "task:stamps",
+            "WX_ACTIONS": "new-list:Errands; add-to:Errands=stamps; page:stamps=Before\\n[ ] Buy milk\\nAfter; route:task:stamps",
             "WX_NO_ANIMATIONS": "1",
         ]
         app.launch()
         waitForAutomation(app)
-        let errands = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Errands' OR label == 'Back to Errands'")).firstMatch
-        let row = app.buttons["stamps"].firstMatch
-        let deadline = Date().addingTimeInterval(60)
-        while !row.exists, Date() < deadline {
-            tapIfThere(errands, in: app)
-            _ = row.waitForExistence(timeout: 2)
-        }
-        row.tap()
         XCTAssert(subtaskBlock(app).waitForExistence(timeout: 30), "no subtask on the page:\n\(app.debugDescription)")
+        waitForQuiet(app)
         return app
+    }
+
+    /// Waits until nothing redraws for a second (the "draws" counts stay the same): the first
+    /// sync has landed. A touch while the page is still being made can land on a view that goes
+    /// (a hold on a subtask's box became a tap and completed it, full run Dec 22).
+    @MainActor func waitForQuiet(_ app: XCUIApplication, timeout: TimeInterval = 15) {
+        let draws = element(app, "draws")
+        var last = draws.value as? String, since = Date()
+        let start = Date()
+        while Date().timeIntervalSince(since) < 1, Date().timeIntervalSince(start) < timeout {
+            usleep(200_000)
+            let now = draws.value as? String
+            if now != last { (last, since) = (now, Date()) }
+        }
+        XCTAssert(Date().timeIntervalSince(since) >= 1, "still redrawing after \(Int(timeout)) s: \(last ?? "?")")
+        print("quiet after \(String(format: "%.1f", Date().timeIntervalSince(start))) s: \(last ?? "?")")
     }
 
     /// A line of the page, by its words.
