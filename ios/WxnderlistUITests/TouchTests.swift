@@ -86,7 +86,7 @@ final class TouchTests: XCTestCase {
         let app = launch()
         defer { XCUIDevice.shared.orientation = .portrait }
         XCUIDevice.shared.orientation = .landscapeLeft
-        Thread.sleep(forTimeInterval: 1)
+        waitForStill(app.buttons["stamps"].firstMatch)
         XCTAssert(app.buttons["stamps"].firstMatch.waitForExistence(timeout: 5), "the list went away sideways:\n\(app.debugDescription)")
         XCTAssertFalse(app.staticTexts["No to-do selected"].exists, "the iPad's columns on a phone")
         let back = app.buttons["Back"].firstMatch
@@ -125,7 +125,7 @@ final class TouchTests: XCTestCase {
 
         // Half folded, the halves stay equal.
         hinge.angle = .pi / 2
-        Thread.sleep(forTimeInterval: 1)
+        waitForStill(back)
         XCTAssertGreaterThanOrEqual(back.frame.minX, app.frame.midX)
         XCTAssertLessThanOrEqual(row.frame.maxX, app.frame.midX)
         keep(app, "half-folded")
@@ -408,7 +408,7 @@ final class TouchTests: XCTestCase {
         app.launch()
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
         XCTAssert(row.waitForExistence(timeout: 60), "no \(name) in the sidebar:\n\(app.debugDescription)")
-        Thread.sleep(forTimeInterval: 2)
+        waitForQuiet(app)
         row.press(forDuration: 1.2)
         XCTAssert(app.buttons["Rename"].waitForExistence(timeout: 5), "no menu:\n\(app.debugDescription)")
         Thread.sleep(forTimeInterval: hold)
@@ -1010,7 +1010,7 @@ final class TouchTests: XCTestCase {
         for title in completed { XCTAssertFalse(app.buttons[title].firstMatch.exists, "\(title) shows before the heading is tapped") }
         toggle.tap()
         _ = toggle.waitForValue("Shown")
-        Thread.sleep(forTimeInterval: 1)
+        waitForQuiet(app)
         shot("after-show")
         XCTAssertEqual(toggle.value as? String, "Shown", "the Completed heading didn't show them:\n\(app.debugDescription)")
         for title in completed { XCTAssert(app.buttons[title].firstMatch.waitForExistence(timeout: 5), "\(title) isn't showing:\n\(app.debugDescription)") }
@@ -1086,7 +1086,7 @@ final class TouchTests: XCTestCase {
         XCTAssert(end.waitForExistence(timeout: 10), "the to-do didn't open:\n\(app.debugDescription)")
         end.tap()
         XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 5), "no keyboard")
-        Thread.sleep(forTimeInterval: 1)
+        waitForStill(app.keyboards.firstMatch)
         app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.3)).withOffset(CGVector(dx: 2, dy: 0))
             .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.3)),
                    withVelocity: XCUIGestureVelocity(rawValue: 150), thenHoldForDuration: 1)
@@ -1097,7 +1097,7 @@ final class TouchTests: XCTestCase {
         XCTAssert(keyboard.waitForNonExistence(timeout: 5), "the page's keyboard stayed")
         field.tap()
         XCTAssert(keyboard.waitForExistence(timeout: 5), "no keyboard for the add field")
-        Thread.sleep(forTimeInterval: 1)
+        waitForStill(keyboard)
         XCTAssertLessThan(field.frame.maxY, keyboard.frame.minY, "the add field is under its keyboard")
     }
 
@@ -1270,7 +1270,7 @@ final class TouchTests: XCTestCase {
         element(app, "when-day-\(today)").tap()
         XCTAssert(app.staticTexts["Every week on \(names[other - 1])"].waitForExistence(timeout: 5), "today stayed: \(result())")
         element(app, "when-day-\(other)").tap()
-        Thread.sleep(forTimeInterval: 1)
+        waitForQuiet(app)
         XCTAssertEqual(result(), "Every week on \(names[other - 1])", "the last day went")
         // Every 3 weeks.
         let more = element(app, "when-every-Increment")
@@ -1471,7 +1471,7 @@ final class TouchTests: XCTestCase {
         app.launch()
         waitForAutomation(app, timeout: 90)
         XCTAssert(element(app, "page-text").waitForExistence(timeout: 30), "no page:\n\(app.debugDescription)")
-        Thread.sleep(forTimeInterval: 2)
+        waitForQuiet(app)
         let draws = element(app, "draws")
         func counts() -> [String: Int] {
             return Dictionary(uniqueKeysWithValues: ((draws.value as? String) ?? "").split(separator: " ").compactMap { pair in
@@ -1483,7 +1483,7 @@ final class TouchTests: XCTestCase {
         let scroll = app.scrollViews.firstMatch
         for _ in 0..<3 { scroll.swipeUp(velocity: .fast) }
         for _ in 0..<3 { scroll.swipeDown(velocity: .fast) }
-        Thread.sleep(forTimeInterval: 1)
+        waitForQuiet(app)
         let after = counts()
         let detail = after["detail", default: 0] - before["detail", default: 0]
         let page = after["page", default: 0] - before["page", default: 0]
@@ -1512,7 +1512,7 @@ final class TouchTests: XCTestCase {
         XCTAssert(text.waitForExistence(timeout: 30), "no page:\n\(app.debugDescription)")
         text.tap()
         XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 5), "no keyboard")
-        Thread.sleep(forTimeInterval: 2)
+        waitForQuiet(app)
         let draws = element(app, "draws")
         func counts() -> [String: Int] {
             return Dictionary(uniqueKeysWithValues: ((draws.value as? String) ?? "").split(separator: " ").compactMap { pair in
@@ -1524,7 +1524,7 @@ final class TouchTests: XCTestCase {
         let started = Date()
         app.typeText("quickly")
         let took = Date().timeIntervalSince(started)
-        Thread.sleep(forTimeInterval: 1.5)
+        waitForQuiet(app)
         let after = counts()
         let detail = after["detail", default: 0] - before["detail", default: 0]
         let page = after["page", default: 0] - before["page", default: 0]
@@ -1536,7 +1536,7 @@ final class TouchTests: XCTestCase {
         // Without the page drawing again, a line typed onto another still grows its field.
         let tall = text.frame.height
         app.typeText(" and then a few more words, enough to wrap onto one more line")
-        Thread.sleep(forTimeInterval: 1)
+        waitForStill(text)
         XCTAssertGreaterThan(text.frame.height, tall + 10, "the field didn't grow for a new line")
         XCTAssert((text.value as? String ?? "").contains("quickly and then a few more words, enough to wrap onto one more line"), "the field lost letters: \(text.value ?? "")")
     }
@@ -1676,7 +1676,7 @@ final class TouchTests: XCTestCase {
             _ = first.waitForExistence(timeout: 2)
         }
         XCTAssert(first.exists, "the list didn't open:\n\(app.debugDescription)")
-        Thread.sleep(forTimeInterval: 2)
+        waitForQuiet(app)
         let list = app.collectionViews.firstMatch
         for _ in 0..<3 { list.swipeUp(velocity: .fast) }
         for _ in 0..<3 { list.swipeDown(velocity: .fast) }
@@ -1709,7 +1709,7 @@ final class TouchTests: XCTestCase {
             _ = first.waitForExistence(timeout: 2)
         }
         XCTAssert(first.exists, "the list didn't open:\n\(app.debugDescription)")
-        Thread.sleep(forTimeInterval: 2)
+        waitForQuiet(app)
         let list = app.collectionViews.firstMatch
         let options = XCTMeasureOptions()
         options.invocationOptions = [.manuallyStop]
@@ -1848,6 +1848,19 @@ final class TouchTests: XCTestCase {
         return app
     }
 
+    /// Waits until `element`'s frame stays the same for half a second (a keyboard that finished
+    /// coming up, a row after the phone turned).
+    @MainActor func waitForStill(_ element: XCUIElement, timeout: TimeInterval = 10, file: StaticString = #filePath, line: UInt = #line) {
+        var last = element.frame, since = Date()
+        let start = Date()
+        while Date().timeIntervalSince(since) < 0.5, Date().timeIntervalSince(start) < timeout {
+            usleep(100_000)
+            let now = element.frame
+            if now != last { (last, since) = (now, Date()) }
+        }
+        XCTAssert(Date().timeIntervalSince(since) >= 0.5, "still moving after \(Int(timeout)) s: \(last)", file: file, line: line)
+    }
+
     /// Waits until nothing redraws for a second (the "draws" counts stay the same): the first
     /// sync has landed. A touch while the page is still being made can land on a view that goes
     /// (a hold on a subtask's box became a tap and completed it, full run Dec 22).
@@ -1949,7 +1962,7 @@ final class TouchTests: XCTestCase {
         row.withOffset(CGVector(dx: 260, dy: 0)).press(forDuration: 0.05, thenDragTo: row.withOffset(CGVector(dx: 100, dy: 0)))
         XCTAssertFalse(app.buttons["Delete"].firstMatch.waitForExistence(timeout: 2), "a swipe left showed Delete:\n\(app.debugDescription)")
         row.withOffset(CGVector(dx: 60, dy: 0)).press(forDuration: 0.05, thenDragTo: row.withOffset(CGVector(dx: 220, dy: 0)))
-        Thread.sleep(forTimeInterval: 2)
+        waitForQuiet(app)
         XCTAssertEqual(app.buttons.matching(identifier: "Complete").count, completes, "a swipe right showed Complete:\n\(app.debugDescription)")
         XCTAssert(block.exists, "the subtask went")
         XCTAssertEqual(block.value as? String, "unchecked", "the subtask was completed")
@@ -2249,10 +2262,11 @@ final class TouchTests: XCTestCase {
         /// and `beside` (if any) end, and the ×'s middle and `beside`'s; then × puts the keyboard away.
         func gaps(_ what: String, _ field: XCUIElement, doubleTap: Bool = false, beside: XCUIElement? = nil) -> (x: CGFloat, field: CGFloat?, xMid: CGFloat, fieldMid: CGFloat?) {
             XCTAssert(field.waitForExistence(timeout: 10), "no \(what):\n\(app.debugDescription)")
+            shot("before-" + what.replacingOccurrences(of: " ", with: "-"))
             if doubleTap { field.doubleTap() } else { field.tap() }
-            XCTAssert(keyboard.waitForExistence(timeout: 5) && stop.waitForExistence(timeout: 5), "no keyboard and × for \(what)")
+            XCTAssert(keyboard.waitForExistence(timeout: 5) && stop.waitForExistence(timeout: 5), "no keyboard and × for \(what):\n\(app.debugDescription)")
             // Once the keyboard has finished coming up.
-            Thread.sleep(forTimeInterval: 1)
+            waitForStill(keyboard)
             let top = keyboard.frame.minY, x = stop.frame, b = beside?.frame
             print("keyboard-gap \(what): keyboard \(top), × \(x), beside \(String(describing: b))")
             shot(what.replacingOccurrences(of: " ", with: "-"))

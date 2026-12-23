@@ -283,13 +283,17 @@ struct TaskDetailView: View {
             .coordinateSpace(.named(Self.contentSpace))
         }
         .scrollDismissesKeyboard(.interactively)
+        .scrollPosition($scrollPosition)
         // The comment keyboard keeps what was in view: it comes up as a bottom inset, and the writing
         // scrolls up as much, so what was just above the field still is (and stays when it goes).
         // The page's own keyboard keeps the caret in view itself.
-        .scrollPosition($scrollPosition)
-        .onScrollGeometryChange(for: KeyboardInset.self) { KeyboardInset(bottom: $0.contentInsets.bottom, offset: $0.contentOffset.y + $0.contentInsets.top) } action: { old, new in
-            guard writingComment, new.bottom > old.bottom + 1 else { return }
-            let y = new.offset + new.bottom - old.bottom
+        .onScrollGeometryChange(for: KeyboardInset.self) {
+            KeyboardInset(bottom: $0.contentInsets.bottom, offset: $0.contentOffset.y + $0.contentInsets.top,
+                          content: $0.contentSize.height, visible: $0.containerSize.height - $0.contentInsets.top)
+        } action: { old, new in
+            // What's worth keeping in view ends with the comments, or (none) with the page: not the room below.
+            let writing = comments.isEmpty ? headerHeight + aboveHeight : .greatestFiniteMagnitude
+            guard writingComment, let y = KeyboardInset.scroll(from: old, to: new, writingEnds: writing) else { return }
             // (After the keyboard's own adjustment, which would undo it.)
             DispatchQueue.main.async { scrollPosition.scrollTo(y: y) }
         }
@@ -865,7 +869,27 @@ enum AddLink {
 
 /// The sheet's bottom inset (the keyboard's, while it's up) and where it's scrolled to, as
 /// `scrollTo(y:)` counts it (from the content's top, below the top inset).
-private struct KeyboardInset: Equatable {
+/// The to-do's scroll view as the comment keyboard comes up: its bottom inset (the keyboard),
+/// how far it's scrolled from the content's top, the content's height, and the height under
+/// the top inset.
+struct KeyboardInset: Equatable {
     var bottom: CGFloat
     var offset: CGFloat
+    var content: CGFloat = 0
+    var visible: CGFloat = 0
+
+    /// Where to scroll so the writing that was in view stays above the comment field: up by as much
+    /// as the keyboard covers of it (at most what the keyboard took), never past the content's end.
+    /// `writingEnds`: where the writing ends, from the content's top (below it is only room). Nil: stay
+    /// (a short to-do doesn't move: its page slid under the pinned title, Dec 23).
+    static func scroll(from old: KeyboardInset, to new: KeyboardInset, writingEnds: CGFloat = .greatestFiniteMagnitude) -> CGFloat? {
+        guard new.bottom > old.bottom + 1 else { return nil }
+        // The visible height is already what's above the keyboard (the scroll view shrinks first, then
+        // gets the keyboard as a bottom inset too: measured, Dec 23), so the inset isn't taken again.
+        let shownBottom = new.offset + new.visible
+        let covered = min(new.bottom - old.bottom, writingEnds - shownBottom)
+        let end = new.content - (new.visible - new.bottom)
+        let y = min(new.offset + covered, end)
+        return y > new.offset + 0.5 ? y : nil
+    }
 }
